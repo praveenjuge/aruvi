@@ -10,3 +10,4 @@ playwright-report/
 .env.*
 .claude/worktrees/
 .claude/settings.local.json
+aruvi-data/

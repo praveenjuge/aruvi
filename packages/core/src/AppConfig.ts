@@ -1,0 +1,73 @@
+import { Config, Context, Effect, Layer, Option, Redacted } from "effect"
+import * as NodePath from "node:path"
+
+/**
+ * Install-time settings. These come from environment variables only; every
+ * other setting lives in the admin page.
+ */
+export interface S3Config {
+  readonly endpoint: string | undefined
+  readonly region: string | undefined
+  readonly bucket: string
+  readonly accessKeyId: string
+  readonly secretAccessKey: Redacted.Redacted<string>
+}
+
+export class AppConfig extends Context.Service<AppConfig, {
+  readonly port: number
+  readonly dataDir: string
+  readonly databasePath: string
+  readonly filesDir: string
+  /** The public URL as people and agents reach it, without a trailing slash. */
+  readonly publicUrl: string
+  /** True when `ARUVI_DISABLE_SIGNUP` forces sign-ups off. */
+  readonly signupForcedOff: boolean
+  readonly s3: S3Config | undefined
+}>()("aruvi/AppConfig") {
+  static readonly fromEnv = Effect.gen(function*() {
+    const port = yield* Config.Port("PORT").pipe(Config.withDefault(4100))
+    const dataDir = NodePath.resolve(yield* Config.String("ARUVI_DATA_DIR").pipe(Config.withDefault("./aruvi-data")))
+    const publicUrl = yield* Config.URL("ARUVI_PUBLIC_URL").pipe(Config.option)
+    const signupForcedOff = yield* Config.Boolean("ARUVI_DISABLE_SIGNUP").pipe(Config.withDefault(false))
+    const bucket = yield* Config.String("ARUVI_S3_BUCKET").pipe(Config.option)
+    const s3 = Option.isSome(bucket)
+      ? {
+        bucket: bucket.value,
+        endpoint: Option.getOrUndefined(yield* Config.String("ARUVI_S3_ENDPOINT").pipe(Config.option)),
+        region: Option.getOrUndefined(yield* Config.String("ARUVI_S3_REGION").pipe(Config.option)),
+        accessKeyId: yield* Config.String("ARUVI_S3_ACCESS_KEY_ID"),
+        secretAccessKey: yield* Config.Redacted("ARUVI_S3_SECRET_ACCESS_KEY")
+      }
+      : undefined
+    return AppConfig.of({
+      port,
+      dataDir,
+      databasePath: NodePath.join(dataDir, "aruvi.db"),
+      filesDir: NodePath.join(dataDir, "files"),
+      publicUrl: Option.match(publicUrl, {
+        onNone: () => `http://localhost:${port}`,
+        onSome: (url) => url.origin + url.pathname.replace(/\/+$/, "")
+      }),
+      signupForcedOff,
+      s3
+    })
+  })
+
+  static readonly layer = Layer.effect(AppConfig, AppConfig.fromEnv)
+
+  /** A config for tests, rooted in a throwaway directory. */
+  static readonly layerTest = (dataDir: string, overrides: Partial<AppConfig["Service"]> = {}) =>
+    Layer.succeed(
+      AppConfig,
+      AppConfig.of({
+        port: 0,
+        dataDir,
+        databasePath: ":memory:",
+        filesDir: NodePath.join(dataDir, "files"),
+        publicUrl: "http://localhost:4100",
+        signupForcedOff: false,
+        s3: undefined,
+        ...overrides
+      })
+    )
+}

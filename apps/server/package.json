@@ -1,0 +1,17 @@
+{
+  "name": "@aruvi/server",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aruvi/core": "workspace:*",
+    "@better-auth/cimd": "1.7.29",
+    "@better-auth/mcp": "1.7.29",
+    "@better-auth/oauth-provider": "1.7.29",
+    "@better-auth/passkey": "1.7.29",
+    "@effect/platform-bun": "4.2.0",
+    "@effect/sql-sqlite-bun": "4.2.0",
+    "better-auth": "1.7.29",
+    "effect": "4.2.0",
+    "reflect-metadata": "0.2.2"
+  }
+}

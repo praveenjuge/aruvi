@@ -1,0 +1,10 @@
+**/node_modules
+dist
+aruvi-data
+.git
+.claude
+apps/web/dist
+docs/.blume
+docs/dist
+test-results
+playwright-report

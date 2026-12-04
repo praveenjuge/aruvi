@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1.7
+FROM oven/bun:1.4.5 AS build
+WORKDIR /src
+COPY package.json bun.lock ./
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY packages/core/package.json packages/core/
+COPY docs/package.json docs/
+RUN bun install --frozen-lockfile --filter '@aruvi/server' --filter '@aruvi/web' --filter '@aruvi/core'
+COPY . .
+ARG TARGETARCH
+ARG ARUVI_VERSION=dev
+RUN case "$TARGETARCH" in \
+      amd64) target=linux-x64 ;; \
+      arm64) target=linux-arm64 ;; \
+      *) echo "Unsupported architecture $TARGETARCH" && exit 1 ;; \
+    esac \
+ && ARUVI_VERSION="$ARUVI_VERSION" bun scripts/build.ts --target="$target" \
+ && mv "dist/aruvi-$target" /aruvi \
+ && mkdir -p /data
+
+FROM gcr.io/distroless/cc-debian12:nonroot
+COPY --from=build /aruvi /usr/local/bin/aruvi
+COPY --from=build --chown=nonroot:nonroot /data /data
+ENV ARUVI_DATA_DIR=/data PORT=4100
+VOLUME /data
+EXPOSE 4100
+ENTRYPOINT ["/usr/local/bin/aruvi"]

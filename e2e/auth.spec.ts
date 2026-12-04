@@ -1,0 +1,35 @@
+import { expect, test } from "@playwright/test"
+import { password, signUp, uniqueEmail } from "./helpers.ts"
+
+test.describe.configure({ mode: "serial" })
+
+test("first run creates the admin, then sign out and back in", async ({ page }) => {
+  await page.goto("/")
+  await expect(page.getByRole("heading", { name: "Welcome to Aruvi" })).toBeVisible()
+  await page.getByLabel("Name").fill("Admin")
+  await page.getByLabel("Email").fill("admin@aruvi.test")
+  await page.getByLabel("Password").fill(password)
+  await page.getByRole("button", { name: "Create account" }).click()
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible()
+
+  await page.getByRole("button", { name: "Sign out" }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole("heading", { name: "Sign in to Aruvi" })).toBeVisible()
+
+  await page.getByLabel("Email").fill("admin@aruvi.test")
+  await page.getByLabel("Password").fill("not-the-password")
+  await page.getByRole("button", { name: "Sign in", exact: true }).click()
+  await expect(page.getByRole("alert")).toContainText("Invalid email or password")
+
+  await page.getByLabel("Password").fill(password)
+  await page.getByRole("button", { name: "Sign in", exact: true }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible()
+})
+
+test("a second person can sign up from the sign-in page", async ({ page }) => {
+  await page.goto("/login")
+  await page.getByRole("link", { name: "Create an account" }).click()
+  await expect(page).toHaveURL(/\/signup$/)
+  await signUp(page, uniqueEmail("member"))
+})

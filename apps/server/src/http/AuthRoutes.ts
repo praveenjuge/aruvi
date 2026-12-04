@@ -1,0 +1,24 @@
+import { Effect, Layer, Option } from "effect"
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { Auth } from "../Auth.ts"
+
+/** The header Better Auth reads the client address from. Set here only. */
+export const clientIpHeader = "x-aruvi-client-ip"
+
+/** Hands `/api/auth/*` to Better Auth as a standard Fetch request. */
+const toBetterAuth = Effect.gen(function*() {
+  const auth = yield* Auth
+  const request = yield* HttpServerRequest.HttpServerRequest
+  const webRequest = yield* HttpServerRequest.toWeb(request)
+  webRequest.headers.delete(clientIpHeader)
+  // In-process requests (tests) have no peer, so the forwarded header stands in.
+  const ip = Option.orElse(
+    request.remoteAddress,
+    () => Option.fromNullishOr(request.headers["x-forwarded-for"]?.split(",")[0]?.trim())
+  )
+  if (Option.isSome(ip)) webRequest.headers.set(clientIpHeader, ip.value)
+  const response = yield* auth.handler(webRequest)
+  return HttpServerResponse.fromWeb(response)
+})
+
+export const AuthRoutes = HttpRouter.add("*", "/api/auth/*", toBetterAuth)

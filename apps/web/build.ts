@@ -1,0 +1,36 @@
+import * as NodeFs from "node:fs"
+import * as NodePath from "node:path"
+
+/** Bundles the web app into `apps/web/dist`. Pass `--watch` to rebuild on change. */
+const root = import.meta.dir
+const outdir = NodePath.join(root, "dist")
+
+const build = async () => {
+  NodeFs.rmSync(outdir, { recursive: true, force: true })
+  const result = await Bun.build({
+    entrypoints: [NodePath.join(root, "src/index.html")],
+    outdir,
+    publicPath: "/",
+    minify: true,
+    sourcemap: "linked",
+    naming: { entry: "[name].[ext]", chunk: "assets/[name]-[hash].[ext]", asset: "assets/[name]-[hash].[ext]" },
+    define: { "process.env.NODE_ENV": JSON.stringify("production") }
+  })
+  if (!result.success) {
+    for (const log of result.logs) console.error(log)
+    return false
+  }
+  console.log(`web: built ${result.outputs.length} files`)
+  return true
+}
+
+const ok = await build()
+if (process.argv.includes("--watch")) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  NodeFs.watch(NodePath.join(root, "src"), { recursive: true }, () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => void build(), 80)
+  })
+} else if (!ok) {
+  process.exit(1)
+}

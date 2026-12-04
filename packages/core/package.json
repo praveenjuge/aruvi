@@ -1,0 +1,13 @@
+{
+  "name": "@aruvi/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@effect/sql-sqlite-bun": "4.2.0",
+    "effect": "4.2.0",
+    "sqlite-vec": "0.1.9"
+  }
+}

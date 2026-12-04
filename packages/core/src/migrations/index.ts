@@ -1,0 +1,179 @@
+import { Effect } from "effect"
+import { SqlClient } from "effect/sql"
+
+/**
+ * Aruvi's own tables. Better Auth manages its tables separately, and
+ * `PersistedQueue` creates the queue tables. Every row carries `user_id`.
+ * Times are milliseconds since the epoch.
+ */
+const library = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+
+  yield* sql`
+    CREATE TABLE folders (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      parent_id TEXT REFERENCES folders(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )
+  `
+  yield* sql`CREATE INDEX folders_user_parent ON folders(user_id, parent_id)`
+
+  yield* sql`
+    CREATE TABLE items (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      type TEXT NOT NULL CHECK (type IN ('link', 'note', 'image', 'pdf')),
+      url TEXT,
+      url_key TEXT,
+      title TEXT NOT NULL DEFAULT '',
+      summary TEXT,
+      note TEXT NOT NULL DEFAULT '',
+      preview_image_url TEXT,
+      favicon_url TEXT,
+      site_name TEXT,
+      state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'archived', 'trashed')),
+      trashed_at INTEGER,
+      folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL,
+      source TEXT NOT NULL CHECK (source IN ('web', 'rest', 'mcp')),
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      saved_at INTEGER NOT NULL
+    )
+  `
+  yield* sql`CREATE UNIQUE INDEX items_user_url ON items(user_id, url_key) WHERE url_key IS NOT NULL`
+  yield* sql`CREATE INDEX items_user_state_saved ON items(user_id, state, saved_at DESC)`
+  yield* sql`CREATE INDEX items_user_folder ON items(user_id, folder_id)`
+  yield* sql`CREATE INDEX items_trashed ON items(state, trashed_at)`
+
+  yield* sql`
+    CREATE TABLE item_content (
+      item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL,
+      markdown TEXT,
+      word_count INTEGER,
+      fetch_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (fetch_status IN ('pending', 'ok', 'failed', 'skipped')),
+      fetch_error TEXT,
+      content_hash TEXT,
+      fetched_at INTEGER,
+      summarized_hash TEXT,
+      tagged_hash TEXT,
+      captioned_hash TEXT,
+      embedded_hash TEXT
+    )
+  `
+
+  yield* sql`
+    CREATE TABLE files (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      item_id TEXT REFERENCES items(id) ON DELETE SET NULL,
+      storage_key TEXT NOT NULL,
+      backend TEXT NOT NULL CHECK (backend IN ('disk', 's3')),
+      mime_type TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      name TEXT,
+      created_at INTEGER NOT NULL
+    )
+  `
+  yield* sql`CREATE INDEX files_item ON files(item_id)`
+
+  yield* sql`
+    CREATE TABLE tags (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      UNIQUE (user_id, name)
+    )
+  `
+  yield* sql`
+    CREATE TABLE item_tags (
+      item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+      tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL,
+      added_by TEXT NOT NULL CHECK (added_by IN ('person', 'ai')),
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (item_id, tag_id)
+    )
+  `
+  yield* sql`CREATE INDEX item_tags_tag ON item_tags(tag_id)`
+
+  yield* sql`
+    CREATE TABLE chunks (
+      id INTEGER PRIMARY KEY,
+      item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL,
+      idx INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      model TEXT NOT NULL,
+      dimensions INTEGER NOT NULL
+    )
+  `
+  yield* sql`CREATE INDEX chunks_item ON chunks(item_id)`
+
+  yield* sql`
+    CREATE VIRTUAL TABLE items_fts USING fts5(
+      item_id UNINDEXED,
+      user_id UNINDEXED,
+      title,
+      summary,
+      note,
+      content,
+      tags,
+      tokenize = 'porter unicode61 remove_diacritics 2'
+    )
+  `
+
+  yield* sql`
+    CREATE TABLE activity (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      actor_kind TEXT NOT NULL CHECK (actor_kind IN ('person', 'agent', 'system')),
+      client_id TEXT,
+      client_name TEXT,
+      source TEXT NOT NULL,
+      action TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      reason TEXT,
+      item_ids TEXT NOT NULL DEFAULT '[]',
+      undo TEXT,
+      undone_at INTEGER,
+      undo_of TEXT,
+      created_at INTEGER NOT NULL
+    )
+  `
+  yield* sql`CREATE INDEX activity_user_created ON activity(user_id, created_at DESC)`
+
+  yield* sql`
+    CREATE TABLE user_settings (
+      user_id TEXT PRIMARY KEY,
+      data TEXT NOT NULL DEFAULT '{}',
+      ai TEXT,
+      updated_at INTEGER NOT NULL
+    )
+  `
+  yield* sql`
+    CREATE TABLE instance_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )
+  `
+  yield* sql`
+    CREATE TABLE ai_usage (
+      day TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      requests INTEGER NOT NULL DEFAULT 0,
+      tokens INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (day, user_id, kind)
+    )
+  `
+})
+
+export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
+  "0001_library": library
+}

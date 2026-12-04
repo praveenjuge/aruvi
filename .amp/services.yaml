@@ -1,0 +1,7 @@
+services:
+  web:
+    command: ARUVI_PUBLIC_URL="$PUBLIC_URL" bun run dev
+    health: /api/v1/session
+    portal:
+      title: Aruvi
+      description: Sign up with any email; the first account becomes the admin.

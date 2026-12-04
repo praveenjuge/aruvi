@@ -13,3 +13,4 @@ playwright-report/
 aruvi-data/
 dist/
 .cloudflare/
+.amp/portals/

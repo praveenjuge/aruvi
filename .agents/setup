@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Prepares a fresh Amp orb: the pinned Bun, workspace dependencies, and
+# Playwright's Chromium for the e2e suite. Safe to rerun on a warm snapshot.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+step() {
+  local name=$1 start=$SECONDS
+  shift
+  echo "==> $name"
+  "$@"
+  echo "    $name took $((SECONDS - start))s"
+}
+
+# Bun, at the version pinned in package.json's packageManager field. It goes in
+# ~/.local/bin, which is on PATH ahead of the orb's /usr/local/bin/bun.
+bun_version=$(sed -n 's/.*"packageManager": *"bun@\([^"]*\)".*/\1/p' package.json)
+install_bun() {
+  if [ "$("$HOME/.local/bin/bun" --version 2>/dev/null)" = "$bun_version" ]; then
+    echo "    bun $bun_version already installed"
+    return
+  fi
+  local arch tmp
+  case "$(uname -m)" in
+    x86_64) arch=x64 ;;
+    aarch64 | arm64) arch=aarch64 ;;
+    *) echo "Unsupported architecture $(uname -m)" >&2; exit 1 ;;
+  esac
+  tmp=$(mktemp -d)
+  curl -fsSL --compressed -o "$tmp/bun.zip" \
+    "https://github.com/oven-sh/bun/releases/download/bun-v$bun_version/bun-linux-$arch.zip"
+  unzip -q "$tmp/bun.zip" -d "$tmp"
+  install -D -m 755 "$tmp/bun-linux-$arch/bun" "$HOME/.local/bin/bun"
+  ln -sf bun "$HOME/.local/bin/bunx"
+  rm -rf "$tmp"
+}
+step "bun $bun_version" install_bun
+export PATH="$HOME/.local/bin:$PATH"
+
+step "bun install" bun install --frozen-lockfile
+
+# Chromium for `bun run test:e2e`. Both commands are no-ops once installed;
+# install-deps only runs apt when Chromium's shared libraries are missing.
+install_chromium() {
+  (cd e2e && bunx playwright install chromium)
+  local chrome
+  chrome=$(find "$HOME/.cache/ms-playwright" -path '*chromium*' -name 'chrome-headless-shell' -type f | head -n 1)
+  if [ -z "$chrome" ] || ldd "$chrome" | grep -q 'not found'; then
+    (cd e2e && sudo -E env "PATH=$PATH" bunx playwright install-deps chromium)
+  else
+    echo "    Chromium system libraries already present"
+  fi
+}
+step "playwright chromium" install_chromium

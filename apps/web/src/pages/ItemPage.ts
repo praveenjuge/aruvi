@@ -1,7 +1,7 @@
 import type { Folder, ItemDetail } from "@aruvi/core/domain/Item"
 import { Effect, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard } from "effect/ui/html"
 import { icon } from "../components/Icons.ts"
 import { fileUrl, itemTitle, siteOf, typeIcon } from "../components/ItemViews.ts"
@@ -37,14 +37,6 @@ const ItemMessage = UiSchema.TaggedEnum({
 })
 type ItemMessage = typeof ItemMessage.Type
 
-class FocusNote extends Command.Service<FocusNote>()("aruvi/FocusNote", {}) {
-  static readonly layer = this.toLayer(() =>
-    Effect.promise(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))).pipe(
-      Effect.andThen(Effect.sync(() => document.getElementById("note-editor")?.focus()))
-    )
-  )
-}
-
 const ItemModel = Schema.Struct({
   title: Schema.NullOr(Schema.String),
   note: Schema.NullOr(Schema.String),
@@ -65,10 +57,10 @@ export const ItemPage = Html.component({
     folders: { query: ListFolders, args: () => ({}) }
   }
 }).make({
-  init: ($) => {
-    const step = $.set({ title: null, note: null, noteTab: "write" as const, tagInput: "" })
-    return $.props.edit ? step.run(FocusNote.make()) : step
-  },
+  init: ($) => $.set({ title: null, note: null, noteTab: "write" as const, tagInput: "" }),
+  // The navigation settles once the item is here, so the router announces its
+  // title and focuses the editor when the page was opened to write.
+  subscriptions: ({ queries }) => [AsyncResult.isInitial(queries.item) && Router.unsettled],
   update: ($, message) => {
     const item = AsyncResult.isSuccess($.queries.item) ? $.queries.item.value : undefined
     if (item === undefined) return $.model
@@ -122,13 +114,13 @@ export const ItemPage = Html.component({
             h.h1(Option.exists(AsyncResult.error(failure), (error) => error.notFound) ? t.notFound : strings.errors.generic),
             h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back)
           ),
-        onSuccess: ({ value }) => itemView(h, value, model, folders)
+        onSuccess: ({ value }) => itemView(h, value, model, folders, h.props.edit)
       })
     )
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetItem.layer, ListFolders.layer, UpdateItem.layer, UpdateItems.layer, TrashItems.layer, RestoreItems.layer, FocusNote.layer).pipe(
+    Layer.mergeAll(GetItem.layer, ListFolders.layer, UpdateItem.layer, UpdateItems.layer, TrashItems.layer, RestoreItems.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )
@@ -137,7 +129,7 @@ export const ItemPage = Html.component({
 
 type H = Html.H<ItemMessage>
 
-const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<Folder>) => {
+const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<Folder>, editing: boolean) => {
   const site = siteOf(item)
   return h.div.class("item-layout").children(
     h.nav.class("item-nav").children(
@@ -181,7 +173,7 @@ const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<F
       h.p(item.summary)
     ),
     tagsSection(h, item, model),
-    noteSection(h, item, model),
+    noteSection(h, item, model, editing),
     item.type === "link" && item.content !== null && item.content !== "" && h.section.class("reader").attr("aria-label", t.reader).children(
       h.h2.class("section-title").children(t.reader),
       markdownView(h, item.content)
@@ -270,7 +262,7 @@ const tagsSection = (h: H, item: ItemDetail, model: Model) => {
   )
 }
 
-const noteSection = (h: H, item: ItemDetail, model: Model) => {
+const noteSection = (h: H, item: ItemDetail, model: Model, editing: boolean) => {
   const text = model.note ?? item.note
   const dirty = model.note !== null && model.note !== item.note
   return h.section.class("note-section").attr("aria-labelledby", "note-title").children(
@@ -286,7 +278,7 @@ const noteSection = (h: H, item: ItemDetail, model: Model) => {
     h.div.class("note-editor", model.noteTab === "preview" ? "show-preview" : "show-write").children(
       h.div.class("note-write").children(
         h.label.class("visually-hidden").attr("for", "note-editor").children(t.note),
-        h.textarea.class("textarea").id("note-editor").attrs({ placeholder: t.notePlaceholder, rows: "8" })
+        h.textarea.class("textarea").id("note-editor").attrs({ placeholder: t.notePlaceholder, rows: "8", ...(editing ? { autofocus: "" } : {}) })
           .value(text)
           .on("input", ({ value }) => ItemMessage.UpdatedNote({ value }))
           .on("keydown", HtmlKeyboard.shortcuts([

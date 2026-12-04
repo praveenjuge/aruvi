@@ -18,7 +18,7 @@ const check = async (page: Page, label: string) => {
 
 for (const scheme of ["light", "dark"] as const) {
   test(`pages meet WCAG 2.2 AA in the ${scheme} theme`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: scheme })
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" })
     await page.setExtraHTTPHeaders({ "x-forwarded-for": `198.18.9.${scheme === "light" ? 10 : 11}` })
     await page.goto("/login")
     await expect(page.getByRole("heading", { name: "Sign in to Aruvi" })).toBeVisible()

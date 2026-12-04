@@ -59,7 +59,8 @@ export const CommandPalette = Html.component({
     /** What item actions apply to: the selection, or the open item. */
     targets: Schema.Array(Schema.String)
   }),
-  model: Schema.Struct({ text: Schema.String }),
+  /** `navigating`: the last action opened another page, which takes focus itself. */
+  model: Schema.Struct({ text: Schema.String, navigating: Schema.Boolean }),
   message: PaletteMessage,
   events: PaletteEvents,
   queries: {
@@ -75,12 +76,14 @@ export const CommandPalette = Html.component({
     }
   }
 }).make({
-  init: () => ({ text: "" }),
+  init: () => ({ text: "", navigating: false }),
   update: ($, message) => {
-    const close = $.set({ text: "" }).emit(PaletteEvents.Closed())
+    const close = $.set({ text: "", navigating: false }).emit(PaletteEvents.Closed())
+    // Closing to another page leaves focus to it, instead of returning it to where the palette opened.
+    const leave = $.set({ text: "", navigating: true }).emit(PaletteEvents.Closed())
     const targets = $.props.targets
     return PaletteMessage.match(message, {
-      UpdatedText: ({ text }) => $.set({ text }),
+      UpdatedText: ({ text }) => $.evolve({ text }),
       RequestedClose: () => close,
       CreatedFolderToMove: ({ id }) =>
         id === null ? $.model : $.run(UpdateItems.make({ ids: targets, patch: { folderId: id } }).pipe(Command.asNoop)),
@@ -94,17 +97,17 @@ export const CommandPalette = Html.component({
           case "save":
             return close.run(SaveLink.make({ url: arg, folderId: scopeFolder($.props.route) }).pipe(Command.map((id) => PaletteMessage.SavedLink({ id }))))
           case "note":
-            return close.run(
+            return leave.run(
               SaveNote.make({ title: arg || t.untitledNote, note: "", folderId: scopeFolder($.props.route) }).pipe(
                 Command.map((id) => PaletteMessage.CreatedNote({ id }))
               )
             )
           case "search":
-            return close.run(AppNavigation.Library.push({ search: { q: arg } }).pipe(Command.asNoop))
+            return leave.run(AppNavigation.Library.push({ search: { q: arg } }).pipe(Command.asNoop))
           case "open":
-            return close.run(AppNavigation.Item.push({ params: { id: arg }, search: {} }).pipe(Command.asNoop))
+            return leave.run(AppNavigation.Item.push({ params: { id: arg }, search: {} }).pipe(Command.asNoop))
           case "go":
-            return close.run(
+            return leave.run(
               (arg === "archive"
                 ? AppNavigation.Archive.push({ search: {} })
                 : arg === "trash"
@@ -116,9 +119,9 @@ export const CommandPalette = Html.component({
                 : AppNavigation.Library.push({ search: {} })).pipe(Command.asNoop)
             )
           case "folder":
-            return close.run(AppNavigation.Folder.push({ params: { id: arg }, search: {} }).pipe(Command.asNoop))
+            return leave.run(AppNavigation.Folder.push({ params: { id: arg }, search: {} }).pipe(Command.asNoop))
           case "mode":
-            return $.set({ text: "" }).emit(PaletteEvents.ChangedMode({ mode: arg === "tag" ? "tag" : "move" }))
+            return $.evolve({ text: "" }).emit(PaletteEvents.ChangedMode({ mode: arg === "tag" ? "tag" : "move" }))
           case "move":
             return close.run(UpdateItems.make({ ids: targets, patch: { folderId: arg === "" ? null : arg } }).pipe(Command.asNoop))
           case "newfolder":
@@ -147,7 +150,7 @@ export const CommandPalette = Html.component({
       matches.map((item) => ({ value: `open:${item.id}`, label: itemTitle(item), group: t.groups.items })))
     const placeholder = h.props.mode === "move" ? t.movePlaceholder : h.props.mode === "tag" ? t.tagPlaceholder : t.placeholder
     return Dialog(h, {
-      props: { open: h.props.open },
+      props: { open: h.props.open, finalFocus: !model.navigating },
       onEmit: {
         RequestedOpen: () => undefined,
         RequestedClose: () => PaletteMessage.RequestedClose(),

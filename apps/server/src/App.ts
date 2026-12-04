@@ -1,6 +1,8 @@
 import { Api } from "@aruvi/core/api/Api"
 import { DatabaseLive } from "@aruvi/core/Database"
 import { SafeFetch } from "@aruvi/core/extract/SafeFetch"
+import { FileStorage } from "@aruvi/core/files/FileStorage"
+import { Files } from "@aruvi/core/files/Files"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { JobQueueLive } from "@aruvi/core/JobQueue"
 import { Jobs } from "@aruvi/core/jobs/Jobs"
@@ -15,6 +17,7 @@ import { AdminHandlers } from "./http/AdminHandlers.ts"
 import { AuthorizationLive } from "./http/AuthorizationLive.ts"
 import { AuthRoutes } from "./http/AuthRoutes.ts"
 import { EventsRoute } from "./http/EventsRoute.ts"
+import { FilesRoute } from "./http/FilesRoute.ts"
 import { LibraryHandlers } from "./http/LibraryHandlers.ts"
 import { MeHandlers } from "./http/MeHandlers.ts"
 import { ProxyHeaders } from "./http/ProxyHeaders.ts"
@@ -29,7 +32,7 @@ const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/v1/openapi.json
 const DocsRoute = HttpApiScalar.layer(Api, { path: "/api/v1/docs" })
 
 /** Every HTTP route Aruvi serves. */
-export const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, WebRoutes, ProxyHeaders)
+export const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, FilesRoute, WebRoutes, ProxyHeaders)
 
 /** The library and everything it leans on. */
 const LibraryLive = Library.layer.pipe(
@@ -38,7 +41,8 @@ const LibraryLive = Library.layer.pipe(
 
 /** The services behind the routes, given an `AppConfig`. */
 export const Services = Layer.mergeAll(Auth.layer, WorkerLive).pipe(
-  Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer)),
+  Layer.provideMerge(Files.layer),
+  Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),
   Layer.provideMerge(InstanceSettings.layer),
   Layer.provideMerge(JobQueueLive),
   Layer.provideMerge(DatabaseLive)

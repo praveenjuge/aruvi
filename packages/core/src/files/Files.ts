@@ -1,0 +1,178 @@
+import { Context, Effect, Layer } from "effect"
+import { SqlClient } from "effect/sql"
+import { BadRequest, NotFound } from "../api/Errors.ts"
+import { newId } from "../Database.ts"
+import type { ChangeResult, Item } from "../domain/Item.ts"
+import { Jobs } from "../jobs/Jobs.ts"
+import { type Caller, cleanTag, Library } from "../library/Library.ts"
+import { selectItems } from "../library/Rows.ts"
+import { FileStorage } from "./FileStorage.ts"
+import { extensionFor, MAX_FILE_SIZE, sniffFile, titleFromName } from "./FileTypes.ts"
+
+export interface SaveFileInput {
+  readonly bytes: Uint8Array
+  readonly name: string
+  readonly title?: string | undefined
+  readonly note?: string | undefined
+  readonly tags?: ReadonlyArray<string> | undefined
+  readonly folderId?: string | null | undefined
+}
+
+export interface StoredFile {
+  readonly blob: Blob
+  readonly mimeType: string
+  readonly name: string | null
+  readonly size: number
+}
+
+const tooLarge = new BadRequest({ message: "Files can be at most 50 MB." })
+const unsupported = new BadRequest({ message: "Aruvi saves images and PDFs. That file is neither." })
+
+/** Images and PDFs: uploads, links that turn out to be files, and serving them back. */
+export class Files extends Context.Service<Files, {
+  readonly save: (caller: Caller, input: SaveFileInput) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
+  /** Turns a saved link into an image or PDF item when its URL serves one. */
+  readonly attachToLink: (userId: string, itemId: string, bytes: Uint8Array, url: string) => Effect.Effect<boolean>
+  readonly read: (userId: string, fileId: string) => Effect.Effect<StoredFile, NotFound>
+  /** Bytes of an item's file, for text extraction and AI. */
+  readonly bytesOfItem: (userId: string, itemId: string) => Effect.Effect<{ bytes: Uint8Array; mimeType: string } | undefined>
+  /** Removes stored files whose items were deleted. */
+  readonly purgeOrphans: Effect.Effect<number>
+}>()("aruvi/Files") {
+  static readonly layer = Layer.effect(
+    Files,
+    Effect.gen(function*() {
+      const sql = yield* SqlClient.SqlClient
+      const storage = yield* FileStorage
+      const library = yield* Library
+      const jobs = yield* Jobs
+      const orDie = Effect.orDie
+
+      const store = Effect.fnUntraced(function*(userId: string, bytes: Uint8Array) {
+        if (bytes.byteLength > MAX_FILE_SIZE) return yield* tooLarge
+        const kind = sniffFile(bytes)
+        if (kind === undefined) return yield* unsupported
+        const fileId = newId()
+        const key = `${userId}/${fileId}.${extensionFor(kind.mimeType)}`
+        yield* storage.put(key, bytes, kind.mimeType).pipe(orDie)
+        return { fileId, key, kind }
+      })
+
+      const save = Effect.fn("Files.save")(function*(caller: Caller, input: SaveFileInput) {
+        if (input.folderId !== undefined && input.folderId !== null) {
+          const found = yield* orDie(sql`SELECT id FROM folders WHERE id = ${input.folderId} AND user_id = ${caller.userId}`)
+          if (found.length === 0) return yield* new NotFound({ message: "That folder doesn't exist." })
+        }
+        const stored = yield* store(caller.userId, input.bytes)
+        const title = input.title?.trim() || titleFromName(input.name) || (stored.kind.kind === "pdf" ? "PDF" : "Image")
+        const result = yield* library.runChange(caller, "save", (recorder) =>
+          Effect.gen(function*() {
+            const id = newId()
+            yield* recorder.insertItem({
+              id,
+              type: stored.kind.kind,
+              url: null,
+              urlKey: null,
+              title,
+              note: input.note ?? "",
+              folderId: input.folderId ?? null,
+              source: caller.actor.source
+            })
+            yield* sql`INSERT INTO files ${
+              sql.insert({
+                id: stored.fileId,
+                user_id: caller.userId,
+                item_id: id,
+                storage_key: stored.key,
+                backend: storage.backend,
+                mime_type: stored.kind.mimeType,
+                size: input.bytes.byteLength,
+                name: input.name.slice(0, 300),
+                created_at: recorder.now
+              })
+            }`
+            yield* sql`UPDATE item_content SET fetch_status = 'pending' WHERE item_id = ${id}`
+            for (const tag of input.tags ?? []) {
+              const clean = cleanTag(tag)
+              if (clean !== "") yield* recorder.setTag(id, clean, "person")
+            }
+            return { result: id, summary: `Saved ${stored.kind.kind === "pdf" ? "the PDF" : "the image"} “${title}”` }
+          })
+        ).pipe(
+          // Nothing points at the stored file if the change failed, so remove it.
+          Effect.onError(() => storage.remove(stored.key, storage.backend))
+        )
+        yield* jobs.extractFile({ userId: caller.userId, itemId: result.result })
+        const [item] = yield* orDie(selectItems(caller.userId, [result.result]).pipe(Effect.provideService(SqlClient.SqlClient, sql)))
+        return { item: item!, change: result.change }
+      })
+
+      const attachToLink = Effect.fn("Files.attachToLink")(function*(userId: string, itemId: string, bytes: Uint8Array, url: string) {
+        const stored = yield* store(userId, bytes).pipe(Effect.option)
+        if (stored._tag === "None") return false
+        const { fileId, key, kind } = stored.value
+        const name = new URL(url).pathname.split("/").pop() || null
+        yield* Effect.gen(function*() {
+          yield* sql`
+            UPDATE items SET type = ${kind.kind},
+              title = CASE WHEN title = '' THEN ${titleFromName(name ?? "") || url} ELSE title END,
+              updated_at = ${Date.now()}
+            WHERE id = ${itemId} AND user_id = ${userId}
+          `
+          yield* sql`INSERT INTO files ${
+            sql.insert({
+              id: fileId,
+              user_id: userId,
+              item_id: itemId,
+              storage_key: key,
+              backend: storage.backend,
+              mime_type: kind.mimeType,
+              size: bytes.byteLength,
+              name,
+              created_at: Date.now()
+            })
+          } ON CONFLICT DO NOTHING`
+        }).pipe(sql.withTransaction, Effect.onError(() => storage.remove(key, storage.backend)), orDie)
+        yield* jobs.extractFile({ userId, itemId })
+        return true
+      })
+
+      const fileRow = (userId: string, where: { fileId?: string; itemId?: string }) =>
+        sql<{ storage_key: string; backend: "disk" | "s3"; mime_type: string; name: string | null; size: number }>`
+          SELECT f.storage_key, f.backend, f.mime_type, f.name, f.size FROM files f
+          WHERE f.user_id = ${userId} AND ${where.fileId !== undefined ? sql`f.id = ${where.fileId}` : sql`f.item_id = ${where.itemId!}`}
+        `.pipe(orDie, Effect.map((rows) => rows[0]))
+
+      const read = Effect.fn("Files.read")(function*(userId: string, fileId: string) {
+        const row = yield* fileRow(userId, { fileId })
+        if (row === undefined) return yield* new NotFound({ message: "That file isn't in your library." })
+        const blob = yield* storage.get(row.storage_key, row.backend).pipe(
+          Effect.mapError(() => new NotFound({ message: "That file is missing from storage." }))
+        )
+        return { blob, mimeType: row.mime_type, name: row.name, size: row.size }
+      })
+
+      const bytesOfItem = Effect.fn("Files.bytesOfItem")(function*(userId: string, itemId: string) {
+        const row = yield* fileRow(userId, { itemId })
+        if (row === undefined) return undefined
+        const blob = yield* storage.get(row.storage_key, row.backend).pipe(Effect.option)
+        if (blob._tag === "None") return undefined
+        const bytes = new Uint8Array(yield* Effect.promise(() => blob.value.arrayBuffer()))
+        return { bytes, mimeType: row.mime_type }
+      })
+
+      const purgeOrphans = Effect.gen(function*() {
+        const rows = yield* orDie(sql<{ id: string; storage_key: string; backend: "disk" | "s3" }>`
+          SELECT id, storage_key, backend FROM files WHERE item_id IS NULL LIMIT 500
+        `)
+        for (const row of rows) {
+          yield* storage.remove(row.storage_key, row.backend)
+          yield* orDie(sql`DELETE FROM files WHERE id = ${row.id}`)
+        }
+        return rows.length
+      })
+
+      return Files.of({ save, attachToLink, read, bytesOfItem, purgeOrphans })
+    })
+  )
+}

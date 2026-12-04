@@ -1,9 +1,12 @@
 import { Effect, Layer, Schedule } from "effect"
 import { SqlClient } from "effect/sql"
 import { decodeHtml, extractPage } from "../extract/Extract.ts"
+import { extractPdf } from "../extract/Pdf.ts"
+import { Files } from "../files/Files.ts"
+import { sniffFile } from "../files/FileTypes.ts"
 import { FetchFailed, SafeFetch } from "../extract/SafeFetch.ts"
 import { Library } from "../library/Library.ts"
-import { type FetchLinkJob, JobQueues } from "./Jobs.ts"
+import { type ExtractFileJob, type FetchLinkJob, JobQueues } from "./Jobs.ts"
 
 const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex")
 
@@ -12,6 +15,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   const sql = yield* SqlClient.SqlClient
   const fetcher = yield* SafeFetch
   const library = yield* Library
+  const files = yield* Files
   const [item] = yield* sql<{ url: string | null; type: string; title: string; fetch_status: string }>`
     SELECT i.url, i.type, i.title, c.fetch_status FROM items i JOIN item_content c ON c.item_id = i.id
     WHERE i.id = ${job.itemId} AND i.user_id = ${job.userId}
@@ -24,7 +28,11 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
     )
 
   const outcome = yield* Effect.gen(function*() {
-    const page = yield* fetcher.get(item.url!)
+    const page = yield* fetcher.get(item.url!, { maxBytes: 50 * 1024 * 1024 })
+    // A link to an image or a PDF becomes that kind of item, with the file saved.
+    if (sniffFile(page.body) !== undefined && !/html/i.test(page.contentType)) {
+      return { page, extracted: undefined }
+    }
     if (!/html|xml/i.test(page.contentType) && page.contentType !== "") {
       return yield* new FetchFailed({ message: "That address isn't a web page Aruvi can read.", retryable: false })
     }
@@ -33,12 +41,19 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
     ) }
   }).pipe(Effect.result)
 
+  if (outcome._tag === "Success" && outcome.success.extracted === undefined) {
+    const attached = yield* files.attachToLink(job.userId, job.itemId, outcome.success.page.body, outcome.success.page.url)
+    if (!attached) return yield* fail("That file couldn't be saved.")
+    yield* sql`UPDATE item_content SET fetch_status = 'pending', fetch_error = NULL WHERE item_id = ${job.itemId}`
+    return yield* library.itemsChanged(job.userId, [job.itemId])
+  }
+
   if (outcome._tag === "Failure") {
     const error = outcome.failure
     if (error.retryable && attempt < maxAttempts) return yield* error
     return yield* fail(error.message)
   }
-  const { extracted } = outcome.success
+  const extracted = outcome.success.extracted!
   if (extracted.markdown === "" && extracted.title === "") return yield* fail("The page had no text Aruvi could read.")
 
   yield* Effect.gen(function*() {
@@ -61,12 +76,44 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   yield* library.itemsChanged(job.userId, [job.itemId])
 })
 
+/** Reads a PDF's text so it can be searched. Images wait for AI captions. */
+export const extractFile = Effect.fn("Worker.extractFile")(function*(job: ExtractFileJob) {
+  const sql = yield* SqlClient.SqlClient
+  const files = yield* Files
+  const library = yield* Library
+  const file = yield* files.bytesOfItem(job.userId, job.itemId)
+  if (file === undefined) return
+  if (file.mimeType !== "application/pdf") {
+    yield* sql`UPDATE item_content SET fetch_status = 'skipped', fetch_error = NULL WHERE item_id = ${job.itemId} AND fetch_status = 'pending'`
+    return yield* library.itemsChanged(job.userId, [job.itemId])
+  }
+  const result = yield* extractPdf(file.bytes).pipe(Effect.option)
+  const now = Date.now()
+  if (result._tag === "None") {
+    yield* sql`UPDATE item_content SET fetch_status = 'failed', fetch_error = 'The PDF couldn''t be read.', fetched_at = ${now} WHERE item_id = ${job.itemId}`
+    return yield* library.itemsChanged(job.userId, [job.itemId])
+  }
+  const { text, title } = result.value
+  yield* Effect.gen(function*() {
+    if (title !== null) {
+      yield* sql`UPDATE items SET title = ${title}, updated_at = ${now} WHERE id = ${job.itemId} AND title = ''`
+    }
+    yield* sql`
+      UPDATE item_content SET markdown = ${text}, word_count = ${text.split(/\s+/).filter(Boolean).length},
+        content_hash = ${sha256(text)}, fetch_status = 'ok', fetch_error = NULL, fetched_at = ${now}
+      WHERE item_id = ${job.itemId}
+    `
+  }).pipe(sql.withTransaction)
+  yield* library.itemsChanged(job.userId, [job.itemId])
+})
+
 const fetchAttempts = 3
 
 /** Runs the background workers for as long as the server runs. */
 export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   const queues = yield* JobQueues
   const library = yield* Library
+  const files = yield* Files
 
   const fetchWorker = queues.fetchLink.take((job, { attempts }) =>
     fetchLink(job, attempts, fetchAttempts).pipe(
@@ -77,8 +124,20 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
     Effect.forever
   )
 
+  const extractWorker = queues.extractFile.take((job) => extractFile(job)).pipe(
+    Effect.catchCause((cause) => Effect.logWarning("File extraction will be retried", cause)),
+    Effect.forever
+  )
+
   yield* Effect.forkScoped(fetchWorker)
   yield* Effect.forkScoped(fetchWorker)
+  yield* Effect.forkScoped(extractWorker)
+  yield* Effect.forkScoped(
+    files.purgeOrphans.pipe(
+      Effect.catchCause((cause) => Effect.logError("Removing deleted files failed", cause)),
+      Effect.repeat(Schedule.spaced("10 minutes"))
+    )
+  )
   yield* Effect.forkScoped(
     library.purgeExpiredTrash.pipe(
       Effect.tap((count) => count > 0 ? Effect.logInfo(`Removed ${count} items from the trash after 30 days`) : Effect.void),

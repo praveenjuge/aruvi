@@ -1,5 +1,6 @@
 import { Api } from "@aruvi/core/api/Api"
 import { CurrentUser } from "@aruvi/core/api/Authorization"
+import { Files } from "@aruvi/core/files/Files"
 import { type Caller, Library } from "@aruvi/core/library/Library"
 import { Effect, Layer } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -12,6 +13,7 @@ const userId = Effect.map(CurrentUser, ({ user }) => user.id)
 
 const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(handlers) {
   const library = yield* Library
+  const files = yield* Files
   return handlers
     .handle("search", ({ query }) =>
       Effect.flatMap(userId, (id) =>
@@ -24,6 +26,18 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
         })))
     .handle("saveLink", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveLink(c, input)))
     .handle("saveNote", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveNote(c, input)))
+    .handle("upload", ({ payload: { reason, file, tags, folderId, ...input } }) =>
+      Effect.gen(function*() {
+        const c = yield* caller(reason)
+        const bytes = yield* Effect.promise(() => Bun.file(file.path).bytes())
+        return yield* files.save(c, {
+          ...input,
+          bytes,
+          name: file.name,
+          folderId: folderId === undefined || folderId === "" ? null : folderId,
+          tags: tags?.split(",") ?? []
+        })
+      }))
     .handle("get", ({ params }) => Effect.flatMap(userId, (id) => library.getItem(id, params.id)))
     .handle("update", ({ params, payload: { reason, ...patch } }) =>
       Effect.flatMap(caller(reason), (c) => library.updateItem(c, params.id, patch)))

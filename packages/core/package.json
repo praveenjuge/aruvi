@@ -10,6 +10,7 @@
     "defuddle": "0.19.13",
     "effect": "4.2.0",
     "linkedom": "0.18.15",
-    "sqlite-vec": "0.1.9"
+    "sqlite-vec": "0.1.9",
+    "unpdf": "2.2.3"
   }
 }

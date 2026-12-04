@@ -1,7 +1,12 @@
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { Layer } from "effect"
 import { AppConfig } from "../src/AppConfig.ts"
 import { DatabaseLive } from "../src/Database.ts"
 import { SafeFetch } from "../src/extract/SafeFetch.ts"
+import { FileStorage } from "../src/files/FileStorage.ts"
+import { Files } from "../src/files/Files.ts"
 import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { JobQueueLive } from "../src/JobQueue.ts"
 import { Jobs } from "../src/jobs/Jobs.ts"
@@ -9,11 +14,12 @@ import { LibraryEvents } from "../src/library/Events.ts"
 import { Library, type Caller } from "../src/library/Library.ts"
 
 /** An in-memory library with real SQL, queues and events. */
-export const TestLibrary = Layer.mergeAll(Library.layer, SafeFetch.layer).pipe(
+export const TestLibrary = Files.layer.pipe(
+  Layer.provideMerge(Layer.mergeAll(Library.layer, SafeFetch.layer, FileStorage.layer)),
   Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, InstanceSettings.layer)),
   Layer.provideMerge(JobQueueLive),
   Layer.provideMerge(DatabaseLive),
-  Layer.provideMerge(AppConfig.layerTest("/tmp/aruvi-core-test"))
+  Layer.provideMerge(Layer.suspend(() => AppConfig.layerTest(mkdtempSync(join(tmpdir(), "aruvi-core-")))))
 )
 
 export const person = (userId: string): Caller => ({ userId, actor: { _tag: "Person", source: "web" } })

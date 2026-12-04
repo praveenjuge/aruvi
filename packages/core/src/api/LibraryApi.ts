@@ -1,5 +1,6 @@
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { Multipart } from "effect/http"
+import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import { ActivityEntry, ChangeResult, Folder, Item, ItemDetail, ItemPage, ItemState, TagSummary } from "../domain/Item.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Conflict, NotFound } from "./Errors.ts"
@@ -46,6 +47,16 @@ export const BulkPayload = Schema.Struct({
 
 const IdsPayload = Schema.Struct({ ids: idList, ...reason })
 
+/** An image or PDF upload. `tags` is comma separated. */
+export const UploadPayload = Schema.Struct({
+  file: Multipart.SingleFileSchema,
+  title: Schema.optional(Schema.String),
+  note: Schema.optional(Schema.String),
+  tags: Schema.optional(Schema.String),
+  folderId: Schema.optional(Schema.String),
+  ...reason
+}).pipe(HttpApiSchema.asMultipart({ maxFileSize: "50 MB", maxParts: 8, maxFieldSize: "1 MB" }))
+
 export const SavedItem = Schema.Struct({ item: Item, change: ChangeResult })
 export const SavedLink = Schema.Struct({ item: Item, merged: Schema.Boolean, change: ChangeResult })
 export const SavedFolder = Schema.Struct({ folder: Folder, change: ChangeResult })
@@ -66,6 +77,8 @@ export class ItemsApi extends HttpApiGroup.make("items")
     HttpApiEndpoint.post("saveLink", "/links", { payload: SaveLinkPayload, success: SavedLink, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Save a URL. A URL already in the library merges into that item and moves it to the top."),
     HttpApiEndpoint.post("saveNote", "/notes", { payload: SaveNotePayload, success: SavedItem, error: [BadRequest, NotFound] }),
+    HttpApiEndpoint.post("upload", "/files", { payload: UploadPayload, success: SavedItem, error: [BadRequest, NotFound] })
+      .annotate(OpenApi.Description, "Upload an image or a PDF, up to 50 MB, as multipart form data with a `file` field."),
     HttpApiEndpoint.get("get", "/:id", { params: { id: Schema.String }, success: ItemDetail, error: NotFound }),
     HttpApiEndpoint.patch("update", "/:id", {
       params: { id: Schema.String },

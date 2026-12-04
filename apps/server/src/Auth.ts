@@ -1,12 +1,12 @@
 import { passkey } from "@better-auth/passkey"
 import { AppConfig } from "@aruvi/core/AppConfig"
-import { prepareSqlite } from "@aruvi/core/Database"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
-import { Database } from "bun:sqlite"
 import { betterAuth } from "better-auth"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { getMigrations } from "better-auth/db/migration"
 import { Context, Effect, Layer, Schema } from "effect"
+import { SqlClient } from "effect/sql"
+import { effectSqliteDialect } from "./AuthDatabase.ts"
 import { clientIpHeader } from "./http/AuthRoutes.ts"
 import * as NodeCrypto from "node:crypto"
 import * as NodeFs from "node:fs"
@@ -32,20 +32,21 @@ const loadSecret = (dataDir: string) => {
 export interface MakeAuthOptions {
   readonly publicUrl: string
   readonly secret: string
-  readonly db: Database
-  /** Whether a new account may be created right now. */
+  readonly sql: SqlClient.SqlClient
+  /** Whether a new account may be created right now. True on a fresh install. */
   readonly canSignUp: () => Promise<boolean>
+  /** Makes the earliest account the admin when no admin exists yet. */
+  readonly ensureAdmin: () => Promise<void>
 }
 
 export const makeAuth = (options: MakeAuthOptions) => {
   const url = new URL(options.publicUrl)
-  const countUsers = () => (options.db.query("SELECT COUNT(*) AS n FROM user").get() as { n: number }).n
   return betterAuth({
     appName: "Aruvi",
     baseURL: options.publicUrl,
     basePath: "/api/auth",
     secret: options.secret,
-    database: options.db,
+    database: { dialect: effectSqliteDialect(options.sql), type: "sqlite", transaction: true },
     trustedOrigins: [url.origin],
     emailAndPassword: {
       enabled: true,
@@ -84,21 +85,18 @@ export const makeAuth = (options: MakeAuthOptions) => {
         origin: url.origin
       })
     ],
-    databaseHooks: {
-      user: {
-        create: {
-          // The first account on an install becomes its admin.
-          before: async (user) => ({ data: { ...user, role: countUsers() === 0 ? "admin" : "member" } })
-        }
-      }
-    },
+    // These hooks run outside Better Auth's own transactions, so they can use
+    // the shared connection. Database hooks would run inside them.
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== "/sign-up/email") return
-        if (countUsers() === 0) return
         if (!(await options.canSignUp())) {
           throw new APIError("FORBIDDEN", { message: "Sign-ups are turned off on this Aruvi." })
         }
+      }),
+      // The first account on an install becomes its admin.
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/sign-up/email") await options.ensureAdmin()
       })
     }
   })
@@ -124,20 +122,23 @@ export class Auth extends Context.Service<Auth, {
     Effect.gen(function*() {
       const config = yield* AppConfig
       const settings = yield* InstanceSettings
-      prepareSqlite()
-      const db = yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const db = new Database(config.databasePath, { create: true })
-          db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;")
-          return db
-        }),
-        (db) => Effect.sync(() => db.close())
+      const sql = yield* SqlClient.SqlClient
+      const userCount = sql<{ n: number }>`SELECT COUNT(*) AS n FROM user`.pipe(
+        Effect.map(([row]) => row?.n ?? 0),
+        Effect.orDie
       )
       const auth = makeAuth({
         publicUrl: config.publicUrl,
         secret: loadSecret(config.dataDir),
-        db,
-        canSignUp: () => Effect.runPromise(settings.signupOpen)
+        sql,
+        canSignUp: () =>
+          Effect.runPromise(Effect.flatMap(userCount, (n) => n === 0 ? Effect.succeed(true) : settings.signupOpen)),
+        ensureAdmin: () =>
+          Effect.runPromise(sql`
+            UPDATE user SET role = 'admin'
+            WHERE id = (SELECT id FROM user ORDER BY createdAt, id LIMIT 1)
+              AND NOT EXISTS (SELECT 1 FROM user WHERE role = 'admin')
+          `.pipe(Effect.asVoid, Effect.orDie))
       })
       yield* Effect.tryPromise({
         try: async () => {

@@ -100,6 +100,15 @@ export class Library extends Context.Service<Library, {
   readonly addAiTags: (userId: string, itemId: string, tags: ReadonlyArray<string>) => Effect.Effect<void>
   readonly listActivity: (userId: string, input: { offset?: number | undefined; limit?: number | undefined }) => Effect.Effect<{ entries: ReadonlyArray<ActivityEntry>; nextOffset: number | null }>
   readonly undo: (caller: Caller, activityId: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
+  /**
+   * Runs a change through the activity log with its undo plan, for services
+   * built on the library such as file uploads.
+   */
+  readonly runChange: <A, E>(
+    caller: Caller,
+    action: string,
+    body: (recorder: Recorder) => Effect.Effect<{ result: A; summary: string }, E, SqlClient.SqlClient>
+  ) => Effect.Effect<{ result: A; change: ChangeResult }, Exclude<E, { readonly _tag: "SqlError" }>>
   /** Re-indexes items and tells open tabs, after a background job changed them. */
   readonly itemsChanged: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<void>
 }>()("aruvi/Library") {
@@ -651,7 +660,8 @@ export class Library extends Context.Service<Library, {
       addAiTags: p(addAiTags),
       listActivity: p(listActivity),
       undo: p(undo),
-      itemsChanged: p(itemsChanged)
+      itemsChanged: p(itemsChanged),
+      runChange: (caller, action, body) => Effect.provideService(change(caller, action, body), SqlClient.SqlClient, sql)
     })
   }))
 }

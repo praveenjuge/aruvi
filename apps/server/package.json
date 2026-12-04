@@ -12,6 +12,7 @@
     "@effect/sql-sqlite-bun": "4.2.0",
     "better-auth": "1.7.29",
     "effect": "4.2.0",
+    "kysely": "0.29.9",
     "reflect-metadata": "0.2.2"
   }
 }

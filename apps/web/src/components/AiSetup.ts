@@ -1,4 +1,4 @@
-import { AiSetup as AiSetupSchema, type AiSetupInput, InstanceAi, MyAi } from "@aruvi/core/domain/AiSettings"
+import { AiSetup as AiSetupSchema, type AiSetupInput, InstanceAi, MyAi } from "@aruvi/api/domain/AiSettings"
 import { Effect, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Query, UiSchema } from "effect/ui"

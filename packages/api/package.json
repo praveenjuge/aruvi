@@ -1,0 +1,11 @@
+{
+  "name": "@aruvi/api",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "effect": "4.2.0"
+  }
+}

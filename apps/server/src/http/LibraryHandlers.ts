@@ -1,5 +1,5 @@
-import { Api } from "@aruvi/core/api/Api"
-import { CurrentUser } from "@aruvi/core/api/Authorization"
+import { Api } from "@aruvi/api/Api"
+import { CurrentUser } from "@aruvi/api/Authorization"
 import { buildContextPack } from "@aruvi/core/agents/ContextPack"
 import { Files } from "@aruvi/core/files/Files"
 import { type Caller, Library } from "@aruvi/core/library/Library"

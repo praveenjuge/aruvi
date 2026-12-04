@@ -1,4 +1,4 @@
-import { AdminSettings, AdminUser } from "@aruvi/core/api/AdminApi"
+import { AdminSettings, AdminUser } from "@aruvi/api/AdminApi"
 import { Effect, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Head, Query, UiSchema } from "effect/ui"

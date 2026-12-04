@@ -1,6 +1,6 @@
 import { Ai } from "@aruvi/core/ai/Ai"
 import { AiSettings } from "@aruvi/core/ai/AiSettings"
-import { Api } from "@aruvi/core/api/Api"
+import { Api } from "@aruvi/api/Api"
 import { DatabaseLive } from "@aruvi/core/Database"
 import { SafeFetch } from "@aruvi/core/extract/SafeFetch"
 import { Exporter } from "@aruvi/core/export/Export"

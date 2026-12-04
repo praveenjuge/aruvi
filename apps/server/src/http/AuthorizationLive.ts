@@ -1,5 +1,5 @@
-import { Authorization, CurrentUser } from "@aruvi/core/api/Authorization"
-import { Forbidden, Unauthorized } from "@aruvi/core/api/Errors"
+import { Authorization, CurrentUser } from "@aruvi/api/Authorization"
+import { Forbidden, Unauthorized } from "@aruvi/api/Errors"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { Effect, Layer } from "effect"
 import { HttpServerRequest } from "effect/http"

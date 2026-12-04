@@ -1,4 +1,4 @@
-import type { ChangeResult } from "@aruvi/core/domain/Item"
+import type { ChangeResult } from "@aruvi/api/domain/Item"
 import { Context, Effect, Layer, Predicate, Ref } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { Toaster } from "effect/ui/kit"

@@ -6,17 +6,16 @@
   "workspaces": [
     "apps/*",
     "packages/*",
-    "docs"
+    "e2e"
   ],
   "scripts": {
     "dev": "bun run apps/web/build.ts && (bun run apps/web/build.ts --watch & bun --watch apps/server/src/main.ts)",
     "build": "bun run scripts/build.ts",
     "test": "bun --bun vitest run",
-    "test:e2e": "playwright test",
-    "typecheck": "effect-tsgo tsc -p packages/core && effect-tsgo tsc -p apps/server && effect-tsgo tsc -p apps/web && effect-tsgo tsc -p tsconfig.tools.json"
+    "test:e2e": "bun run --cwd e2e test",
+    "typecheck": "effect-tsgo tsc -p packages/api && effect-tsgo tsc -p packages/core && effect-tsgo tsc -p apps/server && effect-tsgo tsc -p apps/web && effect-tsgo tsc -p tsconfig.tools.json"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.1",
     "@effect/tsgo": "0.74.4",
     "@effect/vitest": "4.2.0",
     "@playwright/test": "1.65.2",

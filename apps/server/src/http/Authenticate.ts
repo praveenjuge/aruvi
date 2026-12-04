@@ -1,4 +1,4 @@
-import type { Actor, User } from "@aruvi/core/domain/User"
+import type { Actor, User } from "@aruvi/api/domain/User"
 import { Effect } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { AgentTokens } from "../AgentTokens.ts"

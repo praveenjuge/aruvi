@@ -1,4 +1,4 @@
-import { LibraryEvent } from "@aruvi/core/domain/Item"
+import { LibraryEvent } from "@aruvi/api/domain/Item"
 import { LibraryEvents } from "@aruvi/core/library/Events"
 import { Duration, Effect, Schedule, Schema, Stream } from "effect"
 import { Sse } from "effect/encoding"

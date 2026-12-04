@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import type { ItemDetail } from "../domain/Item.ts"
+import type { ItemDetail } from "@aruvi/api/domain/Item"
 import type { Library } from "../library/Library.ts"
 
 /** Roughly four characters per token, which is close for English prose. */

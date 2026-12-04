@@ -1,6 +1,6 @@
 import { Context } from "effect"
 import { HttpApiMiddleware } from "effect/http-api"
-import type { Actor, User } from "../domain/User.ts"
+import type { Actor, User } from "./domain/User.ts"
 import { Forbidden, Unauthorized } from "./Errors.ts"
 
 /** The signed-in user a request acts for, and who is acting. */

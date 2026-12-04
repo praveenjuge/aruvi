@@ -1,6 +1,6 @@
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { decodeRows } from "@aruvi/core/Database"
-import type { Actor, User } from "@aruvi/core/domain/User"
+import type { Actor, User } from "@aruvi/api/domain/User"
 import { Clock, Context, Effect, Layer, Ref, Schema } from "effect"
 import { SecureRandom, Signature } from "effect/crypto"
 import { Jwks, Jwt } from "effect/jose"

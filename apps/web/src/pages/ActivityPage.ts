@@ -1,4 +1,4 @@
-import type { ActivityEntry } from "@aruvi/core/domain/Item"
+import type { ActivityEntry } from "@aruvi/api/domain/Item"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Component, Head, UiSchema } from "effect/ui"

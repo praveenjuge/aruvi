@@ -2,7 +2,7 @@ import { Clock, Context, Effect, Layer, Option, Schema, Stream } from "effect"
 import { Tar } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 import { decodeRows } from "../Database.ts"
-import { ItemState, ItemType } from "../domain/Item.ts"
+import { ItemState, ItemType } from "@aruvi/api/domain/Item"
 import { FileStorage, StorageBackend } from "../files/FileStorage.ts"
 import { extensionFor } from "../files/FileTypes.ts"
 

@@ -1,14 +1,16 @@
 # Aruvi
 
 Self-hosted bookmarking app where people and AI agents share one library. One Bun
-process, one SQLite file. The build plan lives in `docs/content/` and the README.
+process, one SQLite file. The build plan lives in `apps/docs/content/` and the README.
 
 ## Layout
 
 - `apps/server`: Effect `HttpApi` on Bun, MCP server, Better Auth, job worker. Serves the web build.
-- `apps/web`: Effect UI single-page app and CSS tokens.
-- `packages/core`: Schema models, the HttpApi definition, services that write SQL directly, extraction, search, AI.
-- `e2e`: Playwright tests. `docs`: Blume docs site.
+- `apps/web`: Effect UI single-page app and CSS tokens. Imports `packages/api` only, never `packages/core`.
+- `apps/docs`: Blume docs site.
+- `packages/api`: the HttpApi definition, domain schemas and URL helpers. Browser-safe, no Bun or Node.
+- `packages/core`: services that write SQL directly, extraction, search, AI, jobs.
+- `e2e`: Playwright tests and their config, as their own workspace.
 
 REST and MCP are thin adapters over the services in `packages/core`. Write a feature once there.
 
@@ -17,7 +19,7 @@ REST and MCP are thin adapters over the services in `packages/core`. Write a fea
 - `bun install`
 - `bun run dev`: server with the web app on http://localhost:4100
 - `bun run test`: Vitest under Bun (`bun --bun vitest run`), so tests use `bun:sqlite`
-- `bun run test:e2e`: Playwright against a built server
+- `bun run test:e2e`: Playwright against a built server (runs in `e2e/`)
 - `bun run typecheck`
 - `bun run build`: web bundle plus the compiled server binary in `dist/`
 

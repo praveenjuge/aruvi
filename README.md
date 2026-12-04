@@ -4,7 +4,7 @@ Aruvi (அருவி, "waterfall") is a self-hosted bookmarking app where you 
 
 One program, one SQLite file, no telemetry. MIT licensed.
 
-![The library in a grid, with folders and tags in the sidebar](docs/public/screenshots/library.png)
+![The library in a grid, with folders and tags in the sidebar](apps/docs/public/screenshots/library.png)
 
 ## Features
 
@@ -18,8 +18,8 @@ One program, one SQLite file, no telemetry. MIT licensed.
 
 | | |
 | --- | --- |
-| ![A note with its Markdown rendered beside it](docs/public/screenshots/note.png) | ![The command palette searching for "design"](docs/public/screenshots/command-palette.png) |
-| ![The library in the dark theme](docs/public/screenshots/library-dark.png) | ![The activity log in the dark theme](docs/public/screenshots/activity-dark.png) |
+| ![A note with its Markdown rendered beside it](apps/docs/public/screenshots/note.png) | ![The command palette searching for "design"](apps/docs/public/screenshots/command-palette.png) |
+| ![The library in the dark theme](apps/docs/public/screenshots/library-dark.png) | ![The activity log in the dark theme](apps/docs/public/screenshots/activity-dark.png) |
 
 ## Run it
 

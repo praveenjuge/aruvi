@@ -1,8 +1,8 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
-import { AiSetupInput, InstanceAi } from "../domain/AiSettings.ts"
-import { User } from "../domain/User.ts"
-import { InstanceSettingsData } from "../domain/InstanceSettings.ts"
+import { AiSetupInput, InstanceAi } from "./domain/AiSettings.ts"
+import { User } from "./domain/User.ts"
+import { InstanceSettingsData } from "./domain/InstanceSettings.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
 

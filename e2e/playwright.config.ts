@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test"
 const port = 4110
 
 export default defineConfig({
-  testDir: "e2e",
+  testDir: ".",
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
@@ -18,7 +18,7 @@ export default defineConfig({
     { name: "phone", use: { ...devices["Pixel 7"] }, testMatch: /phone\.spec\.ts/ }
   ],
   webServer: {
-    command: `bun e2e/server.ts`,
+    command: `bun server.ts`,
     url: `http://localhost:${port}/api/v1/session`,
     reuseExistingServer: false,
     env: { PORT: String(port), ARUVI_PUBLIC_URL: `http://localhost:${port}` },

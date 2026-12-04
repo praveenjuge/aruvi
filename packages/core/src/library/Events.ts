@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, PubSub, Stream } from "effect"
-import type { LibraryEvent } from "../domain/Item.ts"
+import type { LibraryEvent } from "@aruvi/api/domain/Item"
 
 interface Envelope {
   readonly userId: string

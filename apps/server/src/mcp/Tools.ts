@@ -1,6 +1,6 @@
-import { CurrentUser } from "@aruvi/core/api/Authorization"
+import { CurrentUser } from "@aruvi/api/Authorization"
 import { buildContextPack, UNTRUSTED_NOTICE } from "@aruvi/core/agents/ContextPack"
-import type { Folder, Item, ItemDetail } from "@aruvi/core/domain/Item"
+import type { Folder, Item, ItemDetail } from "@aruvi/api/domain/Item"
 import { type Caller, Library } from "@aruvi/core/library/Library"
 import { Effect, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"

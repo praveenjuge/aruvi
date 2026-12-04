@@ -1,5 +1,5 @@
-import type { User } from "@aruvi/core/domain/User"
-import { looksLikeUrl } from "@aruvi/core/library/urls"
+import type { User } from "@aruvi/api/domain/User"
+import { looksLikeUrl } from "@aruvi/api/urls"
 import { Layer, Schema, Stream } from "effect"
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
@@ -244,5 +244,3 @@ export const Workspace = Html.component({
     )
   )
 )
-
-export type WorkspaceUser = User

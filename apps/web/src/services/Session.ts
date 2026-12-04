@@ -1,4 +1,4 @@
-import { SessionInfo } from "@aruvi/core/api/SessionApi"
+import { SessionInfo } from "@aruvi/api/SessionApi"
 import { Effect } from "effect"
 import { Query } from "effect/ui"
 import { ApiClient, Keys } from "./ApiClient.ts"

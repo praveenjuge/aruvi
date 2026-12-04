@@ -1,6 +1,6 @@
 import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { UserSettingsData, type UserSettingsPatch } from "./domain/UserSettings.ts"
+import { UserSettingsData, type UserSettingsPatch } from "@aruvi/api/domain/UserSettings"
 
 const defaults: UserSettingsData = { theme: "system", views: {} }
 

@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { Multipart } from "effect/http"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
-import { ActivityEntry, ChangeResult, Folder, Item, ItemDetail, ItemPage, ItemState, TagSummary } from "../domain/Item.ts"
+import { ActivityEntry, ChangeResult, Folder, Item, ItemDetail, ItemPage, ItemState, TagSummary } from "./domain/Item.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Conflict, NotFound } from "./Errors.ts"
 

@@ -1,4 +1,4 @@
-import type { Folder, TagSummary } from "@aruvi/core/domain/Item"
+import type { Folder, TagSummary } from "@aruvi/api/domain/Item"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"

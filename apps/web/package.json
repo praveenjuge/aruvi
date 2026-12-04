@@ -6,7 +6,7 @@
     "build": "bun run build.ts"
   },
   "dependencies": {
-    "@aruvi/core": "workspace:*",
+    "@aruvi/api": "workspace:*",
     "@better-auth/oauth-provider": "1.7.29",
     "@better-auth/passkey": "1.7.29",
     "better-auth": "1.7.29",

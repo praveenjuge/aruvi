@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { decodeRows } from "../Database.ts"
-import { FetchStatus, type Item, ItemSource, ItemState, type ItemTag, ItemType, TagOrigin } from "../domain/Item.ts"
+import { FetchStatus, type Item, ItemSource, ItemState, type ItemTag, ItemType, TagOrigin } from "@aruvi/api/domain/Item"
 
 const NullableString = Schema.NullOr(Schema.String)
 const NullableNumber = Schema.NullOr(Schema.Finite)

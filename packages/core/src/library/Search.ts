@@ -1,7 +1,7 @@
 import { Effect } from "effect"
 import { SqlClient, type Statement } from "effect/sql"
-import type { ItemPage } from "../domain/Item.ts"
-import { parseSearch, type SearchFilters } from "../domain/SearchQuery.ts"
+import type { ItemPage } from "@aruvi/api/domain/Item"
+import { parseSearch, type SearchFilters } from "@aruvi/api/domain/SearchQuery"
 import { nearestItems } from "../ai/Vectors.ts"
 import { decodeItemRows, hydrateItems, itemColumnsSql, itemJoinsSql } from "./Rows.ts"
 

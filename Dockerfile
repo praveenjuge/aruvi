@@ -4,9 +4,11 @@ WORKDIR /src
 COPY package.json bun.lock ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
+COPY packages/api/package.json packages/api/
 COPY packages/core/package.json packages/core/
-COPY docs/package.json docs/
-RUN bun install --frozen-lockfile --filter '@aruvi/server' --filter '@aruvi/web' --filter '@aruvi/core'
+COPY apps/docs/package.json apps/docs/
+COPY e2e/package.json e2e/
+RUN bun install --frozen-lockfile --filter '@aruvi/server' --filter '@aruvi/web' --filter '@aruvi/core' --filter '@aruvi/api'
 COPY . .
 ARG TARGETARCH
 ARG ARUVI_VERSION=dev

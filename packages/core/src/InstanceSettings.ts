@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { AppConfig } from "./AppConfig.ts"
-import { InstanceSettingsData, type InstanceSettingsPatch } from "./domain/InstanceSettings.ts"
+import { InstanceSettingsData, type InstanceSettingsPatch } from "@aruvi/api/domain/InstanceSettings"
 
 export { InstanceSettingsData, type InstanceSettingsPatch }
 

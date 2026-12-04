@@ -1,6 +1,6 @@
-import { BulkPayload, UpdateItemPayload } from "@aruvi/core/api/LibraryApi"
-import { UserSettingsPatch } from "@aruvi/core/domain/UserSettings"
-import { Effect, Layer, Schema } from "effect"
+import { BulkPayload, UpdateItemPayload } from "@aruvi/api/LibraryApi"
+import { UserSettingsPatch } from "@aruvi/api/domain/UserSettings"
+import { Effect, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { Command } from "effect/ui"
 import { ApiClient, Keys } from "./ApiClient.ts"
@@ -162,18 +162,6 @@ export class DeleteFolder extends Command.Service<DeleteFolder>()("aruvi/DeleteF
   }))
 }
 
-export class PromoteTag extends Command.Service<PromoteTag>()("aruvi/PromoteTag", {
-  args: { name: Schema.String },
-  success: Schema.Boolean
-}) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const api = yield* ApiClient
-    const changes = yield* ChangeLog
-    return ({ name }) =>
-      changes.run(api.tags.promote({ payload: { name } }), { keys: itemKeys, change: (r) => r }).pipe(Effect.map((r) => r !== undefined))
-  }))
-}
-
 export class UndoChange extends Command.Service<UndoChange>()("aruvi/UndoChange", {
   args: { activityId: Schema.String }
 }) {
@@ -246,23 +234,3 @@ export class UpdateSettings extends Command.Service<UpdateSettings>()("aruvi/Upd
       )
   }))
 }
-
-/** Every shared Command, for components that use several. */
-export const CommandsLive = Layer.mergeAll(
-  SaveLink.layer,
-  SaveNote.layer,
-  UpdateItem.layer,
-  UpdateItems.layer,
-  TrashItems.layer,
-  RestoreItems.layer,
-  DeleteForever.layer,
-  EmptyTrash.layer,
-  CreateFolder.layer,
-  UpdateFolder.layer,
-  DeleteFolder.layer,
-  PromoteTag.layer,
-  UndoChange.layer,
-  UndoLast.layer,
-  UpdateSettings.layer,
-  UploadFiles.layer
-)

@@ -1,4 +1,4 @@
-import type { SessionInfo } from "@aruvi/core/api/SessionApi"
+import type { SessionInfo } from "@aruvi/api/SessionApi"
 import { Effect, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"

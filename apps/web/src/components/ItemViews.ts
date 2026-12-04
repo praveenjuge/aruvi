@@ -1,4 +1,4 @@
-import type { Item } from "@aruvi/core/domain/Item"
+import type { Item } from "@aruvi/api/domain/Item"
 import type { Html } from "effect/ui/html"
 import { AppRoute } from "../routes.ts"
 import { strings } from "../strings.ts"

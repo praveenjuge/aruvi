@@ -14,7 +14,7 @@ const square = svg.replace(/rx="8"/, 'rx="0"')
 
 const renders: Array<{ out: string; width: number; height: number; html: string }> = [
   { out: "apps/web/src/apple-touch-icon.png", width: 180, height: 180, html: square },
-  { out: "docs/public/apple-touch-icon.png", width: 180, height: 180, html: square },
+  { out: "apps/docs/public/apple-touch-icon.png", width: 180, height: 180, html: square },
   {
     out: "brand/social-preview.png",
     width: 1280,

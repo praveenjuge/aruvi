@@ -7,7 +7,7 @@ import {
   ChatProvider,
   defaultAiJobs,
   EmbeddingProvider
-} from "../domain/AiSettings.ts"
+} from "@aruvi/api/domain/AiSettings"
 import { Secrets } from "../Secrets.ts"
 
 const StoredEmbedding = Schema.Struct({

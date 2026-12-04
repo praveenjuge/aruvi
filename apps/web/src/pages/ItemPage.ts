@@ -1,4 +1,4 @@
-import type { Folder, ItemDetail } from "@aruvi/core/domain/Item"
+import type { Folder, ItemDetail } from "@aruvi/api/domain/Item"
 import { Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"

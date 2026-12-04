@@ -1,4 +1,4 @@
-import { Api } from "@aruvi/core/api/Api"
+import { Api } from "@aruvi/api/Api"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { Effect } from "effect"
 import { HttpServerRequest } from "effect/http"

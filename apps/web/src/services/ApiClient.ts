@@ -1,4 +1,4 @@
-import { Api } from "@aruvi/core/api/Api"
+import { Api } from "@aruvi/api/Api"
 import { Context, Effect, Layer } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"

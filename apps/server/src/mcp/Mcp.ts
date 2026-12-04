@@ -1,4 +1,4 @@
-import { CurrentUser } from "@aruvi/core/api/Authorization"
+import { CurrentUser } from "@aruvi/api/Authorization"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { Effect, Layer } from "effect"
 import { McpProtocol, McpServer } from "effect/ai"

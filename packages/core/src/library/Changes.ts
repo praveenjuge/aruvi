@@ -1,7 +1,7 @@
 import { Clock, Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { decodeRows, newId } from "../Database.ts"
-import { TagOrigin } from "../domain/Item.ts"
+import { TagOrigin } from "@aruvi/api/domain/Item"
 
 /** Item columns a change may write. */
 export const ItemColumns = [

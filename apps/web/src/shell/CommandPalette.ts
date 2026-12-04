@@ -1,5 +1,5 @@
-import type { Folder, TagSummary } from "@aruvi/core/domain/Item"
-import { looksLikeUrl } from "@aruvi/core/library/urls"
+import type { Folder, TagSummary } from "@aruvi/api/domain/Item"
+import { looksLikeUrl } from "@aruvi/api/urls"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"

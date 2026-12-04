@@ -1,5 +1,5 @@
-import type { Item } from "@aruvi/core/domain/Item"
-import { parseSearch, removeFilter, setFilter } from "@aruvi/core/domain/SearchQuery"
+import type { Item } from "@aruvi/api/domain/Item"
+import { parseSearch, removeFilter, setFilter } from "@aruvi/api/domain/SearchQuery"
 import { ByteSize, Effect, Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema, type View } from "effect/ui"

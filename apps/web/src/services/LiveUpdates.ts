@@ -1,4 +1,4 @@
-import { LibraryEvent } from "@aruvi/core/domain/Item"
+import { LibraryEvent } from "@aruvi/api/domain/Item"
 import { Effect, Layer, Option, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { Keys } from "./ApiClient.ts"

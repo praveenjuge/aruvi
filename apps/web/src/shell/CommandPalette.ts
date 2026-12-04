@@ -198,8 +198,7 @@ export const CommandPalette = Html.component({
                           )
                         )
                       )
-                    ),
-                    h.p.class("palette-hint").children(t.hint)
+                    )
                   )
               })
             )

@@ -29,7 +29,7 @@ test("a script signs in with the device flow and shows up as a connected agent",
   const agents = page.locator("section[aria-labelledby='agents-title']")
   await expect(agents).toContainText("Aruvi CLI")
   await agents.getByRole("button", { name: "Disconnect Aruvi CLI" }).click()
-  await expect(agents).toContainText("No agents yet.")
+  await expect(agents).toContainText("None yet")
   const after = await request.get("/api/v1/items", { headers: { authorization: `Bearer ${access_token}` } })
   expect(after.status()).toBe(401)
 })

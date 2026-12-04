@@ -1,6 +1,7 @@
 import { Effect, Layer, Schema } from "effect"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { logo } from "../components/Logo.ts"
 import { AuthClient } from "../services/AuthClient.ts"
 import { strings } from "../strings.ts"
 
@@ -87,7 +88,7 @@ export const ConsentPage = Html.component({
     const busy = h.isRunning(Decide)
     return h.main.class("centered-page").id("main").children(
       h.div.class("auth-card", "consent").children(
-        h.span.class("wordmark").children(strings.appName),
+        logo(h),
         model.info === null
           ? model.error === null
             ? h.p.class("muted").attr("aria-busy", "true").children(strings.loading)

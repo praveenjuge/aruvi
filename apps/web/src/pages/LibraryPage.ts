@@ -259,7 +259,7 @@ export const LibraryPage = Html.component({
       },
       view: (drop) => drop.root(h.section.class("library").attr("aria-labelledby", "library-title")).children(
       h.div.class("drop-hint").attr("aria-hidden", "true").children(icon(h, "upload"), t.dropHere),
-      toolbar(h, route, folders, q, mode, canUpload ? drop.trigger(h.button.class("button", "small").attrs({ "aria-label": strings.upload.label, title: strings.upload.label })).children(icon(h, "upload"), strings.upload.button) : null),
+      toolbar(h, route, folders, q, mode, canUpload ? drop.trigger(h.button.class("button", "small")).children(icon(h, "upload"), strings.upload.button) : null),
       typeFilters(h, q),
       filterChips(h, q),
       model.selected.length > 0 && bulkBar(h, route, model.selected.length),
@@ -342,10 +342,10 @@ const typeFilters = (h: H, q: string) => {
   const only = current.length === 1 ? current[0] : undefined
   const button = (type: "link" | "note" | "image" | "pdf" | null, label: string) => {
     const active = type === null ? current.length === 0 : only === type
-    return h.button.key(type ?? "all").class("filter-chip").attrs({ type: "button", "aria-pressed": `${active}` })
+    return h.button.key(type ?? "all").class("tab").attrs({ type: "button", "aria-pressed": `${active}` })
       .on("click", LibraryMessage.ClickedTypeFilter({ type: active && type !== null ? null : type })).children(label)
   }
-  return h.div.class("type-filters").attrs({ role: "group", "aria-label": t.filterByType }).children(
+  return h.div.class("segmented", "type-filters").attrs({ role: "group", "aria-label": t.filterByType }).children(
     button(null, t.allTypes),
     button("link", t.typesPlural.link),
     button("note", t.typesPlural.note),
@@ -367,11 +367,11 @@ const filterChips = (h: H, q: string) => {
   if (after !== undefined) chips.push(["after", after])
   if (filters.state !== undefined) chips.push(["is", filters.state])
   if (chips.length === 0) return null
-  return h.ul.class("chips").attr("aria-label", "Filters").children(
+  return h.ul.class("tag-list").attr("aria-label", "Filters").children(
     chips.map(([key, value]) =>
-      h.li.key(`${key}:${value}`).class("chip").children(
+      h.li.key(`${key}:${value}`).class("tag").children(
         h.span(`${key}: ${value}`),
-        h.button.class("chip-remove").attrs({ type: "button", "aria-label": `Remove ${key} ${value}` })
+        h.button.class("tag-remove").attrs({ type: "button", "aria-label": `Remove ${key} ${value}` })
           .on("click", LibraryMessage.ClickedRemoveFilter({ key, value })).children(icon(h, "x"))
       )
     )
@@ -407,9 +407,11 @@ const emptyState = (h: H, route: LibraryRoute, q: string) => {
     case "Trash":
       return h.p.class("empty").children(t.emptyTrash)
     case "Library":
-      return h.div.class("first-run").children(
+      // The palette saves a pasted link, writes a note or uploads, so one button covers a first save.
+      return h.div.class("empty").children(
         h.h2(t.empty.title),
-        h.ol(t.empty.tips.map((tip, i) => h.li.key(String(i)).children(tip)))
+        h.button.class("button", "primary").attr("type", "button").on("click", LibraryMessage.PressedPalette({ mode: "all" }))
+          .children(icon(h, "plus"), t.empty.action)
       )
   }
 }

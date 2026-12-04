@@ -1,12 +1,12 @@
 import type { Folder, ItemDetail } from "@aruvi/core/domain/Item"
-import { Effect, Layer, Option, Schema } from "effect"
+import { Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard } from "effect/ui/html"
 import { icon } from "../components/Icons.ts"
-import { fileUrl, itemTitle, siteOf, typeIcon } from "../components/ItemViews.ts"
+import { fileUrl, itemTitle } from "../components/ItemViews.ts"
 import { markdownView } from "../components/MarkdownView.ts"
-import { exactTime, timeView } from "../components/Time.ts"
+import { exactTime } from "../components/Time.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
@@ -130,13 +130,11 @@ export const ItemPage = Html.component({
 type H = Html.H<ItemMessage>
 
 const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<Folder>, editing: boolean) => {
-  const site = siteOf(item)
   return h.div.class("item-layout").children(
     h.nav.class("item-nav").children(
       h.a.class("button", "quiet", "small").attr("href", AppRoute.Library.href()).children(icon(h, "arrowLeft"), strings.library.everything)
     ),
     h.header.class("item-header").children(
-      h.p.class("eyebrow").children(icon(h, typeIcon[item.type]), strings.library.types[item.type], site !== null && ` · ${site}`),
       model.title === null
         ? h.div.class("title-row").children(
           h.h1.class("item-title").children(itemTitle(item)),
@@ -151,12 +149,8 @@ const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<F
           h.button.class("button", "primary", "small").attr("type", "submit").children(t.save),
           h.button.class("button", "quiet", "small").attr("type", "button").on("click", ItemMessage.CancelledTitle()).children(t.cancel)
         ),
-      h.p.class("meta").children(
-        t.saved, " ", timeView(h, item.savedAt),
-        item.wordCount !== null && item.wordCount > 0 && ` · ${t.words(item.wordCount)}`,
-        item.state === "archived" && ` · ${t.archived}`,
-        item.state === "trashed" && item.trashedAt !== null && ` · ${t.inTrash(exactTime(item.trashedAt))}`
-      ),
+      item.state === "archived" && h.p.class("meta").children(t.archived),
+      item.state === "trashed" && item.trashedAt !== null && h.p.class("meta").children(t.inTrash(exactTime(item.trashedAt))),
       actions(h, item, folders)
     ),
     item.fetchStatus === "failed" && h.p.class("notice").attr("role", "status").children(`${t.fetchFailed} ${item.fetchError ?? ""}`),
@@ -175,7 +169,6 @@ const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<F
     tagsSection(h, item, model),
     noteSection(h, item, model, editing),
     item.type === "link" && item.content !== null && item.content !== "" && h.section.class("reader").attr("aria-label", t.reader).children(
-      h.h2.class("section-title").children(t.reader),
       markdownView(h, item.content)
     )
   )
@@ -224,50 +217,33 @@ export const folderOptions = (folders: ReadonlyArray<Folder>) => {
   return out
 }
 
-const tagsSection = (h: H, item: ItemDetail, model: Model) => {
-  const mine = item.tags.filter((tag) => tag.addedBy === "person")
-  const ai = item.tags.filter((tag) => tag.addedBy === "ai")
-  return h.section.class("tags-section").attr("aria-labelledby", "tags-title").children(
-    h.h2.class("section-title").id("tags-title").children(strings.library.yourTags),
-    h.ul.class("tag-list", "editable").children(
-      mine.map((tag) =>
-        h.li.key(tag.name).class("tag", "tag-person").children(
-          h.a.attr("href", AppRoute.Library.href({ search: { q: `tag:${tag.name}` } })).children(tag.name),
-          h.button.class("chip-remove").attrs({ type: "button", "aria-label": t.removeTag(tag.name) })
-            .on("click", ItemMessage.ClickedRemoveTag({ name: tag.name })).children(icon(h, "x"))
-        )
-      ),
-      h.li.class("tag-add").children(
-        h.form.on("submit", ItemMessage.SubmittedTag()).children(
-          h.label.class("visually-hidden").attr("for", "tag-input").children(t.addTag),
-          h.input.class("input", "tag-input").id("tag-input").attrs({ placeholder: t.addTag, autocomplete: "off" })
-            .value(model.tagInput).on("input", ({ value }) => ItemMessage.UpdatedTagInput({ value }))
-        )
+/** Your tags and AI's in one row. AI's carry a sparkle and can be kept as yours. */
+const tagsSection = (h: H, item: ItemDetail, model: Model) =>
+  h.ul.class("tag-list", "editable").attr("aria-label", strings.library.tags).children(
+    item.tags.map((tag) =>
+      h.li.key(tag.name).class("tag", tag.addedBy === "ai" ? "tag-ai" : "tag-person").children(
+        tag.addedBy === "ai" && icon(h, "sparkles"),
+        h.a.attr("href", AppRoute.Library.href({ search: { q: `tag:${tag.name}` } })).children(tag.name),
+        tag.addedBy === "ai" && h.button.class("tag-remove").attrs({ type: "button", "aria-label": t.keepTag(tag.name), title: t.keepTag(tag.name) })
+          .on("click", ItemMessage.ClickedKeepTag({ name: tag.name })).children(icon(h, "check")),
+        h.button.class("tag-remove").attrs({ type: "button", "aria-label": t.removeTag(tag.name) })
+          .on("click", ItemMessage.ClickedRemoveTag({ name: tag.name })).children(icon(h, "x"))
       )
     ),
-    ai.length > 0 && [
-      h.h3.class("section-subtitle").children(icon(h, "sparkles"), strings.library.aiTags),
-      h.ul.class("tag-list").children(
-        ai.map((tag) =>
-          h.li.key(tag.name).class("tag", "tag-ai").children(
-            h.span(tag.name),
-            h.button.class("chip-action").attrs({ type: "button", "aria-label": t.keepTag(tag.name), title: t.keepTag(tag.name) })
-              .on("click", ItemMessage.ClickedKeepTag({ name: tag.name })).children(icon(h, "check")),
-            h.button.class("chip-remove").attrs({ type: "button", "aria-label": t.removeTag(tag.name) })
-              .on("click", ItemMessage.ClickedRemoveTag({ name: tag.name })).children(icon(h, "x"))
-          )
-        )
+    h.li.class("tag-add").children(
+      h.form.on("submit", ItemMessage.SubmittedTag()).children(
+        h.label.class("visually-hidden").attr("for", "tag-input").children(t.addTag),
+        h.input.class("input", "tag-input").id("tag-input").attrs({ placeholder: t.addTag, autocomplete: "off" })
+          .value(model.tagInput).on("input", ({ value }) => ItemMessage.UpdatedTagInput({ value }))
       )
-    ]
+    )
   )
-}
 
 const noteSection = (h: H, item: ItemDetail, model: Model, editing: boolean) => {
   const text = model.note ?? item.note
   const dirty = model.note !== null && model.note !== item.note
-  return h.section.class("note-section").attr("aria-labelledby", "note-title").children(
+  return h.section.class("note-section").attr("aria-label", t.note).children(
     h.div.class("section-head").children(
-      h.h2.class("section-title").id("note-title").children(item.type === "note" ? t.noteBody : t.note),
       h.div.class("segmented", "narrow").attrs({ role: "group", "aria-label": t.noteView }).children(
         h.button.class("tab").attrs({ type: "button", "aria-pressed": `${model.noteTab === "write"}` })
           .on("click", ItemMessage.ClickedNoteTab({ tab: "write" })).children(t.write),
@@ -292,8 +268,7 @@ const noteSection = (h: H, item: ItemDetail, model: Model, editing: boolean) => 
     ),
     dirty && h.div.class("note-actions").children(
       h.button.class("button", "primary", "small").attr("type", "button").on("click", ItemMessage.ClickedSaveNote()).children(t.saveNote),
-      h.button.class("button", "quiet", "small").attr("type", "button").on("click", ItemMessage.ClickedDiscardNote()).children(t.discard),
-      h.span.class("hint").children(t.saveHint)
+      h.button.class("button", "quiet", "small").attr("type", "button").on("click", ItemMessage.ClickedDiscardNote()).children(t.discard)
     )
   )
 }

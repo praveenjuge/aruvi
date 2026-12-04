@@ -93,7 +93,7 @@ export const AdminPage = Html.component({
   head: () => [Head.title(t.title)],
   view: (h, model) =>
     h.section.class("page", "settings").children(
-      h.header.class("page-header").children(h.h1(t.title), h.p.class("muted").children(t.intro)),
+      h.header.class("page-header").children(h.h1(t.title)),
       AsyncResult.match(h.queries.settings, {
         onInitial: () => h.p.class("muted").children(strings.loading),
         onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
@@ -104,19 +104,19 @@ export const AdminPage = Html.component({
               h.input.attrs({ type: "checkbox", role: "switch" }).checked(value.signupEnabled && !value.signupForcedOff)
                 .disabled(value.signupForcedOff)
                 .on("change", ({ checked }) => AdminMessage.ToggledSignup({ on: checked })),
-              h.span(h.strong(t.signups), h.span.class("hint").children(value.signupForcedOff ? t.signupsForced : t.signupsHint))
+              // When the environment forces sign-ups off, the switch is locked and says why.
+              h.span(t.signups, value.signupForcedOff && h.span.class("muted").children(` · ${t.signupsForced}`))
             ),
             h.label.class("switch-row").children(
               h.input.attrs({ type: "checkbox", role: "switch" }).checked(value.allowPrivateNetworkFetch)
                 .on("change", ({ checked }) => AdminMessage.ToggledPrivateFetch({ on: checked })),
-              h.span(h.strong(t.privateFetch), h.span.class("hint").children(t.privateFetchHint))
+              h.span(t.privateFetch)
             )
           )
       }),
       AiSection(h, { props: { scope: "instance" } }),
       h.section.class("card-section").attr("aria-labelledby", "users-title").children(
         h.h2.id("users-title").children(t.users),
-        h.p.class("muted").children(t.usersIntro),
         AsyncResult.match(h.queries.users, {
           onInitial: () => h.p.class("muted").children(strings.loading),
           onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),

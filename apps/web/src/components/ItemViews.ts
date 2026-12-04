@@ -3,7 +3,6 @@ import type { Html } from "effect/ui/html"
 import { AppRoute } from "../routes.ts"
 import { strings } from "../strings.ts"
 import { icon, type IconName } from "./Icons.ts"
-import { timeView } from "./Time.ts"
 
 /** Where the browser loads an item's stored file from. */
 export const fileUrl = (fileId: string) => `/api/v1/files/${encodeURIComponent(fileId)}`
@@ -96,11 +95,9 @@ export const itemCard = <M>(h: Html.H<M>, item: Item) => {
       h.h3.class("card-title").children(
         h.a.attr("href", AppRoute.Item.href({ params: { id: item.id } })).children(itemTitle(item))
       ),
-      h.p.class("meta").children(
-        favicon(h, item),
-        h.span.class("site").children(site ?? strings.library.types[item.type]),
-        h.span.attr("aria-hidden", "true").children("·"),
-        timeView(h, item.savedAt),
+      // Where it's from, and only a status when something is happening or went wrong.
+      (site !== null || item.fetchStatus === "pending" || item.fetchStatus === "failed") && h.p.class("meta").children(
+        site !== null && [favicon(h, item), h.span.class("site").children(site)],
         status(h, item)
       ),
       tagList(h, item, 3)
@@ -120,10 +117,10 @@ export const itemRow = <M>(h: Html.H<M>, item: Item) => {
       ),
       h.p.class("meta").children(
         site !== null && h.span.class("site").children(site),
-        text !== "" && h.span.class("row-summary").children(text)
+        text !== "" && h.span.class("row-summary").children(text),
+        status(h, item)
       )
     ),
-    tagList(h, item, 3),
-    h.span.class("row-time").children(timeView(h, item.savedAt), status(h, item))
+    tagList(h, item, 3)
   )
 }

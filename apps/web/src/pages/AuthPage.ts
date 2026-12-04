@@ -1,6 +1,7 @@
 import { Effect, Layer, Schema } from "effect"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { logo } from "../components/Logo.ts"
 import { AppRoute } from "../routes.ts"
 import { AuthClient } from "../services/AuthClient.ts"
 import { Reactivity } from "effect/reactivity"
@@ -73,7 +74,7 @@ const field = (
     readonly type: string
     readonly value: string
     readonly autocomplete: string
-    readonly hint?: string
+    readonly minLength?: number
     readonly onInput: (value: string) => typeof AuthMessage.Type
   }
 ) =>
@@ -87,11 +88,10 @@ const field = (
         name: options.id,
         autocomplete: options.autocomplete,
         required: "",
-        ...(options.hint === undefined ? {} : { "aria-describedby": `${options.id}-hint` })
+        ...(options.minLength === undefined ? {} : { minlength: String(options.minLength) })
       })
       .value(options.value)
-      .on("input", ({ value }) => options.onInput(value)),
-    options.hint !== undefined && h.p.class("hint").id(`${options.id}-hint`).children(options.hint)
+      .on("input", ({ value }) => options.onInput(value))
   )
 
 export const AuthPage = Html.component({
@@ -128,15 +128,10 @@ export const AuthPage = Html.component({
     const signingUp = mode === "signUp"
     const busy = h.isRunning(SignIn) || h.isRunning(SignUp) || h.isRunning(SignInWithPasskey)
     const title = firstRun ? t.firstRunTitle : signingUp ? t.signUpTitle : t.signInTitle
-    const intro = firstRun ? t.firstRunIntro : signingUp ? t.signUpIntro : t.signInIntro
     const closed = signingUp && !signupOpen
     return h.main.class("centered-page").id("main").children(
       h.div.class("auth-card").children(
-        h.header(
-          h.span.class("wordmark").children(strings.appName),
-          h.h1(title),
-          h.p(intro)
-        ),
+        h.header(logo(h), h.h1(title)),
         closed
           ? h.p.class("notice").children(t.signupClosed)
           : h.form.attr("novalidate", "").on("submit", AuthMessage.SubmittedForm()).children(
@@ -162,7 +157,7 @@ export const AuthPage = Html.component({
               type: "password",
               value: model.password,
               autocomplete: signingUp ? "new-password" : "current-password",
-              ...(signingUp ? { hint: t.passwordHint } : {}),
+              ...(signingUp ? { minLength: 10 } : {}),
               onInput: (value) => AuthMessage.UpdatedPassword({ value })
             }),
             model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error),
@@ -170,13 +165,12 @@ export const AuthPage = Html.component({
               signingUp ? (busy ? t.signingUp : t.signUp) : (busy ? t.signingIn : t.signIn)
             )
           ),
-        !signingUp && h.div.class("divider").children(t.or),
         !signingUp && h.button.class("button", "block").attr("type", "button").disabled(busy)
           .on("click", AuthMessage.ClickedPasskey()).children(t.passkey),
-        !firstRun && h.p.class("alt").children(
+        !firstRun && (signingUp || signupOpen) && h.p.class("alt").children(
           signingUp
-            ? [t.haveAccount, " ", h.a.attr("href", AppRoute.SignIn.href()).children(t.signInInstead)]
-            : signupOpen && [t.noAccount, " ", h.a.attr("href", AppRoute.SignUp.href()).children(t.createOne)]
+            ? h.a.attr("href", AppRoute.SignIn.href()).children(t.signInInstead)
+            : h.a.attr("href", AppRoute.SignUp.href()).children(t.createOne)
         )
       )
     )

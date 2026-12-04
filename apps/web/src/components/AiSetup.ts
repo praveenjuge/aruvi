@@ -191,7 +191,6 @@ export const AiSection = Html.component({
     const failed = () => h.p.class("notice", "error").children(strings.errors.generic)
     return h.section.class("card-section").attr("aria-labelledby", `ai-${h.props.scope}-title`).children(
       h.h2.id(`ai-${h.props.scope}-title`).children(h.props.scope === "instance" ? t.instanceTitle : t.myTitle),
-      h.p.class("muted").children(h.props.scope === "instance" ? t.instanceIntro : t.myIntro),
       h.props.scope === "instance"
         ? AsyncResult.match(h.queries.instance, {
           onInitial: loading,
@@ -202,7 +201,7 @@ export const AiSection = Html.component({
           onInitial: loading,
           onFailure: failed,
           onSuccess: ({ value }) => [
-            value.own === null && model.form === null && h.p.children(value.usesDefault ? t.usingDefault : t.noDefault),
+            value.usesDefault && model.form === null && h.p.class("muted").children(t.usingDefault),
             ...body(value.own)
           ]
         })
@@ -239,7 +238,7 @@ const summaryView = (h: View, setup: typeof AiSetupSchema.Type | null, busy: boo
 
 const textField = (
   h: View,
-  options: { id: string; label: string; field: FieldName; value: string; placeholder?: string; type?: string; hint?: string }
+  options: { id: string; label: string; field: FieldName; value: string; placeholder?: string; type?: string }
 ) =>
   h.div.class("field").children(
     h.label.attr("for", options.id).children(options.label),
@@ -248,12 +247,10 @@ const textField = (
         type: options.type ?? "text",
         autocomplete: "off",
         spellcheck: "false",
-        ...(options.placeholder === undefined ? {} : { placeholder: options.placeholder }),
-        ...(options.hint === undefined ? {} : { "aria-describedby": `${options.id}-hint` })
+        ...(options.placeholder === undefined ? {} : { placeholder: options.placeholder })
       })
       .value(options.value)
-      .on("input", ({ value }) => AiMessage.UpdatedField({ field: options.field, value })),
-    options.hint !== undefined && h.p.class("hint").id(`${options.id}-hint`).children(options.hint)
+      .on("input", ({ value }) => AiMessage.UpdatedField({ field: options.field, value }))
   )
 
 const formView = (h: View, form: Form, scope: Scope, busy: boolean) => {
@@ -268,20 +265,21 @@ const formView = (h: View, form: Form, scope: Scope, busy: boolean) => {
         ))
     ),
     form.provider === "openai-compatible" &&
-      textField(h, { id: id("base-url"), label: t.baseUrl, field: "baseUrl", value: form.baseUrl, placeholder: "http://localhost:11434/v1", hint: t.baseUrlHint }),
-    textField(h, { id: id("chat-model"), label: t.chatModel, field: "chatModel", value: form.chatModel, hint: t.chatModelHint }),
+      textField(h, { id: id("base-url"), label: t.baseUrl, field: "baseUrl", value: form.baseUrl, placeholder: "http://localhost:11434/v1" }),
+    textField(h, { id: id("chat-model"), label: t.chatModel, field: "chatModel", value: form.chatModel }),
     textField(h, {
       id: id("api-key"),
       label: t.apiKey,
       field: "apiKey",
       type: "password",
       value: form.apiKey,
-      hint: form.hasApiKey ? t.keyKept : form.provider === "openai-compatible" ? t.keyOptional : t.keyHint
+      // A blank key keeps the saved one; the placeholder says when there is one.
+      ...(form.hasApiKey ? { placeholder: t.keySaved } : form.provider === "openai-compatible" ? { placeholder: t.optional } : {})
     }),
     h.label.class("switch-row").children(
       h.input.attrs({ type: "checkbox", role: "switch" }).checked(form.embedding)
         .on("change", ({ checked }) => AiMessage.ToggledEmbedding({ on: checked })),
-      h.span(h.strong(t.searchByMeaning), h.span.class("hint").children(form.provider === "anthropic" ? t.anthropicEmbeddings : t.embeddingsHint))
+      h.span(t.searchByMeaning)
     ),
     form.embedding && h.fieldset.class("stack", "nested").children(
       h.legend.class("visually-hidden").children(t.searchByMeaning),
@@ -302,7 +300,7 @@ const formView = (h: View, form: Form, scope: Scope, busy: boolean) => {
         field: "embeddingApiKey",
         type: "password",
         value: form.embeddingApiKey,
-        hint: form.embeddingHasApiKey ? t.keyKept : t.embeddingKeyHint
+        placeholder: form.embeddingHasApiKey ? t.keySaved : t.sameKey
       })
     ),
     h.div.class("row-actions").children(
@@ -319,7 +317,7 @@ const instanceExtras = (h: View, value: InstanceAi, busy: boolean) =>
       h.label.key(job).class("switch-row").children(
         h.input.attrs({ type: "checkbox", role: "switch" }).checked(value.jobs[job]).disabled(busy)
           .on("change", ({ checked }) => AiMessage.ToggledJob({ job, on: checked })),
-        h.span(h.strong(t.jobs[job].label), h.span.class("hint").children(t.jobs[job].hint))
+        h.span(t.jobs[job])
       )
     ),
     h.h3(t.usageTitle),

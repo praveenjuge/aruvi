@@ -71,7 +71,7 @@ test("an admin sets up AI, and new items get summaries, tags and search by meani
   await ai.getByLabel("Embedding model").fill("fake-embed")
   await ai.getByRole("button", { name: "Check and save" }).click()
   await expect(ai.getByText("fake-chat")).toBeVisible()
-  await expect(ai.getByRole("heading", { name: "What AI does" })).toBeVisible()
+  await expect(ai.getByRole("heading", { name: "Jobs" })).toBeVisible()
   await page.screenshot({ path: "test-results/ai-admin.png", fullPage: true })
 
   const saved = await page.request.post("/api/v1/items/notes", {

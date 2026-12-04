@@ -8,7 +8,7 @@ import { folderOptions } from "../pages/ItemPage.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
-import { CreateFolder, DeleteFolder, PromoteTag, UpdateFolder } from "../services/Commands.ts"
+import { CreateFolder, DeleteFolder, UpdateFolder } from "../services/Commands.ts"
 import { ListFolders, ListTags } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
@@ -36,7 +36,6 @@ const SidebarMessage = UiSchema.TaggedEnum({
   CancelledFolder: {},
   ClickedFolderMenu: { id: Schema.String },
   ClickedDeleteFolder: { id: Schema.String, current: Schema.Boolean },
-  ClickedKeepTag: { name: Schema.String },
   ClickedSignOut: {},
   ClickedLink: {},
   CreatedFolder: { id: Schema.NullOr(Schema.String) }
@@ -47,7 +46,7 @@ const SidebarModel = Schema.Struct({ editing: Editing, menuFor: Schema.NullOr(Sc
 
 export const Sidebar = Html.component({
   name: "Sidebar",
-  props: Schema.Struct({ route: AppRoute, userName: Schema.String, isAdmin: Schema.Boolean }),
+  props: Schema.Struct({ route: AppRoute, isAdmin: Schema.Boolean }),
   model: SidebarModel,
   message: SidebarMessage,
   events: SidebarEvents,
@@ -81,7 +80,6 @@ export const Sidebar = Html.component({
         const step = $.evolve({ menuFor: null }).run(DeleteFolder.make({ id }).pipe(Command.asNoop))
         return current ? step.run(AppNavigation.Library.push({ search: {} }).pipe(Command.asNoop)) : step
       },
-      ClickedKeepTag: ({ name }) => $.run(PromoteTag.make({ name }).pipe(Command.asNoop)),
       ClickedSignOut: () => $.emit(SidebarEvents.RequestedSignOut()),
       ClickedLink: () => $.emit(SidebarEvents.Navigated())
     }),
@@ -106,22 +104,20 @@ export const Sidebar = Html.component({
         model.editing._tag === "New" && model.editing.parentId === null && folderForm(h, model.editing.name, t.newFolder),
         folderTree(h, folders, route, model)
       ),
-      tagSection(h, s.yourTags, tags.filter((tag) => tag.personCount > 0), "person", q),
-      tagSection(h, s.aiTags, tags.filter((tag) => tag.aiCount > 0), "ai", q),
+      tagSection(h, tags, q),
       h.ul.class("nav-list", "nav-footer").children(
         navLink(h, AppRoute.Settings.href(), "settings", t.settings, route._tag === "Settings"),
         h.props.isAdmin && navLink(h, AppRoute.Admin.href(), "shield", t.admin, route._tag === "Admin"),
-        h.li.class("account").children(
-          h.span.class("account-name").children(h.props.userName),
-          h.button.class("icon-button").attrs({ type: "button", "aria-label": strings.auth.signOut, title: strings.auth.signOut })
-            .on("click", SidebarMessage.ClickedSignOut()).children(icon(h, "logOut"))
+        h.li(
+          h.button.class("nav-link").attr("type", "button").on("click", SidebarMessage.ClickedSignOut())
+            .children(icon(h, "logOut"), h.span(strings.auth.signOut))
         )
       )
     )
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(ListFolders.layer, ListTags.layer, CreateFolder.layer, UpdateFolder.layer, DeleteFolder.layer, PromoteTag.layer).pipe(
+    Layer.mergeAll(ListFolders.layer, ListTags.layer, CreateFolder.layer, UpdateFolder.layer, DeleteFolder.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )
@@ -162,8 +158,7 @@ const folderTree = (h: H, folders: ReadonlyArray<Folder>, route: typeof AppRoute
               ...(current ? { "aria-current": "page" } : {})
             }).on("click", SidebarMessage.ClickedLink()).children(
               icon(h, "folder"),
-              h.span.class("nav-label").children(folder.name),
-              folder.itemCount > 0 && h.span.class("count").children(String(folder.itemCount))
+              h.span.class("nav-label").children(folder.name)
             ),
             h.button.class("icon-button", "small", "row-menu").attrs({
               type: "button",
@@ -185,27 +180,22 @@ const folderTree = (h: H, folders: ReadonlyArray<Folder>, route: typeof AppRoute
   )
 }
 
-const tagSection = (h: H, title: string, tags: ReadonlyArray<TagSummary>, kind: "person" | "ai", q: string) =>
+/** Every tag in one list. A tag only AI has added shows a sparkle instead of `#`. */
+const tagSection = (h: H, tags: ReadonlyArray<TagSummary>, q: string) =>
   tags.length === 0
     ? null
     : h.div.class("nav-section").children(
-      h.div.class("nav-heading").children(h.h2(kind === "ai" ? [icon(h, "sparkles"), title] : title)),
-      h.ul.class("tag-nav").children(
+      h.div.class("nav-heading").children(h.h2(t.tags)),
+      h.ul.class("nav-list").children(
         tags.map((tag) =>
           h.li.key(tag.name).children(
-            h.a.class("nav-link", "tag-link").attrs({
+            h.a.class("nav-link").attrs({
               href: AppRoute.Library.href({ search: { q: `tag:${tag.name}` } }),
               ...(q === `tag:${tag.name}` ? { "aria-current": "page" } : {})
             }).on("click", SidebarMessage.ClickedLink()).children(
-              h.span.class("hash").attr("aria-hidden", "true").children("#"),
-              h.span.class("nav-label").children(tag.name),
-              h.span.class("count").children(String(kind === "ai" ? tag.aiCount : tag.personCount))
-            ),
-            kind === "ai" && h.button.class("icon-button", "small", "row-menu").attrs({
-              type: "button",
-              "aria-label": strings.item.keepTag(tag.name),
-              title: strings.item.keepTag(tag.name)
-            }).on("click", SidebarMessage.ClickedKeepTag({ name: tag.name })).children(icon(h, "check"))
+              tag.personCount > 0 ? icon(h, "hash") : icon(h, "sparkles"),
+              h.span.class("nav-label").children(tag.name)
+            )
           )
         )
       )

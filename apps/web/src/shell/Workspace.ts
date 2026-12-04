@@ -17,6 +17,7 @@ import { SaveLink, UndoChange, UndoLast, UploadFiles } from "../services/Command
 import { LiveUpdates } from "../services/LiveUpdates.ts"
 import { strings } from "../strings.ts"
 import { CommandPalette } from "./CommandPalette.ts"
+import { logo } from "../components/Logo.ts"
 import { Sidebar } from "./Sidebar.ts"
 
 const UserSchema = Schema.Struct({
@@ -115,19 +116,18 @@ const WorkspaceBody = Html.component({
       h.header.class("mobile-bar").children(
         h.button.class("icon-button").attrs({ type: "button", "aria-label": model.menuOpen ? strings.library.closeMenu : strings.library.menu, "aria-expanded": `${model.menuOpen}`, "aria-controls": "sidebar" })
           .on("click", BodyMessage.ClickedMenu()).children(icon(h, model.menuOpen ? "x" : "menu")),
-        h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(strings.appName),
+        h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), strings.appName),
         h.button.class("icon-button").attrs({ type: "button", "aria-label": strings.library.commandPalette })
           .on("click", BodyMessage.PressedPalette()).children(icon(h, "command"))
       ),
       h.aside.class("sidebar").id("sidebar").children(
         h.div.class("sidebar-top").children(
-          h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(strings.appName),
-          // The visible text is the name; the shortcut is announced from aria-keyshortcuts.
+          h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), strings.appName),
           h.button.class("palette-button").attrs({ type: "button", "aria-keyshortcuts": "Meta+K Control+K" })
-            .on("click", BodyMessage.PressedPalette()).children(icon(h, "search"), h.span(strings.palette.title), h.kbd.attr("aria-hidden", "true").children("⌘K"))
+            .on("click", BodyMessage.PressedPalette()).children(icon(h, "search"), h.span(strings.palette.title))
         ),
         Sidebar(h, {
-          props: { route, userName: h.props.user.name, isAdmin: h.props.user.role === "admin" },
+          props: { route, isAdmin: h.props.user.role === "admin" },
           onEmit: { RequestedSignOut: () => BodyMessage.RequestedSignOut(), Navigated: () => BodyMessage.ClosedMenu() }
         })
       ),
@@ -182,7 +182,6 @@ const page = (h: Html.H<BodyMessage>, route: typeof AppRoute.Type, user: typeof 
 const notFound = (h: Html.H<BodyMessage>) =>
   h.section.class("page").children(
     h.h1(strings.notFound.title),
-    h.p(strings.notFound.body),
     h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back)
   )
 

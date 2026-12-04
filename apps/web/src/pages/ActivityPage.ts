@@ -1,7 +1,7 @@
 import type { ActivityEntry } from "@aruvi/core/domain/Item"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, UiSchema } from "effect/ui"
+import { Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { icon } from "../components/Icons.ts"
 import { timeView } from "../components/Time.ts"
@@ -34,7 +34,7 @@ export const ActivityPage = Html.component({
   head: () => [Head.title(t.title)],
   view: (h) =>
     h.section.class("page").children(
-      h.header.class("page-header").children(h.h1(t.title), h.p.class("muted").children(t.intro)),
+      h.header.class("page-header").children(h.h1(t.title)),
       AsyncResult.match(h.queries.log, {
         onInitial: () => h.p.class("muted").children(strings.loading),
         onFailure: () => h.p.class("notice", "error").attr("role", "alert").children(strings.errors.generic),

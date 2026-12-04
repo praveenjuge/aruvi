@@ -20,7 +20,7 @@ const png = Buffer.from(
 test("uploads a PDF and an image, and finds the PDF by a phrase inside it", async ({ page }) => {
   await signUp(page, uniqueEmail("files"))
   const chooser = page.waitForEvent("filechooser")
-  await page.getByRole("button", { name: "Upload images or PDFs" }).click()
+  await page.getByRole("button", { name: "Upload", exact: true }).click()
   await (await chooser).setFiles([
     { name: "delta-notes.pdf", mimeType: "application/pdf", buffer: pdf },
     { name: "dot.png", mimeType: "image/png", buffer: png }
@@ -37,7 +37,7 @@ test("uploads a PDF and an image, and finds the PDF by a phrase inside it", asyn
 test("refuses files that aren't images or PDFs", async ({ page }) => {
   await signUp(page, uniqueEmail("files"))
   const chooser = page.waitForEvent("filechooser")
-  await page.getByRole("button", { name: "Upload images or PDFs" }).click()
+  await page.getByRole("button", { name: "Upload", exact: true }).click()
   await (await chooser).setFiles([{ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") }])
   await expect(page.locator(".toast").filter({ hasText: "Only images and PDFs" })).toBeVisible()
 })

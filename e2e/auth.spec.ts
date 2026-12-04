@@ -6,7 +6,7 @@ test.describe.configure({ mode: "serial" })
 test("first run creates the admin, then sign out and back in", async ({ page }) => {
   await page.setExtraHTTPHeaders({ "x-forwarded-for": "198.18.0.1" })
   await page.goto("/")
-  await expect(page.getByRole("heading", { name: "Welcome to Aruvi" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Create the admin account" })).toBeVisible()
   await page.getByLabel("Name").fill("Admin")
   await page.getByLabel("Email").fill("admin@aruvi.test")
   await page.getByLabel("Password").fill(password)

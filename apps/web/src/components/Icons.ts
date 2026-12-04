@@ -13,6 +13,7 @@ import Ellipsis from "vadivam/icons/ellipsis"
 import ExternalLink from "vadivam/icons/external-link"
 import File from "vadivam/icons/file"
 import FileText from "vadivam/icons/file-text"
+import Hash from "vadivam/icons/hash"
 import Folder from "vadivam/icons/folder"
 import FolderPlus from "vadivam/icons/folder-plus"
 import Image from "vadivam/icons/image"
@@ -65,6 +66,7 @@ export const icons = {
   file: File,
   fileText: FileText,
   folder: Folder,
+  hash: Hash,
   folderPlus: FolderPlus,
   image: Image,
   inbox: Inbox,

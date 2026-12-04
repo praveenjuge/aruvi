@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
-import { AiJobs, AiSetupInput, InstanceAi } from "../domain/AiSettings.ts"
+import { AiSetupInput, InstanceAi } from "../domain/AiSettings.ts"
 import { User } from "../domain/User.ts"
 import { InstanceSettingsData } from "../domain/InstanceSettings.ts"
 import { Authorization } from "./Authorization.ts"

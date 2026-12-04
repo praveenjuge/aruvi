@@ -1,0 +1,35 @@
+/**
+ * Renders the PNG icons and the social preview from brand/logo.svg.
+ *
+ *   bun run scripts/brand.ts
+ */
+import { chromium } from "@playwright/test"
+import * as NodeFs from "node:fs"
+import * as NodePath from "node:path"
+
+const root = NodePath.resolve(import.meta.dir, "..")
+const svg = NodeFs.readFileSync(NodePath.join(root, "brand/logo.svg"), "utf8")
+// A full-bleed square for platforms that round the corners themselves.
+const square = svg.replace(/rx="8"/, 'rx="0"')
+
+const renders: Array<{ out: string; width: number; height: number; html: string }> = [
+  { out: "apps/web/src/apple-touch-icon.png", width: 180, height: 180, html: square },
+  { out: "docs/public/apple-touch-icon.png", width: 180, height: 180, html: square },
+  {
+    out: "brand/social-preview.png",
+    width: 1280,
+    height: 640,
+    html: `<div style="display:flex;align-items:center;justify-content:center;gap:56px;width:100%;height:100%;background:#fbfbfa;font:700 128px/1 system-ui,-apple-system,sans-serif;letter-spacing:-0.03em;color:#1d1d1b"><div style="width:180px;height:180px">${svg}</div>Aruvi</div>`
+  }
+]
+
+const browser = await chromium.launch()
+for (const { out, width, height, html } of renders) {
+  const page = await browser.newPage({ viewport: { width, height } })
+  await page.setContent(`<style>*{margin:0}svg{display:block;width:100%;height:100%}</style><div style="width:${width}px;height:${height}px">${html}</div>`)
+  NodeFs.mkdirSync(NodePath.dirname(NodePath.join(root, out)), { recursive: true })
+  await page.screenshot({ path: NodePath.join(root, out) })
+  await page.close()
+}
+await browser.close()
+console.log("Rendered", renders.map((r) => r.out).join(", "))

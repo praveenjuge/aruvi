@@ -4,9 +4,11 @@
   "type": "module",
   "scripts": {
     "dev": "blume dev",
-    "build": "blume build"
+    "build": "blume build",
+    "deploy": "blume build && cf deploy dist"
   },
   "devDependencies": {
-    "blume": "2.2.7"
+    "blume": "2.2.7",
+    "cf": "1.0.0-rc.7"
   }
 }

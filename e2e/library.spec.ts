@@ -30,10 +30,10 @@ test("a note is saved, edited, tagged, searched and found", async ({ page }) => 
   await page.getByLabel("Search your library").fill("coracle")
   await expect(page.locator(".item h3")).toHaveText(["Waterfall trip"])
   await page.getByLabel("Search your library").fill("tag:trips")
-  await expect(page.locator(".chip")).toContainText("tag: trips")
+  await expect(page.getByRole("list", { name: "Filters" })).toContainText("tag: trips")
   await expect(page.locator(".item h3")).toHaveText(["Waterfall trip"])
   await page.getByLabel("Search your library").fill("tag:nothing")
-  await expect(page.getByText("Nothing matches that search.")).toBeVisible()
+  await expect(page.getByText("No matches")).toBeVisible()
 })
 
 test("folders, moving with the keyboard, trash and undo", async ({ page }) => {
@@ -57,7 +57,7 @@ test("folders, moving with the keyboard, trash and undo", async ({ page }) => {
   await page.keyboard.press("m")
   await page.getByRole("dialog", { name: "Commands" }).getByRole("combobox").fill("pla")
   await page.keyboard.press("Enter")
-  await expect(page.getByRole("link", { name: /Plans\s*1/ })).toBeVisible()
+  await expect(page.locator(".toast").filter({ hasText: "Moved" })).toBeVisible()
 
   await page.keyboard.press("j")
   await expect(page.locator(".item[data-focused='true'] h3")).toHaveText("First")

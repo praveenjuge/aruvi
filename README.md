@@ -4,13 +4,13 @@ Aruvi (அருவி, "waterfall") is a self-hosted bookmarking app where you 
 
 One program, one SQLite file, no telemetry. MIT licensed.
 
-![The library in a grid, with folders and tags in the sidebar](docs/screenshots/library.png)
+![The library in a grid, with folders and tags in the sidebar](docs/public/screenshots/library.png)
 
 ## Features
 
 - **Save anything.** Paste a link anywhere, drop in images and PDFs, or write a Markdown note. Aruvi reads each page and keeps its clean text.
 - **Find it again.** Search every word, with filters like `tag:design type:pdf folder:work before:2026-06`. ⌘K opens a command palette for everything.
-- **Organize.** Nested folders, your own tags, and tags by AI kept apart from yours. Keyboard shortcuts for all of it.
+- **Organize.** Nested folders and tags, with tags added by AI marked so you can keep or drop them. Keyboard shortcuts for all of it.
 - **Agents as first-class users.** An MCP server at `/mcp` with OAuth sign-in, a REST API with OpenAPI docs, and a device flow for scripts. Every change an agent makes shows in your activity log with its reason, and you can undo it.
 - **Optional AI.** Summaries, tags, image captions and search by meaning, with OpenAI, Anthropic or any OpenAI-compatible server such as Ollama. Off until you set it up.
 - **Yours to keep.** Export as Markdown with your original files, or as a bookmarks file. Delete your account and everything goes with it.
@@ -18,8 +18,8 @@ One program, one SQLite file, no telemetry. MIT licensed.
 
 | | |
 | --- | --- |
-| ![A note with its Markdown rendered beside it](docs/screenshots/note.png) | ![The command palette searching for "design"](docs/screenshots/command-palette.png) |
-| ![The library in the dark theme](docs/screenshots/library-dark.png) | ![The activity log in the dark theme](docs/screenshots/activity-dark.png) |
+| ![A note with its Markdown rendered beside it](docs/public/screenshots/note.png) | ![The command palette searching for "design"](docs/public/screenshots/command-palette.png) |
+| ![The library in the dark theme](docs/public/screenshots/library-dark.png) | ![The activity log in the dark theme](docs/public/screenshots/activity-dark.png) |
 
 ## Run it
 

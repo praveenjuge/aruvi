@@ -10,6 +10,8 @@ import { icon } from "./Icons.ts"
 const t = strings.settings
 
 const DataMessage = UiSchema.TaggedEnum({
+  ClickedDelete: {},
+  ClickedCancel: {},
   UpdatedPassword: { value: Schema.String },
   SubmittedDelete: {},
   FailedDelete: { message: Schema.String },
@@ -36,12 +38,14 @@ class DeleteAccount extends Command.Service<DeleteAccount>()("aruvi/DeleteAccoun
 /** Exports of the whole library, and deleting the account with it. */
 export const YourData = Html.component({
   name: "YourData",
-  model: Schema.Struct({ password: Schema.String, error: Schema.NullOr(Schema.String) }),
+  model: Schema.Struct({ confirming: Schema.Boolean, password: Schema.String, error: Schema.NullOr(Schema.String) }),
   message: DataMessage
 }).make({
-  init: () => ({ password: "", error: null }),
+  init: () => ({ confirming: false, password: "", error: null }),
   update: ($, message) =>
     DataMessage.match(message, {
+      ClickedDelete: () => $.evolve({ confirming: true }),
+      ClickedCancel: () => $.evolve({ confirming: false, password: "", error: null }),
       UpdatedPassword: ({ value }) => $.evolve({ password: value }),
       SubmittedDelete: () =>
         $.model.password === "" ? $ : $.evolve({ error: null }).run(DeleteAccount.make({ password: $.model.password })),
@@ -52,26 +56,23 @@ export const YourData = Html.component({
     const busy = h.isRunning(DeleteAccount)
     return h.section.class("card-section").attr("aria-labelledby", "data-title").children(
       h.h2.id("data-title").children(t.data),
-      h.p.class("muted").children(t.dataIntro),
-      h.ul.class("plain-list").children(
-        h.li.class("plain-row").children(
-          icon(h, "download"),
-          h.span.class("grow").children(h.a.attrs({ href: "/api/v1/export/markdown", download: "" }).children(t.exportMarkdown), h.span.class("hint").children(t.exportMarkdownHint))
-        ),
-        h.li.class("plain-row").children(
-          icon(h, "download"),
-          h.span.class("grow").children(h.a.attrs({ href: "/api/v1/export/bookmarks", download: "" }).children(t.exportBookmarks), h.span.class("hint").children(t.exportBookmarksHint))
+      h.div.class("row-actions").children(
+        h.a.class("button").attrs({ href: "/api/v1/export/markdown", download: "" }).children(icon(h, "download"), t.exportMarkdown),
+        h.a.class("button").attrs({ href: "/api/v1/export/bookmarks", download: "" }).children(icon(h, "download"), t.exportBookmarks)
+      ),
+      // Deleting asks for the password in a second step, so it never happens by accident.
+      model.confirming
+        ? h.form.class("inline-form").on("submit", DataMessage.SubmittedDelete()).children(
+          h.label.class("visually-hidden").attr("for", "delete-password").children(t.deletePassword),
+          h.input.class("input").id("delete-password")
+            .attrs({ type: "password", autocomplete: "current-password", placeholder: t.deletePassword, required: "", autofocus: "" })
+            .value(model.password).on("input", ({ value }) => DataMessage.UpdatedPassword({ value })),
+          h.button.class("button", "danger").attr("type", "submit").disabled(busy || model.password === "").children(t.deleteConfirm),
+          h.button.class("button", "quiet").attr("type", "button").on("click", DataMessage.ClickedCancel()).children(t.cancel)
         )
-      ),
-      h.h3(t.deleteAccount),
-      h.p.class("muted").children(t.deleteIntro),
-      h.form.class("inline-form").on("submit", DataMessage.SubmittedDelete()).children(
-        h.label.class("visually-hidden").attr("for", "delete-password").children(t.deletePassword),
-        h.input.class("input").id("delete-password")
-          .attrs({ type: "password", autocomplete: "current-password", placeholder: t.deletePassword, required: "" })
-          .value(model.password).on("input", ({ value }) => DataMessage.UpdatedPassword({ value })),
-        h.button.class("button", "danger").attr("type", "submit").disabled(busy || model.password === "").children(t.deleteConfirm)
-      ),
+        : h.div(
+          h.button.class("button", "danger").attr("type", "button").on("click", DataMessage.ClickedDelete()).children(icon(h, "trash"), t.deleteAccount)
+        ),
       model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error)
     )
   }

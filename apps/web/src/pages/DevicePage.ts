@@ -1,6 +1,7 @@
 import { Effect, Layer, Schema } from "effect"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { logo } from "../components/Logo.ts"
 import { AuthClient } from "../services/AuthClient.ts"
 import { strings } from "../strings.ts"
 
@@ -91,20 +92,22 @@ export const DevicePage = Html.component({
     const step = model.step
     return h.main.class("centered-page").id("main").children(
       h.div.class("auth-card").children(
-        h.span.class("wordmark").children(strings.appName),
+        logo(h),
         step._tag === "Done"
-          ? h.header(h.h1(step.approved ? t.approvedTitle : t.deniedTitle), h.p(step.approved ? t.approvedBody : t.deniedBody))
+          ? h.header(h.h1(step.approved ? t.approvedTitle : t.deniedTitle))
           : step._tag === "Confirm"
           ? [
-            h.header(h.h1(t.confirm(step.request.clientName)), h.p(t.confirmBody)),
-            h.p.class("device-code").children(step.request.userCode),
+            h.header(h.h1(t.confirm(step.request.clientName))),
+            // The same code is on the person's other screen; matching them is the check.
+            h.p.class("device-code").attr("aria-label", t.code).children(step.request.userCode),
+            h.ul.class("consent-list").children(h.li(strings.consent.can.read), h.li(strings.consent.can.change)),
             h.div.class("consent-actions").children(
               h.button.class("button").attr("type", "button").disabled(busy).on("click", DeviceMessage.ClickedDeny()).children(t.deny),
               h.button.class("button", "primary").attr("type", "button").disabled(busy).on("click", DeviceMessage.ClickedApprove()).children(t.approve)
             )
           ]
           : [
-            h.header(h.h1(t.title), h.p(t.intro)),
+            h.header(h.h1(t.title)),
             h.form.on("submit", DeviceMessage.SubmittedCode()).children(
               h.div.class("field").children(
                 h.label.attr("for", "user-code").children(t.code),

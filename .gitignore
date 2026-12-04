@@ -12,3 +12,4 @@ playwright-report/
 .claude/settings.local.json
 aruvi-data/
 dist/
+.cloudflare/

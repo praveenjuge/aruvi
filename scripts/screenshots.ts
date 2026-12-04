@@ -1,6 +1,6 @@
 /**
  * Takes the README screenshots from the real app: starts Aruvi on a fresh
- * data directory, fills a small library, and saves PNGs to docs/screenshots.
+ * data directory, fills a small library, and saves PNGs to docs/public/screenshots.
  *
  *   bun run scripts/screenshots.ts
  */
@@ -10,7 +10,7 @@ import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
 
 const root = NodePath.resolve(import.meta.dir, "..")
-const out = NodePath.join(root, "docs/screenshots")
+const out = NodePath.join(root, "docs/public/screenshots")
 const port = 4190
 const origin = `http://localhost:${port}`
 const dataDir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-shots-"))

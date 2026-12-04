@@ -128,7 +128,6 @@ export const SettingsPage = Html.component({
       AiSection(h, { props: { scope: "me" } }),
       h.section.class("card-section").attr("aria-labelledby", "agents-title").children(
         h.h2.id("agents-title").children(t.agents),
-        h.p.class("muted").children(t.agentsIntro),
         AsyncResult.match(h.queries.agents, {
           onInitial: () => h.p.class("muted").children(strings.loading),
           onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
@@ -138,30 +137,19 @@ export const SettingsPage = Html.component({
               : h.ul.class("plain-list").children(value.map((agent) =>
                 h.li.key(agent.clientId).class("plain-row").children(
                   icon(h, "bot"),
-                  h.span.class("grow").children(
-                    h.strong(agent.name),
-                    agent.host !== null && h.span.class("muted").children(` · ${agent.host}`)
-                  ),
-                  h.span.class("muted").children(
-                    agent.lastUsedAt === null ? t.neverUsed : [t.lastUsed, " ", timeView(h, agent.lastUsedAt)]
-                  ),
+                  h.strong.class("grow").attr("title", agent.host ?? "").children(agent.name),
+                  agent.lastUsedAt !== null && h.span.class("muted").children(timeView(h, agent.lastUsedAt)),
                   h.button.class("button", "small", "danger").attrs({ type: "button", "aria-label": t.disconnectAgent(agent.name) })
                     .on("click", SettingsMessage.ClickedDisconnect({ clientId: agent.clientId })).children(t.disconnect)
                 )
               ))
         }),
-        h.details.class("connect-help").children(
-          h.summary(t.howToConnect),
-          h.p(t.claudeCode),
-          h.pre(h.code(`claude mcp add --transport http aruvi ${location.origin}/mcp`)),
-          h.p(t.thenLogIn),
-          h.p(t.otherAgents(`${location.origin}/mcp`)),
-          h.p(t.scripts(`${location.origin}/api/v1/docs`))
-        )
+        // The command carries the MCP address, so it shows how to connect any agent.
+        h.pre.class("code-block").children(h.code(`claude mcp add --transport http aruvi ${location.origin}/mcp`)),
+        h.p(h.a.attr("href", "/api/v1/docs").children(t.apiDocs))
       ),
       h.section.class("card-section").attr("aria-labelledby", "passkeys-title").children(
         h.h2.id("passkeys-title").children(t.passkeys),
-        h.p.class("muted").children(t.passkeysIntro),
         AsyncResult.match(h.queries.passkeys, {
           onInitial: () => h.p.class("muted").children(strings.loading),
           onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
@@ -172,7 +160,6 @@ export const SettingsPage = Html.component({
                 h.li.key(key.id).class("plain-row").children(
                   icon(h, "key"),
                   h.span.class("grow").children(key.name ?? t.defaultPasskeyName),
-                  h.span.class("muted").children(t.added, " ", timeView(h, key.createdAt)),
                   h.button.class("button", "small", "danger").attrs({ type: "button", "aria-label": t.removePasskey(key.name ?? t.defaultPasskeyName) })
                     .disabled(busy).on("click", SettingsMessage.ClickedDeletePasskey({ id: key.id })).children(t.remove)
                 )

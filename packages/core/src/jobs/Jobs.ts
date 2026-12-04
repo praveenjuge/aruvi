@@ -19,6 +19,18 @@ export type AiJob = typeof AiJob.Type
 export const BackfillJob = Schema.Struct({ userId: Schema.String, at: Schema.Number })
 export type BackfillJob = typeof BackfillJob.Type
 
+/**
+ * Durable job queues stored in the same SQLite file. Completed jobs are kept
+ * for a week so de-duplication holds across replays; failed jobs stay as the
+ * dead-letter record.
+ */
+export const JobQueueLive = Layer.mergeAll(
+  PersistedQueue.layer,
+  PersistedQueue.layerCleanup({ timeToLive: "7 days" })
+).pipe(
+  Layer.provide(PersistedQueue.layerStoreSql({ pollInterval: "1 second" }))
+)
+
 /** The queues background work goes through. Workers take from them in `jobs/Worker.ts`. */
 export class JobQueues extends Context.Service<JobQueues, {
   readonly fetchLink: PersistedQueue.PersistedQueue<FetchLinkJob>

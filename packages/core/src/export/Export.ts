@@ -1,8 +1,8 @@
-import { Context, Effect, Layer } from "effect"
+import { Clock, Context, Effect, Layer, Option, Stream } from "effect"
+import { Tar } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 import { FileStorage } from "../files/FileStorage.ts"
 import { extensionFor } from "../files/FileTypes.ts"
-import { type TarEntry, tarGzip } from "./Tar.ts"
 
 interface ExportRow {
   readonly id: string
@@ -85,13 +85,26 @@ const escapeHtml = (text: string) =>
 
 const pageSize = 200
 
+/** Gzips a byte stream with the runtime's CompressionStream. */
+const gzip = <E, R>(input: Stream.Stream<Uint8Array, E, R>): Stream.Stream<Uint8Array, E, R> =>
+  Stream.unwrap(Effect.sync(() => {
+    const compressor = new CompressionStream("gzip")
+    const writer = compressor.writable.getWriter()
+    const feed = Stream.runForEach(input, (chunk) => Effect.promise(() => writer.write(chunk as Uint8Array<ArrayBuffer>))).pipe(
+      Effect.andThen(Effect.promise(() => writer.close())),
+      Effect.onError(() => Effect.sync(() => void writer.abort().catch(() => {})))
+    )
+    const output = Stream.orDie(Stream.fromReadableStream({ evaluate: () => compressor.readable, onError: (cause) => cause }))
+    return Stream.merge(output, Stream.fromEffectDrain(feed))
+  }))
+
 /**
  * A person's whole library, outside Aruvi: Markdown files with frontmatter
  * next to the original images and PDFs, or a bookmarks file any browser imports.
  */
 export class Exporter extends Context.Service<Exporter, {
   /** A .tar.gz of Markdown files and originals, streamed as it's read. Trash is left out. */
-  readonly markdown: (userId: string) => Effect.Effect<ReadableStream<Uint8Array>>
+  readonly markdown: (userId: string) => Effect.Effect<Stream.Stream<Uint8Array>>
   /** Netscape bookmark HTML with folders, for importing links into a browser. */
   readonly bookmarks: (userId: string) => Effect.Effect<string>
 }>()("aruvi/Exporter") {
@@ -138,61 +151,62 @@ export class Exporter extends Context.Service<Exporter, {
 
       const markdown = (userId: string) =>
         Effect.gen(function*() {
-          const context = yield* Effect.context<never>()
-          const run = <A>(effect: Effect.Effect<A>) => Effect.runPromiseWith(context)(effect)
           const { paths } = yield* folderPaths(userId)
-          const exportedAt = Date.now()
-          async function* entries(): AsyncGenerator<TarEntry> {
-            const root = "aruvi"
-            yield {
-              path: `${root}/README.md`,
-              mtime: exportedAt,
-              body: [
-                "# Your Aruvi library",
-                "",
-                `Exported ${iso(exportedAt)}.`,
-                "",
-                "Each item is a Markdown file with its details in the frontmatter at the top. Folders are folders.",
-                "Images and PDFs sit next to their Markdown file, named the same. Items in the trash aren't included.",
-                ""
-              ].join("\n")
-            }
-            const used = new Set<string>()
-            const unique = (dir: string, base: string, extension: string) => {
-              let name = `${base}${extension}`
-              for (let n = 2; used.has(`${dir}/${name}`.toLowerCase()); n++) name = `${base} (${n})${extension}`
-              used.add(`${dir}/${name}`.toLowerCase())
-              return name
-            }
-            let after = 0
-            while (true) {
-              const rows = await run(page(userId, after))
-              if (rows.length === 0) return
-              after = rows[rows.length - 1]!.seq
-              for (const row of rows) {
-                const folder = row.folder_id === null ? undefined : paths.get(row.folder_id)
-                const dir = [root, ...(folder ?? []).map((part) => safeName(part, "Folder"))].join("/")
-                const base = safeName(displayTitle(row))
-                const markdownName = unique(dir, base, ".md")
-                const stem = markdownName.slice(0, -3)
-                let fileName: string | null = null
-                if (row.file_key !== null && row.file_backend !== null) {
-                  fileName = unique(dir, stem, `.${extensionFor(row.file_mime ?? "")}`)
-                  const blob = await run(storage.get(row.file_key, row.file_backend).pipe(Effect.option))
-                  if (blob._tag === "Some") {
-                    yield { path: `${dir}/${fileName}`, mtime: row.saved_at, body: blob.value, size: row.file_size ?? blob.value.size }
-                  } else fileName = null
-                }
-                const body = markdownBody(row)
-                yield {
-                  path: `${dir}/${markdownName}`,
-                  mtime: row.updated_at,
-                  body: `${frontmatter(row, folder === undefined ? null : folder.join(" / "), fileName)}${body === "" ? "" : `\n${body}\n`}`
-                }
+          const exportedAt = yield* Clock.currentTimeMillis
+          const root = "aruvi"
+          const readme = Tar.file(
+            `${root}/README.md`,
+            [
+              "# Your Aruvi library",
+              "",
+              `Exported ${iso(exportedAt)}.`,
+              "",
+              "Each item is a Markdown file with its details in the frontmatter at the top. Folders are folders.",
+              "Images and PDFs sit next to their Markdown file, named the same. Items in the trash aren't included.",
+              ""
+            ].join("\n"),
+            { mtime: new Date(exportedAt) }
+          )
+          const used = new Set<string>()
+          const unique = (dir: string, base: string, extension: string) => {
+            let name = `${base}${extension}`
+            for (let n = 2; used.has(`${dir}/${name}`.toLowerCase()); n++) name = `${base} (${n})${extension}`
+            used.add(`${dir}/${name}`.toLowerCase())
+            return name
+          }
+          const entriesFor = Effect.fnUntraced(function*(row: ExportRow) {
+            const folder = row.folder_id === null ? undefined : paths.get(row.folder_id)
+            const dir = [root, ...(folder ?? []).map((part) => safeName(part, "Folder"))].join("/")
+            const markdownName = unique(dir, safeName(displayTitle(row)), ".md")
+            const entries: Array<Tar.Entry> = []
+            let fileName: string | null = null
+            if (row.file_key !== null && row.file_backend !== null) {
+              const name = unique(dir, markdownName.slice(0, -3), `.${extensionFor(row.file_mime ?? "")}`)
+              const blob = yield* storage.get(row.file_key, row.file_backend).pipe(Effect.option)
+              if (blob._tag === "Some") {
+                fileName = name
+                const body = Stream.orDie(Stream.fromReadableStream({ evaluate: () => blob.value.stream(), onError: (cause) => cause }))
+                entries.push(Tar.fileStream(`${dir}/${name}`, row.file_size ?? blob.value.size, body, { mtime: new Date(row.saved_at) }))
               }
             }
-          }
-          return tarGzip(entries())
+            const body = markdownBody(row)
+            entries.push(Tar.file(
+              `${dir}/${markdownName}`,
+              `${frontmatter(row, folder === undefined ? null : folder.join(" / "), fileName)}${body === "" ? "" : `\n${body}\n`}`,
+              { mtime: new Date(row.updated_at) }
+            ))
+            return entries
+          })
+          const items = Stream.paginate(0, (after: number) =>
+            page(userId, after).pipe(
+              Effect.map((rows) => [rows, rows.length < pageSize ? Option.none() : Option.some(rows[rows.length - 1]!.seq)] as const)
+            )
+          ).pipe(Stream.mapEffect(entriesFor), Stream.flattenIterable)
+          return Stream.concat(Stream.make(readme), items).pipe(
+            Stream.pipeThroughChannel(Tar.encode()),
+            Stream.orDie,
+            gzip
+          )
         })
 
       const bookmarks = (userId: string) =>

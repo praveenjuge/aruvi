@@ -14,9 +14,9 @@ export const ExportRoutes = Layer.mergeAll(
       const who = yield* authenticate
       if (who === undefined) return HttpServerResponse.text("Sign in to continue.", { status: 401 })
       const stream = yield* (yield* Exporter).markdown(who.user.id)
-      return HttpServerResponse.raw(stream, {
+      return HttpServerResponse.stream(stream, {
+        contentType: "application/gzip",
         headers: {
-          "content-type": "application/gzip",
           "content-disposition": `attachment; filename="aruvi-${day()}.tar.gz"`,
           "cache-control": "no-store",
           "x-content-type-options": "nosniff"

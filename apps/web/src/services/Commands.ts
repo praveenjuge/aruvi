@@ -198,22 +198,21 @@ export class UploadFiles extends Command.Service<UploadFiles>()("aruvi/UploadFil
   success: Schema.Finite
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
     const changes = yield* ChangeLog
-    const upload = (file: File, folderId: string | null) =>
-      Effect.tryPromise({
-        try: async () => {
-          const form = new FormData()
-          form.append("file", file, file.name)
-          if (folderId !== null) form.append("folderId", folderId)
-          const response = await fetch("/api/v1/items/files", { method: "POST", body: form, credentials: "same-origin" })
-          const body = await response.json().catch(() => ({})) as { message?: string; change?: { activityId: string | null; summary: string } }
-          if (!response.ok) throw new UploadFailed({ message: body.message ?? strings.upload.failed(file.name) })
-          return body.change!
-        },
-        catch: (error) => error instanceof UploadFailed ? error : new UploadFailed({ message: strings.upload.failed(file.name) })
-      })
+    const upload = (file: File, folderId: string | null) => {
+      const form = new FormData()
+      form.append("file", file, file.name)
+      if (folderId !== null) form.append("folderId", folderId)
+      // The server's own message explains a refused file; anything else gets a plain one.
+      return api.items.upload({ payload: form }).pipe(
+        Effect.mapError((error) =>
+          error._tag === "BadRequest" || error._tag === "NotFound" ? error : new UploadFailed({ message: strings.upload.failed(file.name) })
+        )
+      )
+    }
     return ({ files, folderId }) =>
-      Effect.forEach(files, (file) => changes.run(upload(file, folderId), { keys: itemKeys, change: (change) => change }), { concurrency: 1 }).pipe(
+      Effect.forEach(files, (file) => changes.run(upload(file, folderId), { keys: itemKeys, change: (result) => result.change }), { concurrency: 1 }).pipe(
         Effect.map((results) => results.filter((r) => r !== undefined).length)
       )
   }))

@@ -19,6 +19,7 @@ const AuthMessage = UiSchema.TaggedEnum({
   SubmittedForm: {},
   ClickedPasskey: {},
   SucceededAuth: {},
+  Redirecting: {},
   FailedAuth: { message: Schema.String }
 })
 
@@ -27,7 +28,8 @@ export const AuthEvents = UiSchema.TaggedEnum({
 })
 
 const toMessage = Effect.match({
-  onSuccess: () => AuthMessage.SucceededAuth(),
+  // An OAuth sign-in redirects back to the agent; nothing to do here.
+  onSuccess: (result: { redirecting: boolean }) => result.redirecting ? AuthMessage.Redirecting() : AuthMessage.SucceededAuth(),
   onFailure: (error: { message: string }) => AuthMessage.FailedAuth({ message: error.message })
 })
 
@@ -117,6 +119,7 @@ export const AuthPage = Html.component({
     },
     ClickedPasskey: ($) => $.evolve({ error: null }).run(SignInWithPasskey.make()),
     SucceededAuth: ($) => $.evolve({ password: "" }).emit(AuthEvents.Authenticated()),
+    Redirecting: ($) => $.evolve({ password: "" }),
     FailedAuth: ($, { message }) => $.evolve({ error: message })
   },
   head: ($) => [Head.title($.props.mode === "signUp" ? t.signUpTitle : t.signInTitle)],

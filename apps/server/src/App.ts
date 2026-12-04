@@ -12,6 +12,8 @@ import { Library } from "@aruvi/core/library/Library"
 import { UserSettings } from "@aruvi/core/UserSettings"
 import { Layer } from "effect"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
+import { AgentTokens } from "./AgentTokens.ts"
+import { ConnectedAgents } from "./ConnectedAgents.ts"
 import { Auth } from "./Auth.ts"
 import { AdminHandlers } from "./http/AdminHandlers.ts"
 import { AuthorizationLive } from "./http/AuthorizationLive.ts"
@@ -23,6 +25,7 @@ import { MeHandlers } from "./http/MeHandlers.ts"
 import { ProxyHeaders } from "./http/ProxyHeaders.ts"
 import { SessionHandlers } from "./http/SessionHandlers.ts"
 import { WebRoutes } from "./http/WebRoutes.ts"
+import { McpRoutes } from "./mcp/Mcp.ts"
 
 const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/v1/openapi.json" }).pipe(
   Layer.provide([SessionHandlers, LibraryHandlers, MeHandlers, AdminHandlers]),
@@ -32,7 +35,7 @@ const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/v1/openapi.json
 const DocsRoute = HttpApiScalar.layer(Api, { path: "/api/v1/docs" })
 
 /** Every HTTP route Aruvi serves. */
-export const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, FilesRoute, WebRoutes, ProxyHeaders)
+export const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, FilesRoute, McpRoutes, WebRoutes, ProxyHeaders)
 
 /** The library and everything it leans on. */
 const LibraryLive = Library.layer.pipe(
@@ -40,7 +43,9 @@ const LibraryLive = Library.layer.pipe(
 )
 
 /** The services behind the routes, given an `AppConfig`. */
-export const Services = Layer.mergeAll(Auth.layer, WorkerLive).pipe(
+export const Services = Layer.mergeAll(ConnectedAgents.layer, WorkerLive).pipe(
+  Layer.provideMerge(AgentTokens.layer),
+  Layer.provideMerge(Auth.layer),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),
   Layer.provideMerge(InstanceSettings.layer),

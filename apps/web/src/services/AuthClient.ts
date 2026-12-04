@@ -1,3 +1,4 @@
+import { oauthDeviceAuthorizationClient, oauthProviderClient } from "@better-auth/oauth-provider/client"
 import { passkeyClient } from "@better-auth/passkey/client"
 import { createAuthClient } from "better-auth/client"
 import { Context, Effect, Layer, Schema } from "effect"
@@ -7,8 +8,17 @@ export class AuthFailed extends Schema.TaggedError<AuthFailed>()("AuthFailed", {
   message: Schema.String
 }) {}
 
-type Result<T> = { data: T | null; error: { message?: string | undefined } | null }
+type Result<T> = { data: T | null; error: object | null }
 
+const messageOf = (error: object) => {
+  const { message, error_description } = error as { message?: unknown; error_description?: unknown }
+  return typeof message === "string" ? message : typeof error_description === "string" ? error_description : strings.auth.genericError
+}
+
+/**
+ * Runs a Better Auth call. When it continues an OAuth sign-in, the response
+ * says to redirect and the client follows it, so callers mustn't navigate.
+ */
 const call = <T>(run: () => Promise<Result<T>>) =>
   Effect.tryPromise({
     try: run,
@@ -16,15 +26,18 @@ const call = <T>(run: () => Promise<Result<T>>) =>
   }).pipe(
     Effect.flatMap((result) =>
       result.error !== null
-        ? Effect.fail(new AuthFailed({ message: result.error.message ?? strings.auth.genericError }))
-        : Effect.void
+        ? Effect.fail(new AuthFailed({ message: messageOf(result.error) }))
+        : Effect.succeed({
+          data: result.data,
+          redirecting: (result.data as { redirect?: unknown } | null)?.redirect === true
+        })
     )
   )
 
 const make = () => {
   const client = createAuthClient({
     basePath: "/api/auth",
-    plugins: [passkeyClient()]
+    plugins: [passkeyClient(), oauthProviderClient(), oauthDeviceAuthorizationClient()]
   })
   return {
     signIn: (input: { email: string; password: string }) =>
@@ -33,6 +46,19 @@ const make = () => {
       call(() => client.signUp.email(input)),
     signInWithPasskey: call(() => client.signIn.passkey()),
     signOut: call(() => client.signOut()),
+    /** Accepts or denies an OAuth client's request. The response redirects back to the agent. */
+    consent: (accept: boolean) => call(() => client.oauth2.consent({ accept })),
+    publicClient: (clientId: string) =>
+      call(() => client.oauth2.publicClient({ query: { client_id: clientId } })).pipe(
+        Effect.map(({ data }) => data as { client_id: string; client_name?: string; client_uri?: string; logo_uri?: string } | null)
+      ),
+    /** Claims a device code for the signed-in person and returns what it asks for. */
+    lookupDevice: (userCode: string) =>
+      call(() => client.device({ query: { user_code: userCode } })).pipe(
+        Effect.map(({ data }) => data as { user_code: string; status: string; client_id?: string; scope?: string } | null)
+      ),
+    approveDevice: (userCode: string) => call(() => client.device.approve({ userCode })),
+    denyDevice: (userCode: string) => call(() => client.device.deny({ userCode })),
     addPasskey: (name: string) => call(() => client.passkey.addPasskey({ name })),
     deletePasskey: (id: string) => call(() => client.passkey.deletePasskey({ id })),
     client

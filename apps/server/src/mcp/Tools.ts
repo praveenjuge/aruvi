@@ -1,0 +1,293 @@
+import { CurrentUser } from "@aruvi/core/api/Authorization"
+import { buildContextPack, UNTRUSTED_NOTICE } from "@aruvi/core/agents/ContextPack"
+import type { Folder, Item, ItemDetail } from "@aruvi/core/domain/Item"
+import { type Caller, Library } from "@aruvi/core/library/Library"
+import { Effect, Schema } from "effect"
+import { Tool, Toolkit } from "effect/ai"
+
+/** What a tool returns when it can't do what was asked. The agent sees the message. */
+export class ToolError extends Schema.TaggedError<ToolError>()("ToolError", { message: Schema.String }) {}
+
+const reason = Schema.optional(Schema.String.annotate({
+  description: "Why you're making this change, in a short sentence. It shows in the person's activity log."
+}))
+
+const ItemSummary = Schema.Struct({
+  id: Schema.String,
+  type: Schema.String,
+  title: Schema.String,
+  url: Schema.NullOr(Schema.String),
+  summary: Schema.NullOr(Schema.String),
+  tags: Schema.Array(Schema.String),
+  ai_tags: Schema.Array(Schema.String),
+  folder_id: Schema.NullOr(Schema.String),
+  state: Schema.String,
+  saved_at: Schema.String
+})
+
+const toSummary = (item: Item): typeof ItemSummary.Type => ({
+  id: item.id,
+  type: item.type,
+  title: item.title,
+  url: item.url,
+  summary: item.summary,
+  tags: item.tags.filter((tag) => tag.addedBy === "person").map((tag) => tag.name),
+  ai_tags: item.tags.filter((tag) => tag.addedBy === "ai").map((tag) => tag.name),
+  folder_id: item.folderId,
+  state: item.state,
+  saved_at: new Date(item.savedAt).toISOString()
+})
+
+const Change = Schema.Struct({ summary: Schema.String, activity_id: Schema.NullOr(Schema.String) })
+
+const common = { dependencies: [CurrentUser], failure: ToolError, failureMode: "error" as const }
+
+const Search = Tool.make("search", {
+  description:
+    "Search the person's library by words and filters. With no query it lists the newest items. The query also accepts filter syntax: tag:design type:pdf folder:work site:example.com before:2026-06 after:2026-01 is:archived.",
+  parameters: Schema.Struct({
+    query: Schema.optional(Schema.String).annotate({ description: "Words to search for, and any filters" }),
+    folder_id: Schema.optional(Schema.String).annotate({ description: "Only items filed directly in this folder" }),
+    tag: Schema.optional(Schema.String),
+    type: Schema.optional(Schema.Literals(["link", "note", "image", "pdf"])),
+    limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })))
+  }),
+  success: Schema.Struct({ total: Schema.Number, items: Schema.Array(ItemSummary) }),
+  ...common
+}).annotate(Tool.Readonly, true)
+
+const GetItem = Tool.make("get_item", {
+  description: "Read one item: its note, tags and the clean text of the saved page or PDF.",
+  parameters: Schema.Struct({ id: Schema.String }),
+  success: Schema.Struct({
+    item: ItemSummary,
+    note: Schema.String,
+    content: Schema.NullOr(Schema.String),
+    content_notice: Schema.String
+  }),
+  ...common
+}).annotate(Tool.Readonly, true)
+
+const SaveLink = Tool.make("save_link", {
+  description:
+    "Save a URL to the library. PDF and image URLs become those types. If the URL is already saved, the save merges into that item and moves it to the top.",
+  parameters: Schema.Struct({
+    url: Schema.String,
+    note: Schema.optional(Schema.String).annotate({ description: "A markdown note to keep with the link" }),
+    tags: Schema.optional(Schema.Array(Schema.String)),
+    folder_id: Schema.optional(Schema.String),
+    reason
+  }),
+  success: Schema.Struct({ item: ItemSummary, merged: Schema.Boolean, change: Change }),
+  ...common
+})
+
+const SaveNote = Tool.make("save_note", {
+  description: "Save text or a snippet as a note item, written in markdown.",
+  parameters: Schema.Struct({
+    title: Schema.optional(Schema.String),
+    text: Schema.String,
+    tags: Schema.optional(Schema.Array(Schema.String)),
+    folder_id: Schema.optional(Schema.String),
+    reason
+  }),
+  success: Schema.Struct({ item: ItemSummary, change: Change }),
+  ...common
+})
+
+const UpdateItem = Tool.make("update_item", {
+  description:
+    "Change an item's title, note, folder, tags or archive state. `tags` replaces the person's own tags; tags by AI are kept. Use folder_id null to take it out of its folder.",
+  parameters: Schema.Struct({
+    id: Schema.String,
+    title: Schema.optional(Schema.String),
+    note: Schema.optional(Schema.String),
+    folder_id: Schema.optional(Schema.NullOr(Schema.String)),
+    tags: Schema.optional(Schema.Array(Schema.String)),
+    archived: Schema.optional(Schema.Boolean),
+    reason
+  }),
+  success: Schema.Struct({ item: ItemSummary, change: Change }),
+  ...common
+})
+
+const TrashItem = Tool.make("trash_item", {
+  description: "Move an item to the trash. The person can restore it for 30 days.",
+  parameters: Schema.Struct({ id: Schema.String, reason }),
+  success: Change,
+  ...common
+}).annotate(Tool.Destructive, true)
+
+const RestoreItem = Tool.make("restore_item", {
+  description: "Move an item back out of the trash.",
+  parameters: Schema.Struct({ id: Schema.String, reason }),
+  success: Change,
+  ...common
+})
+
+const FolderNode = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  parent_id: Schema.NullOr(Schema.String),
+  path: Schema.String,
+  item_count: Schema.Number
+})
+
+const ListFolders = Tool.make("list_folders", {
+  description: "List every folder with its id, its path such as Work / Design, and how many items it holds.",
+  success: Schema.Struct({ folders: Schema.Array(FolderNode) }),
+  ...common
+}).annotate(Tool.Readonly, true)
+
+const ListTags = Tool.make("list_tags", {
+  description:
+    "List the person's own tags and the tags AI added, each with how many items carry it. Prefer existing tags over new ones.",
+  success: Schema.Struct({
+    tags: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Number })),
+    ai_tags: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Number }))
+  }),
+  ...common
+}).annotate(Tool.Readonly, true)
+
+const CreateFolder = Tool.make("create_folder", {
+  description: "Create a folder, optionally inside another folder.",
+  parameters: Schema.Struct({ name: Schema.String, parent_id: Schema.optional(Schema.NullOr(Schema.String)), reason }),
+  success: Schema.Struct({ folder: FolderNode, change: Change }),
+  ...common
+})
+
+const UpdateFolder = Tool.make("update_folder", {
+  description: "Rename a folder, or move it inside another folder (parent_id null moves it to the top level).",
+  parameters: Schema.Struct({
+    id: Schema.String,
+    name: Schema.optional(Schema.String),
+    parent_id: Schema.optional(Schema.NullOr(Schema.String)),
+    reason
+  }),
+  success: Schema.Struct({ folder: FolderNode, change: Change }),
+  ...common
+})
+
+const ContextPack = Tool.make("context_pack", {
+  description:
+    "Get a folder or a search as one markdown document: each item as a section with title, URL, tags, note and content, cut to a token budget. Use it to read many items at once.",
+  parameters: Schema.Struct({
+    folder_id: Schema.optional(Schema.String),
+    query: Schema.optional(Schema.String),
+    max_tokens: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 500, maximum: 200000 })))
+  }),
+  success: Schema.Struct({ markdown: Schema.String, items: Schema.Number, total: Schema.Number, estimated_tokens: Schema.Number }),
+  ...common
+}).annotate(Tool.Readonly, true)
+
+export const AruviToolkit = Toolkit.make(
+  Search,
+  GetItem,
+  SaveLink,
+  SaveNote,
+  UpdateItem,
+  TrashItem,
+  RestoreItem,
+  ListFolders,
+  ListTags,
+  CreateFolder,
+  UpdateFolder,
+  ContextPack
+)
+
+const folderPaths = (folders: ReadonlyArray<Folder>) => {
+  const byId = new Map(folders.map((folder) => [folder.id, folder]))
+  const path = (folder: Folder): string => {
+    const parent = folder.parentId === null ? undefined : byId.get(folder.parentId)
+    return parent === undefined ? folder.name : `${path(parent)} / ${folder.name}`
+  }
+  return folders.map((folder) => ({
+    id: folder.id,
+    name: folder.name,
+    parent_id: folder.parentId,
+    path: path(folder),
+    item_count: folder.itemCount
+  }))
+}
+
+const asToolError = <A, R>(effect: Effect.Effect<A, { readonly message: string }, R>) =>
+  Effect.mapError(effect, (error) => new ToolError({ message: error.message }))
+
+const change = (c: { readonly summary: string; readonly activityId: string | null }) => ({ summary: c.summary, activity_id: c.activityId })
+
+export const AruviToolkitLive = AruviToolkit.toLayer(Effect.gen(function*() {
+  const library = yield* Library
+
+  const caller = (reason?: string) =>
+    Effect.map(CurrentUser, ({ user, actor }): Caller => ({ userId: user.id, actor, reason }))
+  const userId = Effect.map(CurrentUser, ({ user }) => user.id)
+
+  const withFilters = (input: { query?: string | undefined; tag?: string | undefined; type?: string | undefined }) =>
+    [input.query ?? "", input.tag === undefined ? "" : `tag:"${input.tag}"`, input.type === undefined ? "" : `type:${input.type}`]
+      .join(" ").trim()
+
+  return AruviToolkit.of({
+    search: (input) =>
+      Effect.gen(function*() {
+        const page = yield* library.search(yield* userId, {
+          query: withFilters(input),
+          folderId: input.folder_id,
+          limit: input.limit ?? 20
+        })
+        return { total: page.total, items: page.items.map(toSummary) }
+      }),
+    get_item: ({ id }) =>
+      Effect.gen(function*() {
+        const item: ItemDetail = yield* library.getItem(yield* userId, id).pipe(asToolError)
+        return { item: toSummary(item), note: item.note, content: item.content, content_notice: UNTRUSTED_NOTICE }
+      }),
+    save_link: ({ reason, folder_id, ...input }) =>
+      Effect.gen(function*() {
+        const result = yield* library.saveLink(yield* caller(reason), { ...input, folderId: folder_id }).pipe(asToolError)
+        return { item: toSummary(result.item), merged: result.merged, change: change(result.change) }
+      }),
+    save_note: ({ reason, folder_id, text, ...input }) =>
+      Effect.gen(function*() {
+        const result = yield* library.saveNote(yield* caller(reason), { ...input, note: text, folderId: folder_id }).pipe(asToolError)
+        return { item: toSummary(result.item), change: change(result.change) }
+      }),
+    update_item: ({ id, reason, folder_id, ...patch }) =>
+      Effect.gen(function*() {
+        const result = yield* library.updateItem(yield* caller(reason), id, { ...patch, folderId: folder_id }).pipe(asToolError)
+        return { item: toSummary(result.item), change: change(result.change) }
+      }),
+    trash_item: ({ id, reason }) =>
+      Effect.flatMap(caller(reason), (c) => library.trashItems(c, [id])).pipe(asToolError, Effect.map(change)),
+    restore_item: ({ id, reason }) =>
+      Effect.flatMap(caller(reason), (c) => library.restoreItems(c, [id])).pipe(asToolError, Effect.map(change)),
+    list_folders: () => Effect.map(Effect.flatMap(userId, library.listFolders), (folders) => ({ folders: folderPaths(folders) })),
+    list_tags: () =>
+      Effect.map(Effect.flatMap(userId, library.listTags), (tags) => ({
+        tags: tags.filter((t) => t.personCount > 0).map((t) => ({ name: t.name, count: t.personCount })),
+        ai_tags: tags.filter((t) => t.aiCount > 0).map((t) => ({ name: t.name, count: t.aiCount }))
+      })),
+    create_folder: ({ name, parent_id, reason }) =>
+      Effect.gen(function*() {
+        const c = yield* caller(reason)
+        const result = yield* library.createFolder(c, { name, parentId: parent_id }).pipe(asToolError)
+        const node = folderPaths(yield* library.listFolders(c.userId)).find((f) => f.id === result.folder.id)!
+        return { folder: node, change: change(result.change) }
+      }),
+    update_folder: ({ id, name, parent_id, reason }) =>
+      Effect.gen(function*() {
+        const c = yield* caller(reason)
+        const result = yield* library.updateFolder(c, id, { name, parentId: parent_id }).pipe(asToolError)
+        const node = folderPaths(yield* library.listFolders(c.userId)).find((f) => f.id === result.folder.id)!
+        return { folder: node, change: change(result.change) }
+      }),
+    context_pack: ({ folder_id, query, max_tokens }) =>
+      Effect.gen(function*() {
+        const pack = yield* buildContextPack(library, yield* userId, {
+          query: query ?? "",
+          folderId: folder_id ?? null,
+          maxTokens: max_tokens ?? 8000
+        })
+        return { markdown: pack.markdown, items: pack.items, total: pack.total, estimated_tokens: pack.estimatedTokens }
+      })
+  })
+}))

@@ -18,6 +18,25 @@ import {
  */
 const acquireTimeout = Duration.seconds(30)
 
+/**
+ * Runs an effect, and on failure throws SQLite's own error, so Better Auth
+ * can tell a unique-constraint violation from other failures.
+ */
+const runSurfacingSqliteErrors = async <A>(effect: Effect.Effect<A, unknown>) => {
+  const exit = await Effect.runPromiseExit(effect)
+  if (Exit.isSuccess(exit)) return exit.value
+  const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail")
+  let error: unknown = failure?._tag === "Fail" ? failure.error : exit.cause
+  for (let depth = 0; depth < 6 && error !== null && typeof error === "object"; depth++) {
+    const code = (error as { code?: unknown }).code
+    if (typeof code === "string" && code.startsWith("SQLITE")) break
+    const next = (error as { cause?: unknown; reason?: { cause?: unknown } }).reason?.cause ?? (error as { cause?: unknown }).cause
+    if (next === undefined) break
+    error = next
+  }
+  throw error
+}
+
 const readsRows = (sql: string) => /^\s*(select|with|pragma|explain)\b/i.test(sql) || /\breturning\b/i.test(sql)
 
 class EffectConnection implements DatabaseConnection {
@@ -29,7 +48,7 @@ class EffectConnection implements DatabaseConnection {
   async executeQuery<R>(compiled: CompiledQuery): Promise<QueryResult<R>> {
     const params = compiled.parameters as ReadonlyArray<unknown>
     const connection = this.connection
-    return Effect.runPromise(Effect.gen(function*() {
+    return runSurfacingSqliteErrors(Effect.gen(function*() {
       const rows = yield* connection.execute(compiled.sql, params, undefined)
       if (readsRows(compiled.sql)) return { rows: rows as Array<R> } as QueryResult<R>
       const [info] = yield* connection.execute("SELECT changes() AS changes, last_insert_rowid() AS id", [], undefined)

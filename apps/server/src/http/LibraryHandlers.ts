@@ -1,5 +1,6 @@
 import { Api } from "@aruvi/core/api/Api"
 import { CurrentUser } from "@aruvi/core/api/Authorization"
+import { buildContextPack } from "@aruvi/core/agents/ContextPack"
 import { Files } from "@aruvi/core/files/Files"
 import { type Caller, Library } from "@aruvi/core/library/Library"
 import { Effect, Layer } from "effect"
@@ -38,6 +39,9 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
           tags: tags?.split(",") ?? []
         })
       }))
+    .handle("contextPack", ({ query }) =>
+      Effect.flatMap(userId, (id) =>
+        buildContextPack(library, id, { query: query.q ?? "", folderId: query.folder ?? null, maxTokens: query.maxTokens ?? 8000 })))
     .handle("get", ({ params }) => Effect.flatMap(userId, (id) => library.getItem(id, params.id)))
     .handle("update", ({ params, payload: { reason, ...patch } }) =>
       Effect.flatMap(caller(reason), (c) => library.updateItem(c, params.id, patch)))

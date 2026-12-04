@@ -188,7 +188,20 @@ export const strings = {
     addPasskey: "Add passkey",
     added: "Added",
     remove: "Remove",
-    removePasskey: (name: string) => `Remove the passkey ${name}`
+    removePasskey: (name: string) => `Remove the passkey ${name}`,
+    agents: "Connected agents",
+    agentsIntro: "Agents you signed in can search, read, save and organize your library as you. Disconnecting one stops it at once.",
+    noAgents: "No agents yet.",
+    neverUsed: "Not used yet",
+    lastUsed: "Last used",
+    disconnect: "Disconnect",
+    disconnectAgent: (name: string) => `Disconnect ${name}`,
+    disconnected: "Disconnected. Its access stopped right away.",
+    howToConnect: "How to connect an agent",
+    claudeCode: "In Claude Code, run:",
+    thenLogIn: "Then type /mcp in Claude Code and choose aruvi to sign in.",
+    otherAgents: (url: string) => `Other MCP clients connect to ${url} and sign in through the browser.`,
+    scripts: (url: string) => `Scripts use the REST API, documented at ${url}, with a token from the device flow.`
   },
   admin: {
     title: "Admin",
@@ -216,6 +229,37 @@ export const strings = {
       "file-too-large": "Files can be at most 50 MB.",
       "too-many-files": "Too many files at once."
     } as Record<string, string>
+  },
+  consent: {
+    title: "Allow access",
+    missing: "This page needs a sign-in request from an agent.",
+    ask: (name: string) => `Allow ${name} to use your library?`,
+    from: (host: string) => `Its details come from ${host}.`,
+    can: {
+      read: "Search and read everything you've saved.",
+      change: "Save, edit, file, tag and trash items as you.",
+      log: "Every change shows in your activity log with its name, and you can undo it."
+    },
+    signedInAs: (name: string) => `You're signed in as ${name}. You can disconnect it any time in Settings.`,
+    allow: "Allow",
+    deny: "Deny",
+    returning: "Done. Taking you back…"
+  },
+  device: {
+    title: "Connect a device",
+    intro: "Enter the code shown in your terminal or app.",
+    code: "Code",
+    continue: "Continue",
+    notFound: "That code isn't valid. Check it and try again.",
+    notPending: "That code was already used or has expired.",
+    confirm: (name: string) => `Connect ${name}?`,
+    confirmBody: "It will be able to search, read, save and organize your library as you. Check this code matches the one on your screen:",
+    approve: "Connect",
+    deny: "Cancel",
+    approvedTitle: "Connected",
+    approvedBody: "You can go back to your terminal.",
+    deniedTitle: "Cancelled",
+    deniedBody: "Nothing was connected."
   },
   errors: {
     generic: "Something went wrong. Please try again.",

@@ -171,6 +171,8 @@ const page = (h: Html.H<BodyMessage>, route: typeof AppRoute.Type, user: typeof 
       return SettingsPage(h, { props: { name: user.name, email: user.email } })
     case "Admin":
       return user.role === "admin" ? AdminPage(h, {}) : notFound(h)
+    case "Consent":
+    case "Device":
     case "NotFound":
       return notFound(h)
   }

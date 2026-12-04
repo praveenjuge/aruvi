@@ -1,33 +1,23 @@
+import { cimd } from "@better-auth/cimd"
+import { fetchClientMetadataResource } from "@better-auth/cimd/node"
+import { mcp } from "@better-auth/mcp"
+import { DEVICE_CODE_GRANT_TYPE, oauthDeviceAuthorization } from "@better-auth/oauth-provider"
 import { passkey } from "@better-auth/passkey"
 import { AppConfig } from "@aruvi/core/AppConfig"
+import { loadInstallSecret } from "@aruvi/core/Secrets"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { betterAuth } from "better-auth"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { getMigrations } from "better-auth/db/migration"
+import { jwt } from "better-auth/plugins/jwt"
 import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { effectSqliteDialect } from "./AuthDatabase.ts"
 import { clientIpHeader } from "./http/AuthRoutes.ts"
-import * as NodeCrypto from "node:crypto"
-import * as NodeFs from "node:fs"
-import * as NodePath from "node:path"
 
 export class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
   cause: Schema.Defect()
 }) {}
-
-/**
- * Reads the auth secret from the data directory, or writes a new one on the
- * first run, so an install needs no environment variables.
- */
-const loadSecret = (dataDir: string) => {
-  const path = NodePath.join(dataDir, "auth-secret")
-  if (NodeFs.existsSync(path)) return NodeFs.readFileSync(path, "utf8").trim()
-  NodeFs.mkdirSync(dataDir, { recursive: true })
-  const secret = NodeCrypto.randomBytes(48).toString("base64url")
-  NodeFs.writeFileSync(path, secret, { mode: 0o600 })
-  return secret
-}
 
 export interface MakeAuthOptions {
   readonly publicUrl: string
@@ -37,6 +27,37 @@ export interface MakeAuthOptions {
   readonly canSignUp: () => Promise<boolean>
   /** Makes the earliest account the admin when no admin exists yet. */
   readonly ensureAdmin: () => Promise<void>
+}
+
+/** The public client scripts and the CLI sign in with, through the device flow. */
+export const CLI_CLIENT_ID = "aruvi-cli"
+
+/** OAuth needs HTTPS, or a loopback address while developing. */
+export const agentsEnabled = (publicUrl: string) => {
+  const url = new URL(publicUrl)
+  return url.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+}
+
+const agentPlugins = (publicUrl: string) => {
+  const mcpResource = `${publicUrl}/mcp`
+  const apiResource = `${publicUrl}/api/v1`
+  return [
+    jwt({ disableSettingJwtHeader: true }),
+    mcp({
+      loginPage: "/login",
+      consentPage: "/consent",
+      resource: mcpResource,
+      // Some clients send the MCP URL with a trailing slash; treat it as the same resource.
+      resources: [apiResource, `${mcpResource}/`],
+      clientRegistrationDefaultResources: [mcpResource, `${mcpResource}/`, apiResource],
+      scopes: ["openid", "profile", "email", "offline_access"],
+      accessTokenExpiresIn: 60 * 60,
+      // Agents stay signed in until the person disconnects them; each refresh restarts this.
+      refreshTokenExpiresIn: 60 * 60 * 24 * 365
+    }),
+    oauthDeviceAuthorization({ verificationUri: "/device", expiresIn: "15m", interval: "5s" }),
+    cimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" })
+  ]
 }
 
 export const makeAuth = (options: MakeAuthOptions) => {
@@ -78,12 +99,15 @@ export const makeAuth = (options: MakeAuthOptions) => {
       ipAddress: { ipAddressHeaders: [clientIpHeader] },
       cookiePrefix: "aruvi"
     },
+    // Session JWTs aren't used; JWTs are only OAuth access tokens for agents.
+    disabledPaths: ["/token"],
     plugins: [
       passkey({
         rpID: url.hostname,
         rpName: "Aruvi",
         origin: url.origin
-      })
+      }),
+      ...(agentsEnabled(options.publicUrl) ? agentPlugins(options.publicUrl) : [])
     ],
     // These hooks run outside Better Auth's own transactions, so they can use
     // the shared connection. Database hooks would run inside them.
@@ -103,6 +127,53 @@ export const makeAuth = (options: MakeAuthOptions) => {
 }
 
 export type BetterAuth = ReturnType<typeof makeAuth>
+
+/**
+ * Creates the built-in public client that scripts use with the device flow,
+ * linked to both the MCP and REST resources. Safe to run on every start.
+ */
+const seedCliClient = async (auth: BetterAuth, publicUrl: string) => {
+  const { adapter } = await auth.$context
+  const now = new Date()
+  for (const identifier of [`${publicUrl}/mcp`, `${publicUrl}/api/v1`]) {
+    const resource = await adapter.findOne({ model: "oauthResource", where: [{ field: "identifier", value: identifier }] })
+    if (resource === null) {
+      await adapter.create({
+        model: "oauthResource",
+        data: { identifier, name: identifier.endsWith("/mcp") ? "Aruvi MCP" : "Aruvi API", disabled: false, createdAt: now, updatedAt: now }
+      })
+    }
+  }
+  const existing = await adapter.findOne({ model: "oauthClient", where: [{ field: "clientId", value: CLI_CLIENT_ID }] })
+  if (existing === null) {
+    await adapter.create({
+      model: "oauthClient",
+      data: {
+        clientId: CLI_CLIENT_ID,
+        name: "Aruvi CLI",
+        tokenEndpointAuthMethod: "none",
+        applicationType: "native",
+        grantTypes: [DEVICE_CODE_GRANT_TYPE, "refresh_token"],
+        responseTypes: [],
+        redirectUris: [],
+        scopes: ["openid", "profile", "email", "offline_access"],
+        clientCredentialsScopes: [],
+        disabled: false,
+        skipConsent: true,
+        dpopBoundAccessTokens: false,
+        createdAt: now,
+        updatedAt: now
+      }
+    })
+  }
+  for (const resourceId of [`${publicUrl}/mcp`, `${publicUrl}/api/v1`]) {
+    const link = await adapter.findOne({
+      model: "oauthClientResource",
+      where: [{ field: "clientId", value: CLI_CLIENT_ID }, { field: "resourceId", value: resourceId }]
+    })
+    if (link === null) await adapter.create({ model: "oauthClientResource", data: { clientId: CLI_CLIENT_ID, resourceId, createdAt: now } })
+  }
+}
 
 export interface SessionUser {
   readonly id: string
@@ -129,7 +200,7 @@ export class Auth extends Context.Service<Auth, {
       )
       const auth = makeAuth({
         publicUrl: config.publicUrl,
-        secret: loadSecret(config.dataDir),
+        secret: loadInstallSecret(config.dataDir),
         sql,
         canSignUp: () =>
           Effect.runPromise(Effect.flatMap(userCount, (n) => n === 0 ? Effect.succeed(true) : settings.signupOpen)),
@@ -147,6 +218,10 @@ export class Auth extends Context.Service<Auth, {
         },
         catch: (cause) => new AuthError({ cause })
       })
+
+      if (agentsEnabled(config.publicUrl)) {
+        yield* Effect.tryPromise({ try: () => seedCliClient(auth, config.publicUrl), catch: (cause) => new AuthError({ cause }) })
+      }
 
       const handler = (request: Request) => Effect.promise(() => auth.handler(request))
       const sessionUser = (headers: Headers) =>

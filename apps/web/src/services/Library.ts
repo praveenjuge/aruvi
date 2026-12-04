@@ -1,4 +1,5 @@
 import { ActivityPage } from "@aruvi/core/api/LibraryApi"
+import { ConnectedAgent } from "@aruvi/core/api/MeApi"
 import { Folder, ItemDetail, ItemPage, ItemState, TagSummary } from "@aruvi/core/domain/Item"
 import { UserSettingsData } from "@aruvi/core/domain/UserSettings"
 import { Effect, Option, Schema } from "effect"
@@ -107,5 +108,16 @@ export class QuickSearch extends Query.Service<QuickSearch>()("aruvi/QuickSearch
   static readonly layer = this.toLayer(Effect.fnUntraced(function*({ q }) {
     const api = yield* ApiClient
     return yield* api.items.search({ query: { q, limit: 8 } }).pipe(Effect.orDie)
+  }))
+}
+
+export class ListAgents extends Query.Service<ListAgents>()("aruvi/ListAgents", {
+  success: Schema.Array(ConnectedAgent),
+  staleTime: "30 seconds",
+  reactivityKeys: () => ["agents"]
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    return () => api.me.agents().pipe(Effect.orDie)
   }))
 }

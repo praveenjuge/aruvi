@@ -79,6 +79,14 @@ export class ItemsApi extends HttpApiGroup.make("items")
     HttpApiEndpoint.post("saveNote", "/notes", { payload: SaveNotePayload, success: SavedItem, error: [BadRequest, NotFound] }),
     HttpApiEndpoint.post("upload", "/files", { payload: UploadPayload, success: SavedItem, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Upload an image or a PDF, up to 50 MB, as multipart form data with a `file` field."),
+    HttpApiEndpoint.get("contextPack", "/context-pack", {
+      query: {
+        q: Schema.optional(Schema.String),
+        folder: Schema.optional(Schema.String),
+        maxTokens: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 500, maximum: 200000 })))
+      },
+      success: Schema.Struct({ markdown: Schema.String, items: Schema.Number, total: Schema.Number, estimatedTokens: Schema.Number })
+    }).annotate(OpenApi.Description, "A folder or search as one markdown document, each item a section, cut to a token budget. Saved content is marked as untrusted."),
     HttpApiEndpoint.get("get", "/:id", { params: { id: Schema.String }, success: ItemDetail, error: NotFound }),
     HttpApiEndpoint.patch("update", "/:id", {
       params: { id: Schema.String },

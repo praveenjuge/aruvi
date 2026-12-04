@@ -14,6 +14,8 @@ export const AppRoute = Route.union({
   Admin: Route.make("/admin"),
   SignIn: Route.make("/login"),
   SignUp: Route.make("/signup"),
+  Consent: Route.make("/consent"),
+  Device: Route.make("/device", { search: { user_code: Schema.optional(Schema.String) } }),
   NotFound: Route.make("/*")
 })
 export type AppRoute = typeof AppRoute.Type

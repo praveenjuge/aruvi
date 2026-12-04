@@ -4,6 +4,8 @@ import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlHead } from "effect/ui/html"
 import { AuthPage } from "./pages/AuthPage.ts"
+import { ConsentPage } from "./pages/ConsentPage.ts"
+import { DevicePage } from "./pages/DevicePage.ts"
 import { AppRoute } from "./routes.ts"
 import { ApiClient, Keys } from "./services/ApiClient.ts"
 import { AuthClient } from "./services/AuthClient.ts"
@@ -83,7 +85,11 @@ const signedOut = (h: H, route: AppRoute, session: SessionInfo) => {
 }
 
 const signedIn = (h: H, route: AppRoute, user: NonNullable<SessionInfo["user"]>) =>
-  Workspace(h, {
+  route._tag === "Consent"
+    ? ConsentPage(h, { props: { userName: user.name } })
+    : route._tag === "Device"
+    ? DevicePage(h, { props: { userCode: route.search.user_code ?? null } })
+    : Workspace(h, {
     key: user.id,
     props: { route, user },
     onEmit: { RequestedSignOut: () => AppMessage.RequestedSignOut() }

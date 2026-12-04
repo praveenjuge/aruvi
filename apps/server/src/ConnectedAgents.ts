@@ -1,0 +1,86 @@
+import type { ConnectedAgent } from "@aruvi/core/api/MeApi"
+import { Context, Effect, Layer } from "effect"
+import { SqlClient } from "effect/sql"
+import { AgentTokens } from "./AgentTokens.ts"
+import { CLI_CLIENT_ID } from "./Auth.ts"
+
+const hostOf = (clientId: string, uri: string | null) => {
+  for (const candidate of [clientId, uri]) {
+    if (candidate === null) continue
+    try {
+      const url = new URL(candidate)
+      if (url.protocol === "https:" || url.protocol === "http:") return url.host
+    } catch {
+      // Not a URL.
+    }
+  }
+  return null
+}
+
+const toMs = (value: string | number | null) => value === null ? null : typeof value === "number" ? value : Date.parse(value)
+
+/**
+ * The agents a person signed in, from Better Auth's consents and refresh
+ * tokens and Aruvi's record of use. Disconnecting deletes every grant the
+ * agent holds and stops its live access tokens at once.
+ */
+export class ConnectedAgents extends Context.Service<ConnectedAgents, {
+  readonly list: (userId: string) => Effect.Effect<ReadonlyArray<ConnectedAgent>>
+  readonly disconnect: (userId: string, clientId: string) => Effect.Effect<boolean>
+}>()("aruvi/ConnectedAgents") {
+  static readonly layer = Layer.effect(
+    ConnectedAgents,
+    Effect.gen(function*() {
+      const sql = yield* SqlClient.SqlClient
+      const tokens = yield* AgentTokens
+
+      const list = (userId: string) =>
+        sql<{ client_id: string; name: string | null; uri: string | null; icon: string | null; connected_at: string | number | null; last_used_at: number | null }>`
+          WITH grants AS (
+            SELECT clientId AS client_id, createdAt AS created_at FROM oauthConsent WHERE userId = ${userId}
+            UNION ALL
+            SELECT clientId, createdAt FROM oauthRefreshToken
+              WHERE userId = ${userId} AND revoked IS NULL AND expiresAt > ${new Date().toISOString()}
+          ),
+          used AS (
+            SELECT client_id, last_used_at FROM agent_access
+            WHERE user_id = ${userId} AND last_used_at IS NOT NULL AND (revoked_at IS NULL OR last_used_at > revoked_at)
+          ),
+          ids AS (SELECT client_id FROM grants UNION SELECT client_id FROM used)
+          SELECT ids.client_id, c.name, c.uri, c.icon,
+            (SELECT MIN(created_at) FROM grants g WHERE g.client_id = ids.client_id) AS connected_at,
+            (SELECT last_used_at FROM used u WHERE u.client_id = ids.client_id) AS last_used_at
+          FROM ids LEFT JOIN oauthClient c ON c.clientId = ids.client_id
+          ORDER BY last_used_at DESC
+        `.pipe(
+          Effect.map((rows) =>
+            rows.map((row): ConnectedAgent => ({
+              clientId: row.client_id,
+              name: row.name ?? hostOf(row.client_id, row.uri) ?? row.client_id,
+              host: row.client_id === CLI_CLIENT_ID ? null : hostOf(row.client_id, row.uri),
+              icon: row.icon,
+              connectedAt: toMs(row.connected_at),
+              lastUsedAt: row.last_used_at
+            }))
+          ),
+          Effect.orDie
+        )
+
+      const disconnect = (userId: string, clientId: string) =>
+        Effect.gen(function*() {
+          const known = (yield* list(userId)).some((agent) => agent.clientId === clientId)
+          if (!known) return false
+          yield* Effect.gen(function*() {
+            yield* sql`DELETE FROM oauthAccessToken WHERE clientId = ${clientId} AND userId = ${userId}`
+            yield* sql`DELETE FROM oauthRefreshToken WHERE clientId = ${clientId} AND userId = ${userId}`
+            yield* sql`DELETE FROM oauthConsent WHERE clientId = ${clientId} AND userId = ${userId}`
+            yield* sql`DELETE FROM deviceCode WHERE oauthClientId = ${clientId} AND userId = ${userId}`
+          }).pipe(sql.withTransaction, Effect.orDie)
+          yield* tokens.revoke(userId, clientId)
+          return true
+        })
+
+      return ConnectedAgents.of({ list, disconnect })
+    })
+  )
+}

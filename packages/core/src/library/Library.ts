@@ -9,6 +9,7 @@ import { applyPlan, isEmptyPlan, type ItemFields, makeRecorder, type Recorder, U
 import { LibraryEvents } from "./Events.ts"
 import { selectItems } from "./Rows.ts"
 import { type SearchInput, searchItems } from "./Search.ts"
+import { deleteChunks } from "../ai/Vectors.ts"
 import { reindexItems, unindexItems } from "./SearchIndex.ts"
 import { normalizeUrl } from "./urls.ts"
 
@@ -356,7 +357,7 @@ export class Library extends Context.Service<Library, {
       Effect.gen(function*() {
         if (ids.length === 0) return
         yield* unindexItems(ids)
-        yield* sql`DELETE FROM chunks WHERE ${sql.in("item_id", ids)}`
+        yield* deleteChunks(ids)
         yield* sql`DELETE FROM items WHERE user_id = ${userId} AND ${sql.in("id", ids)}`
       })
 

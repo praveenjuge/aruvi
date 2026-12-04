@@ -174,6 +174,24 @@ const library = Effect.gen(function*() {
   `
 })
 
+/**
+ * When each agent last used a library, and when the person disconnected it.
+ * Access tokens issued before `revoked_at` stop working at once.
+ */
+const agents = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`
+    CREATE TABLE agent_access (
+      user_id TEXT NOT NULL,
+      client_id TEXT NOT NULL,
+      last_used_at INTEGER,
+      revoked_at INTEGER,
+      PRIMARY KEY (user_id, client_id)
+    )
+  `
+})
+
 export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
-  "0001_library": library
+  "0001_library": library,
+  "0002_agents": agents
 }

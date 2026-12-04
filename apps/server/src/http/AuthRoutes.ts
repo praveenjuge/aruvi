@@ -21,4 +21,8 @@ const toBetterAuth = Effect.gen(function*() {
   return HttpServerResponse.fromWeb(response)
 })
 
-export const AuthRoutes = HttpRouter.add("*", "/api/auth/*", toBetterAuth)
+/** Better Auth's routes, and the OAuth discovery documents it serves at the root. */
+export const AuthRoutes = Layer.mergeAll(
+  HttpRouter.add("*", "/api/auth/*", toBetterAuth),
+  HttpRouter.add("*", "/.well-known/*", toBetterAuth)
+)

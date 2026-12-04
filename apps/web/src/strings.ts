@@ -82,6 +82,7 @@ export const strings = {
     menu: "Menu",
     closeMenu: "Close menu",
     commandPalette: "Commands (⌘K)",
+    dropHere: "Drop images or PDFs to save them",
     keyboardHelp: "j/k move · o open · e edit · t tag · m move · # trash · x select"
   },
   item: {
@@ -99,6 +100,9 @@ export const strings = {
     fetching: "Fetching the page…",
     summary: "Summary",
     reader: "Reader",
+    pdfViewer: "PDF",
+    openFile: "Open file",
+    download: "Download",
     actions: "Item actions",
     folder: "Folder",
     noFolder: "No folder",
@@ -201,6 +205,17 @@ export const strings = {
     joined: "Joined",
     adminRole: "Admin",
     memberRole: "Member"
+  },
+  upload: {
+    button: "Upload",
+    label: "Upload images or PDFs",
+    dropHere: "Drop images or PDFs to save them",
+    failed: (name: string) => `Couldn't upload ${name}.`,
+    rejected: {
+      "invalid-type": "Only images and PDFs can be saved.",
+      "file-too-large": "Files can be at most 50 MB.",
+      "too-many-files": "Too many files at once."
+    } as Record<string, string>
   },
   errors: {
     generic: "Something went wrong. Please try again.",

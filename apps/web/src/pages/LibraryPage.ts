@@ -1,10 +1,10 @@
 import type { Item } from "@aruvi/core/domain/Item"
 import { parseSearch, removeFilter, setFilter } from "@aruvi/core/domain/SearchQuery"
-import { Effect, Layer, Schema } from "effect"
+import { ByteSize, Effect, Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, Router, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, UiSchema, type View } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
-import { VirtualList } from "effect/ui/kit"
+import { FileDrop, VirtualList } from "effect/ui/kit"
 import { icon } from "../components/Icons.ts"
 import { itemCard, itemRow } from "../components/ItemViews.ts"
 import { AppRoute } from "../routes.ts"
@@ -16,7 +16,8 @@ import {
   RestoreItems,
   TrashItems,
   UpdateItems,
-  UpdateSettings
+  UpdateSettings,
+  UploadFiles
 } from "../services/Commands.ts"
 import { GetSettings, ListFolders, SearchItems } from "../services/Library.ts"
 import { strings } from "../strings.ts"
@@ -57,7 +58,9 @@ const LibraryMessage = UiSchema.TaggedEnum({
   PressedSearch: {},
   ClickedBulk: { action: BulkAction },
   ClickedClearSelection: {},
-  ClickedEmptyTrash: {}
+  ClickedEmptyTrash: {},
+  PickedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
+  RejectedFiles: { reason: Schema.String }
 })
 type LibraryMessage = typeof LibraryMessage.Type
 
@@ -71,6 +74,13 @@ class FocusItem extends Command.Service<FocusItem>()("aruvi/FocusItem", { args: 
       }))
     )
   )
+}
+
+class Notify extends Command.Service<Notify>()("aruvi/Notify", { args: { message: Schema.String } }) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const changes = yield* ChangeLog
+    return ({ message }) => changes.notify(message, "error")
+  }))
 }
 
 class FocusSearch extends Command.Service<FocusSearch>()("aruvi/FocusSearch", {}) {
@@ -211,7 +221,10 @@ export const LibraryPage = Html.component({
         }
       },
       ClickedClearSelection: () => select([]),
-      ClickedEmptyTrash: () => $.run(EmptyTrash.make().pipe(Command.asNoop))
+      ClickedEmptyTrash: () => $.run(EmptyTrash.make().pipe(Command.asNoop)),
+      PickedFiles: ({ files }) =>
+        $.run(UploadFiles.make({ files, folderId: scopeOf($.props.route).folder }).pipe(Command.asNoop)),
+      RejectedFiles: ({ reason }) => $.run(Notify.make({ message: strings.upload.rejected[reason] ?? strings.errors.generic }))
     })
   },
   subscriptions: ({ model }) => [
@@ -237,8 +250,16 @@ export const LibraryPage = Html.component({
     const settings = AsyncResult.isSuccess(h.queries.settings) ? h.queries.settings.value : undefined
     const mode = settings?.views[scopeOf(route).viewKey] ?? "grid"
     const q = queryOf(route)
-    return h.section.class("library").attr("aria-labelledby", "library-title").children(
-      toolbar(h, route, folders, q, mode),
+    const canUpload = route._tag === "Library" || route._tag === "Folder"
+    return FileDrop(h, {
+      props: { accept: ["image/*", "application/pdf"], multiple: true, maxSize: ByteSize.mebibytes(50), disabled: !canUpload },
+      onEmit: {
+        Picked: ({ files }) => LibraryMessage.PickedFiles({ files }),
+        Rejected: ({ reason }) => LibraryMessage.RejectedFiles({ reason })
+      },
+      view: (drop) => drop.root(h.section.class("library").attr("aria-labelledby", "library-title")).children(
+      h.div.class("drop-hint").attr("aria-hidden", "true").children(icon(h, "upload"), t.dropHere),
+      toolbar(h, route, folders, q, mode, canUpload ? drop.trigger(h.button.class("button", "small").attrs({ "aria-label": strings.upload.label, title: strings.upload.label })).children(icon(h, "upload"), strings.upload.button) : null),
       typeFilters(h, q),
       filterChips(h, q),
       model.selected.length > 0 && bulkBar(h, route, model.selected.length),
@@ -251,6 +272,7 @@ export const LibraryPage = Html.component({
             : results(h, value.items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}`)
       })
     )
+    })
   }
 }).pipe(
   Component.provide(
@@ -264,6 +286,8 @@ export const LibraryPage = Html.component({
       DeleteForever.layer,
       EmptyTrash.layer,
       UpdateSettings.layer,
+      UploadFiles.layer,
+      Notify.layer,
       FocusItem.layer,
       FocusSearch.layer
     ).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer))
@@ -281,7 +305,7 @@ const titleOf = (route: LibraryRoute, folders: ReadonlyArray<{ id: string; name:
     ? t.trash
     : t.everything
 
-const toolbar = (h: H, route: LibraryRoute, folders: ReadonlyArray<{ id: string; name: string }>, q: string, mode: "grid" | "list") =>
+const toolbar = (h: H, route: LibraryRoute, folders: ReadonlyArray<{ id: string; name: string }>, q: string, mode: "grid" | "list", upload: View.Input<LibraryMessage, never>) =>
   h.header.class("library-header").children(
     h.h1.id("library-title").children(titleOf(route, folders)),
     h.div.class("toolbar").children(
@@ -295,6 +319,7 @@ const toolbar = (h: H, route: LibraryRoute, folders: ReadonlyArray<{ id: string;
           spellcheck: "false"
         }).value(q).on("input", ({ value }) => LibraryMessage.UpdatedSearch({ text: value }))
       ),
+      upload,
       h.div.class("segmented").attrs({ role: "group", "aria-label": "View" }).children(
         viewButton(h, "grid", mode),
         viewButton(h, "list", mode)

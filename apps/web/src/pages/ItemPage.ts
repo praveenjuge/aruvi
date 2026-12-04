@@ -4,7 +4,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard } from "effect/ui/html"
 import { icon } from "../components/Icons.ts"
-import { itemTitle, siteOf, typeIcon } from "../components/ItemViews.ts"
+import { fileUrl, itemTitle, siteOf, typeIcon } from "../components/ItemViews.ts"
 import { markdownView } from "../components/MarkdownView.ts"
 import { exactTime, timeView } from "../components/Time.ts"
 import { AppRoute } from "../routes.ts"
@@ -169,6 +169,14 @@ const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<F
     ),
     item.fetchStatus === "failed" && h.p.class("notice").attr("role", "status").children(`${t.fetchFailed} ${item.fetchError ?? ""}`),
     item.fetchStatus === "pending" && h.p.class("notice").attr("role", "status").children(t.fetching),
+    item.type === "image" && item.file !== null && h.figure.class("image-viewer").children(
+      h.a.attrs({ href: fileUrl(item.file.id), target: "_blank", rel: "noopener" }).children(
+        h.img.attrs({ src: fileUrl(item.file.id), alt: item.title, decoding: "async" })
+      )
+    ),
+    item.type === "pdf" && item.file !== null && h.section.class("pdf-viewer").attr("aria-label", t.pdfViewer).children(
+      h.iframe.attrs({ src: fileUrl(item.file.id), title: item.title, loading: "lazy" })
+    ),
     item.summary !== null && h.section.class("summary").attr("aria-label", t.summary).children(
       h.p(item.summary)
     ),
@@ -185,6 +193,8 @@ const actions = (h: H, item: ItemDetail, folders: ReadonlyArray<Folder>) =>
   h.div.class("item-actions").attrs({ role: "toolbar", "aria-label": t.actions }).children(
     item.url !== null && h.a.class("button", "small").attrs({ href: item.url, target: "_blank", rel: "noopener noreferrer" })
       .children(icon(h, "externalLink"), strings.library.openOriginal),
+    item.file !== null && h.a.class("button", "small").attrs({ href: fileUrl(item.file.id), download: item.file.name ?? "" })
+      .children(icon(h, "download"), t.download),
     item.state !== "trashed" && h.label.class("select-wrap").children(
       icon(h, "folder"),
       h.span.class("visually-hidden").children(t.folder),

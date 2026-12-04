@@ -4,6 +4,7 @@ import { Effect, Layer, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { Command } from "effect/ui"
 import { ApiClient, Keys } from "./ApiClient.ts"
+import { strings } from "../strings.ts"
 import { ChangeLog } from "./ChangeLog.ts"
 
 const ItemPatch = UpdateItemPayload.mapFields(({ reason: _, ...fields }) => fields)
@@ -189,6 +190,35 @@ export class UndoLast extends Command.Service<UndoLast>()("aruvi/UndoLast", {}) 
   }))
 }
 
+export class UploadFailed extends Schema.TaggedError<UploadFailed>()("BadRequest", { message: Schema.String }) {}
+
+/** Uploads images and PDFs one after another, each as its own change. */
+export class UploadFiles extends Command.Service<UploadFiles>()("aruvi/UploadFiles", {
+  args: { files: Schema.Array(Schema.instanceOf(File)), folderId: Schema.NullOr(Schema.String) },
+  success: Schema.Number
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const changes = yield* ChangeLog
+    const upload = (file: File, folderId: string | null) =>
+      Effect.tryPromise({
+        try: async () => {
+          const form = new FormData()
+          form.append("file", file, file.name)
+          if (folderId !== null) form.append("folderId", folderId)
+          const response = await fetch("/api/v1/items/files", { method: "POST", body: form, credentials: "same-origin" })
+          const body = await response.json().catch(() => ({})) as { message?: string; change?: { activityId: string | null; summary: string } }
+          if (!response.ok) throw new UploadFailed({ message: body.message ?? strings.upload.failed(file.name) })
+          return body.change!
+        },
+        catch: (error) => error instanceof UploadFailed ? error : new UploadFailed({ message: strings.upload.failed(file.name) })
+      })
+    return ({ files, folderId }) =>
+      Effect.forEach(files, (file) => changes.run(upload(file, folderId), { keys: itemKeys, change: (change) => change }), { concurrency: 1 }).pipe(
+        Effect.map((results) => results.filter((r) => r !== undefined).length)
+      )
+  }))
+}
+
 /** Applies a theme to the page at once and remembers it for the next load. */
 export const applyTheme = (theme: "system" | "light" | "dark") => {
   const root = globalThis.document?.documentElement
@@ -234,5 +264,6 @@ export const CommandsLive = Layer.mergeAll(
   PromoteTag.layer,
   UndoChange.layer,
   UndoLast.layer,
-  UpdateSettings.layer
+  UpdateSettings.layer,
+  UploadFiles.layer
 )

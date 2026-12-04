@@ -5,6 +5,9 @@ import { strings } from "../strings.ts"
 import { icon, type IconName } from "./Icons.ts"
 import { timeView } from "./Time.ts"
 
+/** Where the browser loads an item's stored file from. */
+export const fileUrl = (fileId: string) => `/api/v1/files/${encodeURIComponent(fileId)}`
+
 export const typeIcon: Record<Item["type"], IconName> = {
   link: "link",
   note: "note",
@@ -65,7 +68,9 @@ export const itemCard = <M>(h: Html.H<M>, item: Item) => {
   const site = siteOf(item)
   return h.article.class("card").children(
     h.div.class("card-media").children(
-      item.previewImageUrl !== null
+      item.type === "image" && item.file !== null
+        ? h.img.attrs({ src: fileUrl(item.file.id), alt: "", loading: "lazy", decoding: "async" })
+        : item.previewImageUrl !== null
         ? h.img.attrs({
           src: item.previewImageUrl,
           alt: "",

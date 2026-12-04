@@ -13,7 +13,7 @@ import { SettingsPage } from "../pages/SettingsPage.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog, undoToastPrefix } from "../services/ChangeLog.ts"
-import { SaveLink, UndoChange, UndoLast } from "../services/Commands.ts"
+import { SaveLink, UndoChange, UndoLast, UploadFiles } from "../services/Commands.ts"
 import { LiveUpdates } from "../services/LiveUpdates.ts"
 import { strings } from "../strings.ts"
 import { CommandPalette } from "./CommandPalette.ts"
@@ -36,6 +36,7 @@ const BodyMessage = UiSchema.TaggedEnum({
   PressedPalette: {},
   PressedUndo: {},
   Pasted: { text: Schema.String },
+  PastedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
   ClosedPalette: {},
   ChangedPaletteMode: { mode: PaletteMode },
   SelectionChanged: { ids: Schema.Array(Schema.String) },
@@ -57,9 +58,13 @@ const pastedLinks = Subscription.make(
   "pasted-links",
   Stream.suspend(() => Stream.fromEventListener<ClipboardEvent>(document as unknown as Parameters<typeof Stream.fromEventListener>[0], "paste")).pipe(
     Stream.filter((event) => !isEditable(event.target)),
-    Stream.map((event) => event.clipboardData?.getData("text/plain")?.trim() ?? ""),
-    Stream.filter(looksLikeUrl),
-    Stream.map((text) => BodyMessage.Pasted({ text }))
+    Stream.map((event): BodyMessage | undefined => {
+      const files = [...(event.clipboardData?.files ?? [])].filter((file) => /^image\/|^application\/pdf$/.test(file.type))
+      if (files.length > 0) return BodyMessage.PastedFiles({ files })
+      const text = event.clipboardData?.getData("text/plain")?.trim() ?? ""
+      return looksLikeUrl(text) ? BodyMessage.Pasted({ text }) : undefined
+    }),
+    Stream.filter((message): message is BodyMessage => message !== undefined)
   )
 )
 
@@ -84,6 +89,8 @@ const WorkspaceBody = Html.component({
       PressedUndo: () => $.run(UndoLast.make()),
       Pasted: ({ text }) =>
         $.run(SaveLink.make({ url: text.trim(), folderId: $.props.route._tag === "Folder" ? $.props.route.params.id : null }).pipe(Command.asNoop)),
+      PastedFiles: ({ files }) =>
+        $.run(UploadFiles.make({ files, folderId: $.props.route._tag === "Folder" ? $.props.route.params.id : null }).pipe(Command.asNoop)),
       ClosedPalette: () => $.evolve({ palette: { open: false, mode: "all" } }),
       ChangedPaletteMode: ({ mode }) => $.evolve({ palette: { open: true, mode } }),
       SelectionChanged: ({ ids }) => $.evolve({ selection: { route: routeKey($.props.route), ids } }),
@@ -135,7 +142,7 @@ const WorkspaceBody = Html.component({
     )
   }
 }).pipe(
-  Component.provide(Layer.mergeAll(UndoLast.layer, SaveLink.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))
+  Component.provide(Layer.mergeAll(UndoLast.layer, SaveLink.layer, UploadFiles.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))
 )
 
 const page = (h: Html.H<BodyMessage>, route: typeof AppRoute.Type, user: typeof UserSchema.Type) => {

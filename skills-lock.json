@@ -1,0 +1,47 @@
+{
+  "skills": {
+    "better-auth-best-practices": {
+      "commit": "20c9e88a5c007461a703f1c213572b073196113e",
+      "computedHash": "2773c3687f2cf96d659049ebf2d8c86058a33541b09360712df0dc6b1404c403",
+      "skillPath": "better-auth/best-practices/SKILL.md",
+      "source": "better-auth/skills",
+      "sourceType": "github"
+    },
+    "better-auth-security-best-practices": {
+      "commit": "20c9e88a5c007461a703f1c213572b073196113e",
+      "computedHash": "36e9710eaa13c61c00bec00a4902fdc6ed829e6de13127238ae57494e93c1d9d",
+      "skillPath": "security/SKILL.md",
+      "source": "better-auth/skills",
+      "sourceType": "github"
+    },
+    "blume": {
+      "commit": "ce9aacb7b748a31f81bae0198790a5193cb82004",
+      "computedHash": "b5a5bb3f21c7490b3778b81781d744b20c5c2088ad22a705bcc9e6d4864c62ea",
+      "skillPath": "skills/blume/SKILL.md",
+      "source": "haydenbleasel/blume",
+      "sourceType": "github"
+    },
+    "blume-write-skill": {
+      "commit": "ce9aacb7b748a31f81bae0198790a5193cb82004",
+      "computedHash": "cf62f96ed6e370af342c5cacbd184dc8c80b81c8a4c98f735418142116b0757c",
+      "skillPath": "skills/blume-write-skill/SKILL.md",
+      "source": "haydenbleasel/blume",
+      "sourceType": "github"
+    },
+    "effect-ts": {
+      "commit": "155c50c911f9c99c294ef8a4461981c5bbe6453e",
+      "computedHash": "0e5d926566561f7fe206f5f60c1c53e21d1519fd6de8408a7e3c9934d55ad04f",
+      "skillPath": "skills/effect-ts/SKILL.md",
+      "source": "Effect-TS/skills",
+      "sourceType": "github"
+    },
+    "email-and-password-best-practices": {
+      "commit": "20c9e88a5c007461a703f1c213572b073196113e",
+      "computedHash": "407c1244202876daa748818ed41dc55afde1b3f7aec48ae3a1f1c8a7ee40465e",
+      "skillPath": "better-auth/emailAndPassword/SKILL.md",
+      "source": "better-auth/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

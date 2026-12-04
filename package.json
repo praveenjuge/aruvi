@@ -1,0 +1,31 @@
+{
+  "name": "aruvi",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "workspaces": ["apps/*", "packages/*", "docs"],
+  "scripts": {
+    "dev": "bun run --filter @aruvi/server dev",
+    "build": "bun run scripts/build.ts",
+    "test": "bun --bun vitest run",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc -b"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "4.2.0",
+    "@effect/sql-sqlite-bun": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "@types/bun": "^1.4.5",
+    "effect": "4.2.0",
+    "sqlite-vec": "0.1.9",
+    "typescript": "^7.0.2",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "1.7.29",
+    "@better-auth/mcp": "1.7.29",
+    "@better-auth/oauth-provider": "1.7.29",
+    "@better-auth/passkey": "1.7.29",
+    "better-auth": "1.7.29"
+  }
+}

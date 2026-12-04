@@ -1,6 +1,6 @@
 import { Clock, Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { newId } from "../Database.ts"
+import { decodeRows, newId } from "../Database.ts"
 import { TagOrigin } from "../domain/Item.ts"
 
 /** Item columns a change may write. */
@@ -31,6 +31,7 @@ const FolderRow = Schema.Struct({
   created_at: Schema.Finite
 })
 type FolderRow = typeof FolderRow.Type
+const decodeFolderRows = decodeRows(FolderRow)
 
 /**
  * How to put things back the way they were. Each entry holds the value before
@@ -160,7 +161,8 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
   })
 
   const folderRow = (id: string) =>
-    sql<FolderRow>`SELECT id, name, parent_id, created_at FROM folders WHERE id = ${id} AND user_id = ${userId}`.pipe(
+    sql`SELECT id, name, parent_id, created_at FROM folders WHERE id = ${id} AND user_id = ${userId}`.pipe(
+      Effect.flatMap(decodeFolderRows),
       Effect.map((rows) => rows[0] ?? null)
     )
 

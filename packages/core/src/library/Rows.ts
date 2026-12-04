@@ -1,32 +1,42 @@
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import type { Item, ItemTag } from "../domain/Item.ts"
+import { decodeRows } from "../Database.ts"
+import { FetchStatus, type Item, ItemSource, ItemState, type ItemTag, ItemType, TagOrigin } from "../domain/Item.ts"
 
-interface ItemRow {
-  readonly id: string
-  readonly type: Item["type"]
-  readonly url: string | null
-  readonly title: string
-  readonly summary: string | null
-  readonly note: string
-  readonly preview_image_url: string | null
-  readonly favicon_url: string | null
-  readonly site_name: string | null
-  readonly state: Item["state"]
-  readonly trashed_at: number | null
-  readonly folder_id: string | null
-  readonly source: Item["source"]
-  readonly created_at: number
-  readonly updated_at: number
-  readonly saved_at: number
-  readonly fetch_status: Item["fetchStatus"] | null
-  readonly fetch_error: string | null
-  readonly word_count: number | null
-  readonly file_id: string | null
-  readonly file_mime: string | null
-  readonly file_size: number | null
-  readonly file_name: string | null
-}
+const NullableString = Schema.NullOr(Schema.String)
+const NullableNumber = Schema.NullOr(Schema.Finite)
+
+/** An item as `itemColumnsSql` selects it. */
+export const ItemRow = Schema.Struct({
+  id: Schema.String,
+  type: ItemType,
+  url: NullableString,
+  title: Schema.String,
+  summary: NullableString,
+  note: Schema.String,
+  preview_image_url: NullableString,
+  favicon_url: NullableString,
+  site_name: NullableString,
+  state: ItemState,
+  trashed_at: NullableNumber,
+  folder_id: NullableString,
+  source: ItemSource,
+  created_at: Schema.Finite,
+  updated_at: Schema.Finite,
+  saved_at: Schema.Finite,
+  fetch_status: Schema.NullOr(FetchStatus),
+  fetch_error: NullableString,
+  word_count: NullableNumber,
+  file_id: NullableString,
+  file_mime: NullableString,
+  file_size: NullableNumber,
+  file_name: NullableString
+})
+export type ItemRow = typeof ItemRow.Type
+
+export const decodeItemRows = decodeRows(ItemRow)
+
+const decodeTagRows = decodeRows(Schema.Struct({ item_id: Schema.String, name: Schema.String, added_by: TagOrigin }))
 
 /** The columns `toItem` reads. Use as `SELECT ${itemColumns} FROM items i ...`. */
 export const itemColumnsSql = `
@@ -72,10 +82,10 @@ export const hydrateItems = Effect.fnUntraced(function*(rows: ReadonlyArray<Item
   if (rows.length === 0) return []
   const sql = yield* SqlClient.SqlClient
   const ids = rows.map((row) => row.id)
-  const tagRows = yield* sql<{ item_id: string; name: string; added_by: ItemTag["addedBy"] }>`
+  const tagRows = yield* sql`
     SELECT it.item_id, t.name, it.added_by FROM item_tags it JOIN tags t ON t.id = it.tag_id
     WHERE ${sql.in("it.item_id", ids)} ORDER BY t.name
-  `
+  `.pipe(Effect.flatMap(decodeTagRows))
   const byItem = new Map<string, Array<ItemTag>>()
   for (const row of tagRows) {
     const list = byItem.get(row.item_id) ?? []
@@ -88,13 +98,12 @@ export const hydrateItems = Effect.fnUntraced(function*(rows: ReadonlyArray<Item
 export const selectItems = Effect.fnUntraced(function*(userId: string, ids: ReadonlyArray<string>) {
   if (ids.length === 0) return []
   const sql = yield* SqlClient.SqlClient
-  const rows = yield* sql<ItemRow>`
+  const rows = yield* sql`
     SELECT ${sql.literal(itemColumnsSql)} FROM items i ${sql.literal(itemJoinsSql)}
     WHERE i.user_id = ${userId} AND ${sql.in("i.id", ids)}
-  `
+  `.pipe(Effect.flatMap(decodeItemRows))
   const items = yield* hydrateItems(rows)
   const order = new Map(ids.map((id, i) => [id, i]))
   return items.sort((a, b) => order.get(a.id)! - order.get(b.id)!)
 })
 
-export type { ItemRow }

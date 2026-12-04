@@ -1,6 +1,7 @@
-import { DateTime, Effect } from "effect"
+import { DateTime, Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest } from "../api/Errors.ts"
+import { decodeRows } from "../Database.ts"
 import type { AiJobs, AiSetupInput, InstanceAi, MyAi } from "../domain/AiSettings.ts"
 import { Jobs } from "../jobs/Jobs.ts"
 import { Ai } from "./Ai.ts"
@@ -11,15 +12,17 @@ const allUsers = Effect.gen(function*() {
   return (yield* sql<{ id: string }>`SELECT id FROM user`.pipe(Effect.orDie)).map((row) => row.id)
 })
 
+const decodeUsage = decodeRows(Schema.Struct({ kind: Schema.String, requests: Schema.Finite, tokens: Schema.Finite }))
+
 /** The instance's AI setup, what it used in the last 30 days, and how much is waiting. */
 export const instanceAi = Effect.fn("AiAdmin.instance")(function*() {
   const settings = yield* AiSettings
   const sql = yield* SqlClient.SqlClient
   const since = DateTime.formatIsoDate(DateTime.subtract(yield* DateTime.now, { days: 30 }))
-  const usage = yield* sql<{ kind: string; requests: number; tokens: number }>`
+  const usage = yield* sql`
     SELECT kind, SUM(requests) AS requests, SUM(tokens) AS tokens FROM ai_usage WHERE day >= ${since}
     GROUP BY kind ORDER BY kind
-  `.pipe(Effect.orDie)
+  `.pipe(Effect.orDie, Effect.flatMap(decodeUsage))
   const [pending] = yield* sql<{ n: number }>`
     SELECT COUNT(*) AS n FROM effect_queue WHERE queue_name = 'ai' AND state IN ('pending', 'processing')
   `.pipe(Effect.orElseSucceed(() => [{ n: 0 }]))

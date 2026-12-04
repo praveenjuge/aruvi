@@ -1,4 +1,5 @@
 import { AppConfig } from "@aruvi/core/AppConfig"
+import { decodeRows } from "@aruvi/core/Database"
 import type { Actor, User } from "@aruvi/core/domain/User"
 import { Clock, Context, Effect, Layer, Ref, Schema } from "effect"
 import { SecureRandom, Signature } from "effect/crypto"
@@ -24,6 +25,15 @@ const algorithms = ["EdDSA", "ES256", "ES384", "PS256", "RS256"] as const
 
 /** The table Better Auth's OAuth provider keeps its clients in. */
 export const clientTable = "oauthClient"
+
+const decodeTokenUsers = decodeRows(Schema.Struct({
+  id: Schema.String,
+  email: Schema.String,
+  name: Schema.String,
+  role: Schema.NullOr(Schema.String),
+  revoked_at: Schema.NullOr(Schema.Finite),
+  client_name: Schema.NullOr(Schema.String)
+}))
 
 /**
  * Checks OAuth access tokens from agents against Better Auth's signing keys,
@@ -93,12 +103,12 @@ export class AgentTokens extends Context.Service<AgentTokens, {
           const userId = verified.registeredClaims.sub!
           const clientId = verified.claims.azp
           const issuedAt = verified.registeredClaims.iat! * 1000
-          const [row] = yield* sql<{ id: string; email: string; name: string; role: string | null; revoked_at: number | null; client_name: string | null }>`
+          const [row] = yield* sql`
             SELECT u.id, u.email, u.name, u.role, a.revoked_at,
               (SELECT c.name FROM ${sql(clientTable)} c WHERE c.clientId = ${clientId}) AS client_name
             FROM user u LEFT JOIN agent_access a ON a.user_id = u.id AND a.client_id = ${clientId}
             WHERE u.id = ${userId}
-          `.pipe(Effect.orDie)
+          `.pipe(Effect.orDie, Effect.flatMap(decodeTokenUsers))
           if (row === undefined) return yield* new TokenRejected({ message: "That account no longer exists.", error: "invalid_token" })
           if (row.revoked_at !== null && row.revoked_at >= issuedAt) {
             return yield* new TokenRejected({ message: "This agent was disconnected.", error: "invalid_token" })

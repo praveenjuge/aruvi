@@ -6,6 +6,8 @@ export class StorageError extends Schema.TaggedError<StorageError>()("StorageErr
   cause: Schema.Defect()
 }) {}
 
+export const StorageBackend = Schema.Literals(["disk", "s3"])
+
 /**
  * Where saved images and PDFs live: the `files` folder in the data
  * directory, or an S3-compatible bucket when `ARUVI_S3_BUCKET` is set. Keys

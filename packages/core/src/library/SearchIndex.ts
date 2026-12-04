@@ -1,24 +1,27 @@
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import { decodeRows } from "../Database.ts"
+
+const decodeIndexRows = decodeRows(Schema.Struct({
+  seq: Schema.Finite,
+  title: Schema.String,
+  summary: Schema.NullOr(Schema.String),
+  note: Schema.String,
+  content: Schema.NullOr(Schema.String),
+  tags: Schema.NullOr(Schema.String),
+  url: Schema.NullOr(Schema.String)
+}))
 
 /** Rewrites the keyword index rows of these items from their current data. */
 export const reindexItems = Effect.fnUntraced(function*(ids: ReadonlyArray<string>) {
   if (ids.length === 0) return
   const sql = yield* SqlClient.SqlClient
-  const rows = yield* sql<{
-    seq: number
-    title: string
-    summary: string | null
-    note: string
-    content: string | null
-    tags: string | null
-    url: string | null
-  }>`
+  const rows = yield* sql`
     SELECT i.seq, i.title, i.summary, i.note, c.markdown AS content, i.url,
       (SELECT group_concat(t.name, ' ') FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = i.id) AS tags
     FROM items i LEFT JOIN item_content c ON c.item_id = i.id
     WHERE ${sql.in("i.id", ids)}
-  `
+  `.pipe(Effect.flatMap(decodeIndexRows))
   for (const row of rows) {
     yield* sql`DELETE FROM items_fts WHERE rowid = ${row.seq}`
     yield* sql`

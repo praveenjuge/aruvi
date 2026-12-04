@@ -1,6 +1,6 @@
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-bun"
 import { Database as BunDatabase } from "bun:sqlite"
-import { Context, Effect, FileSystem, Layer, Path } from "effect"
+import { Context, Effect, FileSystem, Layer, Path, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { AppConfig } from "./AppConfig.ts"
 import { embedded } from "./Embedded.ts"
@@ -102,6 +102,12 @@ export const DatabaseLive = Layer.mergeAll(
 ).pipe(
   Layer.provideMerge(ClientLayer)
 )
+
+/** Checks query rows against a schema. A row that doesn't match is a bug, so it dies. */
+export const decodeRows = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) => {
+  const decode = Schema.decodeUnknownEffect(Schema.Array(schema))
+  return (rows: ReadonlyArray<unknown>) => Effect.orDie(decode(rows))
+}
 
 /** Generates a sortable unique id. */
 export const newId = () => Bun.randomUUIDv7()

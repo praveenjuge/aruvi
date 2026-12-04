@@ -1,30 +1,47 @@
-import { Clock, Context, Effect, Layer, Option, Stream } from "effect"
+import { Clock, Context, Effect, Layer, Option, Schema, Stream } from "effect"
 import { Tar } from "effect/encoding"
 import { SqlClient } from "effect/sql"
-import { FileStorage } from "../files/FileStorage.ts"
+import { decodeRows } from "../Database.ts"
+import { ItemState, ItemType } from "../domain/Item.ts"
+import { FileStorage, StorageBackend } from "../files/FileStorage.ts"
 import { extensionFor } from "../files/FileTypes.ts"
 
-interface ExportRow {
-  readonly id: string
-  readonly type: "link" | "note" | "image" | "pdf"
-  readonly url: string | null
-  readonly title: string
-  readonly summary: string | null
-  readonly note: string
-  readonly state: "active" | "archived" | "trashed"
-  readonly folder_id: string | null
-  readonly created_at: number
-  readonly updated_at: number
-  readonly saved_at: number
-  readonly markdown: string | null
-  readonly tags: string | null
-  readonly ai_tags: string | null
-  readonly file_key: string | null
-  readonly file_backend: "disk" | "s3" | null
-  readonly file_mime: string | null
-  readonly file_size: number | null
-  readonly file_name: string | null
-}
+const NullableString = Schema.NullOr(Schema.String)
+
+const ExportRow = Schema.Struct({
+  seq: Schema.Finite,
+  id: Schema.String,
+  type: ItemType,
+  url: NullableString,
+  title: Schema.String,
+  summary: NullableString,
+  note: Schema.String,
+  state: ItemState,
+  folder_id: NullableString,
+  created_at: Schema.Finite,
+  updated_at: Schema.Finite,
+  saved_at: Schema.Finite,
+  markdown: NullableString,
+  tags: NullableString,
+  ai_tags: NullableString,
+  file_key: NullableString,
+  file_backend: Schema.NullOr(StorageBackend),
+  file_mime: NullableString,
+  file_size: Schema.NullOr(Schema.Finite),
+  file_name: NullableString
+})
+type ExportRow = typeof ExportRow.Type
+
+const decodeExportRows = decodeRows(ExportRow)
+const decodeFolderRows = decodeRows(Schema.Struct({ id: Schema.String, name: Schema.String, parent_id: NullableString }))
+const decodeLinkRows = decodeRows(Schema.Struct({
+  url: Schema.String,
+  title: Schema.String,
+  folder_id: NullableString,
+  saved_at: Schema.Finite,
+  tags: NullableString,
+  note: Schema.String
+}))
 
 /** A name that is safe on every file system, and still readable. */
 export const safeName = (text: string, fallback = "Untitled") => {
@@ -116,9 +133,9 @@ export class Exporter extends Context.Service<Exporter, {
 
       const folderPaths = (userId: string) =>
         Effect.gen(function*() {
-          const rows = yield* sql<{ id: string; name: string; parent_id: string | null }>`
-            SELECT id, name, parent_id FROM folders WHERE user_id = ${userId}
-          `
+          const rows = yield* sql`SELECT id, name, parent_id FROM folders WHERE user_id = ${userId}`.pipe(
+            Effect.flatMap(decodeFolderRows)
+          )
           const byId = new Map(rows.map((row) => [row.id, row]))
           const paths = new Map<string, ReadonlyArray<string>>()
           const pathOf = (id: string, seen = new Set<string>()): ReadonlyArray<string> => {
@@ -136,7 +153,7 @@ export class Exporter extends Context.Service<Exporter, {
         }).pipe(Effect.orDie)
 
       const page = (userId: string, afterSeq: number) =>
-        sql<ExportRow & { seq: number }>`
+        sql`
           SELECT i.seq, i.id, i.type, i.url, i.title, i.summary, i.note, i.state, i.folder_id, i.created_at, i.updated_at, i.saved_at,
             c.markdown,
             (SELECT group_concat(t.name, char(31)) FROM item_tags it JOIN tags t ON t.id = it.tag_id
@@ -147,7 +164,7 @@ export class Exporter extends Context.Service<Exporter, {
           FROM items i LEFT JOIN item_content c ON c.item_id = i.id LEFT JOIN files f ON f.item_id = i.id
           WHERE i.user_id = ${userId} AND i.state != 'trashed' AND i.seq > ${afterSeq}
           ORDER BY i.seq LIMIT ${pageSize}
-        `.pipe(Effect.orDie)
+        `.pipe(Effect.orDie, Effect.flatMap(decodeExportRows))
 
       const markdown = (userId: string) =>
         Effect.gen(function*() {
@@ -212,12 +229,12 @@ export class Exporter extends Context.Service<Exporter, {
       const bookmarks = (userId: string) =>
         Effect.gen(function*() {
           const { rows: folders } = yield* folderPaths(userId)
-          const links = yield* sql<{ url: string; title: string; folder_id: string | null; saved_at: number; tags: string | null; note: string }>`
+          const links = yield* sql`
             SELECT i.url, i.title, i.folder_id, i.saved_at, i.note,
               (SELECT group_concat(t.name, ',') FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = i.id) AS tags
             FROM items i WHERE i.user_id = ${userId} AND i.state != 'trashed' AND i.url IS NOT NULL
             ORDER BY i.saved_at
-          `.pipe(Effect.orDie)
+          `.pipe(Effect.orDie, Effect.flatMap(decodeLinkRows))
           const children = Map.groupBy(folders, (folder) => folder.parent_id)
           const linksIn = Map.groupBy(links, (link) => link.folder_id)
           const lines: Array<string> = []

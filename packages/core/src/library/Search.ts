@@ -3,7 +3,7 @@ import { SqlClient, type Statement } from "effect/sql"
 import type { ItemPage } from "../domain/Item.ts"
 import { parseSearch, type SearchFilters } from "../domain/SearchQuery.ts"
 import { nearestItems } from "../ai/Vectors.ts"
-import { hydrateItems, itemColumnsSql, itemJoinsSql, type ItemRow } from "./Rows.ts"
+import { decodeItemRows, hydrateItems, itemColumnsSql, itemJoinsSql } from "./Rows.ts"
 
 export interface SearchInput {
   readonly query: string
@@ -142,10 +142,10 @@ export const searchItems = Effect.fnUntraced(function*(userId: string, input: Se
   if (fts !== "" && semantic !== undefined) {
     const ids = yield* hybridIds(userId, filters, input, semantic)
     const pageIds = ids.slice(offset, offset + limit)
-    const rows = pageIds.length === 0 ? [] : yield* sql<ItemRow>`
+    const rows = pageIds.length === 0 ? [] : yield* sql`
       SELECT ${sql.literal(itemColumnsSql)} FROM items i ${sql.literal(itemJoinsSql)}
       WHERE i.user_id = ${userId} AND ${sql.in("i.id", pageIds)}
-    `
+    `.pipe(Effect.flatMap(decodeItemRows))
     const order = new Map(pageIds.map((id, index) => [id, index]))
     const items = yield* hydrateItems([...rows].sort((a, b) => order.get(a.id)! - order.get(b.id)!))
     return {
@@ -157,19 +157,19 @@ export const searchItems = Effect.fnUntraced(function*(userId: string, input: Se
 
   const [rows, total] = fts === ""
     ? yield* Effect.all([
-      sql<ItemRow>`
+      sql`
         SELECT ${sql.literal(itemColumnsSql)} FROM items i ${sql.literal(itemJoinsSql)}
         WHERE ${conditions} ORDER BY i.saved_at DESC, i.seq DESC LIMIT ${limit} OFFSET ${offset}
-      `,
+      `.pipe(Effect.flatMap(decodeItemRows)),
       sql<{ n: number }>`SELECT COUNT(*) AS n FROM items i WHERE ${conditions}`
     ])
     : yield* Effect.all([
-      sql<ItemRow>`
+      sql`
         SELECT ${sql.literal(itemColumnsSql)} FROM items_fts JOIN items i ON i.seq = items_fts.rowid
         ${sql.literal(itemJoinsSql)}
         WHERE items_fts MATCH ${fts} AND ${conditions}
         ORDER BY bm25(items_fts, 10.0, 4.0, 4.0, 1.0, 6.0), i.saved_at DESC LIMIT ${limit} OFFSET ${offset}
-      `,
+      `.pipe(Effect.flatMap(decodeItemRows)),
       sql<{ n: number }>`
         SELECT COUNT(*) AS n FROM items_fts JOIN items i ON i.seq = items_fts.rowid
         WHERE items_fts MATCH ${fts} AND ${conditions}

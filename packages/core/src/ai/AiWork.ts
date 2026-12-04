@@ -1,7 +1,9 @@
-import { Clock, Effect } from "effect"
+import { Clock, Effect, Schema } from "effect"
 import { Digest } from "effect/crypto"
 import { SqlClient } from "effect/sql"
 import { estimateTokens } from "../agents/ContextPack.ts"
+import { decodeRows } from "../Database.ts"
+import { ItemType } from "../domain/Item.ts"
 import { Files } from "../files/Files.ts"
 import type { AiJob, BackfillJob } from "../jobs/Jobs.ts"
 import { Jobs } from "../jobs/Jobs.ts"
@@ -17,19 +19,21 @@ export const sha256 = Effect.fnUntraced(function*(text: string) {
   return yield* (yield* Digest.Digest).digestHex(Digest.sha256, encoder.encode(text))
 })
 
-interface ContentRow {
-  readonly type: "link" | "note" | "image" | "pdf"
-  readonly title: string
-  readonly url: string | null
-  readonly note: string
-  readonly summary: string | null
-  readonly state: string
-  readonly markdown: string | null
-  readonly file_id: string | null
-  readonly summarized_hash: string | null
-  readonly captioned_hash: string | null
-  readonly embedded_hash: string | null
-}
+const ContentRow = Schema.Struct({
+  type: ItemType,
+  title: Schema.String,
+  url: Schema.NullOr(Schema.String),
+  note: Schema.String,
+  summary: Schema.NullOr(Schema.String),
+  state: Schema.String,
+  markdown: Schema.NullOr(Schema.String),
+  file_id: Schema.NullOr(Schema.String),
+  summarized_hash: Schema.NullOr(Schema.String),
+  captioned_hash: Schema.NullOr(Schema.String),
+  embedded_hash: Schema.NullOr(Schema.String)
+})
+type ContentRow = typeof ContentRow.Type
+const decodeContentRows = decodeRows(ContentRow)
 
 /** The text a summary and tags are written from: a note's own text, else the item's content. */
 const enrichSource = (row: ContentRow) => (row.type === "note" ? row.note : row.markdown ?? "").trim()
@@ -40,12 +44,12 @@ const embedSource = (row: ContentRow) =>
 
 const loadRow = Effect.fnUntraced(function*(userId: string, itemId: string) {
   const sql = yield* SqlClient.SqlClient
-  const [row] = yield* sql<ContentRow>`
+  const [row] = yield* sql`
     SELECT i.type, i.title, i.url, i.note, i.summary, i.state, c.markdown, c.summarized_hash, c.captioned_hash,
       c.embedded_hash, f.id AS file_id
     FROM items i LEFT JOIN item_content c ON c.item_id = i.id LEFT JOIN files f ON f.item_id = i.id
     WHERE i.id = ${itemId} AND i.user_id = ${userId}
-  `
+  `.pipe(Effect.flatMap(decodeContentRows))
   return row
 })
 

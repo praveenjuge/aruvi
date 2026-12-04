@@ -1,5 +1,6 @@
 import type { ConnectedAgent } from "@aruvi/core/api/MeApi"
-import { Context, DateTime, Effect, Layer } from "effect"
+import { decodeRows } from "@aruvi/core/Database"
+import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { AgentTokens } from "./AgentTokens.ts"
 import { CLI_CLIENT_ID } from "./Auth.ts"
@@ -16,6 +17,15 @@ const hostOf = (clientId: string, uri: string | null) => {
   }
   return null
 }
+
+const decodeAgentRows = decodeRows(Schema.Struct({
+  client_id: Schema.String,
+  name: Schema.NullOr(Schema.String),
+  uri: Schema.NullOr(Schema.String),
+  icon: Schema.NullOr(Schema.String),
+  connected_at: Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])),
+  last_used_at: Schema.NullOr(Schema.Finite)
+}))
 
 const toMs = (value: string | number | null) => value === null ? null : typeof value === "number" ? value : Date.parse(value)
 
@@ -35,7 +45,7 @@ export class ConnectedAgents extends Context.Service<ConnectedAgents, {
       const tokens = yield* AgentTokens
 
       const list = (userId: string) =>
-        Effect.flatMap(DateTime.now, (now) => sql<{ client_id: string; name: string | null; uri: string | null; icon: string | null; connected_at: string | number | null; last_used_at: number | null }>`
+        Effect.flatMap(DateTime.now, (now) => sql`
           WITH grants AS (
             SELECT clientId AS client_id, createdAt AS created_at FROM oauthConsent WHERE userId = ${userId}
             UNION ALL
@@ -53,6 +63,7 @@ export class ConnectedAgents extends Context.Service<ConnectedAgents, {
           FROM ids LEFT JOIN oauthClient c ON c.clientId = ids.client_id
           ORDER BY last_used_at DESC
         `).pipe(
+          Effect.flatMap(decodeAgentRows),
           Effect.map((rows) =>
             rows.map((row): ConnectedAgent => ({
               clientId: row.client_id,

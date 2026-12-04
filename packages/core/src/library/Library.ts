@@ -1,8 +1,8 @@
 import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, Conflict, NotFound } from "../api/Errors.ts"
-import { newId } from "../Database.ts"
-import type { ActivityEntry, ChangeResult, Folder, Item, ItemDetail, ItemPage, TagSummary } from "../domain/Item.ts"
+import { decodeRows, newId } from "../Database.ts"
+import { type ActivityEntry, type ChangeResult, type Folder, type Item, type ItemDetail, type ItemPage, TagOrigin, type TagSummary } from "../domain/Item.ts"
 import type { Actor } from "../domain/User.ts"
 import { Ai } from "../ai/Ai.ts"
 import { AiSettings } from "../ai/AiSettings.ts"
@@ -60,6 +60,16 @@ export interface BulkPatch {
   readonly removeTags?: ReadonlyArray<string> | undefined
   readonly archived?: boolean | undefined
 }
+
+const decodeFolderRows = decodeRows(Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  parent_id: Schema.NullOr(Schema.String),
+  created_at: Schema.Finite,
+  item_count: Schema.Finite
+}))
+const decodeTagCounts = decodeRows(Schema.Struct({ name: Schema.String, person_count: Schema.Finite, ai_count: Schema.Finite }))
+const decodeTaggedItems = decodeRows(Schema.Struct({ item_id: Schema.String, added_by: TagOrigin }))
 
 /** Tags are lowercase, trimmed and at most 50 characters. */
 export const cleanTag = (tag: string) => tag.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 50)
@@ -447,11 +457,11 @@ export class Library extends Context.Service<Library, {
     })
 
     const listFolders = Effect.fn("Library.listFolders")(function*(userId: string) {
-      const rows = yield* orDie(sql<{ id: string; name: string; parent_id: string | null; created_at: number; item_count: number }>`
+      const rows = yield* orDie(sql`
         SELECT f.id, f.name, f.parent_id, f.created_at,
           (SELECT COUNT(*) FROM items i WHERE i.folder_id = f.id AND i.state = 'active') AS item_count
         FROM folders f WHERE f.user_id = ${userId} ORDER BY f.name COLLATE NOCASE
-      `)
+      `).pipe(Effect.flatMap(decodeFolderRows))
       return rows.map((row): Folder => ({
         id: row.id,
         name: row.name,
@@ -535,21 +545,22 @@ export class Library extends Context.Service<Library, {
     })
 
     const listTags = Effect.fn("Library.listTags")(function*(userId: string) {
-      return yield* orDie(sql<{ name: string; person_count: number; ai_count: number }>`
+      return yield* orDie(sql`
         SELECT t.name,
           SUM(CASE WHEN it.added_by = 'person' THEN 1 ELSE 0 END) AS person_count,
           SUM(CASE WHEN it.added_by = 'ai' THEN 1 ELSE 0 END) AS ai_count
         FROM tags t JOIN item_tags it ON it.tag_id = t.id JOIN items i ON i.id = it.item_id
         WHERE t.user_id = ${userId} AND i.state != 'trashed'
         GROUP BY t.id ORDER BY t.name
-      `).pipe(Effect.map((rows) => rows.map((row): TagSummary => ({ name: row.name, personCount: row.person_count, aiCount: row.ai_count }))))
+      `).pipe(Effect.flatMap(decodeTagCounts), Effect.map((rows) => rows.map((row): TagSummary => ({ name: row.name, personCount: row.person_count, aiCount: row.ai_count }))))
     })
 
     const taggedItems = (userId: string, name: string) =>
-      orDie(sql<{ item_id: string; added_by: "person" | "ai" }>`
+      orDie(sql`
         SELECT it.item_id, it.added_by FROM item_tags it JOIN tags t ON t.id = it.tag_id
         WHERE t.user_id = ${userId} AND t.name = ${name}
       `).pipe(
+        Effect.flatMap(decodeTaggedItems),
         Effect.filterOrFail((rows) => rows.length > 0, () => new NotFound({ message: `There's no tag called ${quote(name)}.` }))
       )
 

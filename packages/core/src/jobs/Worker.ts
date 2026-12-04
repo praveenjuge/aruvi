@@ -1,7 +1,9 @@
-import { Clock, Effect, Layer, Schedule } from "effect"
+import { Clock, Effect, Layer, Schedule, Schema } from "effect"
 import { runAiJob, runBackfill, sha256 } from "../ai/AiWork.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { SqlClient } from "effect/sql"
+import { decodeRows } from "../Database.ts"
+import { FetchStatus, ItemType } from "../domain/Item.ts"
 import { decodeHtml, extractPage } from "../extract/Extract.ts"
 import { extractPdf } from "../extract/Pdf.ts"
 import { Files } from "../files/Files.ts"
@@ -10,16 +12,23 @@ import { FetchFailed, SafeFetch } from "../extract/SafeFetch.ts"
 import { Library } from "../library/Library.ts"
 import { type ExtractFileJob, type FetchLinkJob, JobQueues } from "./Jobs.ts"
 
+const decodeLinkRows = decodeRows(Schema.Struct({
+  url: Schema.NullOr(Schema.String),
+  type: ItemType,
+  title: Schema.String,
+  fetch_status: FetchStatus
+}))
+
 /** Fetches a saved link and stores its clean text. Safe to run twice. */
 export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJob, attempt: number, maxAttempts: number) {
   const sql = yield* SqlClient.SqlClient
   const fetcher = yield* SafeFetch
   const library = yield* Library
   const files = yield* Files
-  const [item] = yield* sql<{ url: string | null; type: string; title: string; fetch_status: string }>`
+  const [item] = yield* sql`
     SELECT i.url, i.type, i.title, c.fetch_status FROM items i JOIN item_content c ON c.item_id = i.id
     WHERE i.id = ${job.itemId} AND i.user_id = ${job.userId}
-  `
+  `.pipe(Effect.flatMap(decodeLinkRows))
   if (item === undefined || item.url === null || item.type !== "link" || item.fetch_status === "ok") return
 
   const fail = (message: string) =>

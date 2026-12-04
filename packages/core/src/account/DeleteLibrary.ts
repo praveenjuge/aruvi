@@ -1,7 +1,10 @@
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { deleteUserChunks } from "../ai/Vectors.ts"
-import { FileStorage } from "../files/FileStorage.ts"
+import { decodeRows } from "../Database.ts"
+import { FileStorage, StorageBackend } from "../files/FileStorage.ts"
+
+const decodeStoredFiles = decodeRows(Schema.Struct({ storage_key: Schema.String, backend: StorageBackend }))
 
 /**
  * Erases everything a person kept in Aruvi: items, folders, tags, files in
@@ -11,9 +14,9 @@ import { FileStorage } from "../files/FileStorage.ts"
 export const deleteLibrary = Effect.fn("Account.deleteLibrary")(function*(userId: string) {
   const sql = yield* SqlClient.SqlClient
   const storage = yield* FileStorage
-  const files = yield* sql<{ storage_key: string; backend: "disk" | "s3" }>`
-    SELECT storage_key, backend FROM files WHERE user_id = ${userId}
-  `
+  const files = yield* sql`SELECT storage_key, backend FROM files WHERE user_id = ${userId}`.pipe(
+    Effect.flatMap(decodeStoredFiles)
+  )
   yield* Effect.gen(function*() {
     yield* sql`DELETE FROM items_fts WHERE rowid IN (SELECT seq FROM items WHERE user_id = ${userId})`
     yield* deleteUserChunks(userId)

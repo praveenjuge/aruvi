@@ -1,12 +1,12 @@
-import { Clock, Context, Effect, Layer } from "effect"
+import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, NotFound } from "../api/Errors.ts"
-import { newId } from "../Database.ts"
+import { decodeRows, newId } from "../Database.ts"
 import type { ChangeResult, Item } from "../domain/Item.ts"
 import { Jobs } from "../jobs/Jobs.ts"
 import { type Caller, cleanTag, Library } from "../library/Library.ts"
 import { selectItems } from "../library/Rows.ts"
-import { FileStorage } from "./FileStorage.ts"
+import { FileStorage, StorageBackend } from "./FileStorage.ts"
 import { extensionFor, MAX_FILE_SIZE, sniffFile, titleFromName } from "./FileTypes.ts"
 
 export interface SaveFileInput {
@@ -27,6 +27,15 @@ export interface StoredFile {
 
 const tooLarge = new BadRequest({ message: "Files can be at most 50 MB." })
 const unsupported = new BadRequest({ message: "Aruvi saves images and PDFs. That file is neither." })
+
+const decodeFileRows = decodeRows(Schema.Struct({
+  storage_key: Schema.String,
+  backend: StorageBackend,
+  mime_type: Schema.String,
+  name: Schema.NullOr(Schema.String),
+  size: Schema.Finite
+}))
+const decodeOrphanRows = decodeRows(Schema.Struct({ id: Schema.String, storage_key: Schema.String, backend: StorageBackend }))
 
 /** Images and PDFs: uploads, links that turn out to be files, and serving them back. */
 export class Files extends Context.Service<Files, {
@@ -139,10 +148,10 @@ export class Files extends Context.Service<Files, {
       })
 
       const fileRow = (userId: string, where: { fileId?: string; itemId?: string }) =>
-        sql<{ storage_key: string; backend: "disk" | "s3"; mime_type: string; name: string | null; size: number }>`
+        sql`
           SELECT f.storage_key, f.backend, f.mime_type, f.name, f.size FROM files f
           WHERE f.user_id = ${userId} AND ${where.fileId !== undefined ? sql`f.id = ${where.fileId}` : sql`f.item_id = ${where.itemId!}`}
-        `.pipe(orDie, Effect.map((rows) => rows[0]))
+        `.pipe(orDie, Effect.flatMap(decodeFileRows), Effect.map((rows) => rows[0]))
 
       const read = Effect.fn("Files.read")(function*(userId: string, fileId: string) {
         const row = yield* fileRow(userId, { fileId })
@@ -163,9 +172,9 @@ export class Files extends Context.Service<Files, {
       })
 
       const purgeOrphans = Effect.gen(function*() {
-        const rows = yield* orDie(sql<{ id: string; storage_key: string; backend: "disk" | "s3" }>`
+        const rows = yield* orDie(sql`
           SELECT id, storage_key, backend FROM files WHERE item_id IS NULL LIMIT 500
-        `)
+        `).pipe(Effect.flatMap(decodeOrphanRows))
         for (const row of rows) {
           yield* storage.remove(row.storage_key, row.backend)
           yield* orDie(sql`DELETE FROM files WHERE id = ${row.id}`)

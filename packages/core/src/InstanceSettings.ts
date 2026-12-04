@@ -5,7 +5,7 @@ import { InstanceSettingsData, type InstanceSettingsPatch } from "./domain/Insta
 
 export { InstanceSettingsData, type InstanceSettingsPatch }
 
-const defaults: InstanceSettingsData = { signupEnabled: true }
+const defaults: InstanceSettingsData = { signupEnabled: true, allowPrivateNetworkFetch: false }
 
 const Row = Schema.Struct({ key: Schema.String, value: Schema.String })
 

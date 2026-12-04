@@ -1,0 +1,91 @@
+/**
+ * Search accepts plain words or filters such as
+ * `tag:design type:pdf folder:work before:2026-06 is:archived site:example.com`.
+ * This parser is shared by the server and the web app's filter chips.
+ */
+export interface SearchFilters {
+  readonly words: ReadonlyArray<string>
+  readonly tags: ReadonlyArray<string>
+  readonly types: ReadonlyArray<"link" | "note" | "image" | "pdf">
+  readonly folders: ReadonlyArray<string>
+  readonly sites: ReadonlyArray<string>
+  /** Saved before this time, in ms. */
+  readonly before: number | undefined
+  /** Saved at or after this time, in ms. */
+  readonly after: number | undefined
+  readonly state: "active" | "archived" | "trashed" | undefined
+}
+
+const types = new Set(["link", "note", "image", "pdf"])
+const states = new Set(["active", "archived", "trashed"])
+
+/** Splits on spaces, keeping `"quoted phrases"` and `key:"quoted values"` together. */
+const tokenize = (query: string) => query.match(/(?:[^\s"]+:)?"[^"]*"?|\S+/g) ?? []
+
+const unquote = (value: string) => value.replace(/^"|"$/g, "")
+
+/** `2026`, `2026-06` or `2026-06-15` as the start and end of that period, in UTC. */
+export const parseDatePeriod = (value: string): { start: number; end: number } | undefined => {
+  const match = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(value)
+  if (match === null) return undefined
+  const year = Number(match[1])
+  const month = match[2] === undefined ? undefined : Number(match[2]) - 1
+  const day = match[3] === undefined ? undefined : Number(match[3])
+  if (month !== undefined && (month < 0 || month > 11)) return undefined
+  const start = Date.UTC(year, month ?? 0, day ?? 1)
+  const end = day !== undefined
+    ? Date.UTC(year, month!, day + 1)
+    : month !== undefined
+    ? Date.UTC(year, month + 1, 1)
+    : Date.UTC(year + 1, 0, 1)
+  return Number.isNaN(start) ? undefined : { start, end }
+}
+
+export const parseSearch = (query: string): SearchFilters => {
+  const words: Array<string> = []
+  const tags: Array<string> = []
+  const found: Array<"link" | "note" | "image" | "pdf"> = []
+  const folders: Array<string> = []
+  const sites: Array<string> = []
+  let before: number | undefined
+  let after: number | undefined
+  let state: SearchFilters["state"]
+
+  for (const token of tokenize(query)) {
+    const colon = token.indexOf(":")
+    const key = colon > 0 && !token.startsWith('"') ? token.slice(0, colon).toLowerCase() : ""
+    const value = unquote(token.slice(colon + 1)).trim()
+    if (key === "tag" && value !== "") tags.push(value.toLowerCase())
+    else if (key === "type" && types.has(value.toLowerCase())) found.push(value.toLowerCase() as never)
+    else if (key === "folder" && value !== "") folders.push(value)
+    else if (key === "site" && value !== "") sites.push(value.toLowerCase().replace(/^www\./, ""))
+    else if (key === "before" && parseDatePeriod(value)) before = parseDatePeriod(value)!.start
+    else if (key === "after" && parseDatePeriod(value)) after = parseDatePeriod(value)!.start
+    else if ((key === "is" || key === "in") && states.has(value.toLowerCase())) state = value.toLowerCase() as never
+    else {
+      const word = unquote(token).trim()
+      if (word !== "") words.push(token.startsWith('"') ? `"${word}"` : word)
+    }
+  }
+  return { words, tags, types: found, folders, sites, before, after, state }
+}
+
+/** Adds or replaces one filter in a query string, for filter chips. */
+export const setFilter = (query: string, key: string, value: string | undefined) => {
+  const kept = tokenize(query).filter((token) => !token.toLowerCase().startsWith(`${key}:`))
+  const formatted = value === undefined ? [] : [`${key}:${/\s/.test(value) ? `"${value}"` : value}`]
+  return [...kept, ...formatted].join(" ")
+}
+
+/** Removes one exact filter token, such as `tag:design`. */
+export const removeFilter = (query: string, key: string, value: string) =>
+  tokenize(query)
+    .filter((token) => token.toLowerCase() !== `${key}:${value}`.toLowerCase() &&
+      token.toLowerCase() !== `${key}:"${value}"`.toLowerCase())
+    .join(" ")
+
+/** Adds a filter token unless it is already there. */
+export const addFilter = (query: string, key: string, value: string) => {
+  const token = `${key}:${/\s/.test(value) ? `"${value}"` : value}`
+  return removeFilter(query, key, value).concat(query.trim() === "" ? token : ` ${token}`).trim()
+}

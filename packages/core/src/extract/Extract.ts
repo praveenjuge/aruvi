@@ -1,0 +1,66 @@
+import { Defuddle } from "defuddle/node"
+import { Effect } from "effect"
+import { parseHTML } from "linkedom"
+
+export interface ExtractedPage {
+  readonly title: string
+  readonly markdown: string
+  readonly wordCount: number
+  readonly imageUrl: string | null
+  readonly faviconUrl: string | null
+  readonly siteName: string | null
+}
+
+/** Decodes a page using the charset from its headers or its `<meta>` tag. */
+export const decodeHtml = (body: Uint8Array, contentType: string) => {
+  const fromHeader = /charset=["']?([\w-]+)/i.exec(contentType)?.[1]
+  const head = new TextDecoder("latin1").decode(body.subarray(0, 2048))
+  const fromMeta = /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1]
+  const charset = fromHeader ?? fromMeta ?? "utf-8"
+  try {
+    return new TextDecoder(charset as "utf-8").decode(body)
+  } catch {
+    return new TextDecoder("utf-8").decode(body)
+  }
+}
+
+/** Keeps only absolute http(s) URLs, resolved against the page. */
+const webUrl = (value: string | undefined | null, base: string) => {
+  if (value === undefined || value === null || value.trim() === "") return null
+  try {
+    const url = new URL(value.trim(), base)
+    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null
+  } catch {
+    return null
+  }
+}
+
+const meta = (document: Document, selectors: ReadonlyArray<string>) => {
+  for (const selector of selectors) {
+    const value = document.querySelector(selector)?.getAttribute("content")?.trim()
+    if (value) return value
+  }
+  return undefined
+}
+
+/**
+ * Reduces a page to clean markdown and the details a card needs. Images in the
+ * text stay as links to the original site. Defuddle never fetches anything
+ * itself here.
+ */
+export const extractPage = (html: string, url: string) =>
+  Effect.tryPromise(async (): Promise<ExtractedPage> => {
+    const { document } = parseHTML(html)
+    const result = await Defuddle(document as unknown as Document, url, { markdown: true, useAsync: false })
+    const doc = document as unknown as Document
+    const markdown = (result.content ?? "").trim()
+    const icon = doc.querySelector('link[rel~="icon"], link[rel="apple-touch-icon"]')?.getAttribute("href")
+    return {
+      title: (result.title || meta(doc, ['meta[property="og:title"]']) || doc.title || "").trim().slice(0, 500),
+      markdown,
+      wordCount: result.wordCount ?? markdown.split(/\s+/).filter(Boolean).length,
+      imageUrl: webUrl(result.image || meta(doc, ['meta[property="og:image"]', 'meta[name="twitter:image"]']), url),
+      faviconUrl: webUrl(result.favicon || icon || "/favicon.ico", url),
+      siteName: (result.site || meta(doc, ['meta[property="og:site_name"]']) || new URL(url).hostname.replace(/^www\./, "")).slice(0, 200)
+    }
+  })

@@ -24,7 +24,7 @@ describe("accounts", () => {
     const admin = app.client()
     await admin.signUp("admin@aruvi.test")
     const update = await admin.json("/api/v1/admin/settings", { method: "PATCH", body: { signupEnabled: false } })
-    expect(update.body).toEqual({ signupEnabled: false, signupForcedOff: false })
+    expect(update.body).toMatchObject({ signupEnabled: false, signupForcedOff: false })
 
     const stranger = app.client()
     expect((await stranger.json("/api/v1/session")).body.signupOpen).toBe(false)

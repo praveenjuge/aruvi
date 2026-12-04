@@ -23,7 +23,8 @@ const library = Effect.gen(function*() {
 
   yield* sql`
     CREATE TABLE items (
-      id TEXT PRIMARY KEY,
+      seq INTEGER PRIMARY KEY,
+      id TEXT NOT NULL UNIQUE,
       user_id TEXT NOT NULL,
       type TEXT NOT NULL CHECK (type IN ('link', 'note', 'image', 'pdf')),
       url TEXT,
@@ -79,7 +80,7 @@ const library = Effect.gen(function*() {
       created_at INTEGER NOT NULL
     )
   `
-  yield* sql`CREATE INDEX files_item ON files(item_id)`
+  yield* sql`CREATE UNIQUE INDEX files_item ON files(item_id) WHERE item_id IS NOT NULL`
 
   yield* sql`
     CREATE TABLE tags (
@@ -115,10 +116,9 @@ const library = Effect.gen(function*() {
   `
   yield* sql`CREATE INDEX chunks_item ON chunks(item_id)`
 
+  // The FTS rowid is items.seq.
   yield* sql`
     CREATE VIRTUAL TABLE items_fts USING fts5(
-      item_id UNINDEXED,
-      user_id UNINDEXED,
       title,
       summary,
       note,

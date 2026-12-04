@@ -1,0 +1,63 @@
+import { Api } from "@aruvi/core/api/Api"
+import { CurrentUser } from "@aruvi/core/api/Authorization"
+import { type Caller, Library } from "@aruvi/core/library/Library"
+import { Effect, Layer } from "effect"
+import { HttpApiBuilder } from "effect/http-api"
+
+/** The library's owner and who is acting for them, with the reason an agent gave. */
+const caller = (reason?: string) =>
+  Effect.map(CurrentUser, ({ user, actor }): Caller => ({ userId: user.id, actor, reason }))
+
+const userId = Effect.map(CurrentUser, ({ user }) => user.id)
+
+const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(handlers) {
+  const library = yield* Library
+  return handlers
+    .handle("search", ({ query }) =>
+      Effect.flatMap(userId, (id) =>
+        library.search(id, {
+          query: query.q ?? "",
+          folderId: query.folder,
+          state: query.state,
+          offset: query.offset,
+          limit: query.limit
+        })))
+    .handle("saveLink", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveLink(c, input)))
+    .handle("saveNote", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveNote(c, input)))
+    .handle("get", ({ params }) => Effect.flatMap(userId, (id) => library.getItem(id, params.id)))
+    .handle("update", ({ params, payload: { reason, ...patch } }) =>
+      Effect.flatMap(caller(reason), (c) => library.updateItem(c, params.id, patch)))
+    .handle("bulk", ({ payload: { reason, ids, ...patch } }) => Effect.flatMap(caller(reason), (c) => library.updateItems(c, ids, patch)))
+    .handle("trash", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.trashItems(c, payload.ids)))
+    .handle("restore", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.restoreItems(c, payload.ids)))
+    .handle("deleteForever", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.deleteForever(c, payload.ids)))
+    .handle("emptyTrash", () => Effect.flatMap(caller(), library.emptyTrash))
+}))
+
+const FoldersHandlers = HttpApiBuilder.group(Api, "folders", Effect.fn(function*(handlers) {
+  const library = yield* Library
+  return handlers
+    .handle("list", () => Effect.flatMap(userId, library.listFolders))
+    .handle("create", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.createFolder(c, input)))
+    .handle("update", ({ params, payload: { reason, ...input } }) =>
+      Effect.flatMap(caller(reason), (c) => library.updateFolder(c, params.id, input)))
+    .handle("delete", ({ params }) => Effect.flatMap(caller(), (c) => library.deleteFolder(c, params.id)))
+}))
+
+const TagsHandlers = HttpApiBuilder.group(Api, "tags", Effect.fn(function*(handlers) {
+  const library = yield* Library
+  return handlers
+    .handle("list", () => Effect.flatMap(userId, library.listTags))
+    .handle("promote", ({ payload }) => Effect.flatMap(caller(), (c) => library.promoteTag(c, payload.name)))
+    .handle("rename", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.renameTag(c, payload.from, payload.to)))
+    .handle("delete", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.deleteTag(c, payload.name)))
+}))
+
+const ActivityHandlers = HttpApiBuilder.group(Api, "activity", Effect.fn(function*(handlers) {
+  const library = yield* Library
+  return handlers
+    .handle("list", ({ query }) => Effect.flatMap(userId, (id) => library.listActivity(id, query)))
+    .handle("undo", ({ params }) => Effect.flatMap(caller(), (c) => library.undo(c, params.id)))
+}))
+
+export const LibraryHandlers = Layer.mergeAll(ItemsHandlers, FoldersHandlers, TagsHandlers, ActivityHandlers)

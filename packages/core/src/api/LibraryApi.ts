@@ -1,0 +1,142 @@
+import { Schema } from "effect"
+import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { ActivityEntry, ChangeResult, Folder, Item, ItemDetail, ItemPage, ItemState, TagSummary } from "../domain/Item.ts"
+import { Authorization } from "./Authorization.ts"
+import { BadRequest, Conflict, NotFound } from "./Errors.ts"
+
+/** Agents may say why they made a change. It shows in the activity log. */
+const reason = { reason: Schema.optional(Schema.String.check(Schema.isMaxLength(500))) }
+const tagList = Schema.Array(Schema.String.check(Schema.isMaxLength(50))).check(Schema.isMaxLength(50))
+const idList = Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(500))
+
+export const SaveLinkPayload = Schema.Struct({
+  url: Schema.String.check(Schema.isMaxLength(4000)),
+  title: Schema.optional(Schema.String),
+  note: Schema.optional(Schema.String),
+  tags: Schema.optional(tagList),
+  folderId: Schema.optional(Schema.NullOr(Schema.String)),
+  ...reason
+})
+
+export const SaveNotePayload = Schema.Struct({
+  title: Schema.optional(Schema.String),
+  note: Schema.String,
+  tags: Schema.optional(tagList),
+  folderId: Schema.optional(Schema.NullOr(Schema.String)),
+  ...reason
+})
+
+export const UpdateItemPayload = Schema.Struct({
+  title: Schema.optional(Schema.String),
+  note: Schema.optional(Schema.String),
+  folderId: Schema.optional(Schema.NullOr(Schema.String)),
+  tags: Schema.optional(tagList),
+  archived: Schema.optional(Schema.Boolean),
+  ...reason
+})
+
+export const BulkPayload = Schema.Struct({
+  ids: idList,
+  folderId: Schema.optional(Schema.NullOr(Schema.String)),
+  addTags: Schema.optional(tagList),
+  removeTags: Schema.optional(tagList),
+  archived: Schema.optional(Schema.Boolean),
+  ...reason
+})
+
+const IdsPayload = Schema.Struct({ ids: idList, ...reason })
+
+export const SavedItem = Schema.Struct({ item: Item, change: ChangeResult })
+export const SavedLink = Schema.Struct({ item: Item, merged: Schema.Boolean, change: ChangeResult })
+export const SavedFolder = Schema.Struct({ folder: Folder, change: ChangeResult })
+export const ActivityPage = Schema.Struct({ entries: Schema.Array(ActivityEntry), nextOffset: Schema.NullOr(Schema.Number) })
+
+export class ItemsApi extends HttpApiGroup.make("items")
+  .add(
+    HttpApiEndpoint.get("search", "/", {
+      query: {
+        q: Schema.optional(Schema.String),
+        folder: Schema.optional(Schema.String),
+        state: Schema.optional(ItemState),
+        offset: Schema.optional(Schema.Int),
+        limit: Schema.optional(Schema.Int)
+      },
+      success: ItemPage
+    }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work before:2026-06 is:archived site:example.com`."),
+    HttpApiEndpoint.post("saveLink", "/links", { payload: SaveLinkPayload, success: SavedLink, error: [BadRequest, NotFound] })
+      .annotate(OpenApi.Description, "Save a URL. A URL already in the library merges into that item and moves it to the top."),
+    HttpApiEndpoint.post("saveNote", "/notes", { payload: SaveNotePayload, success: SavedItem, error: [BadRequest, NotFound] }),
+    HttpApiEndpoint.get("get", "/:id", { params: { id: Schema.String }, success: ItemDetail, error: NotFound }),
+    HttpApiEndpoint.patch("update", "/:id", {
+      params: { id: Schema.String },
+      payload: UpdateItemPayload,
+      success: SavedItem,
+      error: [BadRequest, NotFound]
+    }),
+    HttpApiEndpoint.post("bulk", "/bulk", { payload: BulkPayload, success: ChangeResult, error: [BadRequest, NotFound] })
+      .annotate(OpenApi.Description, "Move, tag, untag, archive or unarchive many items in one change."),
+    HttpApiEndpoint.post("trash", "/trash", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })
+      .annotate(OpenApi.Description, "Move items to the trash. They can be restored for 30 days."),
+    HttpApiEndpoint.post("restore", "/restore", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] }),
+    HttpApiEndpoint.post("deleteForever", "/delete-forever", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })
+      .annotate(OpenApi.Description, "Delete items in the trash for good. This can't be undone."),
+    HttpApiEndpoint.post("emptyTrash", "/empty-trash", { success: ChangeResult })
+  )
+  .middleware(Authorization)
+  .prefix("/api/v1/items")
+{}
+
+export class FoldersApi extends HttpApiGroup.make("folders")
+  .add(
+    HttpApiEndpoint.get("list", "/", { success: Schema.Array(Folder) }),
+    HttpApiEndpoint.post("create", "/", {
+      payload: Schema.Struct({ name: Schema.String, parentId: Schema.optional(Schema.NullOr(Schema.String)), ...reason }),
+      success: SavedFolder,
+      error: [BadRequest, NotFound, Conflict]
+    }),
+    HttpApiEndpoint.patch("update", "/:id", {
+      params: { id: Schema.String },
+      payload: Schema.Struct({
+        name: Schema.optional(Schema.String),
+        parentId: Schema.optional(Schema.NullOr(Schema.String)),
+        ...reason
+      }),
+      success: SavedFolder,
+      error: [BadRequest, NotFound, Conflict]
+    }).annotate(OpenApi.Description, "Rename a folder, or move it with `parentId` (`null` for the top level)."),
+    HttpApiEndpoint.delete("delete", "/:id", { params: { id: Schema.String }, success: ChangeResult, error: NotFound })
+      .annotate(OpenApi.Description, "Delete a folder. Its items and subfolders move up one level.")
+  )
+  .middleware(Authorization)
+  .prefix("/api/v1/folders")
+{}
+
+export class TagsApi extends HttpApiGroup.make("tags")
+  .add(
+    HttpApiEndpoint.get("list", "/", { success: Schema.Array(TagSummary) })
+      .annotate(OpenApi.Description, "Every tag with how many items a person and AI tagged with it."),
+    HttpApiEndpoint.post("promote", "/promote", { payload: Schema.Struct({ name: Schema.String }), success: ChangeResult, error: NotFound })
+      .annotate(OpenApi.Description, "Turn a tag by AI into one of your own tags on every item."),
+    HttpApiEndpoint.post("rename", "/rename", {
+      payload: Schema.Struct({ from: Schema.String, to: Schema.String, ...reason }),
+      success: ChangeResult,
+      error: [BadRequest, NotFound]
+    }),
+    HttpApiEndpoint.post("delete", "/delete", { payload: Schema.Struct({ name: Schema.String, ...reason }), success: ChangeResult, error: NotFound })
+  )
+  .middleware(Authorization)
+  .prefix("/api/v1/tags")
+{}
+
+export class ActivityApi extends HttpApiGroup.make("activity")
+  .add(
+    HttpApiEndpoint.get("list", "/", {
+      query: { offset: Schema.optional(Schema.Int), limit: Schema.optional(Schema.Int) },
+      success: ActivityPage
+    }),
+    HttpApiEndpoint.post("undo", "/:id/undo", { params: { id: Schema.String }, success: ChangeResult, error: [BadRequest, NotFound] })
+      .annotate(OpenApi.Description, "Undo any change in the activity log. The undo is itself a change you can undo.")
+  )
+  .middleware(Authorization)
+  .prefix("/api/v1/activity")
+{}

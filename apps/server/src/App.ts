@@ -1,29 +1,43 @@
 import { Api } from "@aruvi/core/api/Api"
 import { DatabaseLive } from "@aruvi/core/Database"
+import { SafeFetch } from "@aruvi/core/extract/SafeFetch"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { JobQueueLive } from "@aruvi/core/JobQueue"
+import { Jobs } from "@aruvi/core/jobs/Jobs"
+import { WorkerLive } from "@aruvi/core/jobs/Worker"
+import { LibraryEvents } from "@aruvi/core/library/Events"
+import { Library } from "@aruvi/core/library/Library"
 import { Layer } from "effect"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
 import { Auth } from "./Auth.ts"
 import { AdminHandlers } from "./http/AdminHandlers.ts"
 import { AuthorizationLive } from "./http/AuthorizationLive.ts"
 import { AuthRoutes } from "./http/AuthRoutes.ts"
+import { EventsRoute } from "./http/EventsRoute.ts"
+import { LibraryHandlers } from "./http/LibraryHandlers.ts"
 import { ProxyHeaders } from "./http/ProxyHeaders.ts"
 import { SessionHandlers } from "./http/SessionHandlers.ts"
 import { WebRoutes } from "./http/WebRoutes.ts"
 
 const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/v1/openapi.json" }).pipe(
-  Layer.provide([SessionHandlers, AdminHandlers]),
+  Layer.provide([SessionHandlers, LibraryHandlers, AdminHandlers]),
   Layer.provide(AuthorizationLive)
 )
 
 const DocsRoute = HttpApiScalar.layer(Api, { path: "/api/v1/docs" })
 
 /** Every HTTP route Aruvi serves. */
-export const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, WebRoutes, ProxyHeaders)
+export const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, WebRoutes, ProxyHeaders)
+
+/** The library and everything it leans on. */
+const LibraryLive = Library.layer.pipe(
+  Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer))
+)
 
 /** The services behind the routes, given an `AppConfig`. */
-export const Services = Layer.mergeAll(Auth.layer, JobQueueLive).pipe(
+export const Services = Layer.mergeAll(Auth.layer, WorkerLive).pipe(
+  Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer)),
   Layer.provideMerge(InstanceSettings.layer),
+  Layer.provideMerge(JobQueueLive),
   Layer.provideMerge(DatabaseLive)
 )

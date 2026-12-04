@@ -19,7 +19,10 @@ export class AdminApi extends HttpApiGroup.make("admin")
   .add(
     HttpApiEndpoint.get("settings", "/settings", { success: AdminSettings, error: Forbidden }),
     HttpApiEndpoint.patch("updateSettings", "/settings", {
-      payload: Schema.Struct({ signupEnabled: Schema.optional(Schema.Boolean) }),
+      payload: Schema.Struct({
+        signupEnabled: Schema.optional(Schema.Boolean),
+        allowPrivateNetworkFetch: Schema.optional(Schema.Boolean)
+      }),
       success: AdminSettings,
       error: Forbidden
     }),

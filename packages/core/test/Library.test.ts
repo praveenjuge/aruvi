@@ -1,0 +1,160 @@
+import { describe, expect, it } from "@effect/vitest"
+import { Effect } from "effect"
+import { SqlClient } from "effect/sql"
+import { Library } from "../src/library/Library.ts"
+import { agent, person, TestLibrary } from "./layers.ts"
+
+const alice = person("alice")
+const bob = person("bob")
+
+describe("Library", () => {
+  it.effect("merges a second save of the same page and moves it to the top", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const first = yield* library.saveLink(alice, { url: "https://www.example.com/post/?utm_source=x#top", note: "first", tags: ["Reading"] })
+      expect(first.merged).toBe(false)
+      expect(first.item.url).toBe("https://www.example.com/post/")
+      yield* library.saveLink(alice, { url: "https://example.com/other" })
+      const second = yield* library.saveLink(alice, { url: "example.com/post", note: "second", tags: ["later"] })
+      expect(second.merged).toBe(true)
+      expect(second.item.id).toBe(first.item.id)
+      expect(second.item.note).toBe("first\n\nsecond")
+      expect(second.item.tags.map((t) => t.name)).toEqual(["later", "reading"])
+      const page = yield* library.search("alice", { query: "" })
+      expect(page.items[0]?.id).toBe(first.item.id)
+      expect(page.total).toBe(2)
+    }).pipe(Effect.provide(TestLibrary)))
+
+  it.effect("rejects things that aren't web addresses", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const error = yield* Effect.flip(library.saveLink(alice, { url: "javascript:alert(1)" }))
+      expect(error._tag).toBe("BadRequest")
+    }).pipe(Effect.provide(TestLibrary)))
+
+  it.effect("undoes a save by moving it to the trash, and redoes it", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const { item, change } = yield* library.saveLink(agent("alice", "Useful for the report"), { url: "https://example.com/a" })
+      const undo = yield* library.undo(alice, change.activityId!)
+      expect((yield* library.getItem("alice", item.id)).state).toBe("trashed")
+      yield* library.undo(alice, undo.activityId!)
+      expect((yield* library.getItem("alice", item.id)).state).toBe("active")
+      const { entries } = yield* library.listActivity("alice", {})
+      expect(entries.map((e) => e.action)).toEqual(["undo", "undo", "save"])
+      expect(entries[2]).toMatchObject({ actorKind: "agent", clientName: "Claude Code", reason: "Useful for the report", canUndo: false })
+    }).pipe(Effect.provide(TestLibrary)))
+
+  it.effect("undo restores only what the change touched", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const { item } = yield* library.saveNote(alice, { note: "# Groceries\nmilk" })
+      expect(item.title).toBe("Groceries")
+      const rename = yield* library.updateItem(alice, item.id, { title: "Shopping", tags: ["home"] })
+      yield* library.updateItem(alice, item.id, { note: "milk, eggs" })
+      yield* library.undo(alice, rename.change.activityId!)
+      const after = yield* library.getItem("alice", item.id)
+      expect(after.title).toBe("Groceries")
+      expect(after.tags).toEqual([])
+      expect(after.note).toBe("milk, eggs")
+    }).pipe(Effect.provide(TestLibrary)))
+
+  it.effect("deleting a folder moves its contents up, and undo puts them back", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const work = (yield* library.createFolder(alice, { name: "Work" })).folder
+      const design = (yield* library.createFolder(alice, { name: "Design", parentId: work.id })).folder
+      const { item } = yield* library.saveLink(alice, { url: "https://example.com/figma", folderId: design.id })
+      const removed = yield* library.deleteFolder(alice, design.id)
+      expect((yield* library.getItem("alice", item.id)).folderId).toBe(work.id)
+      expect((yield* library.listFolders("alice")).map((f) => f.name)).toEqual(["Work"])
+      yield* library.undo(alice, removed.activityId!)
+      expect((yield* library.getItem("alice", item.id)).folderId).toBe(design.id)
+      expect((yield* library.listFolders("alice")).find((f) => f.id === design.id)?.parentId).toBe(work.id)
+    }).pipe(Effect.provide(TestLibrary)))
+
+  it.effect("won't put a folder inside itself or next to a twin", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const a = (yield* library.createFolder(alice, { name: "A" })).folder
+      const b = (yield* library.createFolder(alice, { name: "B", parentId: a.id })).folder
+      expect((yield* Effect.flip(library.updateFolder(alice, a.id, { parentId: b.id })))._tag).toBe("BadRequest")
+      expect((yield* Effect.flip(library.createFolder(alice, { name: "a" })))._tag).toBe("Conflict")
+    }).pipe(Effect.provide(TestLibrary)))
+
+  it.effect("bulk moves and tags, undone in one step", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const folder = (yield* library.createFolder(alice, { name: "Later" })).folder
+      const a = (yield* library.saveLink(alice, { url: "https://a.example.com" })).item
+      const b = (yield* library.saveLink(alice, { url: "https://b.example.com" })).item
+      const change = yield* library.updateItems(alice, [a.id, b.id], { folderId: folder.id, addTags: ["queue"] })
+      expect(change.summary).toBe("Moved 2 items to “Later”. Tagged 2 items queue")
+      yield* library.undo(alice, change.activityId!)
+      const items = yield* library.getItems("alice", [a.id, b.id])
+      expect(items.every((item) => item.folderId === null && item.tags.length === 0)).toBe(true)
+    }).pipe(Effect.provide(TestLibrary)))
+
+  it.effect("keeps Tags by AI apart and promotes them", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const { item } = yield* library.saveLink(alice, { url: "https://example.com/ai", tags: ["mine"] })
+      yield* library.addAiTags("alice", item.id, ["ai-agents", "mine"])
+      expect((yield* library.listTags("alice"))).toEqual([
+        { name: "ai-agents", personCount: 0, aiCount: 1 },
+        { name: "mine", personCount: 1, aiCount: 0 }
+      ])
+      yield* library.promoteTag(alice, "ai-agents")
+      expect((yield* library.getItem("alice", item.id)).tags).toEqual([
+        { name: "ai-agents", addedBy: "person" },
+        { name: "mine", addedBy: "person" }
+      ])
+    }).pipe(Effect.provide(TestLibrary)))
+
+  it.effect("searches words and filters", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const work = (yield* library.createFolder(alice, { name: "Work" })).folder
+      const sub = (yield* library.createFolder(alice, { name: "Specs", parentId: work.id })).folder
+      yield* library.saveNote(alice, { title: "Design systems", note: "tokens and themes", tags: ["design"], folderId: sub.id })
+      yield* library.saveNote(alice, { title: "Garden", note: "tomatoes" })
+      const archived = (yield* library.saveNote(alice, { title: "Old design", note: "archived thing" })).item
+      yield* library.updateItem(alice, archived.id, { archived: true })
+      yield* library.saveNote(bob, { title: "Bob's design notes", note: "private" })
+
+      const titles = (query: string) => library.search("alice", { query }).pipe(Effect.map((page) => page.items.map((i) => i.title)))
+      expect(yield* titles("design")).toEqual(["Design systems"])
+      expect(yield* titles("desi")).toEqual(["Design systems"])
+      expect(yield* titles("tag:design")).toEqual(["Design systems"])
+      expect(yield* titles("folder:work")).toEqual(["Design systems"])
+      expect(yield* titles("type:note tomatoes")).toEqual(["Garden"])
+      expect(yield* titles("is:archived")).toEqual(["Old design"])
+      expect(yield* titles("before:2000")).toEqual([])
+      expect(yield* titles(`"tokens and"`)).toEqual(["Design systems"])
+      expect(yield* titles("a\"b*(")).toEqual([])
+    }).pipe(Effect.provide(TestLibrary)))
+
+  it.effect("trashes, restores, deletes for good and purges after 30 days", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const sql = yield* SqlClient.SqlClient
+      const a = (yield* library.saveNote(alice, { note: "a" })).item
+      const b = (yield* library.saveNote(alice, { note: "b" })).item
+      yield* library.trashItems(alice, [a.id, b.id])
+      yield* library.restoreItems(alice, [a.id])
+      expect((yield* Effect.flip(library.deleteForever(alice, [a.id])))._tag).toBe("BadRequest")
+      yield* sql`UPDATE items SET trashed_at = 0 WHERE id = ${b.id}`
+      expect(yield* library.purgeExpiredTrash).toBe(1)
+      expect((yield* Effect.flip(library.getItem("alice", b.id)))._tag).toBe("NotFound")
+      expect((yield* library.listActivity("alice", {})).entries[0]).toMatchObject({ action: "purge", actorKind: "system" })
+    }).pipe(Effect.provide(TestLibrary)))
+
+  it.effect("keeps each library private", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const { item } = yield* library.saveNote(alice, { note: "secret" })
+      expect((yield* Effect.flip(library.getItem("bob", item.id)))._tag).toBe("NotFound")
+      expect((yield* Effect.flip(library.updateItem(bob, item.id, { title: "mine now" })))._tag).toBe("NotFound")
+      expect((yield* library.search("bob", { query: "secret" })).total).toBe(0)
+    }).pipe(Effect.provide(TestLibrary)))
+})

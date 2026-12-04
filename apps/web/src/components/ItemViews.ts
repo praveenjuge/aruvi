@@ -28,9 +28,15 @@ export const siteOf = (item: Pick<Item, "siteName" | "url">) => {
   }
 }
 
+/** A note's text without a first line that only repeats its title. */
+const noteWithoutTitle = (item: Item) => {
+  const [first, ...rest] = item.note.trim().split("\n")
+  return first !== undefined && first.replace(/^#+\s*/, "").trim() === item.title.trim() ? rest.join("\n") : item.note
+}
+
 /** A short line under the title: the summary, else the start of the note. */
 export const blurb = (item: Item) => {
-  const text = item.summary ?? item.note.replace(/[#*_>`\[\]]/g, "").trim()
+  const text = item.summary ?? noteWithoutTitle(item).replace(/[#*_>`\[\]]/g, "").replace(/\s+/g, " ").trim()
   return text.length > 220 ? `${text.slice(0, 217)}…` : text
 }
 

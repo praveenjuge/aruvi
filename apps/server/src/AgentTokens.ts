@@ -5,6 +5,7 @@ import { SecureRandom, Signature } from "effect/crypto"
 import { Jwks, Jwt } from "effect/jose"
 import { SqlClient } from "effect/sql"
 import { Auth } from "./Auth.ts"
+import { clientIpHeader } from "./http/AuthRoutes.ts"
 
 export class TokenRejected extends Schema.TaggedError<TokenRejected>()("TokenRejected", {
   message: Schema.String,
@@ -55,7 +56,8 @@ export class AgentTokens extends Context.Service<AgentTokens, {
 
       // The signing keys are created on first use, so an empty set is normal on a new install.
       const loadKeys = Effect.promise(async () => {
-        const response = await auth.handler(new Request(`${issuer}/jwks`))
+        // An internal request, so it names loopback as its address for Better Auth's rate limiter.
+        const response = await auth.handler(new Request(`${issuer}/jwks`, { headers: { [clientIpHeader]: "127.0.0.1" } }))
         const body = response.ok ? await response.json().catch(() => undefined) as Jwks.KeySet | undefined : undefined
         return body?.keys !== undefined ? body : { keys: [] }
       }).pipe(Effect.flatMap(Jwks.makeLocal))

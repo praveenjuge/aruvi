@@ -1,0 +1,14 @@
+---
+title: Privacy and security
+description: What Aruvi keeps, who can see it, and what it talks to.
+---
+
+- **No telemetry.** Aruvi never reports anything about you or your instance. It only talks to the pages you save, your AI provider if you set one up, and S3 if you use it.
+- **Each library is private.** There's no sharing between accounts and no public pages. The admin manages accounts and settings, and can't open anyone's items or activity.
+- **Sign in** with a password or a passkey. Sign-in attempts are rate limited.
+- **Agents** sign in with OAuth and only over HTTPS. Their access tokens last an hour; you can disconnect any agent at once from Settings.
+- **Fetching pages** never reaches your local network unless the admin turns that on, and every redirect is checked the same way.
+- **Uploaded files** are checked by their contents, not their names, and served so they can't run scripts.
+- **API keys** for AI providers are encrypted with your instance's secret and never sent back to the browser.
+
+Found a security problem? Please report it privately through [GitHub security advisories](https://github.com/praveenjuge/aruvi/security/advisories/new).

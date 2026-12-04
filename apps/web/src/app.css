@@ -278,7 +278,8 @@
   .item:hover .select-box, .item:focus-within .select-box, .item.selected .select-box { opacity: 1; }
   .item.selected .select-box { color: var(--accent); }
   .item-list .select-box { top: 50%; translate: 0 -50%; left: calc(var(--space-6) * -1 + var(--space-1)); background: transparent; box-shadow: none; }
-  @media (hover: none) { .select-box { opacity: 1; } }
+  /* On touch screens the select box is always shown, so a note's text starts below it. */
+  @media (hover: none) { .select-box { opacity: 1; } .item-grid .card-note { padding-top: calc(var(--space-3) + 2rem); } }
 
   .card {
     display: grid;

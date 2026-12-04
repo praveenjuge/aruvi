@@ -1,0 +1,34 @@
+---
+title: AI
+description: Optional summaries, tags, image captions and search by meaning, with the provider you choose.
+---
+
+AI is off until someone sets it up. Nothing leaves your server for an AI provider before then.
+
+## Set it up
+
+The admin sets a default provider on the **Admin** page, and it covers everyone. Anyone can use their own provider instead from **Settings → Your AI**. Aruvi checks a setup with the provider before saving it, and stores API keys encrypted.
+
+| Provider | Summaries, tags, captions | Search by meaning |
+| --- | --- | --- |
+| OpenAI | Yes | Yes |
+| Anthropic | Yes | Pick OpenAI or a compatible server for embeddings |
+| OpenAI-compatible (Ollama, LM Studio, OpenRouter, vLLM…) | Yes | Yes, if the server has an embeddings endpoint |
+
+For an OpenAI-compatible server, the address is the one ending in `/v1`, such as `http://localhost:11434/v1` for Ollama. Captions need a model that reads images.
+
+## What it does
+
+- **Summaries.** One or two lines on what each item is.
+- **Tags.** Up to three per item, lowercase with hyphens, shown apart from your own tags. AI never files things into folders.
+- **Image captions.** Describes each image and reads the text in it, so you can search screenshots.
+- **Search by meaning.** Embeds what you save, so a search for "kitten" finds your note about a cat. Results that match your words and results that match the meaning are merged into one list.
+
+## Keep costs down
+
+- Each job can be switched off on the admin page.
+- Aruvi remembers what it has already done. An item is only sent again when its content, or the model, changes.
+- When AI is set up or changed, older items are caught up one at a time, with a pause between requests. Rate limits are retried later with a growing delay.
+- The admin page shows requests and tokens for the last 30 days, and how many items are waiting.
+
+Search by meaning sends your search words to the embedding provider. If the provider is slow or down, search falls back to matching words.

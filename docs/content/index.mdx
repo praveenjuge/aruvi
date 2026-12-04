@@ -1,8 +1,34 @@
 ---
-title: Introduction
-description: Welcome to your new documentation site. Edit this page or add Markdown files beside it, and Blume turns each file into a page.
+title: Aruvi
+description: A self-hosted bookmarking app where you and your AI agents share one library.
 ---
 
-Welcome to **Blume**, the open-source docs framework for humans and agents.
+Aruvi (அருவி, "waterfall") keeps the links, notes, images and PDFs you save, and lets your AI agents search, read, save and organize the same library. You use a fast web app. Agents such as Claude Code use a built-in MCP server and a REST API, signing in with OAuth.
 
-Edit `content/index.mdx` and save: this page reloads with your changes.
+It runs as one program with one SQLite file. There's nothing else to set up, and it never phones home.
+
+## What you get
+
+- **Save anything quickly.** Paste a link anywhere, drop in images and PDFs, or write a note. Aruvi reads each page and keeps its clean text.
+- **Find it again.** Search every word you saved, with filters like `tag:design type:pdf before:2026-06`. With AI on, search also finds things by meaning.
+- **Organize your way.** Nested folders, your own tags, and tags suggested by AI kept apart from yours.
+- **Share it with your agents.** Agents work in the same library as you. Every change they make shows in your activity log with a reason, and you can undo any of it.
+- **Keep it yours.** Export everything as Markdown with the original files, or as a bookmarks file. Delete your account and it's gone.
+
+## Try it
+
+Download the binary for your system from the [latest release](https://github.com/praveenjuge/aruvi/releases/latest) and run it:
+
+```bash
+./aruvi-darwin-arm64
+```
+
+Open http://localhost:4100 and create the first account. It becomes the admin.
+
+Or run the Docker image:
+
+```bash
+docker run -d -p 4100:4100 -v aruvi-data:/data ghcr.io/praveenjuge/aruvi:latest
+```
+
+Next, read [Install](/install) to run it for real, then [HTTPS](/https) so your agents can connect.

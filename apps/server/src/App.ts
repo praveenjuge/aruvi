@@ -1,3 +1,5 @@
+import { Ai } from "@aruvi/core/ai/Ai"
+import { AiSettings } from "@aruvi/core/ai/AiSettings"
 import { Api } from "@aruvi/core/api/Api"
 import { DatabaseLive } from "@aruvi/core/Database"
 import { SafeFetch } from "@aruvi/core/extract/SafeFetch"
@@ -39,7 +41,7 @@ export const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRou
 
 /** The library and everything it leans on. */
 const LibraryLive = Library.layer.pipe(
-  Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer))
+  Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, AiSettings.layer, Ai.layer))
 )
 
 /** The services behind the routes, given an `AppConfig`. */

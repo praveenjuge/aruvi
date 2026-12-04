@@ -25,7 +25,7 @@ export const ensureVectorTable = Effect.fnUntraced(function*(dimensions: number)
 const vectorTables = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
   const rows = yield* sql<{ name: string }>`
-    SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'chunk_vectors_[0-9]*' AND name NOT LIKE '%\\_%\\_%' ESCAPE '\\'
+    SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'chunk_vectors_[0-9]*'
   `
   return rows.map((row) => row.name).filter((name) => /^chunk_vectors_\d+$/.test(name))
 })

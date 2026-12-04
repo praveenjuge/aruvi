@@ -2,6 +2,7 @@ import { Effect } from "effect"
 import { SqlClient, type Statement } from "effect/sql"
 import type { ItemPage } from "../domain/Item.ts"
 import { parseSearch, type SearchFilters } from "../domain/SearchQuery.ts"
+import { nearestItems } from "../ai/Vectors.ts"
 import { hydrateItems, itemColumnsSql, itemJoinsSql, type ItemRow } from "./Rows.ts"
 
 export interface SearchInput {
@@ -86,17 +87,73 @@ export const keywordHits = Effect.fnUntraced(function*(
   return rows.map((row, rank) => ({ id: row.id, rank }))
 })
 
+/** A query's embedding, for matching items by meaning. */
+export interface QueryVector {
+  readonly model: string
+  readonly vector: ReadonlyArray<number>
+}
+
+/** How many matches of each kind the hybrid ranking looks at. */
+const hybridDepth = 200
+/** Reciprocal rank fusion constant: higher flattens the difference between ranks. */
+const rrfK = 60
+/** Cosine distance past which a passage is too far from the query to count. */
+const maxDistance = 0.75
+
+/**
+ * Merges keyword and meaning matches with reciprocal rank fusion, so an item
+ * either kind ranks well comes first, and one both rank well comes before both.
+ */
+const hybridIds = Effect.fnUntraced(function*(
+  userId: string,
+  filters: ReturnType<typeof parseSearch>,
+  input: SearchInput,
+  semantic: QueryVector
+) {
+  const sql = yield* SqlClient.SqlClient
+  const keyword = yield* keywordHits(userId, filters, input, hybridDepth)
+  const near = (yield* nearestItems(userId, semantic.model, semantic.vector, hybridDepth)).filter((hit) => hit.distance <= maxDistance)
+  // Meaning matches skip the SQL filters, so apply them here.
+  const allowed = near.length === 0 ? new Set<string>() : new Set((yield* sql<{ id: string }>`
+    SELECT i.id FROM items i WHERE ${sql.in("i.id", near.map((hit) => hit.id))}
+      AND ${sql.and(filterConditions(sql, userId, filters, input))}
+  `).map((row) => row.id))
+  const scores = new Map<string, number>()
+  keyword.forEach((hit) => scores.set(hit.id, (scores.get(hit.id) ?? 0) + 1 / (rrfK + hit.rank + 1)))
+  near.filter((hit) => allowed.has(hit.id)).forEach((hit, rank) =>
+    scores.set(hit.id, (scores.get(hit.id) ?? 0) + 1 / (rrfK + rank + 1))
+  )
+  return [...scores].sort((a, b) => b[1] - a[1]).map(([id]) => id)
+})
+
 /**
  * Browsing (no words) lists items newest first. With words, items are ranked
- * by keyword relevance, with title and tags counting most.
+ * by keyword relevance, with title and tags counting most, merged with
+ * matches by meaning when the library has embeddings.
  */
-export const searchItems = Effect.fnUntraced(function*(userId: string, input: SearchInput) {
+export const searchItems = Effect.fnUntraced(function*(userId: string, input: SearchInput, semantic?: QueryVector) {
   const sql = yield* SqlClient.SqlClient
   const filters = parseSearch(input.query)
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200)
   const offset = Math.max(input.offset ?? 0, 0)
   const conditions = sql.and(filterConditions(sql, userId, filters, input))
   const fts = toFtsQuery(filters.words)
+
+  if (fts !== "" && semantic !== undefined) {
+    const ids = yield* hybridIds(userId, filters, input, semantic)
+    const pageIds = ids.slice(offset, offset + limit)
+    const rows = pageIds.length === 0 ? [] : yield* sql<ItemRow>`
+      SELECT ${sql.literal(itemColumnsSql)} FROM items i ${sql.literal(itemJoinsSql)}
+      WHERE i.user_id = ${userId} AND ${sql.in("i.id", pageIds)}
+    `
+    const order = new Map(pageIds.map((id, index) => [id, index]))
+    const items = yield* hydrateItems([...rows].sort((a, b) => order.get(a.id)! - order.get(b.id)!))
+    return {
+      items,
+      total: ids.length,
+      nextOffset: offset + pageIds.length < ids.length ? offset + pageIds.length : null
+    } satisfies ItemPage
+  }
 
   const [rows, total] = fts === ""
     ? yield* Effect.all([

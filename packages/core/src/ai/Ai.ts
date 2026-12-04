@@ -46,11 +46,15 @@ const chatLayer = (config: ChatConfig): Layer.Layer<LanguageModel.LanguageModel>
 }
 
 /**
- * Embeddings go through the OpenAI-compatible client for OpenAI too: it
- * doesn't send a `dimensions` parameter, which older models reject.
+ * Embeddings go through the OpenAI-compatible client for OpenAI too. The
+ * request leaves out `dimensions`, which older models and many servers reject,
+ * so each model returns vectors of its own length.
  */
 const embedLayer = (config: EmbedConfig, dimensions: number): Layer.Layer<EmbeddingModel.EmbeddingModel> =>
-  CompatEmbeddingModel.model(config.model, { dimensions }).pipe(
+  Layer.merge(
+    CompatEmbeddingModel.layer({ model: config.model }),
+    Layer.succeed(EmbeddingModel.Dimensions, dimensions)
+  ).pipe(
     Layer.provide(CompatClient.layer({
       apiKey: redacted(config.apiKey),
       apiUrl: config.baseUrl ?? openAiUrl

@@ -3,6 +3,7 @@ import { Effect, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Head, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AiSection } from "../components/AiSetup.ts"
 import { exactTime } from "../components/Time.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { strings } from "../strings.ts"
@@ -84,6 +85,7 @@ export const AdminPage = Html.component({
             )
           )
       }),
+      AiSection(h, { props: { scope: "instance" } }),
       h.section.class("card-section").attr("aria-labelledby", "users-title").children(
         h.h2.id("users-title").children(t.users),
         h.p.class("muted").children(t.usersIntro),

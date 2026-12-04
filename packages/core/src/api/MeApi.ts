@@ -1,8 +1,9 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
+import { AiSetupInput, MyAi } from "../domain/AiSettings.ts"
 import { UserSettingsData, UserSettingsPatch } from "../domain/UserSettings.ts"
 import { Authorization } from "./Authorization.ts"
-import { NotFound } from "./Errors.ts"
+import { BadRequest, NotFound } from "./Errors.ts"
 
 /** An agent the person signed in with OAuth. */
 export const ConnectedAgent = Schema.Struct({
@@ -21,7 +22,10 @@ export class MeApi extends HttpApiGroup.make("me")
     HttpApiEndpoint.get("settings", "/settings", { success: UserSettingsData }),
     HttpApiEndpoint.patch("updateSettings", "/settings", { payload: UserSettingsPatch, success: UserSettingsData }),
     HttpApiEndpoint.get("agents", "/agents", { success: Schema.Array(ConnectedAgent) }),
-    HttpApiEndpoint.delete("disconnectAgent", "/agents/:clientId", { params: { clientId: Schema.String }, error: NotFound })
+    HttpApiEndpoint.delete("disconnectAgent", "/agents/:clientId", { params: { clientId: Schema.String }, error: NotFound }),
+    HttpApiEndpoint.get("ai", "/ai", { success: MyAi }),
+    HttpApiEndpoint.put("setAi", "/ai", { payload: AiSetupInput, success: MyAi, error: BadRequest }),
+    HttpApiEndpoint.delete("clearAi", "/ai", { success: MyAi })
   )
   .middleware(Authorization)
   .prefix("/api/v1/me")

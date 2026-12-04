@@ -4,11 +4,15 @@ import { BadRequest, Conflict, NotFound } from "../api/Errors.ts"
 import { newId } from "../Database.ts"
 import type { ActivityEntry, ChangeResult, Folder, Item, ItemDetail, ItemPage, TagSummary } from "../domain/Item.ts"
 import type { Actor } from "../domain/User.ts"
+import { Ai } from "../ai/Ai.ts"
+import { AiSettings } from "../ai/AiSettings.ts"
+import { queueAi } from "../ai/Queue.ts"
 import { Jobs } from "../jobs/Jobs.ts"
 import { applyPlan, isEmptyPlan, type ItemFields, makeRecorder, type Recorder, UndoPlan } from "./Changes.ts"
 import { LibraryEvents } from "./Events.ts"
 import { selectItems } from "./Rows.ts"
-import { type SearchInput, searchItems } from "./Search.ts"
+import { parseSearch } from "../domain/SearchQuery.ts"
+import { type QueryVector, type SearchInput, searchItems, toFtsQuery } from "./Search.ts"
 import { deleteChunks } from "../ai/Vectors.ts"
 import { reindexItems, unindexItems } from "./SearchIndex.ts"
 import { normalizeUrl } from "./urls.ts"
@@ -117,6 +121,35 @@ export class Library extends Context.Service<Library, {
     const sql = yield* SqlClient.SqlClient
     const events = yield* LibraryEvents
     const jobs = yield* Jobs
+    const aiSettings = yield* AiSettings
+    const ai = yield* Ai
+    const queue = (userId: string, itemId: string, type: string, kinds?: Parameters<typeof queueAi>[3]) =>
+      queueAi(userId, itemId, type, kinds).pipe(
+        Effect.provideService(AiSettings, aiSettings),
+        Effect.provideService(Jobs, jobs)
+      )
+
+    // Recent query embeddings, so typing and paging don't ask the provider again.
+    const queryVectors = new Map<string, ReadonlyArray<number>>()
+    /** The query's embedding when the library has embeddings, else nothing. Never fails. */
+    const embedQuery = (userId: string, query: string): Effect.Effect<QueryVector | undefined> =>
+      Effect.gen(function*() {
+        const words = parseSearch(query).words
+        if (toFtsQuery(words) === "") return undefined
+        const resolved = yield* aiSettings.effective(userId)
+        if (resolved === undefined || resolved.embedding === null || !resolved.jobs.embeddings) return undefined
+        const text = words.join(" ").replace(/"/g, "")
+        const key = `${resolved.embedding.provider}|${resolved.embedding.baseUrl}|${resolved.embedding.model}|${text}`
+        const cached = queryVectors.get(key)
+        if (cached !== undefined) return { model: resolved.embedding.model, vector: cached }
+        const [vector] = yield* ai.embed(resolved, [text]).pipe(Effect.timeout("4 seconds"))
+        if (vector === undefined) return undefined
+        if (queryVectors.size >= 500) queryVectors.delete(queryVectors.keys().next().value!)
+        queryVectors.set(key, vector)
+        return { model: resolved.embedding.model, vector }
+      }).pipe(
+        Effect.catchCause((cause) => Effect.logDebug("Searching by keywords only", cause).pipe(Effect.as(undefined)))
+      )
 
     const orDie = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       Effect.catchTag(effect as Effect.Effect<A, E | { readonly _tag: "SqlError" }, R>, "SqlError", Effect.die) as Effect.Effect<A, Exclude<E, { readonly _tag: "SqlError" }>, R>
@@ -277,6 +310,7 @@ export class Library extends Context.Service<Library, {
           for (const tag of cleanTags(input.tags)) yield* recorder.setTag(id, tag, "person")
           return { result: id, summary: `Saved the note ${quote(title)}` }
         }))
+      yield* queue(caller.userId, result, "note")
       return { item: yield* loadOne(caller.userId, result), change: changeResult }
     })
 
@@ -301,6 +335,8 @@ export class Library extends Context.Service<Library, {
           if (patch.tags !== undefined) yield* setPersonTags(recorder, item, patch.tags)
           return { result: undefined, summary: describeUpdate(item, patch) }
         }))
+      if (patch.note !== undefined && item.type === "note") yield* queue(caller.userId, id, item.type)
+      else if (patch.note !== undefined || patch.title !== undefined) yield* queue(caller.userId, id, item.type, ["embed"])
       return { item: yield* loadOne(caller.userId, id), change: changeResult }
     })
 
@@ -642,7 +678,12 @@ export class Library extends Context.Service<Library, {
       saveNote: p(saveNote),
       getItem: p(getItem),
       getItems: p((userId: string, ids: ReadonlyArray<string>) => orDie(selectItems(userId, ids))),
-      search: (userId, input) => Effect.provideService(searchItems(userId, input), SqlClient.SqlClient, sql).pipe(Effect.orDie),
+      search: (userId, input) =>
+        embedQuery(userId, input.query).pipe(
+          Effect.flatMap((semantic) => searchItems(userId, input, semantic)),
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.orDie
+        ),
       updateItem: p(updateItem),
       updateItems: p(updateItems),
       trashItems: p(setState("trash", (what) => `Moved ${what} to the trash`, "trashed")),

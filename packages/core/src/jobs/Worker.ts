@@ -1,4 +1,6 @@
 import { Effect, Layer, Schedule } from "effect"
+import { runAiJob, runBackfill } from "../ai/AiWork.ts"
+import { queueAi } from "../ai/Queue.ts"
 import { SqlClient } from "effect/sql"
 import { decodeHtml, extractPage } from "../extract/Extract.ts"
 import { extractPdf } from "../extract/Pdf.ts"
@@ -74,6 +76,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
     `
   }).pipe(sql.withTransaction)
   yield* library.itemsChanged(job.userId, [job.itemId])
+  yield* queueAi(job.userId, job.itemId, "link")
 })
 
 /** Reads a PDF's text so it can be searched. Images wait for AI captions. */
@@ -85,7 +88,8 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
   if (file === undefined) return
   if (file.mimeType !== "application/pdf") {
     yield* sql`UPDATE item_content SET fetch_status = 'skipped', fetch_error = NULL WHERE item_id = ${job.itemId} AND fetch_status = 'pending'`
-    return yield* library.itemsChanged(job.userId, [job.itemId])
+    yield* library.itemsChanged(job.userId, [job.itemId])
+    return yield* queueAi(job.userId, job.itemId, "image")
   }
   const result = yield* extractPdf(file.bytes).pipe(Effect.option)
   const now = Date.now()
@@ -105,9 +109,13 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
     `
   }).pipe(sql.withTransaction)
   yield* library.itemsChanged(job.userId, [job.itemId])
+  yield* queueAi(job.userId, job.itemId, "pdf")
 })
 
 const fetchAttempts = 3
+const aiAttempts = 8
+/** A short pause between AI requests keeps a backfill under provider rate limits. */
+const aiPause = "400 millis"
 
 /** Runs the background workers for as long as the server runs. */
 export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
@@ -129,8 +137,24 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
     Effect.forever
   )
 
+  // One AI worker, so a library's backfill goes through one request at a time.
+  const aiWorker = queues.ai.take((job, { attempts }) =>
+    runAiJob(job, attempts, aiAttempts).pipe(Effect.andThen(Effect.sleep(aiPause)))
+  ).pipe(
+    // A failed attempt means the provider was busy; the queue retries it later with a growing delay.
+    Effect.catchCause((cause) => Effect.logInfo("AI work will be retried", cause)),
+    Effect.forever
+  )
+
+  const backfillWorker = queues.backfill.take((job) => runBackfill(job)).pipe(
+    Effect.catchCause((cause) => Effect.logWarning("AI backfill will be retried", cause)),
+    Effect.forever
+  )
+
   yield* Effect.forkScoped(fetchWorker)
   yield* Effect.forkScoped(fetchWorker)
+  yield* Effect.forkScoped(aiWorker)
+  yield* Effect.forkScoped(backfillWorker)
   yield* Effect.forkScoped(extractWorker)
   yield* Effect.forkScoped(
     files.purgeOrphans.pipe(

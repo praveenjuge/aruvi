@@ -142,19 +142,24 @@ export class AiSettings extends Context.Service<AiSettings, {
         Effect.map(readStored(scope), (stored): PlainSetup => {
           const keep = (given: string | undefined, sealed: string | null | undefined) =>
             given === undefined ? open(sealed ?? null) : clean(given)
+          const apiKey = keep(input.apiKey, stored?.apiKey)
+          const baseUrl = clean(input.baseUrl)
+          const embedding = input.embedding ?? null
+          if (embedding === null) return { provider: input.provider, baseUrl, chatModel: input.chatModel.trim(), apiKey, embedding: null }
+          const embeddingBaseUrl = clean(embedding.baseUrl)
+          // Embeddings from the same provider use the same key unless given their own.
+          const sameProvider = embedding.provider === input.provider && embeddingBaseUrl === baseUrl
           return {
             provider: input.provider,
-            baseUrl: clean(input.baseUrl),
+            baseUrl,
             chatModel: input.chatModel.trim(),
-            apiKey: keep(input.apiKey, stored?.apiKey),
-            embedding: input.embedding === undefined || input.embedding === null
-              ? null
-              : {
-                provider: input.embedding.provider,
-                baseUrl: clean(input.embedding.baseUrl),
-                model: input.embedding.model.trim(),
-                apiKey: keep(input.embedding.apiKey, stored?.embedding?.apiKey)
-              }
+            apiKey,
+            embedding: {
+              provider: embedding.provider,
+              baseUrl: embeddingBaseUrl,
+              model: embedding.model.trim(),
+              apiKey: keep(embedding.apiKey, stored?.embedding?.apiKey) ?? (sameProvider ? apiKey : null)
+            }
           }
         })
 

@@ -3,6 +3,7 @@ import { Reactivity } from "effect/reactivity"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AiSection } from "../components/AiSetup.ts"
 import { icon } from "../components/Icons.ts"
 import { timeView } from "../components/Time.ts"
 import { ApiClient } from "../services/ApiClient.ts"
@@ -123,6 +124,7 @@ export const SettingsPage = Html.component({
           )
         )
       ),
+      AiSection(h, { props: { scope: "me" } }),
       h.section.class("card-section").attr("aria-labelledby", "agents-title").children(
         h.h2.id("agents-title").children(t.agents),
         h.p.class("muted").children(t.agentsIntro),

@@ -1,9 +1,10 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
+import { AiJobs, AiSetupInput, InstanceAi } from "../domain/AiSettings.ts"
 import { User } from "../domain/User.ts"
 import { InstanceSettingsData } from "../domain/InstanceSettings.ts"
 import { Authorization } from "./Authorization.ts"
-import { Forbidden } from "./Errors.ts"
+import { BadRequest, Forbidden } from "./Errors.ts"
 
 export const AdminSettings = Schema.Struct({
   ...InstanceSettingsData.fields,
@@ -26,7 +27,21 @@ export class AdminApi extends HttpApiGroup.make("admin")
       success: AdminSettings,
       error: Forbidden
     }),
-    HttpApiEndpoint.get("users", "/users", { success: Schema.Array(AdminUser), error: Forbidden })
+    HttpApiEndpoint.get("users", "/users", { success: Schema.Array(AdminUser), error: Forbidden }),
+    HttpApiEndpoint.get("ai", "/ai", { success: InstanceAi, error: Forbidden }),
+    HttpApiEndpoint.put("setAi", "/ai", { payload: AiSetupInput, success: InstanceAi, error: [Forbidden, BadRequest] }),
+    HttpApiEndpoint.delete("clearAi", "/ai", { success: InstanceAi, error: Forbidden }),
+    HttpApiEndpoint.patch("setAiJobs", "/ai/jobs", {
+      payload: Schema.Struct({
+        summaries: Schema.optional(Schema.Boolean),
+        tags: Schema.optional(Schema.Boolean),
+        captions: Schema.optional(Schema.Boolean),
+        embeddings: Schema.optional(Schema.Boolean)
+      }),
+      success: InstanceAi,
+      error: Forbidden
+    }),
+    HttpApiEndpoint.post("backfillAi", "/ai/backfill", { success: InstanceAi, error: Forbidden })
   )
   .middleware(Authorization)
   .prefix("/api/v1/admin")

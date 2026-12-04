@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Schedule, Schema } from "effect"
 import { PersistedQueue } from "effect/persistence"
 
 export const FetchLinkJob = Schema.Struct({ userId: Schema.String, itemId: Schema.String })
@@ -7,17 +7,39 @@ export type FetchLinkJob = typeof FetchLinkJob.Type
 export const ExtractFileJob = Schema.Struct({ userId: Schema.String, itemId: Schema.String })
 export type ExtractFileJob = typeof ExtractFileJob.Type
 
+/** AI work on one item: a caption for an image, a summary and tags, or embeddings. */
+export const AiJob = Schema.Struct({
+  userId: Schema.String,
+  itemId: Schema.String,
+  kind: Schema.Literals(["caption", "enrich", "embed"])
+})
+export type AiJob = typeof AiJob.Type
+
+/** Queues AI work for every item in a library, after AI is switched on or changed. */
+export const BackfillJob = Schema.Struct({ userId: Schema.String, at: Schema.Number })
+export type BackfillJob = typeof BackfillJob.Type
+
 /** The queues background work goes through. Workers take from them in `jobs/Worker.ts`. */
 export class JobQueues extends Context.Service<JobQueues, {
   readonly fetchLink: PersistedQueue.PersistedQueue<FetchLinkJob>
   readonly extractFile: PersistedQueue.PersistedQueue<ExtractFileJob>
+  readonly ai: PersistedQueue.PersistedQueue<AiJob>
+  readonly backfill: PersistedQueue.PersistedQueue<BackfillJob>
 }>()("aruvi/JobQueues") {
   static readonly layer = Layer.effect(
     JobQueues,
     Effect.gen(function*() {
       return JobQueues.of({
         fetchLink: yield* PersistedQueue.make({ name: "fetch-link", schema: FetchLinkJob, maxAttempts: 3 }),
-        extractFile: yield* PersistedQueue.make({ name: "extract-file", schema: ExtractFileJob, maxAttempts: 3 })
+        extractFile: yield* PersistedQueue.make({ name: "extract-file", schema: ExtractFileJob, maxAttempts: 3 }),
+        // Rate limits and outages retry with a growing delay, up to about half an hour.
+        ai: yield* PersistedQueue.make({
+          name: "ai",
+          schema: AiJob,
+          maxAttempts: 8,
+          retrySchedule: Schedule.min([Schedule.exponential("15 seconds"), Schedule.spaced("30 minutes")])
+        }),
+        backfill: yield* PersistedQueue.make({ name: "backfill", schema: BackfillJob, maxAttempts: 3 })
       })
     })
   )
@@ -27,6 +49,8 @@ export class JobQueues extends Context.Service<JobQueues, {
 export class Jobs extends Context.Service<Jobs, {
   readonly fetchLink: (job: FetchLinkJob) => Effect.Effect<void>
   readonly extractFile: (job: ExtractFileJob) => Effect.Effect<void>
+  readonly ai: (job: AiJob) => Effect.Effect<void>
+  readonly backfill: (userId: string) => Effect.Effect<void>
 }>()("aruvi/Jobs") {
   static readonly layer = Layer.effect(
     Jobs,
@@ -40,6 +64,13 @@ export class Jobs extends Context.Service<Jobs, {
           ),
         extractFile: (job) =>
           queues.extractFile.offer(job, { id: `extract:${job.itemId}`, deduplicate: "untilExecuted" }).pipe(
+            Effect.asVoid,
+            Effect.orDie
+          ),
+        ai: (job) =>
+          queues.ai.offer(job, { id: `${job.kind}:${job.itemId}`, deduplicate: "untilExecuted" }).pipe(Effect.asVoid, Effect.orDie),
+        backfill: (userId) =>
+          queues.backfill.offer({ userId, at: Date.now() }, { id: `backfill:${userId}`, deduplicate: "untilExecuted" }).pipe(
             Effect.asVoid,
             Effect.orDie
           )

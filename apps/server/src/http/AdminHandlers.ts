@@ -1,6 +1,10 @@
+import { Ai } from "@aruvi/core/ai/Ai"
+import { backfillAll, clearAi, configureAi, instanceAi, setAiJobs } from "@aruvi/core/ai/AiAdmin"
+import { AiSettings } from "@aruvi/core/ai/AiSettings"
 import { Api } from "@aruvi/core/api/Api"
+import { Jobs } from "@aruvi/core/jobs/Jobs"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
-import { Effect, Schema } from "effect"
+import { Context, Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import { requireAdmin } from "./AuthorizationLive.ts"
@@ -19,6 +23,14 @@ export const AdminHandlers = HttpApiBuilder.group(
   Effect.fn(function*(handlers) {
     const settings = yield* InstanceSettings
     const sql = yield* SqlClient.SqlClient
+
+    const context = Context.make(AiSettings, yield* AiSettings).pipe(
+      Context.add(Ai, yield* Ai),
+      Context.add(Jobs, yield* Jobs),
+      Context.add(SqlClient.SqlClient, sql)
+    )
+    const withAi = <A, E>(effect: Effect.Effect<A, E, AiSettings | Ai | Jobs | SqlClient.SqlClient>) =>
+      requireAdmin.pipe(Effect.andThen(effect), Effect.andThen(instanceAi()), Effect.provideContext(context))
 
     const current = Effect.map(settings.get, (data) => ({ ...data, signupForcedOff: settings.signupForcedOff }))
 
@@ -44,5 +56,10 @@ export const AdminHandlers = HttpApiBuilder.group(
           ),
           Effect.catchTag(["SqlError", "SchemaError"], Effect.die)
         ))
+      .handle("ai", () => withAi(Effect.void))
+      .handle("setAi", ({ payload }) => withAi(configureAi("instance", payload)))
+      .handle("clearAi", () => withAi(clearAi("instance")))
+      .handle("setAiJobs", ({ payload }) => withAi(setAiJobs(payload)))
+      .handle("backfillAi", () => withAi(backfillAll()))
   })
 )

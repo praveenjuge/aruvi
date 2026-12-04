@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
+import { tidyMarkdown } from "../src/extract/Extract.ts"
 import { isPrivateAddress } from "../src/extract/SafeFetch.ts"
 import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { fetchLink } from "../src/jobs/Worker.ts"
@@ -76,4 +77,12 @@ describe("fetching links", () => {
       expect(detail.fetchStatus).toBe("failed")
       expect(detail.fetchError).toContain("private network")
     }).pipe(Effect.scoped, Effect.provide(TestLibrary)))
+})
+
+describe("tidying markdown", () => {
+  it.effect("turns leftover HTML tables into markdown tables", () =>
+    Effect.sync(() => {
+      const out = tidyMarkdown("Intro\n\n<table><tbody><tr><th colspan=\"2\">Climate</th></tr><tr><th>Month</th><th>Rain | mm</th></tr><tr><td>Jan</td><td>20</td></tr></tbody></table>\n\nEnd <span>x</span>")
+      expect(out).toBe("Intro\n\n| Climate |  |\n| --- | --- |\n| Month | Rain \\| mm |\n| Jan | 20 |\n\nEnd x")
+    }))
 })

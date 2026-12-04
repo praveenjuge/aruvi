@@ -10,6 +10,7 @@
     "@better-auth/oauth-provider": "1.7.29",
     "@better-auth/passkey": "1.7.29",
     "better-auth": "1.7.29",
-    "effect": "4.2.0"
+    "effect": "4.2.0",
+    "vadivam": "0.0.83"
   }
 }

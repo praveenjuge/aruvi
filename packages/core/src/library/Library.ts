@@ -329,7 +329,7 @@ export class Library extends Context.Service<Library, {
       return result
     })
 
-    const setState = (action: string, verb: string, state: "active" | "trashed") =>
+    const setState = (action: string, describe: (what: string) => string, state: "active" | "trashed") =>
       Effect.fnUntraced(function*(caller: Caller, ids: ReadonlyArray<string>) {
         const items = yield* requireItems(caller.userId, ids)
         const { change: result } = yield* change(caller, action, (recorder) =>
@@ -337,7 +337,7 @@ export class Library extends Context.Service<Library, {
             for (const item of items) {
               yield* recorder.updateItem(item.id, { state, trashed_at: state === "trashed" ? recorder.now : null })
             }
-            return { result: undefined, summary: `${verb} ${items.length === 1 ? itemLabel(items[0]!) : plural(items.length, "item")}` }
+            return { result: undefined, summary: describe(items.length === 1 ? itemLabel(items[0]!) : plural(items.length, "item")) }
           }))
         return result
       })
@@ -635,8 +635,8 @@ export class Library extends Context.Service<Library, {
       search: (userId, input) => Effect.provideService(searchItems(userId, input), SqlClient.SqlClient, sql).pipe(Effect.orDie),
       updateItem: p(updateItem),
       updateItems: p(updateItems),
-      trashItems: p(setState("trash", "Moved to the trash:", "trashed")),
-      restoreItems: p(setState("restore", "Restored", "active")),
+      trashItems: p(setState("trash", (what) => `Moved ${what} to the trash`, "trashed")),
+      restoreItems: p(setState("restore", (what) => `Restored ${what}`, "active")),
       deleteForever: p(deleteForever),
       emptyTrash: p(emptyTrash),
       purgeExpiredTrash: Effect.provideService(purgeExpiredTrash, SqlClient.SqlClient, sql),

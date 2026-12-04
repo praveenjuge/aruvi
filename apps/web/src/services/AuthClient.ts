@@ -34,6 +34,7 @@ const make = () => {
     signInWithPasskey: call(() => client.signIn.passkey()),
     signOut: call(() => client.signOut()),
     addPasskey: (name: string) => call(() => client.passkey.addPasskey({ name })),
+    deletePasskey: (id: string) => call(() => client.passkey.deletePasskey({ id })),
     client
   }
 }

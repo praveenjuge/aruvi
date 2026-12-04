@@ -1,0 +1,118 @@
+import type { Item } from "@aruvi/core/domain/Item"
+import type { Html } from "effect/ui/html"
+import { AppRoute } from "../routes.ts"
+import { strings } from "../strings.ts"
+import { icon, type IconName } from "./Icons.ts"
+import { timeView } from "./Time.ts"
+
+export const typeIcon: Record<Item["type"], IconName> = {
+  link: "link",
+  note: "note",
+  image: "image",
+  pdf: "fileText"
+}
+
+/** The name to show for an item: its title, else its address, else "Untitled". */
+export const itemTitle = (item: Pick<Item, "title" | "url">) => item.title.trim() || item.url || strings.library.untitled
+
+export const siteOf = (item: Pick<Item, "siteName" | "url">) => {
+  if (item.siteName) return item.siteName
+  if (item.url === null) return null
+  try {
+    return new URL(item.url).hostname.replace(/^www\./, "")
+  } catch {
+    return null
+  }
+}
+
+/** A short line under the title: the summary, else the start of the note. */
+export const blurb = (item: Item) => {
+  const text = item.summary ?? item.note.replace(/[#*_>`\[\]]/g, "").trim()
+  return text.length > 220 ? `${text.slice(0, 217)}…` : text
+}
+
+const tagList = <M>(h: Html.H<M>, item: Item, limit: number) =>
+  item.tags.length === 0
+    ? null
+    : h.ul.class("tag-list").attr("aria-label", strings.library.tags).children(
+      item.tags.slice(0, limit).map((tag) =>
+        h.li.key(tag.name).class("tag", tag.addedBy === "ai" ? "tag-ai" : "tag-person").children(tag.name)
+      )
+    )
+
+const favicon = <M>(h: Html.H<M>, item: Item) =>
+  item.faviconUrl === null
+    ? h.span.class("favicon", "favicon-fallback").children(icon(h, typeIcon[item.type]))
+    : h.img.class("favicon").attrs({
+      src: item.faviconUrl,
+      alt: "",
+      width: "16",
+      height: "16",
+      loading: "lazy",
+      referrerpolicy: "no-referrer",
+      decoding: "async"
+    })
+
+const status = <M>(h: Html.H<M>, item: Item) =>
+  item.fetchStatus === "pending"
+    ? h.span.class("status").children(strings.library.fetching)
+    : item.fetchStatus === "failed"
+    ? h.span.class("status", "status-failed").attr("title", item.fetchError ?? "").children(strings.library.fetchFailed)
+    : null
+
+/** A grid card: the share image (or the site's icon), title, site and tags. */
+export const itemCard = <M>(h: Html.H<M>, item: Item) => {
+  const site = siteOf(item)
+  return h.article.class("card").children(
+    h.div.class("card-media").children(
+      item.previewImageUrl !== null
+        ? h.img.attrs({
+          src: item.previewImageUrl,
+          alt: "",
+          loading: "lazy",
+          referrerpolicy: "no-referrer",
+          decoding: "async"
+        })
+        : item.type === "note"
+        ? h.p.class("card-note").children(blurb(item))
+        : h.span.class("card-placeholder").children(
+          item.faviconUrl === null
+            ? icon(h, typeIcon[item.type], "icon icon-large")
+            : h.img.class("favicon-large").attrs({ src: item.faviconUrl, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })
+        )
+    ),
+    h.div.class("card-body").children(
+      h.h3.class("card-title").children(
+        h.a.attr("href", AppRoute.Item.href({ params: { id: item.id } })).children(itemTitle(item))
+      ),
+      h.p.class("meta").children(
+        favicon(h, item),
+        h.span.class("site").children(site ?? strings.library.types[item.type]),
+        h.span.attr("aria-hidden", "true").children("·"),
+        timeView(h, item.savedAt),
+        status(h, item)
+      ),
+      tagList(h, item, 3)
+    )
+  )
+}
+
+/** A list row: icon, title, site and summary. */
+export const itemRow = <M>(h: Html.H<M>, item: Item) => {
+  const site = siteOf(item)
+  const text = blurb(item)
+  return h.article.class("row").children(
+    favicon(h, item),
+    h.div.class("row-main").children(
+      h.h3.class("row-title").children(
+        h.a.attr("href", AppRoute.Item.href({ params: { id: item.id } })).children(itemTitle(item))
+      ),
+      h.p.class("meta").children(
+        site !== null && h.span.class("site").children(site),
+        text !== "" && h.span.class("row-summary").children(text)
+      )
+    ),
+    tagList(h, item, 3),
+    h.span.class("row-time").children(timeView(h, item.savedAt), status(h, item))
+  )
+}

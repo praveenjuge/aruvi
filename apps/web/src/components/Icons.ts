@@ -1,0 +1,125 @@
+import type { Html } from "effect/ui/html"
+import Archive from "vadivam/icons/archive"
+import ArchiveRestore from "vadivam/icons/archive-arrow-up"
+import ArrowLeft from "vadivam/icons/arrow-left"
+import Bot from "vadivam/icons/bot"
+import Check from "vadivam/icons/check"
+import ChevronDown from "vadivam/icons/chevron-down"
+import ChevronRight from "vadivam/icons/chevron-right"
+import Clock from "vadivam/icons/clock"
+import Command from "vadivam/icons/command"
+import Download from "vadivam/icons/download"
+import Ellipsis from "vadivam/icons/ellipsis"
+import ExternalLink from "vadivam/icons/external-link"
+import File from "vadivam/icons/file"
+import FileText from "vadivam/icons/file-text"
+import Folder from "vadivam/icons/folder"
+import FolderPlus from "vadivam/icons/folder-plus"
+import Image from "vadivam/icons/image"
+import Inbox from "vadivam/icons/inbox"
+import Info from "vadivam/icons/info"
+import KeyRound from "vadivam/icons/key-round"
+import LayoutGrid from "vadivam/icons/layout-grid"
+import Link from "vadivam/icons/link"
+import List from "vadivam/icons/list"
+import ListClock from "vadivam/icons/list-clock"
+import Loader from "vadivam/icons/loader"
+import LogOut from "vadivam/icons/log-out"
+import Menu from "vadivam/icons/menu"
+import Monitor from "vadivam/icons/monitor"
+import Moon from "vadivam/icons/moon"
+import Pencil from "vadivam/icons/pencil"
+import Plus from "vadivam/icons/plus"
+import RotateCcw from "vadivam/icons/rotate-ccw"
+import Search from "vadivam/icons/search"
+import Settings from "vadivam/icons/settings"
+import Shield from "vadivam/icons/shield"
+import Sparkles from "vadivam/icons/sparkles"
+import Square from "vadivam/icons/square"
+import SquareCheck from "vadivam/icons/square-check"
+import StickyNote from "vadivam/icons/sticky-note"
+import Sun from "vadivam/icons/sun"
+import Tag from "vadivam/icons/tag"
+import Trash from "vadivam/icons/trash"
+import Undo from "vadivam/icons/undo-2"
+import Upload from "vadivam/icons/upload"
+import Users from "vadivam/icons/users"
+import X from "vadivam/icons/x"
+
+type IconNode = typeof Search
+
+/** Every icon the app uses, all from Vadivam. */
+export const icons = {
+  archive: Archive,
+  archiveRestore: ArchiveRestore,
+  arrowLeft: ArrowLeft,
+  bot: Bot,
+  check: Check,
+  chevronDown: ChevronDown,
+  chevronRight: ChevronRight,
+  clock: Clock,
+  command: Command,
+  download: Download,
+  ellipsis: Ellipsis,
+  externalLink: ExternalLink,
+  file: File,
+  fileText: FileText,
+  folder: Folder,
+  folderPlus: FolderPlus,
+  image: Image,
+  inbox: Inbox,
+  info: Info,
+  key: KeyRound,
+  grid: LayoutGrid,
+  link: Link,
+  list: List,
+  activity: ListClock,
+  loader: Loader,
+  logOut: LogOut,
+  menu: Menu,
+  monitor: Monitor,
+  moon: Moon,
+  pencil: Pencil,
+  plus: Plus,
+  restore: RotateCcw,
+  search: Search,
+  settings: Settings,
+  shield: Shield,
+  sparkles: Sparkles,
+  square: Square,
+  squareCheck: SquareCheck,
+  note: StickyNote,
+  sun: Sun,
+  tag: Tag,
+  trash: Trash,
+  undo: Undo,
+  upload: Upload,
+  users: Users,
+  x: X
+} satisfies Record<string, IconNode>
+
+export type IconName = keyof typeof icons
+
+const nodes = <M>(h: Html.H<M>, list: IconNode): Array<unknown> =>
+  list.map(([tag, attrs, children]) => {
+    const values = Object.fromEntries(
+      Object.entries(attrs).filter(([, v]) => v !== undefined && v !== false).map(([k, v]) => [k, String(v)])
+    )
+    const element = (h as unknown as Record<string, { attrs: (a: Record<string, string>) => { children: (...c: Array<unknown>) => unknown } }>)[tag]!.attrs(values)
+    return children === undefined ? element : element.children(...nodes(h, children))
+  })
+
+/**
+ * A Vadivam icon, drawn in the current text color. Icons are decorative:
+ * the control around them carries the accessible name.
+ */
+export const icon = <M>(h: Html.H<M>, name: IconName, className = "icon") =>
+  h.svg.class(className).attrs({
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "2",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true"
+  }).children(...(nodes(h, icons[name]) as Array<never>))

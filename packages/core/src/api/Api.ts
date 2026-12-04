@@ -1,6 +1,7 @@
 import { HttpApi, OpenApi } from "effect/http-api"
 import { AdminApi } from "./AdminApi.ts"
 import { ActivityApi, FoldersApi, ItemsApi, TagsApi } from "./LibraryApi.ts"
+import { MeApi } from "./MeApi.ts"
 import { SessionApi } from "./SessionApi.ts"
 
 export class Api extends HttpApi.make("aruvi")
@@ -9,6 +10,7 @@ export class Api extends HttpApi.make("aruvi")
   .add(FoldersApi)
   .add(TagsApi)
   .add(ActivityApi)
+  .add(MeApi)
   .add(AdminApi)
   .annotateMerge(OpenApi.annotations({
     title: "Aruvi API",

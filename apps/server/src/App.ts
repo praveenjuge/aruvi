@@ -7,6 +7,7 @@ import { Jobs } from "@aruvi/core/jobs/Jobs"
 import { WorkerLive } from "@aruvi/core/jobs/Worker"
 import { LibraryEvents } from "@aruvi/core/library/Events"
 import { Library } from "@aruvi/core/library/Library"
+import { UserSettings } from "@aruvi/core/UserSettings"
 import { Layer } from "effect"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
 import { Auth } from "./Auth.ts"
@@ -15,12 +16,13 @@ import { AuthorizationLive } from "./http/AuthorizationLive.ts"
 import { AuthRoutes } from "./http/AuthRoutes.ts"
 import { EventsRoute } from "./http/EventsRoute.ts"
 import { LibraryHandlers } from "./http/LibraryHandlers.ts"
+import { MeHandlers } from "./http/MeHandlers.ts"
 import { ProxyHeaders } from "./http/ProxyHeaders.ts"
 import { SessionHandlers } from "./http/SessionHandlers.ts"
 import { WebRoutes } from "./http/WebRoutes.ts"
 
 const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/v1/openapi.json" }).pipe(
-  Layer.provide([SessionHandlers, LibraryHandlers, AdminHandlers]),
+  Layer.provide([SessionHandlers, LibraryHandlers, MeHandlers, AdminHandlers]),
   Layer.provide(AuthorizationLive)
 )
 
@@ -36,7 +38,7 @@ const LibraryLive = Library.layer.pipe(
 
 /** The services behind the routes, given an `AppConfig`. */
 export const Services = Layer.mergeAll(Auth.layer, WorkerLive).pipe(
-  Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer)),
+  Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer)),
   Layer.provideMerge(InstanceSettings.layer),
   Layer.provideMerge(JobQueueLive),
   Layer.provideMerge(DatabaseLive)

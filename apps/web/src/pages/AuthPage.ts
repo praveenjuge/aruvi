@@ -3,7 +3,8 @@ import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppRoute } from "../routes.ts"
 import { AuthClient } from "../services/AuthClient.ts"
-import { SessionTag } from "../services/Session.ts"
+import { Reactivity } from "effect/reactivity"
+import { Keys } from "../services/ApiClient.ts"
 import { strings } from "../strings.ts"
 
 const t = strings.auth
@@ -32,33 +33,33 @@ const toMessage = Effect.match({
 
 class SignIn extends Command.Service<SignIn>()("aruvi/SignIn", {
   args: { email: Schema.String, password: Schema.String },
-  success: AuthMessage,
-  invalidates: () => [SessionTag]
+  success: AuthMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const auth = yield* AuthClient
-    return (input) => toMessage(auth.signIn(input))
+    const reactivity = yield* Reactivity.Reactivity
+    return (input) => toMessage(auth.signIn(input).pipe(Effect.tap(() => reactivity.invalidate([Keys.session]))))
   }))
 }
 
 class SignUp extends Command.Service<SignUp>()("aruvi/SignUp", {
   args: { name: Schema.String, email: Schema.String, password: Schema.String },
-  success: AuthMessage,
-  invalidates: () => [SessionTag]
+  success: AuthMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const auth = yield* AuthClient
-    return (input) => toMessage(auth.signUp(input))
+    const reactivity = yield* Reactivity.Reactivity
+    return (input) => toMessage(auth.signUp(input).pipe(Effect.tap(() => reactivity.invalidate([Keys.session]))))
   }))
 }
 
 class SignInWithPasskey extends Command.Service<SignInWithPasskey>()("aruvi/SignInWithPasskey", {
-  success: AuthMessage,
-  invalidates: () => [SessionTag]
+  success: AuthMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const auth = yield* AuthClient
-    return () => toMessage(auth.signInWithPasskey)
+    const reactivity = yield* Reactivity.Reactivity
+    return () => toMessage(auth.signInWithPasskey.pipe(Effect.tap(() => reactivity.invalidate([Keys.session]))))
   }))
 }
 

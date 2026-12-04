@@ -35,6 +35,33 @@ const webUrl = (value: string | undefined | null, base: string) => {
   }
 }
 
+const cellText = (cell: Element) =>
+  (cell.textContent ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|").trim()
+
+/** Turns an HTML table into a GFM table, dropping spans the format can't hold. */
+const tableToMarkdown = (html: string) => {
+  const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`)
+  const rows = [...(document as unknown as Document).querySelectorAll("tr")]
+    .map((row) => [...row.querySelectorAll("th, td")].map(cellText))
+    .filter((cells) => cells.some((cell) => cell !== ""))
+  if (rows.length === 0) return ""
+  const width = Math.max(...rows.map((cells) => cells.length))
+  const pad = (cells: Array<string>) => [...cells, ...Array(width - cells.length).fill("")]
+  const line = (cells: Array<string>) => `| ${pad(cells).join(" | ")} |`
+  return [line(rows[0]!), `| ${Array(width).fill("---").join(" | ")} |`, ...rows.slice(1).map(line)].join("\n")
+}
+
+/**
+ * Defuddle keeps tables it can't express as HTML. Aruvi's markdown has no raw
+ * HTML, so convert those tables and drop any other stray tags.
+ */
+export const tidyMarkdown = (markdown: string) =>
+  markdown
+    .replace(/<table[\s\S]*?<\/table>/gi, (table) => `\n\n${tableToMarkdown(table)}\n\n`)
+    .replace(/<\/?(?:div|span|section|figure|figcaption|sup|sub|small|u|font|center|br|hr|p)(?:\s[^>]*)?\/?>/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+
 const meta = (document: Document, selectors: ReadonlyArray<string>) => {
   for (const selector of selectors) {
     const value = document.querySelector(selector)?.getAttribute("content")?.trim()
@@ -53,7 +80,7 @@ export const extractPage = (html: string, url: string) =>
     const { document } = parseHTML(html)
     const result = await Defuddle(document as unknown as Document, url, { markdown: true, useAsync: false })
     const doc = document as unknown as Document
-    const markdown = (result.content ?? "").trim()
+    const markdown = tidyMarkdown(result.content ?? "")
     const icon = doc.querySelector('link[rel~="icon"], link[rel="apple-touch-icon"]')?.getAttribute("href")
     return {
       title: (result.title || meta(doc, ['meta[property="og:title"]']) || doc.title || "").trim().slice(0, 500),

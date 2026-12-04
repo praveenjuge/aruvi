@@ -36,6 +36,7 @@
         "@better-auth/passkey": "1.7.29",
         "better-auth": "1.7.29",
         "effect": "4.2.0",
+        "vadivam": "0.0.83",
       },
     },
     "docs": {
@@ -1767,6 +1768,8 @@
     "uri-js": ["uri-js@4.4.1", "", { "dependencies": { "punycode": "^2.1.0" } }, "sha512-7rKUyy33Q1yc98pQ1DAmLtwX109F7TIfWlW1Ydo8Wl1ii1SeHieeh0HHfPeL2fMXK6z0s8ecKs9frCuLJvndBg=="],
 
     "util-deprecate": ["util-deprecate@1.0.2", "", {}, "sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw=="],
+
+    "vadivam": ["vadivam@0.0.83", "", { "bin": { "vadivam": "dist/cli.js" } }, "sha512-NYeLxWRP3BuyWfPOA3t/7zZcnD5VsX+AR8DKvgh3coxlTuX6eOxW3/A3GgtCMe4j+rhM6hLVQmfmmhdatRlnSg=="],
 
     "vali-date": ["vali-date@1.0.0", "", {}, "sha512-sgECfZthyaCKW10N0fm27cg8HYTFK5qMWgypqkXMQ4Wbl/zZKx7xZICgcoxIIE+WFAP/MBL2EFwC/YvLxw3Zeg=="],
 

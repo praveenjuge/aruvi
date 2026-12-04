@@ -1,0 +1,239 @@
+import type { User } from "@aruvi/core/domain/User"
+import { looksLikeUrl } from "@aruvi/core/library/urls"
+import { Layer, Schema, Stream } from "effect"
+import { Command, Component, Subscription, UiSchema } from "effect/ui"
+import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
+import { Toaster, ToasterRelay, ToastProvider } from "effect/ui/kit"
+import { icon } from "../components/Icons.ts"
+import { ActivityPage } from "../pages/ActivityPage.ts"
+import { AdminPage } from "../pages/AdminPage.ts"
+import { ItemPage } from "../pages/ItemPage.ts"
+import { LibraryPage, PaletteMode } from "../pages/LibraryPage.ts"
+import { SettingsPage } from "../pages/SettingsPage.ts"
+import { AppRoute } from "../routes.ts"
+import { ApiClient } from "../services/ApiClient.ts"
+import { ChangeLog, undoToastPrefix } from "../services/ChangeLog.ts"
+import { SaveLink, UndoChange, UndoLast } from "../services/Commands.ts"
+import { LiveUpdates } from "../services/LiveUpdates.ts"
+import { strings } from "../strings.ts"
+import { CommandPalette } from "./CommandPalette.ts"
+import { Sidebar } from "./Sidebar.ts"
+
+const UserSchema = Schema.Struct({
+  id: Schema.String,
+  email: Schema.String,
+  name: Schema.String,
+  role: Schema.Literals(["admin", "member"])
+})
+
+export const WorkspaceEvents = UiSchema.TaggedEnum({ RequestedSignOut: {} })
+
+const isEditable = (target: EventTarget | null) =>
+  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
+  target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable)
+
+const BodyMessage = UiSchema.TaggedEnum({
+  PressedPalette: {},
+  PressedUndo: {},
+  Pasted: { text: Schema.String },
+  ClosedPalette: {},
+  ChangedPaletteMode: { mode: PaletteMode },
+  SelectionChanged: { ids: Schema.Array(Schema.String) },
+  RequestedPalette: { mode: PaletteMode },
+  ClickedMenu: {},
+  ClosedMenu: {},
+  RequestedSignOut: {}
+})
+type BodyMessage = typeof BodyMessage.Type
+
+const shortcutsFor = (menuOpen: boolean): Array<HtmlKeyboard.Shortcut<BodyMessage>> => [
+  { key: "k", mod: true, message: BodyMessage.PressedPalette(), whileTyping: true, whileModal: true },
+  { key: "z", mod: true, message: BodyMessage.PressedUndo() },
+  ...(menuOpen ? [{ key: "Escape", message: BodyMessage.ClosedMenu() }] : [])
+]
+
+/** A link pasted anywhere outside a text field is saved. */
+const pastedLinks = Subscription.make(
+  "pasted-links",
+  Stream.suspend(() => Stream.fromEventListener<ClipboardEvent>(document as unknown as Parameters<typeof Stream.fromEventListener>[0], "paste")).pipe(
+    Stream.filter((event) => !isEditable(event.target)),
+    Stream.map((event) => event.clipboardData?.getData("text/plain")?.trim() ?? ""),
+    Stream.filter(looksLikeUrl),
+    Stream.map((text) => BodyMessage.Pasted({ text }))
+  )
+)
+
+const routeKey = (route: typeof AppRoute.Type) => AppRoute.printPath(route)
+
+/** The signed-in layout: sidebar, the page for the route, and the command palette. */
+const WorkspaceBody = Html.component({
+  name: "WorkspaceBody",
+  props: Schema.Struct({ route: AppRoute, user: UserSchema }),
+  model: Schema.Struct({
+    palette: Schema.Struct({ open: Schema.Boolean, mode: PaletteMode }),
+    menuOpen: Schema.Boolean,
+    selection: Schema.Struct({ route: Schema.String, ids: Schema.Array(Schema.String) })
+  }),
+  message: BodyMessage,
+  events: WorkspaceEvents
+}).make({
+  init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, selection: { route: "", ids: [] } }),
+  update: ($, message) =>
+    BodyMessage.match(message, {
+      PressedPalette: () => $.evolve({ palette: { open: !$.model.palette.open, mode: "all" } }),
+      PressedUndo: () => $.run(UndoLast.make()),
+      Pasted: ({ text }) =>
+        $.run(SaveLink.make({ url: text.trim(), folderId: $.props.route._tag === "Folder" ? $.props.route.params.id : null }).pipe(Command.asNoop)),
+      ClosedPalette: () => $.evolve({ palette: { open: false, mode: "all" } }),
+      ChangedPaletteMode: ({ mode }) => $.evolve({ palette: { open: true, mode } }),
+      SelectionChanged: ({ ids }) => $.evolve({ selection: { route: routeKey($.props.route), ids } }),
+      RequestedPalette: ({ mode }) => $.evolve({ palette: { open: true, mode } }),
+      ClickedMenu: () => $.evolve({ menuOpen: (open) => !open }),
+      ClosedMenu: () => $.evolve({ menuOpen: false }),
+      RequestedSignOut: () => $.emit(WorkspaceEvents.RequestedSignOut())
+    }),
+  subscriptions: ({ model }) => [
+    HtmlSubscription.shortcuts(shortcutsFor(model.menuOpen)),
+    pastedLinks
+  ],
+  view: (h, model) => {
+    const route = h.props.route
+    const targets = route._tag === "Item"
+      ? [route.params.id]
+      : model.selection.route === routeKey(route)
+      ? model.selection.ids
+      : []
+    return h.div.class("workspace", model.menuOpen ? "menu-open" : "").children(
+      h.a.class("skip-link").attr("href", "#main").children(strings.skipToContent),
+      h.header.class("mobile-bar").children(
+        h.button.class("icon-button").attrs({ type: "button", "aria-label": model.menuOpen ? strings.library.closeMenu : strings.library.menu, "aria-expanded": `${model.menuOpen}`, "aria-controls": "sidebar" })
+          .on("click", BodyMessage.ClickedMenu()).children(icon(h, model.menuOpen ? "x" : "menu")),
+        h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(strings.appName),
+        h.button.class("icon-button").attrs({ type: "button", "aria-label": strings.library.commandPalette })
+          .on("click", BodyMessage.PressedPalette()).children(icon(h, "command"))
+      ),
+      h.aside.class("sidebar").id("sidebar").children(
+        h.div.class("sidebar-top").children(
+          h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(strings.appName),
+          h.button.class("palette-button").attrs({ type: "button", "aria-label": strings.library.commandPalette })
+            .on("click", BodyMessage.PressedPalette()).children(icon(h, "search"), h.span(strings.palette.title), h.kbd("⌘K"))
+        ),
+        Sidebar(h, {
+          props: { route, userName: h.props.user.name, isAdmin: h.props.user.role === "admin" },
+          onEmit: { RequestedSignOut: () => BodyMessage.RequestedSignOut(), Navigated: () => BodyMessage.ClosedMenu() }
+        })
+      ),
+      model.menuOpen && h.div.class("scrim").attr("aria-hidden", "true").on("click", BodyMessage.ClosedMenu()),
+      h.main.class("main").id("main").attr("tabindex", "-1").children(page(h, route, h.props.user)),
+      CommandPalette(h, {
+        props: { open: model.palette.open, mode: model.palette.mode, route, targets },
+        onEmit: {
+          Closed: () => BodyMessage.ClosedPalette(),
+          ChangedMode: ({ mode }) => BodyMessage.ChangedPaletteMode({ mode })
+        }
+      })
+    )
+  }
+}).pipe(
+  Component.provide(Layer.mergeAll(UndoLast.layer, SaveLink.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))
+)
+
+const page = (h: Html.H<BodyMessage>, route: typeof AppRoute.Type, user: typeof UserSchema.Type) => {
+  switch (route._tag) {
+    case "Library":
+    case "Folder":
+    case "Archive":
+    case "Trash":
+    case "SignIn":
+    case "SignUp": {
+      const libraryRoute = route._tag === "SignIn" || route._tag === "SignUp" ? AppRoute.Library({ search: {} }) : route
+      return LibraryPage(h, {
+        key: AppRoute.printPath(libraryRoute),
+        props: { route: libraryRoute },
+        onEmit: {
+          SelectionChanged: ({ ids }) => BodyMessage.SelectionChanged({ ids }),
+          RequestedPalette: ({ mode }) => BodyMessage.RequestedPalette({ mode })
+        }
+      })
+    }
+    case "Item":
+      return ItemPage(h, { key: route.params.id, props: { id: route.params.id, edit: route.search.edit === "note" } })
+    case "Activity":
+      return ActivityPage(h, {})
+    case "Settings":
+      return SettingsPage(h, { props: { name: user.name, email: user.email } })
+    case "Admin":
+      return user.role === "admin" ? AdminPage(h, {}) : notFound(h)
+    case "NotFound":
+      return notFound(h)
+  }
+}
+
+const notFound = (h: Html.H<BodyMessage>) =>
+  h.section.class("page").children(
+    h.h1(strings.notFound.title),
+    h.p(strings.notFound.body),
+    h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back)
+  )
+
+const WorkspaceMessage = UiSchema.TaggedEnum({
+  ClickedToastUndo: { toastId: Schema.String },
+  RequestedSignOut: {}
+})
+
+/**
+ * The root of the signed-in app. It owns the toasts, the change log behind
+ * Undo, and the live connection to the server.
+ */
+export const Workspace = Html.component({
+  name: "Workspace",
+  props: Schema.Struct({ route: AppRoute, user: UserSchema }),
+  model: Schema.Null,
+  message: WorkspaceMessage,
+  events: WorkspaceEvents
+}).make({
+  init: () => null,
+  update: ($, message) =>
+    WorkspaceMessage.match(message, {
+      ClickedToastUndo: ({ toastId }) => $.run(UndoChange.make({ activityId: toastId.slice(undoToastPrefix.length) })),
+      RequestedSignOut: () => $.emit(WorkspaceEvents.RequestedSignOut())
+    }),
+  view: (h) =>
+    ToastProvider(h, {
+      props: { limit: 3, swipeDirections: ["right", "down"] },
+      view: (toasts) =>
+        h.div(
+          WorkspaceBody(h, {
+            props: { route: h.props.route, user: h.props.user },
+            onEmit: { RequestedSignOut: () => WorkspaceMessage.RequestedSignOut() }
+          }),
+          ToasterRelay(h, {}),
+          toasts.viewport(h.div.class("toasts")).children(
+            toasts.toasts.map((toast) =>
+              toasts.root({ element: h.div.class("toast"), toast }).children(
+                toasts.title({ element: h.p.class("toast-title"), toast }).children(toast.title),
+                toast.description !== undefined && toasts.description({ element: h.p.class("toast-description"), toast }).children(toast.description),
+                h.div.class("toast-actions").children(
+                  toast.id.startsWith(undoToastPrefix) &&
+                    toasts.action({ element: h.button.class("button", "small"), toast })
+                      .on("click", WorkspaceMessage.ClickedToastUndo({ toastId: toast.id }))
+                      .children(icon(h, "undo"), strings.changes.undo),
+                  toasts.close({ element: h.button.class("icon-button", "small").attr("aria-label", strings.changes.dismiss), toast })
+                    .children(icon(h, "x"))
+                )
+              )
+            )
+          )
+        )
+    })
+}).pipe(
+  Component.provide(
+    Layer.mergeAll(UndoChange.layer, LiveUpdates).pipe(
+      Layer.provideMerge(ChangeLog.layer),
+      Layer.provideMerge(Toaster.layer),
+      Layer.provideMerge(ApiClient.layer)
+    )
+  )
+)
+
+export type WorkspaceUser = User

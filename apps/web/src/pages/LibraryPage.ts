@@ -44,11 +44,11 @@ const LibraryMessage = UiSchema.TaggedEnum({
   ClickedRemoveFilter: { key: Schema.String, value: Schema.String },
   ClickedTypeFilter: { type: Schema.NullOr(Schema.Literals(["link", "note", "image", "pdf"])) },
   ClickedView: { mode: Schema.Literals(["grid", "list"]) },
-  Scrolled: { last: Schema.Number },
+  Scrolled: { last: Schema.Finite },
   ClickedItem: { id: Schema.String, shift: Schema.Boolean, toggle: Schema.Boolean },
   ToggledItem: { id: Schema.String },
   FocusedItem: { id: Schema.String },
-  PressedMove: { by: Schema.Number },
+  PressedMove: { by: Schema.Finite },
   PressedOpen: {},
   PressedEdit: {},
   PressedSelect: {},
@@ -111,7 +111,7 @@ export const LibraryPage = Html.component({
     selected: Schema.Array(Schema.String),
     focused: Schema.NullOr(Schema.String),
     anchor: Schema.NullOr(Schema.String),
-    scrollRequest: Schema.Number
+    scrollRequest: Schema.Finite
   }),
   message: LibraryMessage,
   events: LibraryEvents,

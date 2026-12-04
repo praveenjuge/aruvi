@@ -6,13 +6,13 @@ import { passkey } from "@better-auth/passkey"
 import { deleteLibrary } from "@aruvi/core/account/DeleteLibrary"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { FileStorage } from "@aruvi/core/files/FileStorage"
-import { loadInstallSecret } from "@aruvi/core/Secrets"
+import { Secrets } from "@aruvi/core/Secrets"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { betterAuth } from "better-auth"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { getMigrations } from "better-auth/db/migration"
 import { jwt } from "better-auth/plugins/jwt"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { effectSqliteDialect } from "./AuthDatabase.ts"
 import { clientIpHeader } from "./http/AuthRoutes.ts"
@@ -201,29 +201,27 @@ export class Auth extends Context.Service<Auth, {
       const config = yield* AppConfig
       const settings = yield* InstanceSettings
       const sql = yield* SqlClient.SqlClient
-      const storage = yield* FileStorage
+      const secrets = yield* Secrets
+      const services = yield* Effect.context<SqlClient.SqlClient | FileStorage>()
+      const run = Effect.runPromiseWith(services)
       const userCount = sql<{ n: number }>`SELECT COUNT(*) AS n FROM user`.pipe(
         Effect.map(([row]) => row?.n ?? 0),
         Effect.orDie
       )
       const auth = makeAuth({
         publicUrl: config.publicUrl,
-        secret: loadInstallSecret(config.dataDir),
+        secret: Redacted.value(secrets.installSecret),
         sql,
         canSignUp: () =>
-          Effect.runPromise(Effect.flatMap(userCount, (n) => n === 0 ? Effect.succeed(true) : settings.signupOpen)),
+          run(Effect.flatMap(userCount, (n) => n === 0 ? Effect.succeed(true) : settings.signupOpen)),
         ensureAdmin: () =>
-          Effect.runPromise(sql`
+          run(sql`
             UPDATE user SET role = 'admin'
             WHERE id = (SELECT id FROM user ORDER BY createdAt, id LIMIT 1)
               AND NOT EXISTS (SELECT 1 FROM user WHERE role = 'admin')
           `.pipe(Effect.asVoid, Effect.orDie)),
         deleteLibrary: (userId) =>
-          Effect.runPromise(deleteLibrary(userId).pipe(
-            Effect.provideService(SqlClient.SqlClient, sql),
-            Effect.provideService(FileStorage, storage),
-            Effect.orDie
-          ))
+          run(deleteLibrary(userId).pipe(Effect.orDie))
       })
       yield* Effect.tryPromise({
         try: async () => {
@@ -255,7 +253,7 @@ export class Auth extends Context.Service<Auth, {
 
       const deleteAccount = (userId: string) =>
         Effect.gen(function*() {
-          yield* deleteLibrary(userId).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.provideService(FileStorage, storage))
+          yield* deleteLibrary(userId).pipe(Effect.provideContext(services))
           const context = yield* Effect.promise(() => auth.$context)
           yield* Effect.promise(() => context.internalAdapter.deleteUser(userId))
         }).pipe(Effect.orDie)

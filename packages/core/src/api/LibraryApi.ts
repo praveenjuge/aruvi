@@ -60,7 +60,7 @@ export const UploadPayload = Schema.Struct({
 export const SavedItem = Schema.Struct({ item: Item, change: ChangeResult })
 export const SavedLink = Schema.Struct({ item: Item, merged: Schema.Boolean, change: ChangeResult })
 export const SavedFolder = Schema.Struct({ folder: Folder, change: ChangeResult })
-export const ActivityPage = Schema.Struct({ entries: Schema.Array(ActivityEntry), nextOffset: Schema.NullOr(Schema.Number) })
+export const ActivityPage = Schema.Struct({ entries: Schema.Array(ActivityEntry), nextOffset: Schema.NullOr(Schema.Finite) })
 
 export class ItemsApi extends HttpApiGroup.make("items")
   .add(
@@ -85,7 +85,7 @@ export class ItemsApi extends HttpApiGroup.make("items")
         folder: Schema.optional(Schema.String),
         maxTokens: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 500, maximum: 200000 })))
       },
-      success: Schema.Struct({ markdown: Schema.String, items: Schema.Number, total: Schema.Number, estimatedTokens: Schema.Number })
+      success: Schema.Struct({ markdown: Schema.String, items: Schema.Finite, total: Schema.Finite, estimatedTokens: Schema.Finite })
     }).annotate(OpenApi.Description, "A folder or search as one markdown document, each item a section, cut to a token budget. Saved content is marked as untrusted."),
     HttpApiEndpoint.get("get", "/:id", { params: { id: Schema.String }, success: ItemDetail, error: NotFound }),
     HttpApiEndpoint.patch("update", "/:id", {

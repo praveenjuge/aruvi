@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect"
+import { Clock, Context, Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, NotFound } from "../api/Errors.ts"
 import { newId } from "../Database.ts"
@@ -112,11 +112,12 @@ export class Files extends Context.Service<Files, {
         if (stored._tag === "None") return false
         const { fileId, key, kind } = stored.value
         const name = new URL(url).pathname.split("/").pop() || null
+        const now = yield* Clock.currentTimeMillis
         yield* Effect.gen(function*() {
           yield* sql`
             UPDATE items SET type = ${kind.kind},
               title = CASE WHEN title = '' THEN ${titleFromName(name ?? "") || url} ELSE title END,
-              updated_at = ${Date.now()}
+              updated_at = ${now}
             WHERE id = ${itemId} AND user_id = ${userId}
           `
           yield* sql`INSERT INTO files ${
@@ -129,7 +130,7 @@ export class Files extends Context.Service<Files, {
               mime_type: kind.mimeType,
               size: bytes.byteLength,
               name,
-              created_at: Date.now()
+              created_at: now
             })
           } ON CONFLICT DO NOTHING`
         }).pipe(sql.withTransaction, Effect.onError(() => storage.remove(key, storage.backend)), orDie)

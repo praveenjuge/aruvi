@@ -13,7 +13,7 @@ export const AdminSettings = Schema.Struct({
 
 export const AdminUser = Schema.Struct({
   ...User.fields,
-  createdAt: Schema.Number
+  createdAt: Schema.Finite
 })
 
 export class AdminApi extends HttpApiGroup.make("admin")

@@ -69,7 +69,7 @@ const pastedLinks = Subscription.make(
   )
 )
 
-const routeKey = (route: typeof AppRoute.Type) => AppRoute.printPath(route)
+const routeKey = (route: AppRoute) => AppRoute.printPath(route)
 
 /** The signed-in layout: sidebar, the page for the route, and the command palette. */
 const WorkspaceBody = Html.component({
@@ -146,7 +146,7 @@ const WorkspaceBody = Html.component({
   Component.provide(Layer.mergeAll(UndoLast.layer, SaveLink.layer, UploadFiles.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))
 )
 
-const page = (h: Html.H<BodyMessage>, route: typeof AppRoute.Type, user: typeof UserSchema.Type) => {
+const page = (h: Html.H<BodyMessage>, route: AppRoute, user: typeof UserSchema.Type) => {
   switch (route._tag) {
     case "Library":
     case "Folder":

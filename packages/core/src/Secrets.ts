@@ -1,38 +1,77 @@
-import * as NodeCrypto from "node:crypto"
-import * as NodeFs from "node:fs"
-import * as NodePath from "node:path"
+import { Context, Effect, FileSystem, Layer, Path, Redacted, Result } from "effect"
+import { Aead, Kdf, SecureRandom } from "effect/crypto"
+import { Base64Url } from "effect/encoding"
+import { AppConfig } from "./AppConfig.ts"
+
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+const tagLength = 16
+
+const concat = (a: Uint8Array, b: Uint8Array) => {
+  const out = new Uint8Array(a.length + b.length)
+  out.set(a)
+  out.set(b, a.length)
+  return out
+}
 
 /**
  * The install's secret, created in the data directory on first run so no
  * environment variable is needed. It signs sessions and encrypts stored API keys.
  */
-export const loadInstallSecret = (dataDir: string) => {
-  const path = NodePath.join(dataDir, "auth-secret")
-  if (NodeFs.existsSync(path)) return NodeFs.readFileSync(path, "utf8").trim()
-  NodeFs.mkdirSync(dataDir, { recursive: true })
-  const secret = NodeCrypto.randomBytes(48).toString("base64url")
-  NodeFs.writeFileSync(path, secret, { mode: 0o600 })
-  return secret
-}
+export class Secrets extends Context.Service<Secrets, {
+  readonly installSecret: Redacted.Redacted<string>
+  /** Encrypts a value with AES-256-GCM. The result is `v1.<iv>.<tag>.<data>` in base64url. */
+  readonly seal: (value: string) => Effect.Effect<string>
+  /** The sealed value, or undefined when it can't be read with this install's secret. */
+  readonly open: (sealed: string) => Effect.Effect<string | undefined>
+}>()("aruvi/Secrets") {
+  static readonly layer = Layer.effect(
+    Secrets,
+    Effect.gen(function*() {
+      const config = yield* AppConfig
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const random = yield* SecureRandom.SecureRandom
+      const kdf = yield* Kdf.Kdf
+      const aead = yield* Aead.Aead
 
-const keyFor = (secret: string) => Buffer.from(NodeCrypto.hkdfSync("sha256", secret, "aruvi", "api-keys", 32))
+      const file = path.join(config.dataDir, "auth-secret")
+      const secret = (yield* fs.exists(file))
+        ? (yield* fs.readFileString(file)).trim()
+        : yield* Effect.gen(function*() {
+          yield* fs.makeDirectory(config.dataDir, { recursive: true })
+          const created = Base64Url.encode(yield* random.randomBytes(48))
+          yield* fs.writeFileString(file, created, { mode: 0o600 })
+          return created
+        })
 
-/** Encrypts a value with AES-256-GCM. The result is `v1.<iv>.<tag>.<data>` in base64url. */
-export const encryptSecret = (secret: string, value: string) => {
-  const iv = NodeCrypto.randomBytes(12)
-  const cipher = NodeCrypto.createCipheriv("aes-256-gcm", keyFor(secret), iv)
-  const data = Buffer.concat([cipher.update(value, "utf8"), cipher.final()])
-  return ["v1", iv, cipher.getAuthTag(), data].map((part) => typeof part === "string" ? part : part.toString("base64url")).join(".")
-}
+      const keyBytes = yield* kdf.derive(Kdf.hkdfSha256, encoder.encode(secret), {
+        salt: encoder.encode("aruvi"),
+        info: encoder.encode("api-keys"),
+        length: 32
+      })
+      const key = yield* Aead.key(Aead.aes256Gcm, keyBytes)
 
-export const decryptSecret = (secret: string, sealed: string) => {
-  const [version, iv, tag, data] = sealed.split(".")
-  if (version !== "v1" || iv === undefined || tag === undefined || data === undefined) return undefined
-  try {
-    const decipher = NodeCrypto.createDecipheriv("aes-256-gcm", keyFor(secret), Buffer.from(iv, "base64url"))
-    decipher.setAuthTag(Buffer.from(tag, "base64url"))
-    return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8")
-  } catch {
-    return undefined
-  }
+      const seal = Effect.fnUntraced(function*(value: string) {
+        const nonce = yield* random.randomBytes(12)
+        const sealed = yield* aead.encrypt(key, encoder.encode(value), { nonce }).pipe(Effect.orDie)
+        const data = sealed.subarray(0, sealed.length - tagLength)
+        const tag = sealed.subarray(sealed.length - tagLength)
+        return ["v1", ...[nonce, tag, data].map((part) => Base64Url.encode(part))].join(".")
+      })
+
+      const open = (sealed: string) => {
+        const [version, ...parts] = sealed.split(".")
+        const decoded = parts.map((part) => Base64Url.decode(part))
+        if (version !== "v1" || decoded.length !== 3 || !decoded.every(Result.isSuccess)) return Effect.undefined
+        const [nonce, tag, data] = decoded.map((part) => part.success) as [Uint8Array, Uint8Array, Uint8Array]
+        return aead.decrypt(key, concat(data, tag), { nonce }).pipe(
+          Effect.map((bytes): string | undefined => decoder.decode(bytes)),
+          Effect.orElseSucceed(() => undefined)
+        )
+      }
+
+      return Secrets.of({ installSecret: Redacted.make(secret), seal, open })
+    }).pipe(Effect.orDie)
+  )
 }

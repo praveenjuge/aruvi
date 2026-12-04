@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schedule, Schema } from "effect"
+import { Clock, Context, Effect, Layer, Schedule, Schema } from "effect"
 import { PersistedQueue } from "effect/persistence"
 
 export const FetchLinkJob = Schema.Struct({ userId: Schema.String, itemId: Schema.String })
@@ -16,7 +16,7 @@ export const AiJob = Schema.Struct({
 export type AiJob = typeof AiJob.Type
 
 /** Queues AI work for every item in a library, after AI is switched on or changed. */
-export const BackfillJob = Schema.Struct({ userId: Schema.String, at: Schema.Number })
+export const BackfillJob = Schema.Struct({ userId: Schema.String, at: Schema.Finite })
 export type BackfillJob = typeof BackfillJob.Type
 
 /**
@@ -82,7 +82,8 @@ export class Jobs extends Context.Service<Jobs, {
         ai: (job) =>
           queues.ai.offer(job, { id: `${job.kind}:${job.itemId}`, deduplicate: "untilExecuted" }).pipe(Effect.asVoid, Effect.orDie),
         backfill: (userId) =>
-          queues.backfill.offer({ userId, at: Date.now() }, { id: `backfill:${userId}`, deduplicate: "untilExecuted" }).pipe(
+          Clock.currentTimeMillis.pipe(
+            Effect.flatMap((at) => queues.backfill.offer({ userId, at }, { id: `backfill:${userId}`, deduplicate: "untilExecuted" })),
             Effect.asVoid,
             Effect.orDie
           )

@@ -5,7 +5,7 @@ import {
   OpenAiEmbeddingModel as CompatEmbeddingModel,
   OpenAiLanguageModel as CompatLanguageModel
 } from "@effect/ai-openai-compat"
-import { Context, Effect, Layer, Redacted, Schema } from "effect"
+import { Context, DateTime, Effect, Layer, Redacted, Schema } from "effect"
 import { EmbeddingModel, LanguageModel, Prompt } from "effect/ai"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
@@ -210,10 +210,11 @@ export class Ai extends Context.Service<Ai, {
         }))
 
       const recordUsage = (userId: string, kind: string, tokens: number) =>
-        sql`
-          INSERT INTO ai_usage (day, user_id, kind, requests, tokens) VALUES (${new Date().toISOString().slice(0, 10)}, ${userId}, ${kind}, 1, ${tokens})
-          ON CONFLICT (day, user_id, kind) DO UPDATE SET requests = requests + 1, tokens = tokens + excluded.tokens
-        `.pipe(Effect.asVoid, Effect.orDie)
+        Effect.flatMap(DateTime.now, (now) =>
+          sql`
+            INSERT INTO ai_usage (day, user_id, kind, requests, tokens) VALUES (${DateTime.formatIsoDate(now)}, ${userId}, ${kind}, 1, ${tokens})
+            ON CONFLICT (day, user_id, kind) DO UPDATE SET requests = requests + 1, tokens = tokens + excluded.tokens
+          `).pipe(Effect.asVoid, Effect.orDie)
 
       return Ai.of({ enrich, caption, embed, probe, recordUsage })
     })

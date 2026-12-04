@@ -16,7 +16,7 @@ const UserRow = Schema.Struct({
   email: Schema.String,
   name: Schema.String,
   role: Schema.NullOr(Schema.String),
-  createdAt: Schema.Union([Schema.Number, Schema.String])
+  createdAt: Schema.Union([Schema.Finite, Schema.String])
 })
 
 export const AdminHandlers = HttpApiBuilder.group(

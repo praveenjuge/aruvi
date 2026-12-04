@@ -143,7 +143,7 @@ const folderForm = (h: H, name: string, label: string) =>
       .on("blur", SidebarMessage.SubmittedFolder())
   )
 
-const folderTree = (h: H, folders: ReadonlyArray<Folder>, route: typeof AppRoute.Type, model: Model) => {
+const folderTree = (h: H, folders: ReadonlyArray<Folder>, route: AppRoute, model: Model) => {
   const currentId = route._tag === "Folder" ? route.params.id : null
   return h.ul.class("folder-list").children(
     folderOptions(folders).map(({ folder, depth }) => {

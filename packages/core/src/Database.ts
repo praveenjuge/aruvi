@@ -1,9 +1,7 @@
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-bun"
 import { Database as BunDatabase } from "bun:sqlite"
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, FileSystem, Layer, Path } from "effect"
 import { SqlClient } from "effect/sql"
-import * as NodeFs from "node:fs"
-import * as NodePath from "node:path"
 import { AppConfig } from "./AppConfig.ts"
 import { embedded } from "./Embedded.ts"
 import { migrations } from "./migrations/index.ts"
@@ -20,13 +18,14 @@ let sqlitePrepared = false
  * at Homebrew's build before the first database opens. Linux builds of Bun
  * load extensions as they are.
  */
-export const prepareSqlite = () => {
-  if (sqlitePrepared) return
+const prepareSqlite = Effect.gen(function*() {
+  if (sqlitePrepared || process.platform !== "darwin") return
   sqlitePrepared = true
-  if (process.platform !== "darwin") return
-  const found = homebrewSqlite.find((path) => NodeFs.existsSync(path))
-  if (found !== undefined) BunDatabase.setCustomSQLite(found)
-}
+  const fs = yield* FileSystem.FileSystem
+  for (const path of homebrewSqlite) {
+    if (yield* fs.exists(path)) return BunDatabase.setCustomSQLite(path)
+  }
+})
 
 /**
  * Finds the sqlite-vec extension. In development it comes from the npm
@@ -35,13 +34,15 @@ export const prepareSqlite = () => {
  */
 const resolveVecPath = Effect.fnUntraced(function*(dataDir: string) {
   if (embedded.vecLibrary !== undefined) {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
     // SQLite derives the init symbol from the file name, so it must stay `vec0`.
-    const target = NodePath.join(dataDir, "lib", `vec0${NodePath.extname(embedded.vecLibrary)}`)
-    const bytes = Buffer.from(yield* Effect.promise(() => Bun.file(embedded.vecLibrary!).arrayBuffer()))
-    const current = NodeFs.existsSync(target) ? NodeFs.readFileSync(target) : undefined
+    const target = path.join(dataDir, "lib", `vec0${path.extname(embedded.vecLibrary)}`)
+    const bytes = Buffer.from(yield* fs.readFile(embedded.vecLibrary))
+    const current = (yield* fs.exists(target)) ? yield* fs.readFile(target) : undefined
     if (current === undefined || !bytes.equals(current)) {
-      NodeFs.mkdirSync(NodePath.dirname(target), { recursive: true })
-      NodeFs.writeFileSync(target, bytes)
+      yield* fs.makeDirectory(path.dirname(target), { recursive: true })
+      yield* fs.writeFile(target, bytes)
     }
     return target
   }
@@ -77,9 +78,11 @@ const loadVec = Effect.gen(function*() {
 
 const ClientLayer = Layer.unwrap(Effect.gen(function*() {
   const config = yield* AppConfig
-  prepareSqlite()
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  yield* prepareSqlite
   if (config.databasePath !== ":memory:") {
-    NodeFs.mkdirSync(NodePath.dirname(config.databasePath), { recursive: true })
+    yield* fs.makeDirectory(path.dirname(config.databasePath), { recursive: true })
   }
   return SqliteClient.layer({ filename: config.databasePath })
 }))

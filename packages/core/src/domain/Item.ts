@@ -22,7 +22,7 @@ export type ItemTag = typeof ItemTag.Type
 export const ItemFile = Schema.Struct({
   id: Schema.String,
   mimeType: Schema.String,
-  size: Schema.Number,
+  size: Schema.Finite,
   name: Schema.NullOr(Schema.String)
 })
 export type ItemFile = typeof ItemFile.Type
@@ -38,16 +38,16 @@ export const Item = Schema.Struct({
   faviconUrl: Schema.NullOr(Schema.String),
   siteName: Schema.NullOr(Schema.String),
   state: ItemState,
-  trashedAt: Schema.NullOr(Schema.Number),
+  trashedAt: Schema.NullOr(Schema.Finite),
   folderId: Schema.NullOr(Schema.String),
   source: ItemSource,
-  createdAt: Schema.Number,
-  updatedAt: Schema.Number,
-  savedAt: Schema.Number,
+  createdAt: Schema.Finite,
+  updatedAt: Schema.Finite,
+  savedAt: Schema.Finite,
   tags: Schema.Array(ItemTag),
   fetchStatus: FetchStatus,
   fetchError: Schema.NullOr(Schema.String),
-  wordCount: Schema.NullOr(Schema.Number),
+  wordCount: Schema.NullOr(Schema.Finite),
   file: Schema.NullOr(ItemFile)
 })
 export type Item = typeof Item.Type
@@ -61,8 +61,8 @@ export type ItemDetail = typeof ItemDetail.Type
 
 export const ItemPage = Schema.Struct({
   items: Schema.Array(Item),
-  total: Schema.Number,
-  nextOffset: Schema.NullOr(Schema.Number)
+  total: Schema.Finite,
+  nextOffset: Schema.NullOr(Schema.Finite)
 })
 export type ItemPage = typeof ItemPage.Type
 
@@ -70,17 +70,17 @@ export const Folder = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   parentId: Schema.NullOr(Schema.String),
-  itemCount: Schema.Number,
-  createdAt: Schema.Number
+  itemCount: Schema.Finite,
+  createdAt: Schema.Finite
 })
 export type Folder = typeof Folder.Type
 
 export const TagSummary = Schema.Struct({
   name: Schema.String,
   /** Items where a person added this tag. */
-  personCount: Schema.Number,
+  personCount: Schema.Finite,
   /** Items where AI added this tag. */
-  aiCount: Schema.Number
+  aiCount: Schema.Finite
 })
 export type TagSummary = typeof TagSummary.Type
 
@@ -96,8 +96,8 @@ export const ActivityEntry = Schema.Struct({
   reason: Schema.NullOr(Schema.String),
   itemIds: Schema.Array(Schema.String),
   canUndo: Schema.Boolean,
-  undoneAt: Schema.NullOr(Schema.Number),
-  createdAt: Schema.Number
+  undoneAt: Schema.NullOr(Schema.Finite),
+  createdAt: Schema.Finite
 })
 export type ActivityEntry = typeof ActivityEntry.Type
 

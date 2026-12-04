@@ -3,8 +3,9 @@ import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { AppConfig } from "../src/AppConfig.ts"
 import { DatabaseLive, VectorSupport } from "../src/Database.ts"
+import { PlatformLive } from "../src/Platform.ts"
 
-const TestDatabase = DatabaseLive.pipe(Layer.provideMerge(AppConfig.layerTest("/tmp/aruvi-test")))
+const TestDatabase = DatabaseLive.pipe(Layer.provideMerge(Layer.merge(AppConfig.layerTest("/tmp/aruvi-test"), PlatformLive)))
 
 describe("Database", () => {
   it.effect("migrates and loads sqlite-vec", () =>

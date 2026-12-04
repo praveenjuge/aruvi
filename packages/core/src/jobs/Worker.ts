@@ -1,5 +1,5 @@
-import { Effect, Layer, Schedule } from "effect"
-import { runAiJob, runBackfill } from "../ai/AiWork.ts"
+import { Clock, Effect, Layer, Schedule } from "effect"
+import { runAiJob, runBackfill, sha256 } from "../ai/AiWork.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { SqlClient } from "effect/sql"
 import { decodeHtml, extractPage } from "../extract/Extract.ts"
@@ -9,8 +9,6 @@ import { sniffFile } from "../files/FileTypes.ts"
 import { FetchFailed, SafeFetch } from "../extract/SafeFetch.ts"
 import { Library } from "../library/Library.ts"
 import { type ExtractFileJob, type FetchLinkJob, JobQueues } from "./Jobs.ts"
-
-const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex")
 
 /** Fetches a saved link and stores its clean text. Safe to run twice. */
 export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJob, attempt: number, maxAttempts: number) {
@@ -25,7 +23,10 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   if (item === undefined || item.url === null || item.type !== "link" || item.fetch_status === "ok") return
 
   const fail = (message: string) =>
-    sql`UPDATE item_content SET fetch_status = 'failed', fetch_error = ${message}, fetched_at = ${Date.now()} WHERE item_id = ${job.itemId}`.pipe(
+    Clock.currentTimeMillis.pipe(
+      Effect.flatMap((now) =>
+        sql`UPDATE item_content SET fetch_status = 'failed', fetch_error = ${message}, fetched_at = ${now} WHERE item_id = ${job.itemId}`
+      ),
       Effect.andThen(library.itemsChanged(job.userId, [job.itemId]))
     )
 
@@ -58,8 +59,9 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   const extracted = outcome.success.extracted!
   if (extracted.markdown === "" && extracted.title === "") return yield* fail("The page had no text Aruvi could read.")
 
+  const contentHash = yield* sha256(extracted.markdown)
+  const now = yield* Clock.currentTimeMillis
   yield* Effect.gen(function*() {
-    const now = Date.now()
     yield* sql`
       UPDATE items SET
         title = CASE WHEN title = '' THEN ${extracted.title} ELSE title END,
@@ -71,7 +73,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
     `
     yield* sql`
       UPDATE item_content SET markdown = ${extracted.markdown}, word_count = ${extracted.wordCount},
-        content_hash = ${sha256(extracted.markdown)}, fetch_status = 'ok', fetch_error = NULL, fetched_at = ${now}
+        content_hash = ${contentHash}, fetch_status = 'ok', fetch_error = NULL, fetched_at = ${now}
       WHERE item_id = ${job.itemId}
     `
   }).pipe(sql.withTransaction)
@@ -92,19 +94,20 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
     return yield* queueAi(job.userId, job.itemId, "image")
   }
   const result = yield* extractPdf(file.bytes).pipe(Effect.option)
-  const now = Date.now()
+  const now = yield* Clock.currentTimeMillis
   if (result._tag === "None") {
     yield* sql`UPDATE item_content SET fetch_status = 'failed', fetch_error = 'The PDF couldn''t be read.', fetched_at = ${now} WHERE item_id = ${job.itemId}`
     return yield* library.itemsChanged(job.userId, [job.itemId])
   }
   const { text, title } = result.value
+  const contentHash = yield* sha256(text)
   yield* Effect.gen(function*() {
     if (title !== null) {
       yield* sql`UPDATE items SET title = ${title}, updated_at = ${now} WHERE id = ${job.itemId} AND title = ''`
     }
     yield* sql`
       UPDATE item_content SET markdown = ${text}, word_count = ${text.split(/\s+/).filter(Boolean).length},
-        content_hash = ${sha256(text)}, fetch_status = 'ok', fetch_error = NULL, fetched_at = ${now}
+        content_hash = ${contentHash}, fetch_status = 'ok', fetch_error = NULL, fetched_at = ${now}
       WHERE item_id = ${job.itemId}
     `
   }).pipe(sql.withTransaction)

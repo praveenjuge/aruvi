@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { DateTime, Effect } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest } from "../api/Errors.ts"
 import type { AiJobs, AiSetupInput, InstanceAi, MyAi } from "../domain/AiSettings.ts"
@@ -15,7 +15,7 @@ const allUsers = Effect.gen(function*() {
 export const instanceAi = Effect.fn("AiAdmin.instance")(function*() {
   const settings = yield* AiSettings
   const sql = yield* SqlClient.SqlClient
-  const since = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)
+  const since = DateTime.formatIsoDate(DateTime.subtract(yield* DateTime.now, { days: 30 }))
   const usage = yield* sql<{ kind: string; requests: number; tokens: number }>`
     SELECT kind, SUM(requests) AS requests, SUM(tokens) AS tokens FROM ai_usage WHERE day >= ${since}
     GROUP BY kind ORDER BY kind

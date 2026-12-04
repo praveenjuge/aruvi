@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schema } from "effect"
+import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { UserSettingsData, type UserSettingsPatch } from "./domain/UserSettings.ts"
 
@@ -29,8 +29,9 @@ export class UserSettings extends Context.Service<UserSettings, {
             theme: patch.theme ?? current.theme,
             views: patch.view === undefined ? current.views : { ...current.views, [patch.view.scope]: patch.view.mode }
           }
+          const now = yield* Clock.currentTimeMillis
           yield* sql`
-            INSERT INTO user_settings (user_id, data, updated_at) VALUES (${userId}, ${JSON.stringify(next)}, ${Date.now()})
+            INSERT INTO user_settings (user_id, data, updated_at) VALUES (${userId}, ${JSON.stringify(next)}, ${now})
             ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at
           `
           return next

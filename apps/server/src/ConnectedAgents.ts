@@ -1,5 +1,5 @@
 import type { ConnectedAgent } from "@aruvi/core/api/MeApi"
-import { Context, Effect, Layer } from "effect"
+import { Context, DateTime, Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { AgentTokens } from "./AgentTokens.ts"
 import { CLI_CLIENT_ID } from "./Auth.ts"
@@ -35,12 +35,12 @@ export class ConnectedAgents extends Context.Service<ConnectedAgents, {
       const tokens = yield* AgentTokens
 
       const list = (userId: string) =>
-        sql<{ client_id: string; name: string | null; uri: string | null; icon: string | null; connected_at: string | number | null; last_used_at: number | null }>`
+        Effect.flatMap(DateTime.now, (now) => sql<{ client_id: string; name: string | null; uri: string | null; icon: string | null; connected_at: string | number | null; last_used_at: number | null }>`
           WITH grants AS (
             SELECT clientId AS client_id, createdAt AS created_at FROM oauthConsent WHERE userId = ${userId}
             UNION ALL
             SELECT clientId, createdAt FROM oauthRefreshToken
-              WHERE userId = ${userId} AND revoked IS NULL AND expiresAt > ${new Date().toISOString()}
+              WHERE userId = ${userId} AND revoked IS NULL AND expiresAt > ${DateTime.formatIso(now)}
           ),
           used AS (
             SELECT client_id, last_used_at FROM agent_access
@@ -52,7 +52,7 @@ export class ConnectedAgents extends Context.Service<ConnectedAgents, {
             (SELECT last_used_at FROM used u WHERE u.client_id = ids.client_id) AS last_used_at
           FROM ids LEFT JOIN oauthClient c ON c.clientId = ids.client_id
           ORDER BY last_used_at DESC
-        `.pipe(
+        `).pipe(
           Effect.map((rows) =>
             rows.map((row): ConnectedAgent => ({
               clientId: row.client_id,

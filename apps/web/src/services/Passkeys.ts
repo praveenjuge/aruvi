@@ -5,7 +5,7 @@ import { AuthClient } from "./AuthClient.ts"
 export const Passkey = Schema.Struct({
   id: Schema.String,
   name: Schema.NullOr(Schema.String),
-  createdAt: Schema.Number
+  createdAt: Schema.Finite
 })
 export type Passkey = typeof Passkey.Type
 

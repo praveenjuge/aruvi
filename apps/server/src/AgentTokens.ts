@@ -1,6 +1,6 @@
 import { AppConfig } from "@aruvi/core/AppConfig"
 import type { Actor, User } from "@aruvi/core/domain/User"
-import { Context, Effect, Layer, Ref, Schema } from "effect"
+import { Clock, Context, Effect, Layer, Ref, Schema } from "effect"
 import { SecureRandom, Signature } from "effect/crypto"
 import { Jwks, Jwt } from "effect/jose"
 import { SqlClient } from "effect/sql"
@@ -104,7 +104,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
             return yield* new TokenRejected({ message: "This agent was disconnected.", error: "invalid_token" })
           }
           const key = `${userId}\u0000${clientId}`
-          const now = Date.now()
+          const now = yield* Clock.currentTimeMillis
           if ((lastUse.get(key) ?? 0) < now - 60_000) {
             lastUse.set(key, now)
             yield* sql`
@@ -119,10 +119,11 @@ export class AgentTokens extends Context.Service<AgentTokens, {
         })
 
       const revoke = (userId: string, clientId: string) =>
-        sql`
-          INSERT INTO agent_access (user_id, client_id, revoked_at) VALUES (${userId}, ${clientId}, ${Date.now()})
-          ON CONFLICT (user_id, client_id) DO UPDATE SET revoked_at = excluded.revoked_at
-        `.pipe(Effect.asVoid, Effect.orDie)
+        Effect.flatMap(Clock.currentTimeMillis, (now) =>
+          sql`
+            INSERT INTO agent_access (user_id, client_id, revoked_at) VALUES (${userId}, ${clientId}, ${now})
+            ON CONFLICT (user_id, client_id) DO UPDATE SET revoked_at = excluded.revoked_at
+          `).pipe(Effect.asVoid, Effect.orDie)
 
       const challenge = (error?: string) =>
         `Bearer resource_metadata="${metadataUrl}"${error === undefined ? "" : `, error="${error}"`}`

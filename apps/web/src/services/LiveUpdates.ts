@@ -1,6 +1,9 @@
-import { Effect, Layer } from "effect"
+import { LibraryEvent } from "@aruvi/core/domain/Item"
+import { Effect, Layer, Option, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { Keys } from "./ApiClient.ts"
+
+const decodeChange = Schema.decodeUnknownOption(Schema.fromJsonString(LibraryEvent))
 
 /**
  * Listens to the server's change stream and refreshes the views that show
@@ -17,14 +20,10 @@ export const LiveUpdates = Layer.effectDiscard(Effect.gen(function*() {
         if (opened) reactivity.invalidateUnsafe([Keys.items, Keys.folders, Keys.tags, Keys.activity])
         opened = true
       })
-      source.addEventListener("change", (event) => {
-        try {
-          const change = JSON.parse((event as MessageEvent<string>).data) as { kind: string; ids: ReadonlyArray<string> }
-          reactivity.invalidateUnsafe([change.kind, Keys.activity, ...change.ids.map((id) => `item:${id}`)])
-        } catch {
-          // A malformed event changes nothing.
-        }
-      })
+      // A malformed event changes nothing.
+      source.addEventListener("change", (event) =>
+        Option.map(decodeChange((event as MessageEvent<string>).data), (change) =>
+          reactivity.invalidateUnsafe([change.kind, Keys.activity, ...change.ids.map((id) => `item:${id}`)])))
       return source
     }),
     (source) => Effect.sync(() => source.close())

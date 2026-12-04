@@ -1,6 +1,5 @@
-import { Context, Effect, Layer, Schema } from "effect"
+import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { AppConfig } from "../AppConfig.ts"
 import {
   AiJobs,
   type AiSetup,
@@ -9,13 +8,13 @@ import {
   defaultAiJobs,
   EmbeddingProvider
 } from "../domain/AiSettings.ts"
-import { decryptSecret, encryptSecret, loadInstallSecret } from "../Secrets.ts"
+import { Secrets } from "../Secrets.ts"
 
 const StoredEmbedding = Schema.Struct({
   provider: EmbeddingProvider,
   baseUrl: Schema.NullOr(Schema.String),
   model: Schema.String,
-  dimensions: Schema.Number,
+  dimensions: Schema.Finite,
   apiKey: Schema.NullOr(Schema.String)
 })
 
@@ -86,10 +85,10 @@ export class AiSettings extends Context.Service<AiSettings, {
     AiSettings,
     Effect.gen(function*() {
       const sql = yield* SqlClient.SqlClient
-      const config = yield* AppConfig
-      const secret = loadInstallSecret(config.dataDir)
-      const seal = (value: string | null) => value === null ? null : encryptSecret(secret, value)
-      const open = (value: string | null) => value === null ? null : decryptSecret(secret, value) ?? null
+      const secrets = yield* Secrets
+      const seal = (value: string | null) => value === null ? Effect.succeed(null) : secrets.seal(value)
+      const open = (value: string | null) =>
+        value === null ? Effect.succeed(null) : Effect.map(secrets.open(value), (opened) => opened ?? null)
 
       const readStored = (scope: { userId: string } | "instance") =>
         (scope === "instance"
@@ -139,10 +138,11 @@ export class AiSettings extends Context.Service<AiSettings, {
         })
 
       const plan = (scope: { userId: string } | "instance", input: AiSetupInput) =>
-        Effect.map(readStored(scope), (stored): PlainSetup => {
+        Effect.gen(function*() {
+          const stored = yield* readStored(scope)
           const keep = (given: string | undefined, sealed: string | null | undefined) =>
-            given === undefined ? open(sealed ?? null) : clean(given)
-          const apiKey = keep(input.apiKey, stored?.apiKey)
+            given === undefined ? open(sealed ?? null) : Effect.succeed(clean(given))
+          const apiKey = yield* keep(input.apiKey, stored?.apiKey)
           const baseUrl = clean(input.baseUrl)
           const embedding = input.embedding ?? null
           if (embedding === null) return { provider: input.provider, baseUrl, chatModel: input.chatModel.trim(), apiKey, embedding: null }
@@ -158,9 +158,9 @@ export class AiSettings extends Context.Service<AiSettings, {
               provider: embedding.provider,
               baseUrl: embeddingBaseUrl,
               model: embedding.model.trim(),
-              apiKey: keep(embedding.apiKey, stored?.embedding?.apiKey) ?? (sameProvider ? apiKey : null)
+              apiKey: (yield* keep(embedding.apiKey, stored?.embedding?.apiKey)) ?? (sameProvider ? apiKey : null)
             }
-          }
+          } satisfies PlainSetup
         })
 
       const save = (scope: { userId: string } | "instance", setup: PlainSetup, dimensions: number | null) =>
@@ -169,10 +169,10 @@ export class AiSettings extends Context.Service<AiSettings, {
             provider: setup.provider,
             baseUrl: setup.baseUrl,
             chatModel: setup.chatModel,
-            apiKey: seal(setup.apiKey),
+            apiKey: yield* seal(setup.apiKey),
             embedding: setup.embedding === null || dimensions === null
               ? null
-              : { ...setup.embedding, apiKey: seal(setup.embedding.apiKey), dimensions }
+              : { ...setup.embedding, apiKey: yield* seal(setup.embedding.apiKey), dimensions }
           }
           const json = JSON.stringify(stored)
           if (scope === "instance") {
@@ -181,8 +181,9 @@ export class AiSettings extends Context.Service<AiSettings, {
               ON CONFLICT (key) DO UPDATE SET value = excluded.value
             `
           } else {
+            const now = yield* Clock.currentTimeMillis
             yield* sql`
-              INSERT INTO user_settings (user_id, data, ai, updated_at) VALUES (${scope.userId}, '{}', ${json}, ${Date.now()})
+              INSERT INTO user_settings (user_id, data, ai, updated_at) VALUES (${scope.userId}, '{}', ${json}, ${now})
               ON CONFLICT (user_id) DO UPDATE SET ai = excluded.ai, updated_at = excluded.updated_at
             `
           }
@@ -204,8 +205,8 @@ export class AiSettings extends Context.Service<AiSettings, {
             provider: stored.provider,
             baseUrl: stored.baseUrl,
             chatModel: stored.chatModel,
-            apiKey: open(stored.apiKey),
-            embedding: stored.embedding === null ? null : { ...stored.embedding, apiKey: open(stored.embedding.apiKey) },
+            apiKey: yield* open(stored.apiKey),
+            embedding: stored.embedding === null ? null : { ...stored.embedding, apiKey: yield* open(stored.embedding.apiKey) },
             jobs: yield* jobs
           } satisfies ResolvedAi
         })

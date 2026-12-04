@@ -52,7 +52,7 @@ const Search = Tool.make("search", {
     type: Schema.optional(Schema.Literals(["link", "note", "image", "pdf"])),
     limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })))
   }),
-  success: Schema.Struct({ total: Schema.Number, items: Schema.Array(ItemSummary) }),
+  success: Schema.Struct({ total: Schema.Finite, items: Schema.Array(ItemSummary) }),
   ...common
 }).annotate(Tool.Readonly, true)
 
@@ -130,7 +130,7 @@ const FolderNode = Schema.Struct({
   name: Schema.String,
   parent_id: Schema.NullOr(Schema.String),
   path: Schema.String,
-  item_count: Schema.Number
+  item_count: Schema.Finite
 })
 
 const ListFolders = Tool.make("list_folders", {
@@ -143,8 +143,8 @@ const ListTags = Tool.make("list_tags", {
   description:
     "List the person's own tags and the tags AI added, each with how many items carry it. Prefer existing tags over new ones.",
   success: Schema.Struct({
-    tags: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Number })),
-    ai_tags: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Number }))
+    tags: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Finite })),
+    ai_tags: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Finite }))
   }),
   ...common
 }).annotate(Tool.Readonly, true)
@@ -176,7 +176,7 @@ const ContextPack = Tool.make("context_pack", {
     query: Schema.optional(Schema.String),
     max_tokens: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 500, maximum: 200000 })))
   }),
-  success: Schema.Struct({ markdown: Schema.String, items: Schema.Number, total: Schema.Number, estimated_tokens: Schema.Number }),
+  success: Schema.Struct({ markdown: Schema.String, items: Schema.Finite, total: Schema.Finite, estimated_tokens: Schema.Finite }),
   ...common
 }).annotate(Tool.Readonly, true)
 

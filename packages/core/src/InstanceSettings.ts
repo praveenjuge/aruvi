@@ -7,7 +7,7 @@ export { InstanceSettingsData, type InstanceSettingsPatch }
 
 const defaults: InstanceSettingsData = { signupEnabled: true, allowPrivateNetworkFetch: false }
 
-const Row = Schema.Struct({ key: Schema.String, value: Schema.String })
+const Row = Schema.Struct({ key: Schema.String, value: Schema.fromJsonString(Schema.Unknown) })
 
 export class InstanceSettings extends Context.Service<InstanceSettings, {
   readonly get: Effect.Effect<InstanceSettingsData>
@@ -26,8 +26,8 @@ export class InstanceSettings extends Context.Service<InstanceSettings, {
         const rows = yield* sql`SELECT key, value FROM instance_settings`.pipe(
           Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Row)))
         )
-        const stored = Object.fromEntries(rows.map((row) => [row.key, JSON.parse(row.value) as unknown]))
-        return yield* Schema.decodeUnknownEffect(InstanceSettingsData)({ ...defaults, ...stored })
+        const stored = Object.fromEntries(rows.map((row) => [row.key, row.value]))
+        return yield* Schema.decodeEffect(InstanceSettingsData)({ ...defaults, ...stored })
       }).pipe(Effect.orDie)
 
       const update = (patch: InstanceSettingsPatch) =>

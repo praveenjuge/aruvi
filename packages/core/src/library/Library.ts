@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schema } from "effect"
+import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, Conflict, NotFound } from "../api/Errors.ts"
 import { newId } from "../Database.ts"
@@ -427,7 +427,7 @@ export class Library extends Context.Service<Library, {
     })
 
     const purgeExpiredTrash = Effect.gen(function*() {
-      const cutoff = Date.now() - TRASH_DAYS * 24 * 60 * 60 * 1000
+      const cutoff = (yield* Clock.currentTimeMillis) - TRASH_DAYS * 24 * 60 * 60 * 1000
       const rows = yield* orDie(sql<{ id: string; user_id: string }>`
         SELECT id, user_id FROM items WHERE state = 'trashed' AND trashed_at < ${cutoff}
       `)
@@ -550,7 +550,7 @@ export class Library extends Context.Service<Library, {
         SELECT it.item_id, it.added_by FROM item_tags it JOIN tags t ON t.id = it.tag_id
         WHERE t.user_id = ${userId} AND t.name = ${name}
       `).pipe(
-        Effect.flatMap((rows) => rows.length === 0 ? Effect.fail(new NotFound({ message: `There's no tag called ${quote(name)}.` })) : Effect.succeed(rows))
+        Effect.filterOrFail((rows) => rows.length > 0, () => new NotFound({ message: `There's no tag called ${quote(name)}.` }))
       )
 
     const promoteTag = Effect.fn("Library.promoteTag")(function*(caller: Caller, name: string) {
@@ -617,10 +617,10 @@ export class Library extends Context.Service<Library, {
       action: Schema.String,
       summary: Schema.String,
       reason: Schema.NullOr(Schema.String),
-      item_ids: Schema.String,
+      item_ids: Schema.fromJsonString(Schema.Array(Schema.String)),
       undo: Schema.NullOr(Schema.String),
-      undone_at: Schema.NullOr(Schema.Number),
-      created_at: Schema.Number
+      undone_at: Schema.NullOr(Schema.Finite),
+      created_at: Schema.Finite
     })
 
     const listActivity = Effect.fn("Library.listActivity")(function*(userId: string, input: { offset?: number | undefined; limit?: number | undefined }) {
@@ -639,7 +639,7 @@ export class Library extends Context.Service<Library, {
           action: row.action,
           summary: row.summary,
           reason: row.reason,
-          itemIds: JSON.parse(row.item_ids) as Array<string>,
+          itemIds: row.item_ids,
           canUndo: row.undo !== null && row.undone_at === null,
           undoneAt: row.undone_at,
           createdAt: row.created_at
@@ -655,7 +655,7 @@ export class Library extends Context.Service<Library, {
       if (row === undefined) return yield* new NotFound({ message: "That change isn't in your activity log." })
       if (row.undo === null) return yield* new BadRequest({ message: "That change can't be undone." })
       if (row.undone_at !== null) return yield* new BadRequest({ message: "That change was already undone." })
-      const plan = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(UndoPlan))(row.undo).pipe(Effect.orDie)
+      const plan = yield* Schema.decodeEffect(Schema.fromJsonString(UndoPlan))(row.undo).pipe(Effect.orDie)
       const { change: result } = yield* change(caller, "undo", (recorder) =>
         Effect.gen(function*() {
           yield* applyPlan(recorder, plan)

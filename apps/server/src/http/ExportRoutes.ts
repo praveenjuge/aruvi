@@ -1,9 +1,9 @@
 import { Exporter } from "@aruvi/core/export/Export"
-import { Effect, Layer } from "effect"
+import { DateTime, Effect, Layer } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
 import { authenticate } from "./Authenticate.ts"
 
-const day = () => new Date().toISOString().slice(0, 10)
+const day = Effect.map(DateTime.now, DateTime.formatIsoDate)
 
 /** Downloads of a whole library: Markdown with originals, or a browser bookmarks file. */
 export const ExportRoutes = Layer.mergeAll(
@@ -17,7 +17,7 @@ export const ExportRoutes = Layer.mergeAll(
       return HttpServerResponse.stream(stream, {
         contentType: "application/gzip",
         headers: {
-          "content-disposition": `attachment; filename="aruvi-${day()}.tar.gz"`,
+          "content-disposition": `attachment; filename="aruvi-${yield* day}.tar.gz"`,
           "cache-control": "no-store",
           "x-content-type-options": "nosniff"
         }
@@ -34,7 +34,7 @@ export const ExportRoutes = Layer.mergeAll(
       return HttpServerResponse.text(html, {
         contentType: "text/html; charset=utf-8",
         headers: {
-          "content-disposition": `attachment; filename="aruvi-bookmarks-${day()}.html"`,
+          "content-disposition": `attachment; filename="aruvi-bookmarks-${yield* day}.html"`,
           "cache-control": "no-store",
           "x-content-type-options": "nosniff"
         }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
-import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
 import { Library } from "../src/library/Library.ts"
 import { agent, person, TestLibrary } from "./layers.ts"
 
@@ -111,8 +111,9 @@ describe("Library", () => {
       ])
     }).pipe(Effect.provide(TestLibrary)))
 
+  // The clock is set before the layers start, so their timers don't replay decades.
   it.effect("searches words and filters", () =>
-    Effect.gen(function*() {
+    Effect.andThen(TestClock.setTime(Date.parse("2026-06-01T00:00:00Z")), Effect.gen(function*() {
       const library = yield* Library
       const work = (yield* library.createFolder(alice, { name: "Work" })).folder
       const sub = (yield* library.createFolder(alice, { name: "Specs", parentId: work.id })).folder
@@ -132,18 +133,19 @@ describe("Library", () => {
       expect(yield* titles("before:2000")).toEqual([])
       expect(yield* titles(`"tokens and"`)).toEqual(["Design systems"])
       expect(yield* titles("a\"b*(")).toEqual([])
-    }).pipe(Effect.provide(TestLibrary)))
+    }).pipe(Effect.provide(TestLibrary))))
 
   it.effect("trashes, restores, deletes for good and purges after 30 days", () =>
     Effect.gen(function*() {
       const library = yield* Library
-      const sql = yield* SqlClient.SqlClient
       const a = (yield* library.saveNote(alice, { note: "a" })).item
       const b = (yield* library.saveNote(alice, { note: "b" })).item
       yield* library.trashItems(alice, [a.id, b.id])
       yield* library.restoreItems(alice, [a.id])
       expect((yield* Effect.flip(library.deleteForever(alice, [a.id])))._tag).toBe("BadRequest")
-      yield* sql`UPDATE items SET trashed_at = 0 WHERE id = ${b.id}`
+      yield* TestClock.adjust("29 days")
+      expect(yield* library.purgeExpiredTrash).toBe(0)
+      yield* TestClock.adjust("2 days")
       expect(yield* library.purgeExpiredTrash).toBe(1)
       expect((yield* Effect.flip(library.getItem("alice", b.id)))._tag).toBe("NotFound")
       expect((yield* library.listActivity("alice", {})).entries[0]).toMatchObject({ action: "purge", actorKind: "system" })

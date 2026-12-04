@@ -11,6 +11,8 @@ import { JobQueueLive, Jobs } from "@aruvi/core/jobs/Jobs"
 import { WorkerLive } from "@aruvi/core/jobs/Worker"
 import { LibraryEvents } from "@aruvi/core/library/Events"
 import { Library } from "@aruvi/core/library/Library"
+import { PlatformLive } from "@aruvi/core/Platform"
+import { Secrets } from "@aruvi/core/Secrets"
 import { UserSettings } from "@aruvi/core/UserSettings"
 import { Layer } from "effect"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
@@ -53,5 +55,7 @@ export const Services = Layer.mergeAll(ConnectedAgents.layer, WorkerLive, Export
   Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),
   Layer.provideMerge(InstanceSettings.layer),
   Layer.provideMerge(JobQueueLive),
-  Layer.provideMerge(DatabaseLive)
+  Layer.provideMerge(DatabaseLive),
+  Layer.provideMerge(Secrets.layer),
+  Layer.provideMerge(PlatformLive)
 )

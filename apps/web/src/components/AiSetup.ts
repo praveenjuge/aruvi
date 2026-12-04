@@ -115,7 +115,7 @@ const Form = Schema.Struct({
 })
 type Form = typeof Form.Type
 
-const formFrom = (setup: typeof AiSetupSchema.Type | null): Form => ({
+const formFrom = (setup: AiSetupSchema | null): Form => ({
   provider: setup?.provider ?? "openai",
   baseUrl: setup?.baseUrl ?? "",
   chatModel: setup?.chatModel ?? "",
@@ -183,7 +183,7 @@ export const AiSection = Html.component({
   },
   view: (h, model) => {
     const busy = h.isRunning(SaveAi) || h.isRunning(ChangeAi)
-    const body = (setup: typeof AiSetupSchema.Type | null) => [
+    const body = (setup: AiSetupSchema | null) => [
       model.form === null ? summaryView(h, setup, busy) : formView(h, model.form, h.props.scope, busy),
       model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error)
     ]
@@ -217,7 +217,7 @@ type View = Html.H<typeof AiMessage.Type>
 
 const providerName = (provider: string) => t.providers[provider as keyof typeof t.providers] ?? provider
 
-const summaryView = (h: View, setup: typeof AiSetupSchema.Type | null, busy: boolean) =>
+const summaryView = (h: View, setup: AiSetupSchema | null, busy: boolean) =>
   setup === null
     ? h.button.class("button").attr("type", "button").on("click", AiMessage.ClickedChange({ setup: null }))
       .children(icon(h, "sparkles"), t.setUp)

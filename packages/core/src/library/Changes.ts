@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Clock, Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { newId } from "../Database.ts"
 import { TagOrigin } from "../domain/Item.ts"
@@ -22,13 +22,13 @@ export const ItemColumns = [
 export type ItemColumn = (typeof ItemColumns)[number]
 export type ItemFields = { readonly [K in ItemColumn]?: string | number | null }
 
-const FieldValue = Schema.NullOr(Schema.Union([Schema.String, Schema.Number]))
+const FieldValue = Schema.NullOr(Schema.Union([Schema.String, Schema.Finite]))
 
 const FolderRow = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   parent_id: Schema.NullOr(Schema.String),
-  created_at: Schema.Number
+  created_at: Schema.Finite
 })
 type FolderRow = typeof FolderRow.Type
 
@@ -66,7 +66,7 @@ export interface NewItem {
  */
 export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
   const sql = yield* SqlClient.SqlClient
-  const now = Date.now()
+  const now = yield* Clock.currentTimeMillis
 
   const items = new Map<string, Record<string, string | number | null>>()
   const tags = new Map<string, { itemId: string; name: string; origin: TagOrigin | null }>()

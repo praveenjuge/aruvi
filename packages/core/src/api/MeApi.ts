@@ -12,8 +12,8 @@ export const ConnectedAgent = Schema.Struct({
   /** The site that vouches for the agent: a Client ID Metadata Document's host, or Aruvi itself. */
   host: Schema.NullOr(Schema.String),
   icon: Schema.NullOr(Schema.String),
-  connectedAt: Schema.NullOr(Schema.Number),
-  lastUsedAt: Schema.NullOr(Schema.Number)
+  connectedAt: Schema.NullOr(Schema.Finite),
+  lastUsedAt: Schema.NullOr(Schema.Finite)
 })
 export type ConnectedAgent = typeof ConnectedAgent.Type
 

@@ -13,6 +13,8 @@ import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { JobQueueLive, Jobs } from "../src/jobs/Jobs.ts"
 import { LibraryEvents } from "../src/library/Events.ts"
 import { Library, type Caller } from "../src/library/Library.ts"
+import { PlatformLive } from "../src/Platform.ts"
+import { Secrets } from "../src/Secrets.ts"
 
 /** An in-memory library with real SQL, queues and events. */
 export const TestLibrary = Files.layer.pipe(
@@ -20,6 +22,8 @@ export const TestLibrary = Files.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, InstanceSettings.layer, AiSettings.layer, Ai.layer)),
   Layer.provideMerge(JobQueueLive),
   Layer.provideMerge(DatabaseLive),
+  Layer.provideMerge(Secrets.layer),
+  Layer.provideMerge(PlatformLive),
   Layer.provideMerge(Layer.suspend(() => AppConfig.layerTest(mkdtempSync(join(tmpdir(), "aruvi-core-")))))
 )
 

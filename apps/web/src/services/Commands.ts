@@ -195,7 +195,7 @@ export class UploadFailed extends Schema.TaggedError<UploadFailed>()("BadRequest
 /** Uploads images and PDFs one after another, each as its own change. */
 export class UploadFiles extends Command.Service<UploadFiles>()("aruvi/UploadFiles", {
   args: { files: Schema.Array(Schema.instanceOf(File)), folderId: Schema.NullOr(Schema.String) },
-  success: Schema.Number
+  success: Schema.Finite
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const changes = yield* ChangeLog

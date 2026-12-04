@@ -27,7 +27,7 @@ export const AiSetup = Schema.Struct({
     provider: EmbeddingProvider,
     baseUrl: Schema.NullOr(Schema.String),
     model: Schema.String,
-    dimensions: Schema.Number,
+    dimensions: Schema.Finite,
     hasApiKey: Schema.Boolean
   }))
 })
@@ -50,8 +50,8 @@ export type AiSetupInput = typeof AiSetupInput.Type
 
 export const AiUsage = Schema.Struct({
   kind: Schema.String,
-  requests: Schema.Number,
-  tokens: Schema.Number
+  requests: Schema.Finite,
+  tokens: Schema.Finite
 })
 
 export const InstanceAi = Schema.Struct({
@@ -59,7 +59,7 @@ export const InstanceAi = Schema.Struct({
   jobs: AiJobs,
   usage: Schema.Array(AiUsage),
   /** Items waiting for AI, across every library. */
-  pending: Schema.Number
+  pending: Schema.Finite
 })
 export type InstanceAi = typeof InstanceAi.Type
 

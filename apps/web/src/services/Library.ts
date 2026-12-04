@@ -14,7 +14,7 @@ export class SearchItems extends Query.InfiniteService<SearchItems>()("aruvi/Sea
   page: ItemPage,
   items: (page) => page.items,
   key: (item) => item.id,
-  cursor: Schema.Number,
+  cursor: Schema.Finite,
   next: (last) => Option.fromNullishOr(last.nextOffset),
   staleTime: "1 minute",
   reactivityKeys: () => [Keys.items]
@@ -76,7 +76,7 @@ export class ListActivity extends Query.InfiniteService<ListActivity>()("aruvi/L
   page: ActivityPage,
   items: (page) => page.entries,
   key: (entry) => entry.id,
-  cursor: Schema.Number,
+  cursor: Schema.Finite,
   next: (last) => Option.fromNullishOr(last.nextOffset),
   staleTime: "30 seconds",
   reactivityKeys: () => [Keys.activity, Keys.items, Keys.folders]

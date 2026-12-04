@@ -48,7 +48,7 @@ interface Option {
   readonly group: string
 }
 
-const scopeFolder = (route: typeof AppRoute.Type) => route._tag === "Folder" ? route.params.id : null
+const scopeFolder = (route: AppRoute) => route._tag === "Folder" ? route.params.id : null
 
 export const CommandPalette = Html.component({
   name: "CommandPalette",
@@ -229,7 +229,7 @@ const matchesText = (text: string) => {
 }
 
 const optionsFor = (
-  mode: typeof PaletteMode.Type,
+  mode: PaletteMode,
   text: string,
   targets: ReadonlyArray<string>,
   folders: ReadonlyArray<Folder>,

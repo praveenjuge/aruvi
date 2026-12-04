@@ -1,4 +1,5 @@
-import { Effect } from "effect"
+import { Clock, Effect } from "effect"
+import { Digest } from "effect/crypto"
 import { SqlClient } from "effect/sql"
 import { estimateTokens } from "../agents/ContextPack.ts"
 import { Files } from "../files/Files.ts"
@@ -9,7 +10,12 @@ import { Ai, type AiFailed } from "./Ai.ts"
 import { AiSettings, type ResolvedAi } from "./AiSettings.ts"
 import { chunkText, replaceChunks } from "./Vectors.ts"
 
-const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex")
+const encoder = new TextEncoder()
+
+/** The hex SHA-256 of a text, for telling whether content changed. */
+export const sha256 = Effect.fnUntraced(function*(text: string) {
+  return yield* (yield* Digest.Digest).digestHex(Digest.sha256, encoder.encode(text))
+})
 
 interface ContentRow {
   readonly type: "link" | "note" | "image" | "pdf"
@@ -45,7 +51,7 @@ const loadRow = Effect.fnUntraced(function*(userId: string, itemId: string) {
 
 const caption = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: ContentRow) {
   if (!ai.jobs.captions || row.type !== "image" || row.file_id === null) return
-  const hash = sha256(`${ai.provider}|${ai.chatModel}|${row.file_id}`)
+  const hash = yield* sha256(`${ai.provider}|${ai.chatModel}|${row.file_id}`)
   if (row.captioned_hash === hash) return
   const files = yield* Files
   const image = yield* files.bytesOfItem(job.userId, job.itemId)
@@ -53,9 +59,11 @@ const caption = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Con
   const result = yield* (yield* Ai).caption(ai, image)
   const markdown = [result.caption, result.text].filter((part) => part !== "").join("\n\n")
   const sql = yield* SqlClient.SqlClient
+  const contentHash = yield* sha256(markdown)
+  const now = yield* Clock.currentTimeMillis
   yield* sql`
     UPDATE item_content SET markdown = ${markdown}, word_count = ${markdown.split(/\s+/).filter(Boolean).length},
-      content_hash = ${sha256(markdown)}, captioned_hash = ${hash}, fetch_status = 'ok', fetch_error = NULL, fetched_at = ${Date.now()}
+      content_hash = ${contentHash}, captioned_hash = ${hash}, fetch_status = 'ok', fetch_error = NULL, fetched_at = ${now}
     WHERE item_id = ${job.itemId}
   `
   yield* (yield* Ai).recordUsage(job.userId, "caption", result.tokens)
@@ -69,7 +77,7 @@ const enrich = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Cont
   if (!ai.jobs.summaries && !ai.jobs.tags) return
   const text = enrichSource(row)
   if (text.length < 40) return
-  const hash = sha256(`${ai.provider}|${ai.chatModel}|${text}`)
+  const hash = yield* sha256(`${ai.provider}|${ai.chatModel}|${text}`)
   if (row.summarized_hash === hash) return
   const library = yield* Library
   const existingTags = (yield* library.listTags(job.userId)).map((tag) => tag.name)
@@ -78,9 +86,10 @@ const enrich = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Cont
     tags: ai.jobs.tags
   })
   const sql = yield* SqlClient.SqlClient
+  const now = yield* Clock.currentTimeMillis
   yield* Effect.gen(function*() {
     if (result.summary !== null) {
-      yield* sql`UPDATE items SET summary = ${result.summary}, updated_at = ${Date.now()} WHERE id = ${job.itemId} AND user_id = ${job.userId}`
+      yield* sql`UPDATE items SET summary = ${result.summary}, updated_at = ${now} WHERE id = ${job.itemId} AND user_id = ${job.userId}`
     }
     yield* sql`UPDATE item_content SET summarized_hash = ${hash}, tagged_hash = ${hash} WHERE item_id = ${job.itemId}`
   }).pipe(sql.withTransaction)
@@ -96,7 +105,7 @@ const embed = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Conte
   const text = embedSource(row)
   if (text === "") return
   const { model, dimensions } = ai.embedding
-  const hash = sha256(`${ai.embedding.provider}|${model}|${dimensions}|${text}`)
+  const hash = yield* sha256(`${ai.embedding.provider}|${model}|${dimensions}|${text}`)
   if (row.embedded_hash === hash) return
   // Later passages carry the title too, so each one says what it's part of.
   const passages = chunkText(text).map((passage, index) => index === 0 || row.title === "" ? passage : `${row.title}\n\n${passage}`)

@@ -41,7 +41,7 @@ class LookUp extends Command.Service<LookUp>()("aruvi/LookUpDevice", { args: { u
             Effect.orElseSucceed(() => DeviceMessage.FoundRequest({ request: { userCode, clientName: clientId } }))
           )
         }),
-        Effect.catch(() => Effect.succeed(DeviceMessage.Failed({ message: t.notFound })))
+        Effect.orElseSucceed(() => DeviceMessage.Failed({ message: t.notFound }))
       )
   }))
 }

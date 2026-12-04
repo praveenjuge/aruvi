@@ -21,7 +21,8 @@
       {
         "name": "@effect/language-service",
         "diagnosticSeverity": {
-          "unstableApiUsage": "off"
+          "unstableApiUsage": "off",
+          "schemaClassMissingBrand": "off"
         }
       }
     ]

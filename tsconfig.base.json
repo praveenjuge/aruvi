@@ -1,4 +1,5 @@
 {
+  "$schema": "./node_modules/@effect/tsgo/schema.json",
   "compilerOptions": {
     "target": "ES2024",
     "module": "Preserve",
@@ -15,6 +16,14 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "composite": false
+    "composite": false,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": {
+          "unstableApiUsage": "off"
+        }
+      }
+    ]
   }
 }

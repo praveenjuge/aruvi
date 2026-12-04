@@ -446,7 +446,6 @@ const results = (
             element: h.li.key(item.id).class("item", isSelected ? "selected" : "").attrs({
               "data-item-id": item.id,
               tabindex: item.id === model.focused || (model.focused === null && index === 0) ? "0" : "-1",
-              "aria-selected": `${isSelected}`,
               "data-focused": `${item.id === model.focused}`
             })
               .on("focus", LibraryMessage.FocusedItem({ id: item.id }))

@@ -40,6 +40,15 @@ export const deleteChunks = Effect.fnUntraced(function*(itemIds: ReadonlyArray<s
   yield* sql`DELETE FROM chunks WHERE ${sql.in("item_id", itemIds)}`
 })
 
+/** Removes every vector and passage of a library. */
+export const deleteUserChunks = Effect.fnUntraced(function*(userId: string) {
+  const sql = yield* SqlClient.SqlClient
+  for (const table of yield* vectorTables) {
+    yield* sql.unsafe(`DELETE FROM ${table} WHERE chunk_id IN (SELECT id FROM chunks WHERE user_id = ?)`, [userId])
+  }
+  yield* sql`DELETE FROM chunks WHERE user_id = ${userId}`
+})
+
 /** Replaces an item's passages and their vectors. */
 export const replaceChunks = Effect.fnUntraced(function*(input: {
   readonly userId: string

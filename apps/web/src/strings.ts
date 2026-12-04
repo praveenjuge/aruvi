@@ -201,7 +201,17 @@ export const strings = {
     claudeCode: "In Claude Code, run:",
     thenLogIn: "Then type /mcp in Claude Code and choose aruvi to sign in.",
     otherAgents: (url: string) => `Other MCP clients connect to ${url} and sign in through the browser.`,
-    scripts: (url: string) => `Scripts use the REST API, documented at ${url}, with a token from the device flow.`
+    scripts: (url: string) => `Scripts use the REST API, documented at ${url}, with a token from the device flow.`,
+    data: "Your data",
+    dataIntro: "Take your library with you, any time.",
+    exportMarkdown: "Download as Markdown",
+    exportMarkdownHint: "Every item as a Markdown file, in your folders, with your images and PDFs.",
+    exportBookmarks: "Download bookmarks",
+    exportBookmarksHint: "Your links as a bookmarks file that any browser can import.",
+    deleteAccount: "Delete account",
+    deleteIntro: "This deletes your account and everything in your library, including files. It can't be undone. Download your library first if you want a copy.",
+    deletePassword: "Your password",
+    deleteConfirm: "Delete my account and library"
   },
   admin: {
     title: "Admin",
@@ -217,7 +227,14 @@ export const strings = {
     role: "Role",
     joined: "Joined",
     adminRole: "Admin",
-    memberRole: "Member"
+    memberRole: "Member",
+    actions: "Actions",
+    deleteUser: (name: string) => `Delete ${name}`,
+    confirmDelete: (name: string) => `Delete ${name} and their whole library? This can't be undone.`,
+    confirmDeleteButton: "Delete for good",
+    cancel: "Cancel",
+    you: "You",
+    deleted: (name: string) => `Deleted ${name} and their library.`
   },
   ai: {
     instanceTitle: "AI",

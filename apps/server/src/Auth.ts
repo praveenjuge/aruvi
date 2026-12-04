@@ -3,7 +3,9 @@ import { fetchClientMetadataResource } from "@better-auth/cimd/node"
 import { mcp } from "@better-auth/mcp"
 import { DEVICE_CODE_GRANT_TYPE, oauthDeviceAuthorization } from "@better-auth/oauth-provider"
 import { passkey } from "@better-auth/passkey"
+import { deleteLibrary } from "@aruvi/core/account/DeleteLibrary"
 import { AppConfig } from "@aruvi/core/AppConfig"
+import { FileStorage } from "@aruvi/core/files/FileStorage"
 import { loadInstallSecret } from "@aruvi/core/Secrets"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { betterAuth } from "better-auth"
@@ -27,6 +29,8 @@ export interface MakeAuthOptions {
   readonly canSignUp: () => Promise<boolean>
   /** Makes the earliest account the admin when no admin exists yet. */
   readonly ensureAdmin: () => Promise<void>
+  /** Erases a person's library before their account is deleted. */
+  readonly deleteLibrary: (userId: string) => Promise<void>
 }
 
 /** The public client scripts and the CLI sign in with, through the device flow. */
@@ -79,7 +83,8 @@ export const makeAuth = (options: MakeAuthOptions) => {
       additionalFields: {
         role: { type: "string", required: false, defaultValue: "member", input: false }
       },
-      deleteUser: { enabled: true }
+      // The library goes first, so a deleted account never leaves data behind.
+      deleteUser: { enabled: true, beforeDelete: (user) => options.deleteLibrary(user.id) }
     },
     session: {
       expiresIn: 60 * 60 * 24 * 30,
@@ -184,6 +189,8 @@ export interface SessionUser {
 
 export class Auth extends Context.Service<Auth, {
   readonly auth: BetterAuth
+  /** Deletes an account and its library, for an admin removing someone. */
+  readonly deleteAccount: (userId: string) => Effect.Effect<void>
   readonly handler: (request: Request) => Effect.Effect<Response>
   /** Resolves the signed-in user from session cookies, if any. */
   readonly sessionUser: (headers: Headers) => Effect.Effect<SessionUser | undefined>
@@ -194,6 +201,7 @@ export class Auth extends Context.Service<Auth, {
       const config = yield* AppConfig
       const settings = yield* InstanceSettings
       const sql = yield* SqlClient.SqlClient
+      const storage = yield* FileStorage
       const userCount = sql<{ n: number }>`SELECT COUNT(*) AS n FROM user`.pipe(
         Effect.map(([row]) => row?.n ?? 0),
         Effect.orDie
@@ -209,7 +217,13 @@ export class Auth extends Context.Service<Auth, {
             UPDATE user SET role = 'admin'
             WHERE id = (SELECT id FROM user ORDER BY createdAt, id LIMIT 1)
               AND NOT EXISTS (SELECT 1 FROM user WHERE role = 'admin')
-          `.pipe(Effect.asVoid, Effect.orDie))
+          `.pipe(Effect.asVoid, Effect.orDie)),
+        deleteLibrary: (userId) =>
+          Effect.runPromise(deleteLibrary(userId).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.provideService(FileStorage, storage),
+            Effect.orDie
+          ))
       })
       yield* Effect.tryPromise({
         try: async () => {
@@ -239,7 +253,14 @@ export class Auth extends Context.Service<Auth, {
           Effect.orElseSucceed(() => undefined)
         )
 
-      return Auth.of({ auth, handler, sessionUser })
+      const deleteAccount = (userId: string) =>
+        Effect.gen(function*() {
+          yield* deleteLibrary(userId).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.provideService(FileStorage, storage))
+          const context = yield* Effect.promise(() => auth.$context)
+          yield* Effect.promise(() => context.internalAdapter.deleteUser(userId))
+        }).pipe(Effect.orDie)
+
+      return Auth.of({ auth, deleteAccount, handler, sessionUser })
     })
   )
 }

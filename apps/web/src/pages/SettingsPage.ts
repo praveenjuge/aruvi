@@ -4,6 +4,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AiSection } from "../components/AiSetup.ts"
+import { YourData } from "../components/YourData.ts"
 import { icon } from "../components/Icons.ts"
 import { timeView } from "../components/Time.ts"
 import { ApiClient } from "../services/ApiClient.ts"
@@ -184,7 +185,8 @@ export const SettingsPage = Html.component({
           h.button.class("button").attr("type", "submit").disabled(busy).children(icon(h, "plus"), t.addPasskey)
         ),
         model.passkeyError !== null && h.p.class("notice", "error").attr("role", "alert").children(model.passkeyError)
-      )
+      ),
+      YourData(h, {})
     )
   }
 }).pipe(

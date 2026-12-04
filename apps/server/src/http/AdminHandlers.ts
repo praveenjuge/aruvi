@@ -2,11 +2,13 @@ import { Ai } from "@aruvi/core/ai/Ai"
 import { backfillAll, clearAi, configureAi, instanceAi, setAiJobs } from "@aruvi/core/ai/AiAdmin"
 import { AiSettings } from "@aruvi/core/ai/AiSettings"
 import { Api } from "@aruvi/core/api/Api"
+import { BadRequest, NotFound } from "@aruvi/core/api/Errors"
 import { Jobs } from "@aruvi/core/jobs/Jobs"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { Context, Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { SqlClient } from "effect/sql"
+import { Auth } from "../Auth.ts"
 import { requireAdmin } from "./AuthorizationLive.ts"
 
 const UserRow = Schema.Struct({
@@ -23,6 +25,7 @@ export const AdminHandlers = HttpApiBuilder.group(
   Effect.fn(function*(handlers) {
     const settings = yield* InstanceSettings
     const sql = yield* SqlClient.SqlClient
+    const auth = yield* Auth
 
     const context = Context.make(AiSettings, yield* AiSettings).pipe(
       Context.add(Ai, yield* Ai),
@@ -56,6 +59,16 @@ export const AdminHandlers = HttpApiBuilder.group(
           ),
           Effect.catchTag(["SqlError", "SchemaError"], Effect.die)
         ))
+      .handle("deleteUser", ({ params }) =>
+        Effect.gen(function*() {
+          const admin = yield* requireAdmin
+          if (params.id === admin.id) {
+            return yield* new BadRequest({ message: "Delete your own account from Settings." })
+          }
+          const [row] = yield* sql<{ id: string }>`SELECT id FROM user WHERE id = ${params.id}`.pipe(Effect.orDie)
+          if (row === undefined) return yield* new NotFound({ message: "That account doesn't exist." })
+          yield* auth.deleteAccount(params.id)
+        }))
       .handle("ai", () => withAi(Effect.void))
       .handle("setAi", ({ payload }) => withAi(configureAi("instance", payload)))
       .handle("clearAi", () => withAi(clearAi("instance")))

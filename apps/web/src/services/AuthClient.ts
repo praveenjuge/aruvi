@@ -61,6 +61,8 @@ const make = () => {
     denyDevice: (userCode: string) => call(() => client.device.deny({ userCode })),
     addPasskey: (name: string) => call(() => client.passkey.addPasskey({ name })),
     deletePasskey: (id: string) => call(() => client.passkey.deletePasskey({ id })),
+    /** Deletes the account and its whole library after checking the password. */
+    deleteAccount: (password: string) => call(() => client.deleteUser({ password })),
     client
   }
 }

@@ -4,7 +4,7 @@ import { AiJobs, AiSetupInput, InstanceAi } from "../domain/AiSettings.ts"
 import { User } from "../domain/User.ts"
 import { InstanceSettingsData } from "../domain/InstanceSettings.ts"
 import { Authorization } from "./Authorization.ts"
-import { BadRequest, Forbidden } from "./Errors.ts"
+import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
 
 export const AdminSettings = Schema.Struct({
   ...InstanceSettingsData.fields,
@@ -28,6 +28,7 @@ export class AdminApi extends HttpApiGroup.make("admin")
       error: Forbidden
     }),
     HttpApiEndpoint.get("users", "/users", { success: Schema.Array(AdminUser), error: Forbidden }),
+    HttpApiEndpoint.delete("deleteUser", "/users/:id", { params: { id: Schema.String }, error: [Forbidden, BadRequest, NotFound] }),
     HttpApiEndpoint.get("ai", "/ai", { success: InstanceAi, error: Forbidden }),
     HttpApiEndpoint.put("setAi", "/ai", { payload: AiSetupInput, success: InstanceAi, error: [Forbidden, BadRequest] }),
     HttpApiEndpoint.delete("clearAi", "/ai", { success: InstanceAi, error: Forbidden }),

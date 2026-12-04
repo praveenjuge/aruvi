@@ -16,11 +16,12 @@ const parse = (source: string) => {
 /**
  * Renders markdown from notes and saved pages. Links open in a new tab
  * without passing on where they came from, and images load lazily from
- * their original site.
+ * their original site. Headings sit one level under the page's own title.
  */
 export const markdownView = <M>(h: Html.H<M>, source: string) =>
   Markdown.view(h, parse(source), {
     views: {
+      Heading: (h, { level }, content) => (h[`h${Math.min(level + 1, 6) as 2 | 3 | 4 | 5 | 6}`] as typeof h.h2).children(content),
       Link: (h, link, content) =>
         h.a.attrs({ href: link.url, target: "_blank", rel: "noopener noreferrer nofollow" }).children(content),
       Image: (h, image) =>

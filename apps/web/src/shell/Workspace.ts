@@ -122,8 +122,9 @@ const WorkspaceBody = Html.component({
       h.aside.class("sidebar").id("sidebar").children(
         h.div.class("sidebar-top").children(
           h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(strings.appName),
-          h.button.class("palette-button").attrs({ type: "button", "aria-label": strings.library.commandPalette })
-            .on("click", BodyMessage.PressedPalette()).children(icon(h, "search"), h.span(strings.palette.title), h.kbd("⌘K"))
+          // The visible text is the name; the shortcut is announced from aria-keyshortcuts.
+          h.button.class("palette-button").attrs({ type: "button", "aria-keyshortcuts": "Meta+K Control+K" })
+            .on("click", BodyMessage.PressedPalette()).children(icon(h, "search"), h.span(strings.palette.title), h.kbd.attr("aria-hidden", "true").children("⌘K"))
         ),
         Sidebar(h, {
           props: { route, userName: h.props.user.name, isAdmin: h.props.user.role === "admin" },

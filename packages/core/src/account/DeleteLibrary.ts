@@ -1,0 +1,34 @@
+import { Effect } from "effect"
+import { SqlClient } from "effect/sql"
+import { deleteUserChunks } from "../ai/Vectors.ts"
+import { FileStorage } from "../files/FileStorage.ts"
+
+/**
+ * Erases everything a person kept in Aruvi: items, folders, tags, files in
+ * storage, search indexes, activity and settings. Runs before their account
+ * is removed, and can't be undone.
+ */
+export const deleteLibrary = Effect.fn("Account.deleteLibrary")(function*(userId: string) {
+  const sql = yield* SqlClient.SqlClient
+  const storage = yield* FileStorage
+  const files = yield* sql<{ storage_key: string; backend: "disk" | "s3" }>`
+    SELECT storage_key, backend FROM files WHERE user_id = ${userId}
+  `
+  yield* Effect.gen(function*() {
+    yield* sql`DELETE FROM items_fts WHERE rowid IN (SELECT seq FROM items WHERE user_id = ${userId})`
+    yield* deleteUserChunks(userId)
+    yield* sql`DELETE FROM item_tags WHERE user_id = ${userId}`
+    yield* sql`DELETE FROM item_content WHERE item_id IN (SELECT id FROM items WHERE user_id = ${userId})`
+    yield* sql`DELETE FROM files WHERE user_id = ${userId}`
+    yield* sql`DELETE FROM items WHERE user_id = ${userId}`
+    yield* sql`DELETE FROM folders WHERE user_id = ${userId}`
+    yield* sql`DELETE FROM tags WHERE user_id = ${userId}`
+    yield* sql`DELETE FROM activity WHERE user_id = ${userId}`
+    yield* sql`DELETE FROM user_settings WHERE user_id = ${userId}`
+    yield* sql`DELETE FROM ai_usage WHERE user_id = ${userId}`
+    yield* sql`DELETE FROM agent_access WHERE user_id = ${userId}`
+  }).pipe(sql.withTransaction)
+  // Stored files go once their rows are gone, so a failure here leaves no item pointing at a missing file.
+  for (const file of files) yield* storage.remove(file.storage_key, file.backend)
+  yield* Effect.logInfo(`Deleted a library: ${files.length} files`)
+})

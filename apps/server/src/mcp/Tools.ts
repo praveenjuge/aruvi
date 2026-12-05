@@ -112,6 +112,21 @@ const UpdateItem = Tool.make("update_item", {
   ...common
 })
 
+const UpdateItems = Tool.make("update_items", {
+  description:
+    "Move, tag, untag, archive or unarchive many items at once, as one change the person can undo in one step. Use folder_id null to take them out of their folders.",
+  parameters: Schema.Struct({
+    ids: Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+    folder_id: Schema.optional(Schema.NullOr(Schema.String)),
+    add_tags: Schema.optional(Schema.Array(Schema.String)),
+    remove_tags: Schema.optional(Schema.Array(Schema.String)),
+    archived: Schema.optional(Schema.Boolean),
+    reason
+  }),
+  success: Change,
+  ...common
+})
+
 const TrashItem = Tool.make("trash_item", {
   description: "Move an item to the trash. The person can restore it for 30 days.",
   parameters: Schema.Struct({ id: Schema.String, reason }),
@@ -169,6 +184,35 @@ const UpdateFolder = Tool.make("update_folder", {
   ...common
 })
 
+const DeleteFolder = Tool.make("delete_folder", {
+  description: "Delete a folder by id or path. Its items and subfolders move up one level, so nothing is lost.",
+  parameters: Schema.Struct({ id: Schema.String, reason }),
+  success: Change,
+  ...common
+})
+
+const RenameTag = Tool.make("rename_tag", {
+  description: "Rename a tag on every item. Renaming it to a tag that already exists merges the two.",
+  parameters: Schema.Struct({ from: Schema.String, to: Schema.String, reason }),
+  success: Change,
+  ...common
+})
+
+const DeleteTag = Tool.make("delete_tag", {
+  description: "Remove a tag from every item. The items stay.",
+  parameters: Schema.Struct({ name: Schema.String, reason }),
+  success: Change,
+  ...common
+})
+
+const Undo = Tool.make("undo", {
+  description:
+    "Undo a change by the activity_id a tool returned, such as a move you got wrong. The undo is itself a change the person can undo.",
+  parameters: Schema.Struct({ activity_id: Schema.String, reason }),
+  success: Change,
+  ...common
+})
+
 const ContextPack = Tool.make("context_pack", {
   description:
     "Get a folder or a search as one markdown document: each item as a section with title, URL, tags, note and content, cut to a token budget. Use it to read many items at once.",
@@ -187,12 +231,17 @@ export const AruviToolkit = Toolkit.make(
   SaveLink,
   SaveNote,
   UpdateItem,
+  UpdateItems,
   TrashItem,
   RestoreItem,
   ListFolders,
   ListTags,
   CreateFolder,
   UpdateFolder,
+  DeleteFolder,
+  RenameTag,
+  DeleteTag,
+  Undo,
   ContextPack
 )
 
@@ -254,6 +303,10 @@ export const AruviToolkitLive = AruviToolkit.toLayer(Effect.gen(function*() {
           .pipe(asToolError)
         return { item: toSummary(result.item), change: change(result.change) }
       }),
+    update_items: ({ ids, reason, folder_id, add_tags, remove_tags, archived }) =>
+      Effect.flatMap(caller(reason), (c) =>
+        library.updateItems(c, ids, { folderId: folder_id, addTags: add_tags, removeTags: remove_tags, archived })
+      ).pipe(asToolError, Effect.map(change)),
     trash_item: ({ id, reason }) =>
       Effect.flatMap(caller(reason), (c) => library.trashItems(c, [id])).pipe(asToolError, Effect.map(change)),
     restore_item: ({ id, reason }) =>
@@ -284,6 +337,19 @@ export const AruviToolkitLive = AruviToolkit.toLayer(Effect.gen(function*() {
         const node = folderNodes(yield* library.listFolders(c.userId)).find((f) => f.id === result.folder.id)!
         return { folder: node, change: change(result.change) }
       }),
+    delete_folder: ({ id, reason }) =>
+      Effect.gen(function*() {
+        const c = yield* caller(reason)
+        const folderId = yield* library.resolveFolder(c.userId, id)
+        if (folderId === null || folderId === undefined) return yield* new ToolError({ message: "Choose a folder to delete." })
+        return change(yield* library.deleteFolder(c, folderId))
+      }).pipe(asToolError),
+    rename_tag: ({ from, to, reason }) =>
+      Effect.flatMap(caller(reason), (c) => library.renameTag(c, from, to)).pipe(asToolError, Effect.map(change)),
+    delete_tag: ({ name, reason }) =>
+      Effect.flatMap(caller(reason), (c) => library.deleteTag(c, name)).pipe(asToolError, Effect.map(change)),
+    undo: ({ activity_id, reason }) =>
+      Effect.flatMap(caller(reason), (c) => library.undo(c, activity_id)).pipe(asToolError, Effect.map(change)),
     context_pack: ({ folder_id, query, max_tokens }) =>
       Effect.gen(function*() {
         const pack = yield* buildContextPack(library, yield* userId, {

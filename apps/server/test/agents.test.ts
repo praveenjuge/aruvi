@@ -106,16 +106,39 @@ describe("agents", () => {
 
     const tools = await call(2, "tools/list", {})
     expect(tools.result.tools.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining([
-      "search", "get_item", "save_link", "save_note", "update_item", "trash_item", "restore_item",
-      "list_folders", "list_tags", "create_folder", "update_folder", "context_pack"
+      "search", "get_item", "save_link", "save_note", "update_item", "update_items", "trash_item", "restore_item",
+      "list_folders", "list_tags", "create_folder", "update_folder", "delete_folder", "rename_tag", "delete_tag",
+      "undo", "context_pack"
     ]))
     const folder = await call(3, "tools/call", { name: "create_folder", arguments: { name: "Agent finds", reason: "Grouping test notes" } })
     expect(folder.result.isError).not.toBe(true)
     const search = await call(4, "tools/call", { name: "search", arguments: { query: "CLI" } })
     expect(JSON.stringify(search.result)).toContain("From the CLI")
 
+    // Many items move and get tagged in one change, which one undo puts back.
+    const second = await anonymous.json("/api/v1/items/notes", { method: "POST", headers: bearer, body: { note: "Second note" } })
+    const ids = [saved.body.item.id, second.body.item.id]
+    const moved = await call(5, "tools/call", {
+      name: "update_items",
+      arguments: { ids, folder_id: "Agent finds", add_tags: ["from-agent"], reason: "Filing test notes" }
+    })
+    expect(moved.result.isError, JSON.stringify(moved.result)).not.toBe(true)
+    const { activity_id } = moved.result.structuredContent
+    const filed = await anonymous.json("/api/v1/items?q=tag:from-agent", { headers: bearer })
+    expect(filed.body.items.map((item: { folderId: string }) => item.folderId)).toEqual([folder.result.structuredContent.folder.id, folder.result.structuredContent.folder.id])
+    const merged = await call(6, "tools/call", { name: "rename_tag", arguments: { from: "from-agent", to: "agent-notes" } })
+    expect(merged.result.isError).not.toBe(true)
+    const undone = await call(7, "tools/call", { name: "undo", arguments: { activity_id: merged.result.structuredContent.activity_id } })
+    expect(undone.result.isError).not.toBe(true)
+    expect((await anonymous.json("/api/v1/items?q=tag:from-agent", { headers: bearer })).body.total).toBe(2)
+    await call(8, "tools/call", { name: "undo", arguments: { activity_id } })
+    expect((await anonymous.json("/api/v1/items?q=tag:from-agent", { headers: bearer })).body.total).toBe(0)
+    const removed = await call(9, "tools/call", { name: "delete_folder", arguments: { id: "Agent finds", reason: "No longer needed" } })
+    expect(removed.result.isError, JSON.stringify(removed.result)).not.toBe(true)
+    expect((await person.json("/api/v1/folders")).body).toEqual([])
+
     const log = await person.json("/api/v1/activity")
-    expect(log.body.entries[0]).toMatchObject({ actorKind: "agent", clientName: "Aruvi CLI", reason: "Grouping test notes" })
+    expect(log.body.entries[0]).toMatchObject({ actorKind: "agent", clientName: "Aruvi CLI", reason: "No longer needed" })
 
     const agents = await person.json("/api/v1/me/agents")
     expect(agents.body).toEqual([expect.objectContaining({ clientId: "aruvi-cli", name: "Aruvi CLI" })])

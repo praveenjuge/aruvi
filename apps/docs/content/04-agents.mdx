@@ -39,9 +39,11 @@ Tested with Aruvi: Claude Code's sign-in flow, and scripts using the [device flo
 | `context_pack` | Gather everything on a topic into one bundle, within a token budget. |
 | `save_link`, `save_note` | Save something new. Saving a link that's already there updates it. |
 | `update_item` | Change the title, note, tags or folder, or archive. |
+| `update_items` | Move, tag or archive up to 500 items in one change. |
 | `trash_item`, `restore_item` | Move to the trash and back. |
-| `list_folders`, `create_folder`, `update_folder` | Organize folders. |
-| `list_tags` | See the tags in use. |
+| `list_folders`, `create_folder`, `update_folder`, `delete_folder` | Organize folders. Deleting one moves its items up a level. |
+| `list_tags`, `rename_tag`, `delete_tag` | See the tags in use, rename or merge them, or remove one everywhere. |
+| `undo` | Undo one of its changes. |
 
 There's also a skill at `skill://aruvi/SKILL.md` with the library's conventions, and three prompts: `summarize_folder`, `find_topic` and `tidy_recent`.
 

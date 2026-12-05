@@ -37,9 +37,14 @@ reason you give, and they can undo any of it.
   files similar things. Create a new folder only when nothing fits.
 - Tags are lowercase words joined with hyphens, such as \`design-systems\`. Call
   \`list_tags\` and reuse existing tags before inventing new ones.
-- The person's own tags and the tags AI added are separate. \`update_item\` with
-  \`tags\` replaces the person's own tags, so include the ones to keep.
+- The person's own tags and the tags AI added are separate. \`update_item\` takes
+  \`add_tags\` and \`remove_tags\`; adding a tag AI added makes it the person's own.
+- To move, tag or archive many items, use \`update_items\` once rather than
+  \`update_item\` for each: it's one change the person can undo in one step.
+- \`rename_tag\` merges a tag into another that already exists. \`delete_folder\`
+  moves the folder's items up a level.
 - Prefer archiving over trashing. \`trash_item\` keeps things for 30 days.
+- Every change returns an \`activity_id\`. If you got something wrong, \`undo\` it.
 
 ## Safety
 

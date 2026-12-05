@@ -1,5 +1,6 @@
 import { Defuddle } from "defuddle/node"
 import { Effect } from "effect"
+import { hostOf } from "@aruvi/api/urls"
 import { parseHTML } from "linkedom"
 
 export interface ExtractedPage {
@@ -88,6 +89,6 @@ export const extractPage = (html: string, url: string) =>
       wordCount: result.wordCount ?? markdown.split(/\s+/).filter(Boolean).length,
       imageUrl: webUrl(result.image || meta(doc, ['meta[property="og:image"]', 'meta[name="twitter:image"]']), url),
       faviconUrl: webUrl(result.favicon || icon || "/favicon.ico", url),
-      siteName: (result.site || meta(doc, ['meta[property="og:site_name"]']) || new URL(url).hostname.replace(/^www\./, "")).slice(0, 200)
+      siteName: (result.site || meta(doc, ['meta[property="og:site_name"]']) || hostOf(url) || "").slice(0, 200)
     }
   })

@@ -1,6 +1,6 @@
 import { CurrentUser } from "@aruvi/api/Authorization"
 import { buildContextPack, UNTRUSTED_NOTICE } from "@aruvi/core/agents/ContextPack"
-import type { Folder, Item, ItemDetail } from "@aruvi/api/domain/Item"
+import { type Folder, folderPaths, type Item, type ItemDetail } from "@aruvi/api/domain/Item"
 import { type Caller, Library } from "@aruvi/core/library/Library"
 import { Effect, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
@@ -97,13 +97,14 @@ const SaveNote = Tool.make("save_note", {
 
 const UpdateItem = Tool.make("update_item", {
   description:
-    "Change an item's title, note, folder, tags or archive state. `tags` replaces the person's own tags; tags by AI are kept. Use folder_id null to take it out of its folder.",
+    "Change an item's title, note, folder, tags or archive state. Adding a tag that AI added makes it one of the person's own. Use folder_id null to take it out of its folder.",
   parameters: Schema.Struct({
     id: Schema.String,
     title: Schema.optional(Schema.String),
     note: Schema.optional(Schema.String),
     folder_id: Schema.optional(Schema.NullOr(Schema.String)),
-    tags: Schema.optional(Schema.Array(Schema.String)),
+    add_tags: Schema.optional(Schema.Array(Schema.String)),
+    remove_tags: Schema.optional(Schema.Array(Schema.String)),
     archived: Schema.optional(Schema.Boolean),
     reason
   }),
@@ -134,7 +135,7 @@ const FolderNode = Schema.Struct({
 })
 
 const ListFolders = Tool.make("list_folders", {
-  description: "List every folder with its id, its path such as Work / Design, and how many items it holds.",
+  description: "List every folder with its id, its path such as work/design, and how many items it holds. Tools that take a folder_id also take its path.",
   success: Schema.Struct({ folders: Schema.Array(FolderNode) }),
   ...common
 }).annotate(Tool.Readonly, true)
@@ -195,17 +196,13 @@ export const AruviToolkit = Toolkit.make(
   ContextPack
 )
 
-const folderPaths = (folders: ReadonlyArray<Folder>) => {
-  const byId = new Map(folders.map((folder) => [folder.id, folder]))
-  const path = (folder: Folder): string => {
-    const parent = folder.parentId === null ? undefined : byId.get(folder.parentId)
-    return parent === undefined ? folder.name : `${path(parent)} / ${folder.name}`
-  }
+const folderNodes = (folders: ReadonlyArray<Folder>) => {
+  const paths = folderPaths(folders)
   return folders.map((folder) => ({
     id: folder.id,
     name: folder.name,
     parent_id: folder.parentId,
-    path: path(folder),
+    path: paths.get(folder.id)?.join("/") ?? folder.name,
     item_count: folder.itemCount
   }))
 }
@@ -233,7 +230,7 @@ export const AruviToolkitLive = AruviToolkit.toLayer(Effect.gen(function*() {
           query: withFilters(input),
           folderId: input.folder_id,
           limit: input.limit ?? 20
-        })
+        }).pipe(asToolError)
         return { total: page.total, items: page.items.map(toSummary) }
       }),
     get_item: ({ id }) =>
@@ -251,33 +248,40 @@ export const AruviToolkitLive = AruviToolkit.toLayer(Effect.gen(function*() {
         const result = yield* library.saveNote(yield* caller(reason), { ...input, note: text, folderId: folder_id }).pipe(asToolError)
         return { item: toSummary(result.item), change: change(result.change) }
       }),
-    update_item: ({ id, reason, folder_id, ...patch }) =>
+    update_item: ({ id, reason, folder_id, add_tags, remove_tags, ...patch }) =>
       Effect.gen(function*() {
-        const result = yield* library.updateItem(yield* caller(reason), id, { ...patch, folderId: folder_id }).pipe(asToolError)
+        const result = yield* library.updateItem(yield* caller(reason), id, { ...patch, folderId: folder_id, addTags: add_tags, removeTags: remove_tags })
+          .pipe(asToolError)
         return { item: toSummary(result.item), change: change(result.change) }
       }),
     trash_item: ({ id, reason }) =>
       Effect.flatMap(caller(reason), (c) => library.trashItems(c, [id])).pipe(asToolError, Effect.map(change)),
     restore_item: ({ id, reason }) =>
       Effect.flatMap(caller(reason), (c) => library.restoreItems(c, [id])).pipe(asToolError, Effect.map(change)),
-    list_folders: () => Effect.map(Effect.flatMap(userId, library.listFolders), (folders) => ({ folders: folderPaths(folders) })),
+    list_folders: () =>
+      Effect.gen(function*() {
+        return { folders: folderNodes(yield* library.listFolders(yield* userId)) }
+      }),
     list_tags: () =>
-      Effect.map(Effect.flatMap(userId, library.listTags), (tags) => ({
-        tags: tags.filter((t) => t.personCount > 0).map((t) => ({ name: t.name, count: t.personCount })),
-        ai_tags: tags.filter((t) => t.aiCount > 0).map((t) => ({ name: t.name, count: t.aiCount }))
-      })),
+      Effect.gen(function*() {
+        const tags = yield* library.listTags(yield* userId)
+        return {
+          tags: tags.filter((t) => t.personCount > 0).map((t) => ({ name: t.name, count: t.personCount })),
+          ai_tags: tags.filter((t) => t.aiCount > 0).map((t) => ({ name: t.name, count: t.aiCount }))
+        }
+      }),
     create_folder: ({ name, parent_id, reason }) =>
       Effect.gen(function*() {
         const c = yield* caller(reason)
         const result = yield* library.createFolder(c, { name, parentId: parent_id }).pipe(asToolError)
-        const node = folderPaths(yield* library.listFolders(c.userId)).find((f) => f.id === result.folder.id)!
+        const node = folderNodes(yield* library.listFolders(c.userId)).find((f) => f.id === result.folder.id)!
         return { folder: node, change: change(result.change) }
       }),
     update_folder: ({ id, name, parent_id, reason }) =>
       Effect.gen(function*() {
         const c = yield* caller(reason)
         const result = yield* library.updateFolder(c, id, { name, parentId: parent_id }).pipe(asToolError)
-        const node = folderPaths(yield* library.listFolders(c.userId)).find((f) => f.id === result.folder.id)!
+        const node = folderNodes(yield* library.listFolders(c.userId)).find((f) => f.id === result.folder.id)!
         return { folder: node, change: change(result.change) }
       }),
     context_pack: ({ folder_id, query, max_tokens }) =>
@@ -286,7 +290,7 @@ export const AruviToolkitLive = AruviToolkit.toLayer(Effect.gen(function*() {
           query: query ?? "",
           folderId: folder_id ?? null,
           maxTokens: max_tokens ?? 8000
-        })
+        }).pipe(asToolError)
         return { markdown: pack.markdown, items: pack.items, total: pack.total, estimated_tokens: pack.estimatedTokens }
       })
   })

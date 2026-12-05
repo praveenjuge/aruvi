@@ -10,7 +10,7 @@ import { exactTime } from "../components/Time.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
-import { RestoreItems, TrashItems, UpdateItem, UpdateItems } from "../services/Commands.ts"
+import { RestoreItems, TrashItems, UpdateItem } from "../services/Commands.ts"
 import { GetItem, ListFolders } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
@@ -45,7 +45,6 @@ const ItemModel = Schema.Struct({
 })
 type Model = typeof ItemModel.Type
 
-const personTags = (item: ItemDetail) => item.tags.filter((tag) => tag.addedBy === "person").map((tag) => tag.name)
 
 export const ItemPage = Html.component({
   name: "ItemPage",
@@ -91,12 +90,12 @@ export const ItemPage = Html.component({
       SubmittedTag: () => {
         const names = $.model.tagInput.split(",").map((name) => name.trim().toLowerCase()).filter((name) => name !== "")
         if (names.length === 0) return $.model
-        return $.evolve({ tagInput: "" }).run(save({ tags: [...new Set([...personTags(item), ...names])] }))
+        return $.evolve({ tagInput: "" }).run(save({ addTags: names }))
       },
       ClickedRemoveTag: ({ name }) =>
-        $.run(UpdateItems.make({ ids: [id], patch: { removeTags: [name] } }).pipe(Command.asNoop)),
+        $.run(save({ removeTags: [name] })),
       // Adding an AI tag as your own turns it into one of your tags.
-      ClickedKeepTag: ({ name }) => $.run(save({ tags: [...personTags(item), name] })),
+      ClickedKeepTag: ({ name }) => $.run(save({ addTags: [name] })),
       ChangedFolder: ({ folderId }) => $.run(save({ folderId: folderId === "" ? null : folderId })),
       ClickedArchive: ({ archived }) => $.run(save({ archived })),
       ClickedTrash: () => $.run(TrashItems.make({ ids: [id] }).pipe(Command.asNoop)),
@@ -120,7 +119,7 @@ export const ItemPage = Html.component({
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetItem.layer, ListFolders.layer, UpdateItem.layer, UpdateItems.layer, TrashItems.layer, RestoreItems.layer).pipe(
+    Layer.mergeAll(GetItem.layer, ListFolders.layer, UpdateItem.layer, TrashItems.layer, RestoreItems.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )

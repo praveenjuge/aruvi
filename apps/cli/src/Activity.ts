@@ -1,13 +1,13 @@
 import { Effect, FileSystem, Option, Stream } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import { activityLines } from "./Format.ts"
-import { print } from "./Root.ts"
-import { Aruvi, fail } from "./Session.ts"
+import { fail, print } from "./Root.ts"
+import { Aruvi } from "./Session.ts"
 
 const activity = Command.make(
   "activity",
   { limit: Flag.Int("limit").pipe(Flag.withAlias("n"), Flag.withDescription("How many changes to show"), Flag.withDefault(20)) },
-  Effect.fn(function*({ limit }) {
+  Effect.fn("aruvi.activity")(function*({ limit }) {
     const page = yield* (yield* Aruvi).call((client) => client.activity.list({ query: { limit } }))
     yield* print(page, ({ entries }) => entries.length === 0 ? "No changes yet." : activityLines(entries))
   })
@@ -21,7 +21,7 @@ const undo = Command.make(
       Argument.optional
     )
   },
-  Effect.fn(function*({ id }) {
+  Effect.fn("aruvi.undo")(function*({ id }) {
     const aruvi = yield* Aruvi
     let target = Option.getOrUndefined(id)
     if (target === undefined) {
@@ -37,6 +37,9 @@ const undo = Command.make(
   })
 ).pipe(Command.withDescription("Undo a change. The undo is a change you can undo too."))
 
+const suggestedName = (headers: { readonly "content-disposition": string }) =>
+  /filename="([^"]+)"/.exec(headers["content-disposition"])?.[1]
+
 const exportLibrary = Command.make(
   "export",
   {
@@ -45,12 +48,21 @@ const exportLibrary = Command.make(
     ),
     output: Flag.String("output").pipe(Flag.withAlias("o"), Flag.withDescription("Where to write it. Defaults to a dated name here."), Flag.optional)
   },
-  Effect.fn(function*({ format, output }) {
+  Effect.fn("aruvi.export")(function*({ format, output }) {
     const fs = yield* FileSystem.FileSystem
-    const response = yield* (yield* Aruvi).get(`/api/v1/export/${format}`)
-    const suggested = /filename="([^"]+)"/.exec(response.headers["content-disposition"] ?? "")?.[1]
-    const file = Option.getOrElse(output, () => suggested ?? `aruvi-export.${format === "markdown" ? "tar.gz" : "html"}`)
-    yield* Stream.run(response.stream, fs.sink(file)).pipe(Effect.catch(() => fail(`Couldn't write ${file}.`)))
+    const aruvi = yield* Aruvi
+    const fileFor = (headers: { readonly "content-disposition": string }) =>
+      Option.getOrElse(output, () => suggestedName(headers) ?? `aruvi-export.${format === "markdown" ? "tar.gz" : "html"}`)
+    let file: string
+    if (format === "markdown") {
+      const { body, headers } = yield* aruvi.call((client) => client.export.markdown())
+      file = fileFor(headers)
+      yield* Stream.run(body, fs.sink(file)).pipe(Effect.catch(() => fail(`Couldn't write ${file}.`)))
+    } else {
+      const { body, headers } = yield* aruvi.call((client) => client.export.bookmarks())
+      file = fileFor(headers)
+      yield* fs.writeFileString(file, body).pipe(Effect.catch(() => fail(`Couldn't write ${file}.`)))
+    }
     yield* print({ file }, () => `Saved your library to ${file}`)
   })
 ).pipe(Command.withDescription("Download your whole library"))

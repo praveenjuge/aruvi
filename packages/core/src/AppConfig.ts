@@ -13,6 +13,9 @@ export interface S3Config {
   readonly secretAccessKey: Redacted.Redacted<string>
 }
 
+/** The release this is, which the build sets; `dev` from source. */
+export const version = Config.String("ARUVI_VERSION").pipe(Config.withDefault("dev"))
+
 export class AppConfig extends Context.Service<AppConfig, {
   readonly port: number
   readonly dataDir: string
@@ -23,6 +26,7 @@ export class AppConfig extends Context.Service<AppConfig, {
   /** True when `ARUVI_DISABLE_SIGNUP` forces sign-ups off. */
   readonly signupForcedOff: boolean
   readonly s3: S3Config | undefined
+  readonly version: string
 }>()("aruvi/AppConfig") {
   static readonly fromEnv = Effect.gen(function*() {
     const port = yield* Config.Port("PORT").pipe(Config.withDefault(4100))
@@ -49,7 +53,8 @@ export class AppConfig extends Context.Service<AppConfig, {
         onSome: (url) => url.origin + url.pathname.replace(/\/+$/, "")
       }),
       signupForcedOff,
-      s3
+      s3,
+      version: yield* version
     })
   })
 
@@ -67,6 +72,7 @@ export class AppConfig extends Context.Service<AppConfig, {
         publicUrl: "http://localhost:4100",
         signupForcedOff: false,
         s3: undefined,
+        version: "test",
         ...overrides
       })
     )

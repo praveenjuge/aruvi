@@ -2,7 +2,7 @@ import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
 import { decodeRows, newId } from "../Database.ts"
-import { type ActivityEntry, type ChangeResult, type Folder, type Item, type ItemDetail, type ItemPage, TagOrigin, type TagSummary } from "@aruvi/api/domain/Item"
+import { type ActivityEntry, type ChangeResult, findFolderByPath, type Folder, folderPaths, type Item, type ItemDetail, type ItemPage, splitFolderPath, TagOrigin, type TagSummary } from "@aruvi/api/domain/Item"
 import type { Actor } from "@aruvi/api/domain/User"
 import { Ai } from "../ai/Ai.ts"
 import { AiSettings } from "../ai/AiSettings.ts"
@@ -45,20 +45,21 @@ export interface SaveNoteInput {
   readonly folderId?: string | null | undefined
 }
 
-export interface ItemPatch {
-  readonly title?: string | undefined
-  readonly note?: string | undefined
-  readonly folderId?: string | null | undefined
-  /** The full set of the person's own tags. Tags by AI are left alone. */
-  readonly tags?: ReadonlyArray<string> | undefined
-  readonly archived?: boolean | undefined
-}
-
+/**
+ * A change to items. `folderId` takes a folder id or a path such as
+ * `work/design`; `null` is the top level. Adding a tag added by AI makes it
+ * one of the person's own.
+ */
 export interface BulkPatch {
   readonly folderId?: string | null | undefined
   readonly addTags?: ReadonlyArray<string> | undefined
   readonly removeTags?: ReadonlyArray<string> | undefined
   readonly archived?: boolean | undefined
+}
+
+export interface ItemPatch extends BulkPatch {
+  readonly title?: string | undefined
+  readonly note?: string | undefined
 }
 
 const decodeFolderRows = decodeRows(Schema.Struct({
@@ -95,7 +96,7 @@ export class Library extends Context.Service<Library, {
   readonly saveNote: (caller: Caller, input: SaveNoteInput) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
   readonly getItem: (userId: string, id: string) => Effect.Effect<ItemDetail, NotFound>
   readonly getItems: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<Item>>
-  readonly search: (userId: string, input: SearchInput) => Effect.Effect<ItemPage>
+  readonly search: (userId: string, input: SearchInput) => Effect.Effect<ItemPage, NotFound>
   readonly updateItem: (caller: Caller, id: string, patch: ItemPatch) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
   readonly updateItems: (caller: Caller, ids: ReadonlyArray<string>, patch: BulkPatch) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly trashItems: (caller: Caller, ids: ReadonlyArray<string>) => Effect.Effect<ChangeResult, BadRequest | NotFound>
@@ -104,6 +105,12 @@ export class Library extends Context.Service<Library, {
   readonly emptyTrash: (caller: Caller) => Effect.Effect<ChangeResult>
   readonly purgeExpiredTrash: Effect.Effect<number>
   readonly listFolders: (userId: string) => Effect.Effect<ReadonlyArray<Folder>>
+  /**
+   * Turns a folder id or a path such as `work/design` into the folder's id.
+   * An empty path or `/` is the top level, `null`; `undefined` stays as it is.
+   */
+  readonly resolveFolder: (userId: string, ref: string | null | undefined) => Effect.Effect<string | null | undefined, NotFound>
+  /** Makes a folder. A name such as `work/design` makes the missing parents too. */
   readonly createFolder: (caller: Caller, input: { name: string; parentId?: string | null | undefined }) => Effect.Effect<{ folder: Folder; change: ChangeResult }, BadRequest | NotFound | Conflict>
   readonly updateFolder: (caller: Caller, id: string, input: { name?: string | undefined; parentId?: string | null | undefined }) => Effect.Effect<{ folder: Folder; change: ChangeResult }, BadRequest | NotFound | Conflict>
   readonly deleteFolder: (caller: Caller, id: string) => Effect.Effect<ChangeResult, NotFound>
@@ -162,7 +169,7 @@ export class Library extends Context.Service<Library, {
       )
 
     const orDie = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      Effect.catchTag(effect as Effect.Effect<A, E | { readonly _tag: "SqlError" }, R>, "SqlError", Effect.die) as Effect.Effect<A, Exclude<E, { readonly _tag: "SqlError" }>, R>
+      Effect.catchTag(effect as Effect.Effect<A, E | { readonly _tag: "SqlError" }, R>, "SqlError", (error) => Effect.die(error)) as Effect.Effect<A, Exclude<E, { readonly _tag: "SqlError" }>, R>
 
     const notify = (userId: string, recorder: Recorder) =>
       Effect.gen(function*() {
@@ -237,18 +244,18 @@ export class Library extends Context.Service<Library, {
       return items
     })
 
-    const requireFolder = Effect.fnUntraced(function*(userId: string, folderId: string | null | undefined) {
-      if (folderId === undefined || folderId === null) return
-      const rows = yield* orDie(sql`SELECT id FROM folders WHERE id = ${folderId} AND user_id = ${userId}`)
-      if (rows.length === 0) return yield* new NotFound({ message: "That folder doesn't exist." })
+    const resolveFolder = Effect.fnUntraced(function*(userId: string, ref: string | null | undefined) {
+      if (ref === undefined || ref === null) return ref
+      if (splitFolderPath(ref).length === 0) return null
+      const folders = yield* listFolders(userId)
+      const found = folders.some((folder) => folder.id === ref) ? ref : findFolderByPath(folders, ref)
+      if (found === undefined) return yield* new NotFound({ message: `There's no folder called ${quote(ref)}.` })
+      return found
     })
 
-    const setPersonTags = Effect.fnUntraced(function*(recorder: Recorder, item: Item, tags: ReadonlyArray<string>) {
-      const wanted = new Set(cleanTags(tags))
-      for (const tag of item.tags) {
-        if (tag.addedBy === "person" && !wanted.has(tag.name)) yield* recorder.setTag(item.id, tag.name, null)
-      }
-      for (const name of wanted) yield* recorder.setTag(item.id, name, "person")
+    const setTags = Effect.fnUntraced(function*(recorder: Recorder, itemId: string, addTags: ReadonlyArray<string>, removeTags: ReadonlyArray<string>) {
+      for (const tag of addTags) yield* recorder.setTag(itemId, tag, "person")
+      for (const tag of removeTags) yield* recorder.setTag(itemId, tag, null)
     })
 
     const loadOne = (userId: string, id: string) =>
@@ -268,7 +275,7 @@ export class Library extends Context.Service<Library, {
       const normalized = normalizeUrl(input.url)
       if (normalized === undefined) return yield* new BadRequest({ message: "That doesn't look like a web address." })
       yield* checkText(input)
-      yield* requireFolder(caller.userId, input.folderId)
+      const folderId = yield* resolveFolder(caller.userId, input.folderId)
       const [existing] = yield* orDie(
         sql<{ id: string; title: string; note: string }>`SELECT id, title, note FROM items WHERE user_id = ${caller.userId} AND url_key = ${normalized.key}`
       )
@@ -285,7 +292,7 @@ export class Library extends Context.Service<Library, {
               urlKey: normalized.key,
               title,
               note,
-              folderId: input.folderId ?? null,
+              folderId: folderId ?? null,
               source: caller.actor.source
             })
           } else {
@@ -297,7 +304,7 @@ export class Library extends Context.Service<Library, {
             }
             if (note !== "" && !existing.note.includes(note)) fields.note = existing.note === "" ? note : `${existing.note}\n\n${note}`
             if (title !== "" && existing.title === "") fields.title = title
-            if (input.folderId !== undefined) fields.folder_id = input.folderId
+            if (folderId !== undefined) fields.folder_id = folderId
             yield* recorder.updateItem(id, fields)
           }
           for (const tag of cleanTags(input.tags)) yield* recorder.setTag(id, tag, "person")
@@ -317,7 +324,7 @@ export class Library extends Context.Service<Library, {
         return yield* new BadRequest({ message: "A note needs some text." })
       }
       yield* checkText(input)
-      yield* requireFolder(caller.userId, input.folderId)
+      const folderId = yield* resolveFolder(caller.userId, input.folderId)
       const { result, change: changeResult } = yield* change(caller, "save", (recorder) =>
         Effect.gen(function*() {
           const id = newId()
@@ -329,7 +336,7 @@ export class Library extends Context.Service<Library, {
             urlKey: null,
             title,
             note: input.note,
-            folderId: input.folderId ?? null,
+            folderId: folderId ?? null,
             source: caller.actor.source
           })
           for (const tag of cleanTags(input.tags)) yield* recorder.setTag(id, tag, "person")
@@ -342,23 +349,24 @@ export class Library extends Context.Service<Library, {
     const getItem = Effect.fn("Library.getItem")(function*(userId: string, id: string) {
       const item = yield* loadOne(userId, id)
       const [content] = yield* orDie(sql<{ markdown: string | null }>`SELECT markdown FROM item_content WHERE item_id = ${item.id}`)
-      return { ...item, content: content?.markdown ?? null } satisfies ItemDetail
+      const folderPath = item.folderId === null ? undefined : folderPaths(yield* listFolders(userId)).get(item.folderId)
+      return { ...item, folderPath: folderPath?.join("/") ?? null, content: content?.markdown ?? null } satisfies ItemDetail
     })
 
     const updateItem = Effect.fn("Library.updateItem")(function*(caller: Caller, shortOrFullId: string, patch: ItemPatch) {
       const item = yield* loadOne(caller.userId, shortOrFullId)
       const id = item.id
       yield* checkText(patch)
-      yield* requireFolder(caller.userId, patch.folderId)
+      const folderId = yield* resolveFolder(caller.userId, patch.folderId)
       const { change: changeResult } = yield* change(caller, "update", (recorder) =>
         Effect.gen(function*() {
           const fields: { -readonly [K in keyof ItemFields]: ItemFields[K] } = {}
           if (patch.title !== undefined) fields.title = patch.title.trim()
           if (patch.note !== undefined) fields.note = patch.note
-          if (patch.folderId !== undefined) fields.folder_id = patch.folderId
+          if (folderId !== undefined) fields.folder_id = folderId
           if (patch.archived !== undefined && item.state !== "trashed") fields.state = patch.archived ? "archived" : "active"
           yield* recorder.updateItem(id, fields)
-          if (patch.tags !== undefined) yield* setPersonTags(recorder, item, patch.tags)
+          yield* setTags(recorder, id, cleanTags(patch.addTags), cleanTags(patch.removeTags))
           return { result: undefined, summary: describeUpdate(item, patch) }
         }))
       if (patch.note !== undefined && item.type === "note") yield* queue(caller.userId, id, item.type)
@@ -375,23 +383,22 @@ export class Library extends Context.Service<Library, {
 
     const updateItems = Effect.fn("Library.updateItems")(function*(caller: Caller, ids: ReadonlyArray<string>, patch: BulkPatch) {
       const items = yield* requireItems(caller.userId, ids)
-      yield* requireFolder(caller.userId, patch.folderId)
+      const folderId = yield* resolveFolder(caller.userId, patch.folderId)
       const addTags = cleanTags(patch.addTags)
       const removeTags = cleanTags(patch.removeTags)
-      const target = yield* folderName(caller.userId, patch.folderId)
+      const target = yield* folderName(caller.userId, folderId)
       const { change: result } = yield* change(caller, "update", (recorder) =>
         Effect.gen(function*() {
           for (const item of items) {
             const fields: { -readonly [K in keyof ItemFields]: ItemFields[K] } = {}
-            if (patch.folderId !== undefined) fields.folder_id = patch.folderId
+            if (folderId !== undefined) fields.folder_id = folderId
             if (patch.archived !== undefined && item.state !== "trashed") fields.state = patch.archived ? "archived" : "active"
             yield* recorder.updateItem(item.id, fields)
-            for (const tag of addTags) yield* recorder.setTag(item.id, tag, "person")
-            for (const tag of removeTags) yield* recorder.setTag(item.id, tag, null)
+            yield* setTags(recorder, item.id, addTags, removeTags)
           }
           const what = items.length === 1 ? itemLabel(items[0]!) : plural(items.length, "item")
           const parts = [
-            patch.folderId !== undefined ? `Moved ${what} to ${target}` : undefined,
+            folderId !== undefined ? `Moved ${what} to ${target}` : undefined,
             addTags.length > 0 ? `Tagged ${what} ${addTags.join(", ")}` : undefined,
             removeTags.length > 0 ? `Removed ${removeTags.join(", ")} from ${what}` : undefined,
             patch.archived === true ? `Archived ${what}` : patch.archived === false ? `Unarchived ${what}` : undefined
@@ -489,6 +496,7 @@ export class Library extends Context.Service<Library, {
 
     const checkFolderName = Effect.fnUntraced(function*(userId: string, name: string, parentId: string | null, exceptId?: string) {
       if (name === "") return yield* new BadRequest({ message: "A folder needs a name." })
+      if (name.includes("/")) return yield* new BadRequest({ message: "Folder names can't have a / in them." })
       const clash = yield* orDie(sql<{ id: string }>`
         SELECT id FROM folders WHERE user_id = ${userId} AND name = ${name} COLLATE NOCASE
           AND parent_id IS ${parentId} AND id != ${exceptId ?? ""}
@@ -505,13 +513,33 @@ export class Library extends Context.Service<Library, {
       )
 
     const createFolder = Effect.fn("Library.createFolder")(function*(caller: Caller, input: { name: string; parentId?: string | null | undefined }) {
-      const name = cleanFolderName(input.name)
-      const parentId = input.parentId ?? null
-      yield* requireFolder(caller.userId, parentId)
-      yield* checkFolderName(caller.userId, name, parentId)
+      const names = splitFolderPath(input.name).map(cleanFolderName)
+      const last = names.pop()
+      if (last === undefined) return yield* new BadRequest({ message: "A folder needs a name." })
+      const folders = yield* listFolders(caller.userId)
+      // Parents that already exist are used as they are; the rest are made with the folder, in one change.
+      let parentId = (yield* resolveFolder(caller.userId, input.parentId)) ?? null
+      const missing: Array<string> = []
+      for (const name of names) {
+        const existing = missing.length > 0
+          ? undefined
+          : folders.find((folder) => folder.parentId === parentId && folder.name.toLowerCase() === name.toLowerCase())
+        if (existing !== undefined) parentId = existing.id
+        else missing.push(name)
+      }
+      if (missing.length === 0) yield* checkFolderName(caller.userId, last, parentId)
       const id = newId()
       const { change: result } = yield* change(caller, "create-folder", (recorder) =>
-        recorder.insertFolder({ id, name, parentId }).pipe(Effect.as({ result: undefined, summary: `Created the folder ${quote(name)}` })))
+        Effect.gen(function*() {
+          let parent = parentId
+          for (const name of missing) {
+            const made = newId()
+            yield* recorder.insertFolder({ id: made, name, parentId: parent })
+            parent = made
+          }
+          yield* recorder.insertFolder({ id, name: last, parentId: parent })
+          return { result: undefined, summary: `Created the folder ${quote([...missing, last].join("/"))}` }
+        }))
       return { folder: yield* getFolder(caller.userId, id), change: result }
     })
 
@@ -526,8 +554,7 @@ export class Library extends Context.Service<Library, {
     const updateFolder = Effect.fn("Library.updateFolder")(function*(caller: Caller, id: string, input: { name?: string | undefined; parentId?: string | null | undefined }) {
       const folder = yield* getFolder(caller.userId, id)
       const name = input.name === undefined ? folder.name : cleanFolderName(input.name)
-      const parentId = input.parentId === undefined ? folder.parentId : input.parentId
-      yield* requireFolder(caller.userId, parentId)
+      const parentId = input.parentId === undefined ? folder.parentId : (yield* resolveFolder(caller.userId, input.parentId)) ?? null
       if (parentId !== null && (yield* descendants(caller.userId, id)).has(parentId)) {
         return yield* new BadRequest({ message: "A folder can't go inside itself." })
       }
@@ -693,6 +720,25 @@ export class Library extends Context.Service<Library, {
       return result
     })
 
+    /** Each `folder:` filter as the folders it names: a folder whose path ends with it, such as `design` or `work/design`. */
+    const folderFilterRoots = (folders: ReadonlyArray<Folder>, filters: ReadonlyArray<string>) => {
+      const paths = [...folderPaths(folders)].map(([id, names]) => [id, names.map((name) => name.toLowerCase())] as const)
+      return filters.map((filter) => {
+        const wanted = splitFolderPath(filter.toLowerCase())
+        return paths
+          .filter(([, names]) => wanted.length > 0 && wanted.every((name, i) => names[names.length - wanted.length + i] === name))
+          .map(([id]) => id)
+      })
+    }
+
+    const search = Effect.fn("Library.search")(function*(userId: string, input: SearchInput) {
+      const folderId = yield* resolveFolder(userId, input.folderId)
+      const filters = parseSearch(input.query).folders
+      const folderRoots = filters.length === 0 ? undefined : folderFilterRoots(yield* listFolders(userId), filters)
+      const semantic = yield* embedQuery(userId, input.query)
+      return yield* searchItems(userId, { ...input, folderId, folderRoots }, semantic).pipe(Effect.orDie)
+    })
+
     const itemsChanged = (userId: string, ids: ReadonlyArray<string>) =>
       reindexItems(ids).pipe(Effect.andThen(events.publish(userId, { kind: "items", ids })), orDie)
 
@@ -706,12 +752,7 @@ export class Library extends Context.Service<Library, {
       saveNote: p(saveNote),
       getItem: p(getItem),
       getItems: p((userId: string, ids: ReadonlyArray<string>) => orDie(selectItems(userId, ids))),
-      search: (userId, input) =>
-        embedQuery(userId, input.query).pipe(
-          Effect.flatMap((semantic) => searchItems(userId, input, semantic)),
-          Effect.provideService(SqlClient.SqlClient, sql),
-          Effect.orDie
-        ),
+      search: p(search),
       updateItem: p(updateItem),
       updateItems: p(updateItems),
       trashItems: p(setState("trash", (what) => `Moved ${what} to the trash`, "trashed")),
@@ -720,6 +761,7 @@ export class Library extends Context.Service<Library, {
       emptyTrash: p(emptyTrash),
       purgeExpiredTrash: Effect.provideService(purgeExpiredTrash, SqlClient.SqlClient, sql),
       listFolders: p(listFolders),
+      resolveFolder: p(resolveFolder),
       createFolder: p(createFolder),
       updateFolder: p(updateFolder),
       deleteFolder: p(deleteFolder),
@@ -743,11 +785,13 @@ const firstLine = (text: string) => {
 
 const describeUpdate = (item: Item, patch: ItemPatch) => {
   const label = itemLabel(item)
+  const changed = Object.entries(patch).filter(([, value]) => value !== undefined).map(([key]) => key)
+  const only = (...keys: Array<string>) => changed.length > 0 && changed.every((key) => keys.includes(key))
   if (patch.archived === true) return `Archived ${label}`
   if (patch.archived === false) return `Unarchived ${label}`
-  if (patch.folderId !== undefined && Object.keys(patch).length === 1) return `Moved ${label}`
-  if (patch.tags !== undefined && Object.keys(patch).length === 1) return `Changed the tags on ${label}`
-  if (patch.note !== undefined && Object.keys(patch).length === 1) return `Edited the note on ${label}`
-  if (patch.title !== undefined && Object.keys(patch).length === 1) return `Renamed ${label} to ${quote(patch.title.trim())}`
+  if (only("folderId")) return `Moved ${label}`
+  if (only("addTags", "removeTags")) return `Changed the tags on ${label}`
+  if (only("note")) return `Edited the note on ${label}`
+  if (patch.title !== undefined && only("title")) return `Renamed ${label} to ${quote(patch.title.trim())}`
   return `Edited ${label}`
 }

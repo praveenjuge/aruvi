@@ -68,10 +68,7 @@ export class Files extends Context.Service<Files, {
       })
 
       const save = Effect.fn("Files.save")(function*(caller: Caller, input: SaveFileInput) {
-        if (input.folderId !== undefined && input.folderId !== null) {
-          const found = yield* orDie(sql`SELECT id FROM folders WHERE id = ${input.folderId} AND user_id = ${caller.userId}`)
-          if (found.length === 0) return yield* new NotFound({ message: "That folder doesn't exist." })
-        }
+        const folderId = (yield* library.resolveFolder(caller.userId, input.folderId)) ?? null
         const stored = yield* store(caller.userId, input.bytes)
         const title = input.title?.trim() || titleFromName(input.name) || (stored.kind.kind === "pdf" ? "PDF" : "Image")
         const result = yield* library.runChange(caller, "save", (recorder) =>
@@ -84,7 +81,7 @@ export class Files extends Context.Service<Files, {
               urlKey: null,
               title,
               note: input.note ?? "",
-              folderId: input.folderId ?? null,
+              folderId,
               source: caller.actor.source
             })
             yield* sql`INSERT INTO files ${

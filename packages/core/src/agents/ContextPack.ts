@@ -28,6 +28,7 @@ const section = (item: ItemDetail, content: string | null) => {
 
 export interface ContextPackInput {
   readonly query: string
+  /** A folder id or path such as `work/design`. */
   readonly folderId: string | null
   readonly maxTokens: number
 }

@@ -51,7 +51,7 @@ export const McpRoutes = Layer.unwrap(Effect.gen(function*() {
   )
   return McpServer.layerHttp({
     name: "aruvi",
-    version: process.env.ARUVI_VERSION ?? "dev",
+    version: config.version,
     description: "Search, read, save and organize an Aruvi bookmark library.",
     websiteUrl: config.publicUrl,
     instructions,

@@ -1,3 +1,4 @@
+import { BadRequest } from "@aruvi/api/Errors"
 import { BulkPayload, UpdateItemPayload } from "@aruvi/api/LibraryApi"
 import { UserSettingsPatch } from "@aruvi/api/domain/UserSettings"
 import { Effect, Schema } from "effect"
@@ -135,7 +136,7 @@ export class CreateFolder extends Command.Service<CreateFolder>()("aruvi/CreateF
 }
 
 export class UpdateFolder extends Command.Service<UpdateFolder>()("aruvi/UpdateFolder", {
-  args: { id: Schema.String, name: Schema.optional(Schema.String), parentId: Schema.optional(Schema.NullOr(Schema.String)) },
+  args: { id: Schema.String, name: Schema.optional(Schema.String), parentId: Schema.optionalKey(Schema.NullOr(Schema.String)) },
   success: Schema.Boolean
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
@@ -178,8 +179,6 @@ export class UndoLast extends Command.Service<UndoLast>()("aruvi/UndoLast", {}) 
   }))
 }
 
-class UploadFailed extends Schema.TaggedError<UploadFailed>()("BadRequest", { message: Schema.String }) {}
-
 /** Uploads images and PDFs one after another, each as its own change. */
 export class UploadFiles extends Command.Service<UploadFiles>()("aruvi/UploadFiles", {
   args: { files: Schema.Array(Schema.instanceOf(File)), folderId: Schema.NullOr(Schema.String) },
@@ -195,7 +194,7 @@ export class UploadFiles extends Command.Service<UploadFiles>()("aruvi/UploadFil
       // The server's own message explains a refused file; anything else gets a plain one.
       return api.items.upload({ payload: form }).pipe(
         Effect.mapError((error) =>
-          error._tag === "BadRequest" || error._tag === "NotFound" ? error : new UploadFailed({ message: strings.upload.failed(file.name) })
+          error._tag === "BadRequest" || error._tag === "NotFound" ? error : new BadRequest({ message: strings.upload.failed(file.name) })
         )
       )
     }

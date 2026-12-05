@@ -4,7 +4,6 @@
     { "path": "packages/api" },
     { "path": "packages/core" },
     { "path": "apps/server" },
-    { "path": "apps/cli" },
     { "path": "apps/web" },
     { "path": "tsconfig.tools.json" }
   ]

@@ -14,6 +14,8 @@ import { getMigrations } from "better-auth/db/migration"
 import { jwt } from "better-auth/plugins/jwt"
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import { CLI_CLIENT_ID } from "@aruvi/api/Authorization"
+import { isLoopback } from "@aruvi/api/urls"
 import { effectSqliteDialect } from "./AuthDatabase.ts"
 import { clientIpHeader } from "./http/AuthRoutes.ts"
 
@@ -33,13 +35,10 @@ interface MakeAuthOptions {
   readonly deleteLibrary: (userId: string) => Promise<void>
 }
 
-/** The public client scripts and the CLI sign in with, through the device flow. */
-export const CLI_CLIENT_ID = "aruvi-cli"
-
 /** OAuth needs HTTPS, or a loopback address while developing. */
 const agentsEnabled = (publicUrl: string) => {
   const url = new URL(publicUrl)
-  return url.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+  return url.protocol === "https:" || isLoopback(url.hostname)
 }
 
 const agentPlugins = (publicUrl: string) => {

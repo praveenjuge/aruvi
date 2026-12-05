@@ -258,8 +258,9 @@ export const applyPlan = Effect.fnUntraced(function*(recorder: Recorder, plan: U
   for (const id of plan.created) {
     yield* recorder.updateItem(id, { state: "trashed", trashed_at: recorder.now })
   }
-  // Folders the change created go last, once nothing points at them.
-  for (const { id, row } of plan.folders) {
+  // Folders the change created go last, once nothing points at them. Children
+  // were made after their parents, so the newest go first.
+  for (const { id, row } of plan.folders.toReversed()) {
     if (row !== null) continue
     const [children] = yield* sql<{ n: number }>`
       SELECT (SELECT COUNT(*) FROM folders WHERE parent_id = ${id}) + (SELECT COUNT(*) FROM items WHERE folder_id = ${id}) AS n

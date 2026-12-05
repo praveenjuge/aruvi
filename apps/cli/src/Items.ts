@@ -1,16 +1,11 @@
 import { Effect, FileSystem, Option, Path, Stdio, Stream } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
-import { resolveFolderFlag } from "./Folders.ts"
-import { folderPaths, itemDetail, itemLines, shortId } from "./Format.ts"
-import { print } from "./Root.ts"
-import { Aruvi, fail } from "./Session.ts"
-import { confirm, folder, ids, reason, repeated, yes } from "./Shared.ts"
+import { itemDetail, itemLines, shortId } from "./Format.ts"
+import { confirm, fail, folder, ids, print, reason, repeated, yes } from "./Root.ts"
+import { Aruvi } from "./Session.ts"
 
-/**
- * `folderId` only when `--folder` was given. Left in as `undefined`, the JSON
- * encoding sends `null`, which moves the item to the top level.
- */
-const inFolder = (folderId: string | null | undefined) => folderId === undefined ? {} : { folderId }
+/** `folderId` only when `--folder` was given. The server resolves a path such as `work/design`, and `/` is the top level. */
+const inFolder = (folder: Option.Option<string>) => Option.match(folder, { onNone: () => ({}), onSome: (folderId) => ({ folderId }) })
 
 const readStdin = Effect.gen(function*() {
   const stdio = yield* Stdio.Stdio
@@ -33,14 +28,13 @@ const save = Command.make(
     folder: folder("The folder to save into, such as work/design"),
     reason
   },
-  Effect.fn(function*(input) {
+  Effect.fn("aruvi.save")(function*(input) {
     const aruvi = yield* Aruvi
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const folderId = yield* resolveFolderFlag(input.folder)
     const common = {
       title: Option.getOrUndefined(input.title),
-      ...inFolder(folderId),
+      ...inFolder(input.folder),
       reason: Option.getOrUndefined(input.reason)
     }
     const tags = input.tag.length > 0 ? input.tag : undefined
@@ -61,7 +55,7 @@ const save = Command.make(
       if (common.title !== undefined) form.append("title", common.title)
       if (Option.isSome(input.note)) form.append("note", input.note.value)
       if (tags !== undefined) form.append("tags", tags.join(","))
-      if (typeof folderId === "string") form.append("folderId", folderId)
+      if (Option.isSome(input.folder)) form.append("folderId", input.folder.value)
       if (common.reason !== undefined) form.append("reason", common.reason)
       const saved = yield* aruvi.call((client) => client.items.upload({ payload: form }))
       return yield* print(saved, (s) => `${s.change.summary}  ${shortId(s.item.id)}`)
@@ -95,13 +89,12 @@ const search = Command.make(
     ),
     limit: Flag.Int("limit").pipe(Flag.withAlias("n"), Flag.withDescription("How many to show"), Flag.withDefault(20))
   },
-  Effect.fn(function*({ folder, limit, query, state }) {
-    const folderId = yield* resolveFolderFlag(folder)
+  Effect.fn("aruvi.search")(function*({ folder, limit, query, state }) {
     const page = yield* (yield* Aruvi).call((client) =>
       client.items.search({
         query: {
           q: query.join(" ") || undefined,
-          folder: folderId ?? undefined,
+          folder: Option.getOrUndefined(folder),
           state: Option.getOrUndefined(state),
           limit
         }
@@ -123,13 +116,9 @@ const search = Command.make(
 const get = Command.make(
   "get",
   { id: Argument.String("id").pipe(Argument.withDescription("The item's id, short or full")) },
-  Effect.fn(function*({ id }) {
-    const aruvi = yield* Aruvi
-    const item = yield* aruvi.call((client) => client.items.get({ params: { id } }))
-    const folderPath = item.folderId === null
-      ? undefined
-      : folderPaths(yield* aruvi.call((client) => client.folders.list())).get(item.folderId)
-    yield* print(item, (i) => itemDetail(i, folderPath))
+  Effect.fn("aruvi.get")(function*({ id }) {
+    const item = yield* (yield* Aruvi).call((client) => client.items.get({ params: { id } }))
+    yield* print(item, itemDetail)
   })
 ).pipe(Command.withDescription("Show an item with its note and saved text"))
 
@@ -145,43 +134,28 @@ const edit = Command.make(
     archive: Flag.Boolean("archive").pipe(Flag.withDescription("Archive, or --no-archive to bring back"), Flag.optional),
     reason
   },
-  Effect.fn(function*(input) {
+  Effect.fn("aruvi.edit")(function*(input) {
     const aruvi = yield* Aruvi
-    const folderId = yield* resolveFolderFlag(input.folder)
-    const archived = Option.getOrUndefined(input.archive)
-    const why = Option.getOrUndefined(input.reason)
-
+    const patch = {
+      ...inFolder(input.folder),
+      archived: Option.getOrUndefined(input.archive),
+      addTags: input.tag.length > 0 ? input.tag : undefined,
+      removeTags: input.untag.length > 0 ? input.untag : undefined,
+      reason: Option.getOrUndefined(input.reason)
+    }
     if (Option.isSome(input.title) || Option.isSome(input.note)) {
       if (input.ids.length > 1) return yield* fail("--title and --note change one item at a time.")
-      const id = input.ids[0]!
-      let tags: Array<string> | undefined
-      if (input.tag.length > 0 || input.untag.length > 0) {
-        const item = yield* aruvi.call((client) => client.items.get({ params: { id } }))
-        const mine = item.tags.filter((tag) => tag.addedBy === "person").map((tag) => tag.name)
-        tags = [...new Set([...mine, ...input.tag])].filter((tag) => !input.untag.includes(tag))
-      }
       const saved = yield* aruvi.call((client) =>
         client.items.update({
-          params: { id },
-          payload: { title: Option.getOrUndefined(input.title), note: Option.getOrUndefined(input.note), ...inFolder(folderId), archived, tags, reason: why }
+          params: { id: input.ids[0]! },
+          payload: { ...patch, title: Option.getOrUndefined(input.title), note: Option.getOrUndefined(input.note) }
         }))
       return yield* print(saved, (s) => s.change.summary)
     }
-
-    if (input.tag.length === 0 && input.untag.length === 0 && folderId === undefined && archived === undefined) {
+    if (Option.isNone(input.folder) && patch.archived === undefined && patch.addTags === undefined && patch.removeTags === undefined) {
       return yield* fail("Nothing to change. See `aruvi edit --help`.")
     }
-    const change = yield* aruvi.call((client) =>
-      client.items.bulk({
-        payload: {
-          ids: input.ids,
-          ...inFolder(folderId),
-          archived,
-          addTags: input.tag.length > 0 ? input.tag : undefined,
-          removeTags: input.untag.length > 0 ? input.untag : undefined,
-          reason: why
-        }
-      }))
+    const change = yield* aruvi.call((client) => client.items.bulk({ payload: { ...patch, ids: input.ids } }))
     yield* print(change, (c) => c.summary)
   })
 ).pipe(
@@ -196,7 +170,7 @@ const edit = Command.make(
 const trash = Command.make(
   "trash",
   { ids, reason },
-  Effect.fn(function*({ ids, reason }) {
+  Effect.fn("aruvi.trash")(function*({ ids, reason }) {
     const change = yield* (yield* Aruvi).call((client) => client.items.trash({ payload: { ids, reason: Option.getOrUndefined(reason) } }))
     yield* print(change, (c) => c.summary)
   })
@@ -205,7 +179,7 @@ const trash = Command.make(
 const restore = Command.make(
   "restore",
   { ids, reason },
-  Effect.fn(function*({ ids, reason }) {
+  Effect.fn("aruvi.restore")(function*({ ids, reason }) {
     const change = yield* (yield* Aruvi).call((client) => client.items.restore({ payload: { ids, reason: Option.getOrUndefined(reason) } }))
     yield* print(change, (c) => c.summary)
   })
@@ -214,7 +188,7 @@ const restore = Command.make(
 const deleteForever = Command.make(
   "delete",
   { ids, yes, reason },
-  Effect.fn(function*({ ids, reason, yes }) {
+  Effect.fn("aruvi.delete")(function*({ ids, reason, yes }) {
     const sure = yield* confirm(yes, `Delete ${ids.length === 1 ? "this item" : `${ids.length} items`} for good?`)
     if (!sure) return yield* print({ deleted: false }, () => "Nothing was deleted.")
     const change = yield* (yield* Aruvi).call((client) => client.items.deleteForever({ payload: { ids, reason: Option.getOrUndefined(reason) } }))
@@ -225,7 +199,7 @@ const deleteForever = Command.make(
 const emptyTrash = Command.make(
   "empty-trash",
   { yes },
-  Effect.fn(function*({ yes }) {
+  Effect.fn("aruvi.emptyTrash")(function*({ yes }) {
     const sure = yield* confirm(yes, "Empty the trash? This can't be undone.")
     if (!sure) return yield* print({ deleted: false }, () => "The trash is as it was.")
     const change = yield* (yield* Aruvi).call((client) => client.items.emptyTrash())
@@ -240,10 +214,9 @@ const context = Command.make(
     folder: folder("Gather a folder"),
     maxTokens: Flag.Int("max-tokens").pipe(Flag.withDescription("Stop at about this many tokens"), Flag.withDefault(8000))
   },
-  Effect.fn(function*({ folder, maxTokens, query }) {
-    const folderId = yield* resolveFolderFlag(folder)
+  Effect.fn("aruvi.context")(function*({ folder, maxTokens, query }) {
     const pack = yield* (yield* Aruvi).call((client) =>
-      client.items.contextPack({ query: { q: query.join(" ") || undefined, folder: folderId ?? undefined, maxTokens } }))
+      client.items.contextPack({ query: { q: query.join(" ") || undefined, folder: Option.getOrUndefined(folder), maxTokens } }))
     yield* print(pack, (p) => p.markdown)
   })
 ).pipe(

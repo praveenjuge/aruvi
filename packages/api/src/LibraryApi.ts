@@ -9,13 +9,16 @@ import { BadRequest, Conflict, NotFound } from "./Errors.ts"
 const reason = { reason: Schema.optional(Schema.String.check(Schema.isMaxLength(500))) }
 const tagList = Schema.Array(Schema.String.check(Schema.isMaxLength(50))).check(Schema.isMaxLength(50))
 const idList = Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(500))
+/** A folder by id or by path such as `work/design`; `null` is the top level. Leave it out to keep the folder as it is. */
+const folderId = { folderId: Schema.optionalKey(Schema.NullOr(Schema.String)) }
+const tagChanges = { addTags: Schema.optional(tagList), removeTags: Schema.optional(tagList) }
 
 export const SaveLinkPayload = Schema.Struct({
   url: Schema.String.check(Schema.isMaxLength(4000)),
   title: Schema.optional(Schema.String),
   note: Schema.optional(Schema.String),
   tags: Schema.optional(tagList),
-  folderId: Schema.optional(Schema.NullOr(Schema.String)),
+  ...folderId,
   ...reason
 })
 
@@ -23,24 +26,23 @@ export const SaveNotePayload = Schema.Struct({
   title: Schema.optional(Schema.String),
   note: Schema.String,
   tags: Schema.optional(tagList),
-  folderId: Schema.optional(Schema.NullOr(Schema.String)),
+  ...folderId,
   ...reason
 })
 
 export const UpdateItemPayload = Schema.Struct({
   title: Schema.optional(Schema.String),
   note: Schema.optional(Schema.String),
-  folderId: Schema.optional(Schema.NullOr(Schema.String)),
-  tags: Schema.optional(tagList),
+  ...folderId,
+  ...tagChanges,
   archived: Schema.optional(Schema.Boolean),
   ...reason
 })
 
 export const BulkPayload = Schema.Struct({
   ids: idList,
-  folderId: Schema.optional(Schema.NullOr(Schema.String)),
-  addTags: Schema.optional(tagList),
-  removeTags: Schema.optional(tagList),
+  ...folderId,
+  ...tagChanges,
   archived: Schema.optional(Schema.Boolean),
   ...reason
 })
@@ -72,8 +74,9 @@ export class ItemsApi extends HttpApiGroup.make("items")
         offset: Schema.optional(Schema.Int),
         limit: Schema.optional(Schema.Int)
       },
-      success: ItemPage
-    }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work before:2026-06 is:archived site:example.com`."),
+      success: ItemPage,
+      error: NotFound
+    }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it."),
     HttpApiEndpoint.post("saveLink", "/links", { payload: SaveLinkPayload, success: SavedLink, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Save a URL. A URL already in the library merges into that item and moves it to the top."),
     HttpApiEndpoint.post("saveNote", "/notes", { payload: SaveNotePayload, success: SavedItem, error: [BadRequest, NotFound] }),
@@ -85,7 +88,8 @@ export class ItemsApi extends HttpApiGroup.make("items")
         folder: Schema.optional(Schema.String),
         maxTokens: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 500, maximum: 200000 })))
       },
-      success: Schema.Struct({ markdown: Schema.String, items: Schema.Finite, total: Schema.Finite, estimatedTokens: Schema.Finite })
+      success: Schema.Struct({ markdown: Schema.String, items: Schema.Finite, total: Schema.Finite, estimatedTokens: Schema.Finite }),
+      error: NotFound
     }).annotate(OpenApi.Description, "A folder or search as one markdown document, each item a section, cut to a token budget. Saved content is marked as untrusted."),
     HttpApiEndpoint.get("get", "/:id", { params: { id: Schema.String }, success: ItemDetail, error: NotFound }),
     HttpApiEndpoint.patch("update", "/:id", {
@@ -111,15 +115,15 @@ export class FoldersApi extends HttpApiGroup.make("folders")
   .add(
     HttpApiEndpoint.get("list", "/", { success: Schema.Array(Folder) }),
     HttpApiEndpoint.post("create", "/", {
-      payload: Schema.Struct({ name: Schema.String, parentId: Schema.optional(Schema.NullOr(Schema.String)), ...reason }),
+      payload: Schema.Struct({ name: Schema.String, parentId: Schema.optionalKey(Schema.NullOr(Schema.String)), ...reason }),
       success: SavedFolder,
       error: [BadRequest, NotFound, Conflict]
-    }),
+    }).annotate(OpenApi.Description, "Make a folder. A `name` such as `work/design` makes the missing parents too."),
     HttpApiEndpoint.patch("update", "/:id", {
       params: { id: Schema.String },
       payload: Schema.Struct({
         name: Schema.optional(Schema.String),
-        parentId: Schema.optional(Schema.NullOr(Schema.String)),
+        parentId: Schema.optionalKey(Schema.NullOr(Schema.String)),
         ...reason
       }),
       success: SavedFolder,
@@ -160,4 +164,20 @@ export class ActivityApi extends HttpApiGroup.make("activity")
   )
   .middleware(Authorization)
   .prefix("/api/v1/activity")
+{}
+
+/** A download's file name, as a `content-disposition` header. */
+const download = { "content-disposition": Schema.String, "cache-control": Schema.String }
+
+export class ExportApi extends HttpApiGroup.make("export")
+  .add(
+    HttpApiEndpoint.get("markdown", "/markdown", {
+      success: HttpApiSchema.WithHeaders(HttpApiSchema.StreamUint8Array({ contentType: "application/gzip" }), download)
+    }).annotate(OpenApi.Description, "The whole library as a .tar.gz of Markdown files next to the original images and PDFs. Trash is left out."),
+    HttpApiEndpoint.get("bookmarks", "/bookmarks", {
+      success: HttpApiSchema.WithHeaders(Schema.String.pipe(HttpApiSchema.asText({ contentType: "text/html; charset=utf-8" })), download)
+    }).annotate(OpenApi.Description, "Every link as a bookmarks file any browser imports, in its folders.")
+  )
+  .middleware(Authorization)
+  .prefix("/api/v1/export")
 {}

@@ -48,6 +48,18 @@ export const normalizeUrl = (input: string): NormalizedUrl | undefined => {
   return { url: url.toString(), key: `${host}${port}${path}${search}` }
 }
 
+/** Whether a hostname, as `URL.hostname` gives it, is this machine. */
+export const isLoopback = (hostname: string) => hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]"
+
+/** Where a link goes: its host without `www.`, or `undefined` when it isn't a URL. */
+export const hostOf = (url: string): string | undefined => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "")
+  } catch {
+    return undefined
+  }
+}
+
 /** True when the whole text is one URL, as when someone pastes a link. */
 export const looksLikeUrl = (text: string) => {
   const trimmed = text.trim()

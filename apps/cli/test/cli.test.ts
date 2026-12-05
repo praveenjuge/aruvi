@@ -110,6 +110,13 @@ describe("aruvi", () => {
       // Tags alone go through the bulk endpoint, which must leave the folder alone too.
       yield* aruvi("edit", short, "--tag", "more")
       expect((yield* json("get", short)).folderId).toBe(saved.item.folderId)
+
+      const bookmarks = NodePath.join(app.dataDir, "bookmarks.html")
+      expect(yield* aruvi("export", "bookmarks", "-o", bookmarks)).toBe(`Saved your library to ${bookmarks}`)
+      expect(NodeFs.readFileSync(bookmarks, "utf8")).toContain('<DT><H3>design</H3>')
+      const archive = NodePath.join(app.dataDir, "library.tar.gz")
+      yield* aruvi("export", "markdown", "-o", archive)
+      expect([...NodeFs.readFileSync(archive).subarray(0, 2)]).toEqual([0x1f, 0x8b])
     }))
 
   it.effect("won't delete for good without --yes when nobody can answer", () =>

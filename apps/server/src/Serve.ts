@@ -9,7 +9,7 @@ const Startup = Layer.effectDiscard(Effect.gen(function*() {
   const config = yield* AppConfig
   const vectors = yield* VectorSupport
   yield* Effect.logInfo("Aruvi is starting").pipe(Effect.annotateLogs({
-    version: process.env.ARUVI_VERSION ?? "dev",
+    version: config.version,
     dataDir: config.dataDir,
     publicUrl: config.publicUrl,
     storage: config.s3 === undefined ? "disk" : "s3",

@@ -55,6 +55,8 @@ export type Item = typeof Item.Type
 /** One item with its extracted text, for the reader view and agents. */
 export const ItemDetail = Schema.Struct({
   ...Item.fields,
+  /** The item's folder as a path such as `work/design`, or `null` at the top level. */
+  folderPath: Schema.NullOr(Schema.String),
   content: Schema.NullOr(Schema.String)
 })
 export type ItemDetail = typeof ItemDetail.Type
@@ -74,6 +76,46 @@ export const Folder = Schema.Struct({
   createdAt: Schema.Finite
 })
 export type Folder = typeof Folder.Type
+
+/** What a folder path needs from a folder. */
+export interface FolderNode {
+  readonly id: string
+  readonly name: string
+  readonly parentId: string | null
+}
+
+/** Each folder's names from the top level down, such as `["work", "design"]`. */
+export const folderPaths = (folders: ReadonlyArray<FolderNode>): ReadonlyMap<string, ReadonlyArray<string>> => {
+  const byId = new Map(folders.map((folder) => [folder.id, folder]))
+  const paths = new Map<string, ReadonlyArray<string>>()
+  const pathOf = (folder: FolderNode, seen: Set<string>): ReadonlyArray<string> => {
+    const known = paths.get(folder.id)
+    if (known !== undefined) return known
+    seen.add(folder.id)
+    const parent = folder.parentId === null || seen.has(folder.parentId) ? undefined : byId.get(folder.parentId)
+    const path = [...(parent === undefined ? [] : pathOf(parent, seen)), folder.name]
+    paths.set(folder.id, path)
+    return path
+  }
+  for (const folder of folders) pathOf(folder, new Set())
+  return paths
+}
+
+/** Splits a folder path such as `work/design` into its names. */
+export const splitFolderPath = (path: string) => path.split("/").map((name) => name.trim()).filter((name) => name !== "")
+
+/**
+ * Finds a folder by its path, such as `work/design`. An exact match wins;
+ * otherwise a match that ignores case, when only one folder fits.
+ */
+export const findFolderByPath = (folders: ReadonlyArray<FolderNode>, path: string): string | undefined => {
+  const wanted = splitFolderPath(path).join("/")
+  const paths = [...folderPaths(folders)].map(([id, names]) => [id, names.join("/")] as const)
+  const exact = paths.find(([, candidate]) => candidate === wanted)
+  if (exact !== undefined) return exact[0]
+  const loose = paths.filter(([, candidate]) => candidate.toLowerCase() === wanted.toLowerCase())
+  return loose.length === 1 ? loose[0]![0] : undefined
+}
 
 export const TagSummary = Schema.Struct({
   name: Schema.String,

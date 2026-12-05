@@ -1,4 +1,5 @@
 import type { ActivityEntry, Folder, Item, ItemDetail, TagSummary } from "@aruvi/api/domain/Item"
+import { hostOf } from "@aruvi/api/urls"
 import { DateTime } from "effect"
 
 /** The last 8 characters of an id. Commands take these in place of full ids. */
@@ -8,47 +9,23 @@ const day = (millis: number) => DateTime.formatIsoDate(DateTime.makeUnsafe(milli
 
 const fit = (text: string, width: number) => text.length > width ? `${text.slice(0, width - 1)}…` : text.padEnd(width)
 
-const where = (item: Item) => {
-  if (item.url === null) return item.type
-  try {
-    return new URL(item.url).hostname.replace(/^www\./, "")
-  } catch {
-    return item.url
-  }
-}
+const where = (item: Item) => item.url === null ? item.type : hostOf(item.url) ?? item.url
 
 const hashtags = (item: Item) => item.tags.map((tag) => `#${tag.name}`).join(" ")
-
-/** Folders by id, with each one's full path such as `work/design`. */
-export const folderPaths = (folders: ReadonlyArray<Folder>) => {
-  const byId = new Map(folders.map((folder) => [folder.id, folder]))
-  const paths = new Map<string, string>()
-  const pathOf = (folder: Folder, seen = new Set<string>()): string => {
-    const known = paths.get(folder.id)
-    if (known !== undefined) return known
-    const parent = folder.parentId === null || seen.has(folder.id) ? undefined : byId.get(folder.parentId)
-    seen.add(folder.id)
-    const path = parent === undefined ? folder.name : `${pathOf(parent, seen)}/${folder.name}`
-    paths.set(folder.id, path)
-    return path
-  }
-  for (const folder of folders) pathOf(folder)
-  return paths
-}
 
 /** One line per item: short id, title, site or type, tags. */
 export const itemLines = (items: ReadonlyArray<Item>) =>
   items.map((item) => [shortId(item.id), fit(item.title || item.url || "Untitled", 50), fit(where(item), 24), hashtags(item)].join("  ").trimEnd())
     .join("\n")
 
-export const itemDetail = (item: ItemDetail, folderPath: string | undefined) => {
+export const itemDetail = (item: ItemDetail) => {
   const person = item.tags.filter((tag) => tag.addedBy === "person").map((tag) => tag.name)
   const ai = item.tags.filter((tag) => tag.addedBy === "ai").map((tag) => tag.name)
   const facts = [
     shortId(item.id),
     item.type,
     `saved ${day(item.savedAt)}`,
-    folderPath === undefined ? undefined : `in ${folderPath}`,
+    item.folderPath === null ? undefined : `in ${item.folderPath}`,
     item.state === "active" ? undefined : item.state
   ].filter((fact) => fact !== undefined)
   const lines = [item.title || "Untitled"]

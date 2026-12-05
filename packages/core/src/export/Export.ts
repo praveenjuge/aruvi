@@ -2,7 +2,7 @@ import { Clock, Context, Effect, Layer, Option, Schema, Stream } from "effect"
 import { Tar } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 import { decodeRows } from "../Database.ts"
-import { ItemState, ItemType } from "@aruvi/api/domain/Item"
+import { folderPaths, ItemState, ItemType } from "@aruvi/api/domain/Item"
 import { FileStorage, StorageBackend } from "../files/FileStorage.ts"
 import { extensionFor } from "../files/FileTypes.ts"
 
@@ -134,26 +134,8 @@ export class Exporter extends Context.Service<Exporter, {
       const sql = yield* SqlClient.SqlClient
       const storage = yield* FileStorage
 
-      const folderPaths = (userId: string) =>
-        Effect.gen(function*() {
-          const rows = yield* sql`SELECT id, name, parent_id FROM folders WHERE user_id = ${userId}`.pipe(
-            Effect.flatMap(decodeFolderRows)
-          )
-          const byId = new Map(rows.map((row) => [row.id, row]))
-          const paths = new Map<string, ReadonlyArray<string>>()
-          const pathOf = (id: string, seen = new Set<string>()): ReadonlyArray<string> => {
-            const known = paths.get(id)
-            if (known !== undefined) return known
-            const folder = byId.get(id)
-            if (folder === undefined || seen.has(id)) return []
-            seen.add(id)
-            const path = [...(folder.parent_id === null ? [] : pathOf(folder.parent_id, seen)), folder.name]
-            paths.set(id, path)
-            return path
-          }
-          for (const row of rows) pathOf(row.id)
-          return { paths, rows }
-        }).pipe(Effect.orDie)
+      const folders = (userId: string) =>
+        sql`SELECT id, name, parent_id FROM folders WHERE user_id = ${userId}`.pipe(Effect.orDie, Effect.flatMap(decodeFolderRows))
 
       const page = (userId: string, afterSeq: number) =>
         sql`
@@ -171,7 +153,7 @@ export class Exporter extends Context.Service<Exporter, {
 
       const markdown = (userId: string) =>
         Effect.gen(function*() {
-          const { paths } = yield* folderPaths(userId)
+          const paths = folderPaths((yield* folders(userId)).map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id })))
           const exportedAt = yield* Clock.currentTimeMillis
           const root = "aruvi"
           const readme = Tar.file(
@@ -212,7 +194,7 @@ export class Exporter extends Context.Service<Exporter, {
             const body = markdownBody(row)
             entries.push(Tar.file(
               `${dir}/${markdownName}`,
-              `${frontmatter(row, folder === undefined ? null : folder.join(" / "), fileName)}${body === "" ? "" : `\n${body}\n`}`,
+              `${frontmatter(row, folder === undefined ? null : folder.join("/"), fileName)}${body === "" ? "" : `\n${body}\n`}`,
               { mtime: new Date(row.updated_at) }
             ))
             return entries
@@ -231,14 +213,14 @@ export class Exporter extends Context.Service<Exporter, {
 
       const bookmarks = (userId: string) =>
         Effect.gen(function*() {
-          const { rows: folders } = yield* folderPaths(userId)
+          const rows = yield* folders(userId)
           const links = yield* sql`
             SELECT i.url, i.title, i.folder_id, i.saved_at, i.note,
               (SELECT group_concat(t.name, ',') FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = i.id) AS tags
             FROM items i WHERE i.user_id = ${userId} AND i.state != 'trashed' AND i.url IS NOT NULL
             ORDER BY i.saved_at
           `.pipe(Effect.orDie, Effect.flatMap(decodeLinkRows))
-          const children = Map.groupBy(folders, (folder) => folder.parent_id)
+          const children = Map.groupBy(rows, (folder) => folder.parent_id)
           const linksIn = Map.groupBy(links, (link) => link.folder_id)
           const lines: Array<string> = []
           const indent = (depth: number) => "    ".repeat(depth)

@@ -1,3 +1,4 @@
+import { version } from "@aruvi/core/AppConfig"
 import { Config, Effect, Layer } from "effect"
 import { Command } from "effect/cli"
 import { HttpClient } from "effect/http"
@@ -5,18 +6,26 @@ import { accountCommands } from "./Account.ts"
 import { activityCommands } from "./Activity.ts"
 import { folders } from "./Folders.ts"
 import { itemCommands } from "./Items.ts"
-import { aruvi, print } from "./Root.ts"
-import { Aruvi, fail, Session } from "./Session.ts"
+import { aruvi, fail, print } from "./Root.ts"
+import { Aruvi, Session } from "./Session.ts"
 import { tags } from "./Tags.ts"
 
-const serve = Command.make("serve", {}, () =>
-  // Loaded only here, so client commands start without the server's code.
-  Effect.flatMap(Effect.promise(() => import("@aruvi/server/Serve")), (server) => server.serve)).pipe(
+const serve = Command.make(
+  "serve",
+  {},
+  Effect.fn("aruvi.serve")(function*() {
+    // Loaded only here, so client commands start without the server's code.
+    const server = yield* Effect.promise(() => import("@aruvi/server/Serve"))
+    return yield* server.serve
+  })
+).pipe(
     Command.withDescription("Run the Aruvi server. Set it up with environment variables such as PORT and ARUVI_DATA_DIR.")
   )
 
-const health = Command.make("health", {}, () =>
-  Effect.gen(function*() {
+const health = Command.make(
+  "health",
+  {},
+  Effect.fn("aruvi.health")(function*() {
     const port = yield* Config.Port("PORT").pipe(Config.withDefault(4100))
     const url = `http://localhost:${port}/health`
     const response = yield* HttpClient.get(url).pipe(
@@ -25,7 +34,8 @@ const health = Command.make("health", {}, () =>
     )
     if (response.status !== 200) return yield* fail(`Aruvi at ${url} is unhealthy (${response.status}).`)
     yield* print({ status: "ok" }, () => "Aruvi is healthy.")
-  })).pipe(
+  })
+).pipe(
     Command.withDescription("Check that `aruvi serve` on this machine answers, on PORT. Exits with 1 when it doesn't, so Docker can use it as a health check.")
   )
 
@@ -34,6 +44,4 @@ export const cli = aruvi.pipe(
   Command.provide(Aruvi.layer.pipe(Layer.provideMerge(Session.layer)))
 )
 
-export const version = process.env.ARUVI_VERSION ?? "dev"
-
-export const run = Command.run(cli, { version })
+export const run = Effect.flatMap(version, (version) => Command.run(cli, { version }))

@@ -1,4 +1,5 @@
 import type { Item } from "@aruvi/api/domain/Item"
+import { hostOf } from "@aruvi/api/urls"
 import type { Html } from "effect/ui/html"
 import { AppRoute } from "../routes.ts"
 import { strings } from "../strings.ts"
@@ -19,12 +20,7 @@ export const itemTitle = (item: Pick<Item, "title" | "url">) => item.title.trim(
 
 const siteOf = (item: Pick<Item, "siteName" | "url">) => {
   if (item.siteName) return item.siteName
-  if (item.url === null) return null
-  try {
-    return new URL(item.url).hostname.replace(/^www\./, "")
-  } catch {
-    return null
-  }
+  return item.url === null ? null : hostOf(item.url) ?? null
 }
 
 /** A note's text without a first line that only repeats its title. */

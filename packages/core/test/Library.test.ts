@@ -52,7 +52,7 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       const library = yield* Library
       const { item } = yield* library.saveNote(alice, { note: "# Groceries\nmilk" })
       expect(item.title).toBe("Groceries")
-      const rename = yield* library.updateItem(alice, item.id, { title: "Shopping", tags: ["home"] })
+      const rename = yield* library.updateItem(alice, item.id, { title: "Shopping", addTags: ["home"] })
       yield* library.updateItem(alice, item.id, { note: "milk, eggs" })
       yield* library.undo(alice, rename.change.activityId!)
       const after = yield* library.getItem("alice", item.id)
@@ -73,6 +73,20 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       yield* library.undo(alice, removed.activityId!)
       expect((yield* library.getItem("alice", item.id)).folderId).toBe(design.id)
       expect((yield* library.listFolders("alice")).find((f) => f.id === design.id)?.parentId).toBe(work.id)
+    }))
+
+  it.effect("makes a folder path with its missing parents in one change, and files by path", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      yield* library.createFolder(alice, { name: "Work" })
+      const made = yield* library.createFolder(alice, { name: "work/design/type" })
+      expect(made.change.summary).toBe("Created the folder “design/type”")
+      const { item } = yield* library.saveNote(alice, { note: "kerning", folderId: "Work/Design/Type" })
+      expect((yield* library.getItem("alice", item.id)).folderPath).toBe("Work/design/type")
+      yield* library.updateItems(alice, [item.id], { folderId: "/" })
+      expect((yield* library.getItem("alice", item.id)).folderPath).toBeNull()
+      yield* library.undo(alice, made.change.activityId!)
+      expect((yield* library.listFolders("alice")).map((f) => f.name)).toEqual(["Work"])
     }))
 
   it.effect("won't put a folder inside itself or next to a twin", () =>
@@ -181,6 +195,11 @@ describe("Library search", () => {
       expect(yield* titles("desi")).toEqual(["Design systems"])
       expect(yield* titles("tag:design")).toEqual(["Design systems"])
       expect(yield* titles("folder:work")).toEqual(["Design systems"])
+      expect(yield* titles("folder:work/specs")).toEqual(["Design systems"])
+      expect(yield* titles("folder:specs")).toEqual(["Design systems"])
+      expect(yield* titles("folder:garden/specs")).toEqual([])
+      expect((yield* library.search("alice", { query: "", folderId: "Work/Specs" })).total).toBe(1)
+      expect((yield* Effect.flip(library.search("alice", { query: "", folderId: "nowhere" }))).message).toBe("There's no folder called “nowhere”.")
       expect(yield* titles("type:note tomatoes")).toEqual(["Garden"])
       expect(yield* titles("is:archived")).toEqual(["Old design"])
       expect(yield* titles("before:2000")).toEqual([])

@@ -9,6 +9,8 @@ export interface SearchInput {
   readonly query: string
   /** Show only items filed directly in this folder. */
   readonly folderId?: string | null | undefined
+  /** The folders each `folder:` filter names. Items in them or their subfolders match. */
+  readonly folderRoots?: ReadonlyArray<ReadonlyArray<string>> | undefined
   /** Which items to look at when the query has no `is:` filter. Defaults to active. */
   readonly state?: "active" | "archived" | "trashed" | undefined
   readonly offset?: number | undefined
@@ -53,10 +55,10 @@ export const filterConditions = (
       WHERE it.item_id = i.id AND t.name = ${tag}
     )`)
   }
-  for (const folder of filters.folders) {
-    conditions.push(sql`i.folder_id IN (
+  for (const roots of input.folderRoots ?? []) {
+    conditions.push(roots.length === 0 ? sql`0` : sql`i.folder_id IN (
       WITH RECURSIVE tree(id) AS (
-        SELECT id FROM folders WHERE user_id = ${userId} AND name = ${folder} COLLATE NOCASE
+        SELECT id FROM folders WHERE user_id = ${userId} AND ${sql.in("id", roots)}
         UNION ALL SELECT f.id FROM folders f JOIN tree ON f.parent_id = tree.id
       ) SELECT id FROM tree
     )`)

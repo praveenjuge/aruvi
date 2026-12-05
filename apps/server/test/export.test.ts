@@ -64,7 +64,7 @@ describe("export and account deletion", () => {
     ])
     expect(await files.get("aruvi/அருவி பற்றி.md")!.text()).toContain("நீர்வீழ்ச்சி")
     const note = await files.get("aruvi/Recipes/South Indian/Dosa batter.md")!.text()
-    expect(note).toMatch(/^---\ntitle: "Dosa batter"\ntype: note\nfolder: "Recipes \/ South Indian"\ntags: \["food"\]\n/)
+    expect(note).toMatch(/^---\ntitle: "Dosa batter"\ntype: note\nfolder: "Recipes\/South Indian"\ntags: \["food"\]\n/)
     expect(note).toContain("Soak rice and urad dal overnight.")
     expect(await files.get("aruvi/tray (2).md")!.text()).toContain('file: "tray (2).png"')
     expect(new Uint8Array(await files.get("aruvi/tray (2).png")!.arrayBuffer())).toEqual(png)

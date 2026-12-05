@@ -3,7 +3,7 @@ import { decodeRows } from "@aruvi/core/Database"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { AgentTokens } from "./AgentTokens.ts"
-import { CLI_CLIENT_ID } from "./Auth.ts"
+import { CLI_CLIENT_ID } from "@aruvi/api/Authorization"
 
 const hostOf = (clientId: string, uri: string | null) => {
   for (const candidate of [clientId, uri]) {

@@ -1,21 +1,18 @@
 import { Api } from "@aruvi/api/Api"
-import { Clock, Config, Context, Effect, FileSystem, Layer, Path, Predicate, Schema } from "effect"
-import { CliError } from "effect/cli"
+import { CLI_CLIENT_ID } from "@aruvi/api/Authorization"
+import { Clock, Config, Context, Effect, FileSystem, Layer, Path, Predicate, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import * as NodeOs from "node:os"
+import { type AruviError, ConfigFileFailed, NotSignedIn, Refused, SignInRejected, Unreachable } from "./Errors.ts"
 
-/** The public client the server seeds for the device flow. */
-export const CLIENT_ID = "aruvi-cli"
+const Token = Schema.RedactedFromValue(Schema.String)
 
-/** A failure the CLI prints as one plain line, with exit code 1. */
-export const fail = (message: string) => Effect.fail(new CliError.UserError({ cause: message, userMessage: message }))
-
-/** What `aruvi login` saves: one instance and its tokens. */
+/** What `aruvi login` saves: one instance and its tokens, kept out of logs and errors. */
 export const SignIn = Schema.Struct({
   url: Schema.String,
-  accessToken: Schema.String,
-  refreshToken: Schema.NullOr(Schema.String),
+  accessToken: Token,
+  refreshToken: Schema.NullOr(Token),
   /** When the access token runs out, in milliseconds since the epoch. */
   expiresAt: Schema.Finite
 })
@@ -27,6 +24,7 @@ const TokenResponse = Schema.Struct({
   expires_in: Schema.optional(Schema.Finite)
 })
 export const OAuthError = Schema.Struct({ error: Schema.String, error_description: Schema.optional(Schema.String) })
+export const isOAuthError = Schema.is(OAuthError)
 
 /** Where the sign-in is kept: `$XDG_CONFIG_HOME/aruvi/config.json`, else `~/.config/aruvi/config.json`. */
 export class ConfigFile extends Context.Service<ConfigFile, { readonly path: string }>()("aruvi/cli/ConfigFile") {
@@ -49,39 +47,42 @@ export const postForm = Effect.fnUntraced(function*<A>(
 ) {
   const http = yield* HttpClient.HttpClient
   const response = yield* http.execute(HttpClientRequest.post(url + path).pipe(HttpClientRequest.bodyUrlParams(fields))).pipe(
-    Effect.catchTag("HttpClientError", () => fail(`Couldn't reach ${url}. Is Aruvi running there?`))
+    Effect.mapError(() => new Unreachable({ url, reason: "offline" }))
   )
   // Aruvi only offers agent sign-in over HTTPS or on localhost.
-  if (response.status === 404) return yield* fail(`${url} doesn't let apps sign in. Aruvi needs HTTPS for that, or localhost.`)
+  if (response.status === 404) return yield* new Unreachable({ url, reason: "no-agents" })
   return yield* HttpClientResponse.schemaBodyJson(Schema.Union([answer, OAuthError]))(response).pipe(
-    Effect.catch(() => fail(`${url} didn't answer like an Aruvi server.`))
+    Effect.mapError(() => new Unreachable({ url, reason: "not-aruvi" }))
   )
 })
 
 export const requestTokens = (url: string, fields: Record<string, string>) =>
-  postForm(TokenResponse, url, "/api/auth/oauth2/token", { client_id: CLIENT_ID, ...fields })
+  postForm(TokenResponse, url, "/api/auth/oauth2/token", { client_id: CLI_CLIENT_ID, ...fields })
 
 /** Turns a token response into a sign-in to save. */
-export const toSignIn = (url: string, tokens: typeof TokenResponse.Type, previousRefresh: string | null = null) =>
+export const toSignIn = (url: string, tokens: typeof TokenResponse.Type, previousRefresh: Redacted.Redacted<string> | null = null) =>
   Effect.map(Clock.currentTimeMillis, (now): SignIn => ({
     url,
-    accessToken: tokens.access_token,
-    refreshToken: tokens.refresh_token ?? previousRefresh,
+    accessToken: Redacted.make(tokens.access_token),
+    refreshToken: tokens.refresh_token === undefined ? previousRefresh : Redacted.make(tokens.refresh_token),
     expiresAt: now + (tokens.expires_in ?? 3600) * 1000
   }))
 
-export const isOAuthError = (reply: object): reply is typeof OAuthError.Type => "error" in reply
-
-const decodeSignIn = Schema.decodeUnknownEffect(Schema.fromJsonString(SignIn))
+const SignInFile = Schema.fromJsonString(SignIn)
+const decodeSignIn = Schema.decodeUnknownEffect(SignInFile)
+const encodeSignIn = Schema.encodeEffect(SignInFile)
 
 /** The saved sign-in, with access tokens refreshed as they run out. */
 export class Session extends Context.Service<Session, {
-  readonly load: Effect.Effect<SignIn, CliError.UserError>
-  readonly save: (signIn: SignIn) => Effect.Effect<void, CliError.UserError>
+  readonly load: Effect.Effect<SignIn, NotSignedIn | ConfigFileFailed>
+  readonly save: (signIn: SignIn) => Effect.Effect<void, ConfigFileFailed>
   /** Forgets the sign-in. Succeeds with whether there was one. */
-  readonly clear: Effect.Effect<boolean, CliError.UserError>
+  readonly clear: Effect.Effect<boolean, ConfigFileFailed>
   /** The instance and an access token good for at least another minute. */
-  readonly current: Effect.Effect<{ readonly url: string; readonly accessToken: string }, CliError.UserError>
+  readonly current: Effect.Effect<
+    { readonly url: string; readonly accessToken: Redacted.Redacted<string> },
+    NotSignedIn | ConfigFileFailed | SignInRejected | Unreachable
+  >
 }>()("aruvi/cli/Session") {
   static readonly layer = Layer.effect(
     Session,
@@ -90,40 +91,38 @@ export class Session extends Context.Service<Session, {
       const path = yield* Path.Path
       const file = (yield* ConfigFile).path
       const http = yield* HttpClient.HttpClient
-      const unreadable = () => fail(`Couldn't read ${file}. Run \`aruvi login <url>\` to sign in again.`)
+      const failed = (action: "read" | "save" | "remove") => () => Effect.fail(new ConfigFileFailed({ path: file, action }))
 
       const load = fs.readFileString(file).pipe(
-        Effect.catchTag("PlatformError", (error) =>
-          error.reason._tag === "NotFound" ? fail("You're not signed in. Run `aruvi login <url>` first.") : unreadable()),
-        Effect.flatMap((text) => decodeSignIn(text).pipe(Effect.catchTag("SchemaError", unreadable)))
+        Effect.catchTag("PlatformError", (error): Effect.Effect<never, NotSignedIn | ConfigFileFailed> =>
+          error.reason._tag === "NotFound" ? Effect.fail(new NotSignedIn()) : failed("read")()),
+        Effect.flatMap((text) => decodeSignIn(text).pipe(Effect.catchTag("SchemaError", failed("read"))))
       )
 
+      // `mode` keeps the file readable only by its owner.
       const save = (signIn: SignIn) =>
         Effect.gen(function*() {
+          const text = yield* encodeSignIn(signIn).pipe(Effect.orDie)
           yield* fs.makeDirectory(path.dirname(file), { recursive: true, mode: 0o700 })
-          yield* fs.writeFileString(file, JSON.stringify(signIn, null, 2) + "\n", { mode: 0o600 })
-          // `mode` only applies when the file is created, so tighten an older file too.
-          yield* fs.chmod(file, 0o600)
-        }).pipe(Effect.catchTag("PlatformError", () => fail(`Couldn't save your sign-in to ${file}.`)))
+          yield* fs.writeFileString(file, text + "\n", { mode: 0o600 })
+        }).pipe(Effect.catchTag("PlatformError", failed("save")))
 
       const clear = fs.remove(file).pipe(
         Effect.as(true),
-        Effect.catchTag("PlatformError", (error) => error.reason._tag === "NotFound" ? Effect.succeed(false) : fail(`Couldn't remove ${file}.`))
+        Effect.catchTag("PlatformError", (error) => error.reason._tag === "NotFound" ? Effect.succeed(false) : failed("remove")())
       )
-
-      const expired = () => fail("Your sign-in has run out. Run `aruvi login` to sign in again.")
 
       const current = Effect.gen(function*() {
         const signIn = yield* load
         const now = yield* Clock.currentTimeMillis
         if (signIn.expiresAt - 60_000 > now) return signIn
-        if (signIn.refreshToken === null) return yield* expired()
+        if (signIn.refreshToken === null) return yield* new SignInRejected({ reason: "expired" })
         const reply = yield* requestTokens(signIn.url, {
           grant_type: "refresh_token",
-          refresh_token: signIn.refreshToken,
+          refresh_token: Redacted.value(signIn.refreshToken),
           resource: `${signIn.url}/api/v1`
         })
-        if (isOAuthError(reply)) return yield* expired()
+        if (isOAuthError(reply)) return yield* new SignInRejected({ reason: "expired" })
         const fresh = yield* toSignIn(signIn.url, reply, signIn.refreshToken)
         yield* save(fresh)
         return fresh
@@ -134,15 +133,20 @@ export class Session extends Context.Service<Session, {
   )
 }
 
-const makeClient = (httpClient: HttpClient.HttpClient.With<HttpClientError.HttpClientError | CliError.UserError>) => HttpApiClient.makeWith(Api, { httpClient })
+const isAruviError = (error: unknown): error is AruviError =>
+  error instanceof NotSignedIn || error instanceof ConfigFileFailed || error instanceof SignInRejected ||
+  error instanceof Unreachable || error instanceof Refused
+
+const makeClient = (
+  httpClient: HttpClient.HttpClient.With<HttpClientError.HttpClientError | NotSignedIn | ConfigFileFailed | SignInRejected | Unreachable>
+) =>
+  HttpApiClient.makeWith(Api, { httpClient })
 export type ApiClient = Effect.Success<ReturnType<typeof makeClient>>
 
 /** The typed REST client, signed in as the saved user. */
 export class Aruvi extends Context.Service<Aruvi, {
-  /** Calls the API and turns any failure into a message for the person at the terminal. */
-  readonly call: <A, E>(f: (client: ApiClient) => Effect.Effect<A, E>) => Effect.Effect<A, CliError.UserError>
-  /** A signed-in GET outside the typed API, such as an export download. */
-  readonly get: (path: string) => Effect.Effect<HttpClientResponse.HttpClientResponse, CliError.UserError>
+  /** Calls the API, explaining any failure in a way the person at the terminal can act on. */
+  readonly call: <A, E>(f: (client: ApiClient) => Effect.Effect<A, E>) => Effect.Effect<A, AruviError>
 }>()("aruvi/cli/Aruvi") {
   static readonly layer = Layer.effect(
     Aruvi,
@@ -155,26 +159,18 @@ export class Aruvi extends Context.Service<Aruvi, {
       )
       const client = yield* makeClient(http)
 
-      const explain = (error: unknown) =>
+      const explain = (error: unknown): Effect.Effect<never, AruviError> =>
         Effect.flatMap(session.load, ({ url }) => {
-          if (error instanceof CliError.UserError) return Effect.fail(error)
-          if (Predicate.isTagged(error, "Unauthorized")) return fail("Aruvi didn't accept your sign-in. Run `aruvi login` to sign in again.")
-          if (Predicate.isTagged(error, "HttpClientError")) return fail(`Couldn't reach ${url}. Is Aruvi running there?`)
-          if (Predicate.isTagged(error, "SchemaError")) {
-            return fail(`${url} answered in a way this CLI doesn't understand. Is it the same version as the CLI?`)
-          }
-          if (Predicate.hasProperty(error, "message") && Predicate.isString(error.message)) return fail(error.message)
-          return fail("Something went wrong.")
+          // Errors from the session already say what to do.
+          if (isAruviError(error)) return Effect.fail(error)
+          if (Predicate.isTagged(error, "Unauthorized")) return Effect.fail(new SignInRejected({ reason: "rejected" }))
+          if (Predicate.isTagged(error, "HttpClientError")) return Effect.fail(new Unreachable({ url, reason: "offline" }))
+          if (Predicate.isTagged(error, "SchemaError")) return Effect.fail(new Unreachable({ url, reason: "other-version" }))
+          if (Predicate.hasProperty(error, "message") && Predicate.isString(error.message)) return Effect.fail(new Refused({ reason: error.message }))
+          return Effect.die(error)
         })
 
-      return Aruvi.of({
-        call: (f) => Effect.catch(f(client), explain),
-        get: (path) =>
-          http.get(path).pipe(
-            Effect.flatMap(HttpClientResponse.filterStatusOk),
-            Effect.catch(explain)
-          )
-      })
+      return Aruvi.of({ call: (f) => Effect.catch(f(client), explain) })
     })
   )
 }

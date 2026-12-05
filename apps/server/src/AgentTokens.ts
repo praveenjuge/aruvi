@@ -5,6 +5,7 @@ import { Clock, Context, Effect, Layer, Ref, Schema } from "effect"
 import { SecureRandom, Signature } from "effect/crypto"
 import { Jwks, Jwt } from "effect/jose"
 import { SqlClient } from "effect/sql"
+import { isLoopback } from "@aruvi/api/urls"
 import { Auth } from "./Auth.ts"
 import { clientIpHeader } from "./http/AuthRoutes.ts"
 
@@ -61,8 +62,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
       const apiResource = `${config.publicUrl}/api/v1`
       const metadataUrl = `${config.publicUrl}/.well-known/oauth-protected-resource/mcp`
       const url = new URL(config.publicUrl)
-      const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-      const enabled = url.protocol === "https:" || loopback
+      const enabled = url.protocol === "https:" || isLoopback(url.hostname)
 
       // The signing keys are created on first use, so an empty set is normal on a new install.
       const loadKeys = Effect.promise(async () => {

@@ -1,36 +1,40 @@
 ---
 title: Aruvi
 description: A self-hosted bookmarking app where you and your AI agents share one library.
+mode: custom
 ---
 
-Aruvi (அருவி, "waterfall") keeps the links, notes, images and PDFs you save, and lets your AI agents search, read, save and organize the same library. You use a fast web app. Agents such as Claude Code use a built-in MCP server and a REST API, signing in with OAuth, and the `aruvi` command does it all from a terminal.
+<div className="home">
 
-It runs as one program with one SQLite file. There's nothing else to set up, and it never phones home.
+# Self-hosted bookmarks for you and your AI agents
 
-![The library in a grid, with folders and tags in the sidebar](/screenshots/library.png)
+[Install Aruvi](/install) [GitHub](https://github.com/praveenjuge/aruvi)
 
-## What you get
+![The Aruvi library](/screenshots/library.png)
 
-- **Save anything quickly.** Paste a link anywhere, drop in images and PDFs, or write a note. Aruvi reads each page and keeps its clean text.
-- **Find it again.** Search every word you saved, with filters like `tag:design type:pdf before:2026-06`. With AI on, search also finds things by meaning.
-- **Organize your way.** Nested folders and tags. Tags added by AI are marked, so you can keep or drop them.
-- **Share it with your agents.** Agents work in the same library as you. Every change they make shows in your activity log with a reason, and you can undo any of it.
-- **Keep it yours.** Export everything as Markdown with the original files, or as a bookmarks file. Delete your account and it's gone.
+![The Aruvi library in dark mode](/screenshots/library-dark.png)
+
+<CardGroup cols={4}>
+  <Card title="Web app" href="/using" icon="layout-grid">
+    Save links, notes, images and PDFs. Find any word again.
+  </Card>
+  <Card title="MCP server" href="/agents" icon="bot">
+    Agents sign in through your browser. No keys to copy.
+  </Card>
+  <Card title="REST API" href="/api" icon="code">
+    Everything the web app does, over HTTP.
+  </Card>
+  <Card title="CLI" href="/cli" icon="terminal">
+    Save, search and organize from your terminal.
+  </Card>
+</CardGroup>
 
 ## Try it
-
-Download the binary for your system from the [latest release](https://github.com/praveenjuge/aruvi/releases/latest) and start the server:
-
-```bash
-./aruvi-darwin-arm64 serve
-```
-
-Open http://localhost:4100 and create the first account. It becomes the admin.
-
-Or run the Docker image:
 
 ```bash
 docker run -d -p 4100:4100 -v aruvi-data:/data ghcr.io/praveenjuge/aruvi:latest
 ```
 
-Next, read [Install](/install) to run it for real, then [HTTPS](/https) so your agents can connect.
+Open `localhost:4100` and sign up. The first account is yours to run. More in [Install](/install).
+
+</div>

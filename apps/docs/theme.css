@@ -1,0 +1,65 @@
+/* The landing page, content/index.mdx. It stays plain Markdown so its agent copy reads cleanly. */
+
+.home {
+  max-width: 64rem;
+  margin-inline: auto;
+  padding: 3rem 0 6rem;
+}
+
+.home h1 {
+  max-width: 48rem;
+  margin: 0 auto;
+  text-align: center;
+  font-size: clamp(2.25rem, 6vw, 3.5rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.home h1 + p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+
+.home h1 + p a {
+  padding: 0.625rem 1.25rem;
+  border: 1px solid var(--blume-border);
+  border-radius: var(--blume-radius);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.home h1 + p a:first-child {
+  border-color: transparent;
+  background: var(--blume-action);
+  color: var(--blume-action-foreground);
+}
+
+.home h1 + p a:hover {
+  opacity: 0.85;
+}
+
+.home img {
+  width: 100%;
+  margin-top: 3rem;
+  border: 1px solid var(--blume-border);
+  border-radius: var(--blume-radius);
+}
+
+/* Show the screenshot that matches the color mode. */
+.home img[src$="library-dark.png"],
+:root[data-theme="dark"] .home img[src$="library.png"] {
+  display: none;
+}
+
+:root[data-theme="dark"] .home img[src$="library-dark.png"] {
+  display: block;
+}
+
+.home h2 {
+  margin-top: 4rem;
+  border: 0;
+}

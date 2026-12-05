@@ -41,8 +41,10 @@ step "bun install" bun install --frozen-lockfile
 
 # Chromium for `bun run test:e2e`. Both commands are no-ops once installed;
 # install-deps only runs apt when Chromium's shared libraries are missing.
+# The e2e suite and scripts/ only launch headless, so the headless shell is
+# enough; the full Chrome would add about 200 MB to download and 400 MB to keep.
 install_chromium() {
-  (cd e2e && bunx playwright install chromium)
+  (cd e2e && bunx playwright install --only-shell chromium)
   local chrome
   chrome=$(find "$HOME/.cache/ms-playwright" -path '*chromium*' -name 'chrome-headless-shell' -type f | head -n 1)
   if [ -z "$chrome" ] || ldd "$chrome" | grep -q 'not found'; then

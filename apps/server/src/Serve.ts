@@ -1,6 +1,6 @@
 import { BunHttpServer } from "@effect/platform-bun"
 import { AppConfig } from "@aruvi/core/AppConfig"
-import { Effect, Layer } from "effect"
+import { Config, Effect, Layer, Logger, References } from "effect"
 import { HttpRouter } from "effect/http"
 import { Routes, Services } from "./App.ts"
 
@@ -29,9 +29,24 @@ const HttpServer = Layer.unwrap(Effect.gen(function*() {
   return HttpRouter.serve(Routes).pipe(Layer.provide(BunHttpServer.layer({ port: config.port, hostname })))
 }))
 
+/**
+ * Readable logs by default, or one JSON object per line with
+ * `ARUVI_LOG_FORMAT=json` for log collectors. `ARUVI_LOG_LEVEL` hides quieter
+ * entries.
+ */
+const Logging = Layer.unwrap(Effect.gen(function*() {
+  const format = yield* Config.Literals(["pretty", "json"], "ARUVI_LOG_FORMAT").pipe(Config.withDefault("pretty"))
+  const level = yield* Config.LogLevel("ARUVI_LOG_LEVEL").pipe(Config.withDefault("Info"))
+  return Layer.mergeAll(
+    Logger.layer([format === "json" ? Logger.consoleJson : Logger.defaultLogger]),
+    Layer.succeed(References.MinimumLogLevel, level)
+  )
+}))
+
 const Main = Layer.mergeAll(Startup, HttpServer).pipe(
   Layer.provide(Services),
-  Layer.provide(AppConfig.layer)
+  Layer.provide(AppConfig.layer),
+  Layer.provide(Logging)
 )
 
 /** Runs the server until the process is stopped. `aruvi serve` loads this lazily. */

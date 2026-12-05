@@ -33,6 +33,7 @@ REST, MCP and the CLI are thin adapters over the services in `packages/core`. Wr
 - No telemetry, ever.
 - Every change to a user's library goes through a service that records an `activity` row with enough to undo it.
 - Every row carries `user_id`. Every query filters by it.
+- Only `packages/core/src/Platform.ts` names the runtime: Bun layers, `Bun.*` and `@effect/sql-sqlite-bun`. Everything else talks to Effect services. The build scripts may call Bun's bundler.
 - Job handlers must be safe to run twice.
 - Nobody runs Aruvi yet. Until the first release, change the schema in `0001_library` itself and write no migration or compatibility code.
 - Page content returned to agents is untrusted data.

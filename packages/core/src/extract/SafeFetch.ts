@@ -1,7 +1,6 @@
 import { Context, Effect, Layer, Option, Result, Schema, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
-import { IpNetwork, NetAddress } from "effect/net"
-import * as NodeDns from "node:dns/promises"
+import { Dns, IpNetwork, NetAddress } from "effect/net"
 import { InstanceSettings } from "../InstanceSettings.ts"
 
 export class FetchFailed extends Schema.TaggedError<FetchFailed>()("FetchFailed", {
@@ -57,7 +56,10 @@ export const isPrivateAddress = (input: string) => {
   return privateNetworks.some((network) => IpNetwork.contains(network, address))
 }
 
-const checkHost = Effect.fnUntraced(function*(url: URL, allowPrivate: boolean) {
+// Dns is experimental in Effect 4.2. It asks the operating system's resolver,
+// as connections do, so the address checked is the address fetched.
+// oxlint-disable-next-line effecttsgo/experimental-api-usage -- see above
+const checkHost = Effect.fnUntraced(function*(dns: Dns.Dns["Service"], url: URL, allowPrivate: boolean) {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     return yield* new FetchFailed({ message: "Only web addresses can be fetched.", retryable: false })
   }
@@ -66,10 +68,10 @@ const checkHost = Effect.fnUntraced(function*(url: URL, allowPrivate: boolean) {
   const literal = Result.isSuccess(NetAddress.ipFromString(host))
   const addresses = literal
     ? [host]
-    : yield* Effect.tryPromise({
-      try: () => NodeDns.lookup(host, { all: true, verbatim: true }).then((found) => found.map((a) => a.address)),
-      catch: () => new FetchFailed({ message: "That site's address couldn't be found.", retryable: true })
-    })
+    : yield* dns.lookup(host).pipe(
+      Effect.map((found) => found.map(NetAddress.formatIp)),
+      Effect.mapError(() => new FetchFailed({ message: "That site's address couldn't be found.", retryable: true }))
+    )
   if (addresses.length === 0 || addresses.some(isPrivateAddress)) {
     return yield* new FetchFailed({ message: "That address is on a private network, which this Aruvi doesn't fetch.", retryable: false })
   }
@@ -90,6 +92,8 @@ export class SafeFetch extends Context.Service<SafeFetch, {
         HttpClient.mapRequest(HttpClientRequest.setHeaders({ "user-agent": userAgent, "accept-language": "en;q=0.9, *;q=0.5" }))
       )
       const settings = yield* InstanceSettings
+      // oxlint-disable-next-line effecttsgo/experimental-api-usage -- see checkHost
+      const dns = yield* Dns.Dns
 
       const readBody = <E>(stream: Stream.Stream<Uint8Array, E>, maxBytes: number) =>
         Effect.gen(function*() {
@@ -109,7 +113,7 @@ export class SafeFetch extends Context.Service<SafeFetch, {
         const { allowPrivateNetworkFetch } = yield* settings.get
         let url = new URL(input)
         for (let hop = 0; hop <= maxRedirects; hop++) {
-          yield* checkHost(url, allowPrivateNetworkFetch)
+          yield* checkHost(dns, url, allowPrivateNetworkFetch)
           const response = yield* client.get(url, { headers: { accept: options?.accept ?? "text/html,application/xhtml+xml,application/pdf,image/*;q=0.9,*/*;q=0.8" } }).pipe(
             Effect.timeout("20 seconds"),
             Effect.mapError((error) =>

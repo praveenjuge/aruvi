@@ -6,7 +6,6 @@
     "@aruvi/api": "workspace:*",
     "@aruvi/core": "workspace:*",
     "@aruvi/server": "workspace:*",
-    "@effect/platform-bun": "4.2.0",
     "effect": "4.2.0"
   }
 }

@@ -1,5 +1,6 @@
-import { Context, Effect, FileSystem, Layer, Path, Redacted, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Path, Schema, Stream } from "effect"
 import { AppConfig } from "../AppConfig.ts"
+import { S3 } from "./S3.ts"
 
 export class StorageError extends Schema.TaggedError<StorageError>()("StorageError", {
   message: Schema.String,
@@ -16,8 +17,8 @@ export const StorageBackend = Schema.Literals(["disk", "s3"])
 export class FileStorage extends Context.Service<FileStorage, {
   readonly backend: "disk" | "s3"
   readonly put: (key: string, bytes: Uint8Array, mimeType: string) => Effect.Effect<void, StorageError>
-  /** The file's bytes as a Blob, read lazily. */
-  readonly get: (key: string, backend: "disk" | "s3") => Effect.Effect<Blob, StorageError>
+  /** The file's bytes, read as the stream is consumed. Fails first if the file is missing. */
+  readonly get: (key: string, backend: "disk" | "s3") => Effect.Effect<Stream.Stream<Uint8Array, StorageError>, StorageError>
   readonly remove: (key: string, backend: "disk" | "s3") => Effect.Effect<void>
 }>()("aruvi/FileStorage") {
   static readonly layer = Layer.effect(
@@ -26,15 +27,7 @@ export class FileStorage extends Context.Service<FileStorage, {
       const config = yield* AppConfig
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
-      const s3 = config.s3 === undefined
-        ? undefined
-        : new Bun.S3Client({
-          bucket: config.s3.bucket,
-          accessKeyId: config.s3.accessKeyId,
-          secretAccessKey: Redacted.value(config.s3.secretAccessKey),
-          ...(config.s3.endpoint === undefined ? {} : { endpoint: config.s3.endpoint }),
-          ...(config.s3.region === undefined ? {} : { region: config.s3.region })
-        })
+      const s3 = config.s3 === undefined ? undefined : (yield* S3).bucket(config.s3)
 
       const fail = (message: string) => (cause: unknown) => new StorageError({ message, cause })
       const root = path.resolve(config.filesDir)
@@ -49,7 +42,7 @@ export class FileStorage extends Context.Service<FileStorage, {
 
       const put = (key: string, bytes: Uint8Array, mimeType: string) =>
         s3 !== undefined
-          ? Effect.tryPromise({ try: () => s3.file(key).write(bytes, { type: mimeType }), catch: fail("Couldn't save the file to storage.") }).pipe(Effect.asVoid)
+          ? s3.put(key, bytes, mimeType).pipe(Effect.mapError(fail("Couldn't save the file to storage.")))
           : diskPath(key).pipe(
             Effect.flatMap((file) =>
               fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(Effect.andThen(fs.writeFile(file, bytes)))
@@ -61,20 +54,25 @@ export class FileStorage extends Context.Service<FileStorage, {
         backend === "s3"
           ? s3 === undefined
             ? Effect.fail(new StorageError({ message: "This file is in S3, but S3 isn't configured.", cause: undefined }))
-            : Effect.succeed(s3.file(key) as Blob)
+            : Effect.succeed(s3.stream(key).pipe(Stream.mapError(fail("The file couldn't be read from storage."))))
           : diskPath(key).pipe(
             Effect.flatMap((file) =>
               Effect.flatMap(fs.exists(file), (found) =>
-                found ? Effect.succeed(Bun.file(file) as Blob) : Effect.fail(new StorageError({ message: "missing", cause: file })))
+                found
+                  ? Effect.succeed(fs.stream(file).pipe(Stream.mapError(fail("The file couldn't be read from disk."))))
+                  : Effect.fail(new StorageError({ message: "missing", cause: file })))
             ),
             Effect.mapError(fail("The file is missing from storage."))
           )
 
       const remove = (key: string, backend: "disk" | "s3") =>
-        (backend === "s3"
-          ? s3 === undefined ? Effect.void : Effect.promise(() => s3.file(key).delete())
-          : Effect.flatMap(diskPath(key), (file) => fs.remove(file, { force: true }))
-        ).pipe(Effect.catchCause((cause) => Effect.logWarning("Couldn't remove a stored file", cause)), Effect.asVoid)
+        Effect.gen(function*() {
+          if (backend === "s3") {
+            if (s3 !== undefined) yield* s3.remove(key)
+            return
+          }
+          yield* fs.remove(yield* diskPath(key), { force: true })
+        }).pipe(Effect.catchCause((cause) => Effect.logWarning("Couldn't remove a stored file", cause)))
 
       return FileStorage.of({ backend: s3 === undefined ? "disk" : "s3", put, get, remove })
     })

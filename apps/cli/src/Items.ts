@@ -12,6 +12,15 @@ const readStdin = Effect.gen(function*() {
   return yield* stdio.stdin.pipe(Stream.decodeText(), Stream.mkString, Effect.orDie)
 })
 
+/** A file on disk as the `File` an upload form sends. */
+const readUpload = (file: string) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const bytes = yield* fs.readFile(file)
+    return new File([new Uint8Array(bytes)], path.basename(file))
+  }).pipe(Effect.catch(() => fail(`Couldn't read ${file}.`)))
+
 const save = Command.make(
   "save",
   {
@@ -31,7 +40,6 @@ const save = Command.make(
   Effect.fn("aruvi.save")(function*(input) {
     const aruvi = yield* Aruvi
     const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
     const common = {
       title: Option.getOrUndefined(input.title),
       ...inFolder(input.folder),
@@ -51,7 +59,7 @@ const save = Command.make(
     const isFile = yield* fs.stat(target).pipe(Effect.map((info) => info.type === "File"), Effect.orElseSucceed(() => false))
     if (isFile) {
       const form = new FormData()
-      form.append("file", Bun.file(target), path.basename(target))
+      form.append("file", yield* readUpload(target))
       if (common.title !== undefined) form.append("title", common.title)
       if (Option.isSome(input.note)) form.append("note", input.note.value)
       if (tags !== undefined) form.append("tags", tags.join(","))
@@ -233,11 +241,10 @@ const importFile = Command.make(
   Effect.fn("aruvi.import")(function*(input) {
     const aruvi = yield* Aruvi
     const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
     const isFile = yield* fs.stat(input.file).pipe(Effect.map((info) => info.type === "File"), Effect.orElseSucceed(() => false))
     if (!isFile) return yield* fail(`There's no file at ${input.file}.`)
     const form = new FormData()
-    form.append("file", Bun.file(input.file), path.basename(input.file))
+    form.append("file", yield* readUpload(input.file))
     if (Option.isSome(input.reason)) form.append("reason", input.reason.value)
     const result = yield* aruvi.call((client) => client.items.import({ payload: form }))
     yield* print(result, (r) => r.change.activityId === null ? r.change.summary : `${r.change.summary}  ${shortId(r.change.activityId)}`)

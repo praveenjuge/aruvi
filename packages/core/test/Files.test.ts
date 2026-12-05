@@ -1,10 +1,12 @@
 import { describe, expect, it, layer } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Stream } from "effect"
+import { HttpServerResponse } from "effect/http"
 import { sniffFile } from "../src/files/FileTypes.ts"
 import { Files } from "../src/files/Files.ts"
 import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { extractFile, fetchLink } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
+import { fakeServer } from "./FakeServer.ts"
 import { person, TestLibrary } from "./layers.ts"
 
 /** A one-page PDF that says "Hogenakkal coracles". */
@@ -45,7 +47,7 @@ describe("files", () => {
         expect(detail.content).toContain("Hogenakkal coracles")
         expect((yield* library.search("alice", { query: "coracles" })).items.map((i) => i.id)).toEqual([item.id])
         const stored = yield* files.read("alice", item.file!.id)
-        expect(new Uint8Array(yield* Effect.promise(() => stored.blob.arrayBuffer()))).toEqual(pdf)
+        expect(yield* Stream.mkUint8Array(stored.stream)).toEqual(pdf)
         expect((yield* Effect.flip(files.read("bob", item.file!.id)))._tag).toBe("NotFound")
       }))
 
@@ -58,13 +60,10 @@ describe("files", () => {
 
     it.effect("turns a saved link to a PDF into a PDF item", () =>
       Effect.gen(function*() {
-        const server = yield* Effect.acquireRelease(
-          Effect.sync(() => Bun.serve({ port: 0, fetch: () => new Response(pdf, { headers: { "content-type": "application/pdf" } }) })),
-          (server) => Effect.promise(() => server.stop(true))
-        )
+        const server = yield* fakeServer(Effect.succeed(HttpServerResponse.uint8Array(pdf, { contentType: "application/pdf" })))
         yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
         const library = yield* Library
-        const { item } = yield* library.saveLink(person("alice"), { url: `http://127.0.0.1:${server.port}/papers/monsoon-study.pdf` })
+        const { item } = yield* library.saveLink(person("alice"), { url: `${server}/papers/monsoon-study.pdf` })
         yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
         yield* extractFile({ userId: "alice", itemId: item.id })
         const detail = yield* library.getItem("alice", item.id)

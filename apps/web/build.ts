@@ -1,5 +1,7 @@
-import * as NodeFs from "node:fs"
-import * as NodePath from "node:path"
+import { Console, Effect, FileSystem, Layer, Path, Schema, Stream } from "effect"
+import { Command, Flag } from "effect/cli"
+import { Digest } from "effect/crypto"
+import { CliServicesLive, runMain } from "../../packages/core/src/Platform.ts"
 import { strings } from "./src/strings.ts"
 
 /**
@@ -7,9 +9,9 @@ import { strings } from "./src/strings.ts"
  * and `--dev` for an unminified build with the Effect UI devtools, which goes in
  * `apps/web/dist-dev` so a production build never replaces it under `bun run dev`.
  */
-const root = import.meta.dir
-const dev = process.argv.includes("--dev")
-const outdir = NodePath.join(root, dev ? "dist-dev" : "dist")
+const root = import.meta.dirname
+
+class BundleError extends Schema.TaggedError<BundleError>()("BundleError", { message: Schema.String }) {}
 
 const icons = [
   { file: "icon-192.png", sizes: "192x192", purpose: "any" },
@@ -23,63 +25,95 @@ const icons = [
  * bundle's other assets; the manifest itself keeps a fixed name. The bundler
  * resolves every link in `index.html`, so the link to the manifest is added here.
  */
-const writeManifest = () => {
-  const iconEntries = icons.map(({ file, sizes, purpose }) => {
-    const bytes = NodeFs.readFileSync(NodePath.join(root, "src/icons", file))
-    const hash = Bun.hash(bytes).toString(36).slice(0, 8)
-    const name = `assets/${NodePath.basename(file, ".png")}-${hash}.png`
-    NodeFs.writeFileSync(NodePath.join(outdir, name), bytes)
-    return { src: `/${name}`, sizes, type: "image/png", purpose }
-  })
-  const manifest = {
-    id: "/",
-    name: strings.appName,
-    short_name: strings.appName,
-    description: strings.appDescription,
-    start_url: "/",
-    scope: "/",
-    display: "standalone",
-    background_color: "#fbfbfa",
-    theme_color: "#fbfbfa",
-    icons: iconEntries,
-    share_target: { action: "/share", method: "GET", params: { title: "title", text: "text", url: "url" } }
-  }
-  NodeFs.writeFileSync(NodePath.join(outdir, "manifest.webmanifest"), `${JSON.stringify(manifest, null, 2)}\n`)
-  const page = NodePath.join(outdir, "index.html")
-  const html = NodeFs.readFileSync(page, "utf8")
-  NodeFs.writeFileSync(page, html.replace("</head>", `<link rel="manifest" href="/manifest.webmanifest" /></head>`))
-}
-
-const build = async () => {
-  NodeFs.rmSync(outdir, { recursive: true, force: true })
-  const result = await Bun.build({
-    entrypoints: [NodePath.join(root, "src/index.html")],
-    outdir,
-    publicPath: "/",
-    minify: !dev,
-    sourcemap: "linked",
-    naming: { entry: "[name].[ext]", chunk: "assets/[name]-[hash].[ext]", asset: "assets/[name]-[hash].[ext]" },
-    define: {
-      "process.env.NODE_ENV": JSON.stringify(dev ? "development" : "production"),
-      "import.meta.env.DEV": JSON.stringify(dev)
+const writeManifest = (outdir: string) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const digest = yield* Digest.Digest
+    const iconEntries = yield* Effect.forEach(icons, ({ file, sizes, purpose }) =>
+      Effect.gen(function*() {
+        const bytes = yield* fs.readFile(path.join(root, "src/icons", file))
+        const hash = (yield* digest.digestHex(Digest.md5, bytes)).slice(0, 8)
+        const name = `assets/${path.basename(file, ".png")}-${hash}.png`
+        yield* fs.writeFile(path.join(outdir, name), bytes)
+        return { src: `/${name}`, sizes, type: "image/png", purpose }
+      }))
+    const manifest = {
+      id: "/",
+      name: strings.appName,
+      short_name: strings.appName,
+      description: strings.appDescription,
+      start_url: "/",
+      scope: "/",
+      display: "standalone",
+      background_color: "#fbfbfa",
+      theme_color: "#fbfbfa",
+      icons: iconEntries,
+      share_target: { action: "/share", method: "GET", params: { title: "title", text: "text", url: "url" } }
     }
+    yield* fs.writeFileString(path.join(outdir, "manifest.webmanifest"), `${JSON.stringify(manifest, null, 2)}\n`)
+    const page = path.join(outdir, "index.html")
+    const html = yield* fs.readFileString(page)
+    yield* fs.writeFileString(page, html.replace("</head>", `<link rel="manifest" href="/manifest.webmanifest" /></head>`))
   })
-  if (!result.success) {
-    for (const log of result.logs) console.error(log)
-    return false
-  }
-  writeManifest()
-  console.log(`web: built ${result.outputs.length} files`)
-  return true
-}
 
-const ok = await build()
-if (process.argv.includes("--watch")) {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  NodeFs.watch(NodePath.join(root, "src"), { recursive: true }, () => {
-    clearTimeout(timer)
-    timer = setTimeout(() => void build(), 80)
+/** Bundles the app with Bun's bundler, which resolves `index.html` and everything it links to. */
+const bundle = (outdir: string, dev: boolean) =>
+  Effect.gen(function*() {
+    const path = yield* Path.Path
+    const result = yield* Effect.promise(() =>
+      Bun.build({
+        entrypoints: [path.join(root, "src/index.html")],
+        outdir,
+        publicPath: "/",
+        minify: !dev,
+        sourcemap: "linked",
+        naming: { entry: "[name].[ext]", chunk: "assets/[name]-[hash].[ext]", asset: "assets/[name]-[hash].[ext]" },
+        define: {
+          "process.env.NODE_ENV": JSON.stringify(dev ? "development" : "production"),
+          "import.meta.env.DEV": JSON.stringify(dev)
+        },
+        throw: false
+      })
+    )
+    if (!result.success) {
+      for (const log of result.logs) yield* Console.error(log)
+      return yield* new BundleError({ message: "The web app didn't build." })
+    }
+    return result.outputs.length
   })
-} else if (!ok) {
-  process.exit(1)
-}
+
+const build = (outdir: string, dev: boolean) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    yield* fs.remove(outdir, { recursive: true, force: true })
+    const files = yield* bundle(outdir, dev)
+    yield* writeManifest(outdir)
+    yield* Console.log(`web: built ${files} files`)
+  })
+
+const web = Command.make(
+  "web",
+  {
+    dev: Flag.Boolean("dev").pipe(Flag.withDescription("An unminified build with the Effect UI devtools, in dist-dev"), Flag.withDefault(false)),
+    watch: Flag.Boolean("watch").pipe(Flag.withDescription("Rebuild when a file in src changes"), Flag.withDefault(false))
+  },
+  Effect.fn(function*({ dev, watch }) {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const outdir = path.join(root, dev ? "dist-dev" : "dist")
+    if (!watch) return yield* build(outdir, dev)
+    // While watching, a failed build is reported and the next change tries again.
+    const rebuild = build(outdir, dev).pipe(Effect.catchCause((cause) => Console.error(cause)))
+    yield* rebuild
+    yield* fs.watch(path.join(root, "src"), { recursive: true }).pipe(
+      Stream.debounce("80 millis"),
+      Stream.runForEach(() => rebuild)
+    )
+  })
+)
+
+Command.run(web, { version: "dev" }).pipe(
+  Effect.provide(Layer.mergeAll(CliServicesLive, Digest.layerWebCrypto)),
+  runMain
+)

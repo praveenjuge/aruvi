@@ -1,8 +1,9 @@
-import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-bun"
 import { Effect, FileSystem, Layer, Path, Schema } from "effect"
-import { SqlClient } from "effect/sql"
+import { SecureRandom } from "effect/crypto"
+import { Migrator, SqlClient } from "effect/sql"
 import { AppConfig } from "./AppConfig.ts"
 import { migrations } from "./migrations/index.ts"
+import { SqliteLive } from "./Platform.ts"
 
 const pragmas = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
@@ -17,12 +18,12 @@ const ClientLayer = Layer.unwrap(Effect.gen(function*() {
   if (config.databasePath !== ":memory:") {
     yield* fs.makeDirectory(path.dirname(config.databasePath), { recursive: true })
   }
-  return SqliteClient.layer({ filename: config.databasePath })
+  return SqliteLive(config.databasePath)
 }))
 
-const MigrationsLayer = SqliteMigrator.layer({
-  loader: SqliteMigrator.fromRecord(migrations)
-})
+const MigrationsLayer = Layer.effectDiscard(Migrator.make({})({
+  loader: Migrator.fromRecord(migrations)
+}))
 
 /** The SQLite connection with pragmas set and every migration applied. */
 export const DatabaseLive = Layer.mergeAll(
@@ -39,4 +40,4 @@ export const decodeRows = <S extends Schema.Top & { readonly DecodingServices: n
 }
 
 /** Generates a sortable unique id. */
-export const newId = () => Bun.randomUUIDv7()
+export const newId = () => SecureRandom.uuidV7Unsafe()

@@ -1,5 +1,32 @@
 import { expect, password, signUp, test, uniqueEmail } from "./helpers.ts"
 
+test("a person imports their browser's bookmarks, then undoes it", async ({ page }) => {
+  await signUp(page, uniqueEmail("importing"))
+  await page.goto("/settings")
+  const bookmarks = [
+    "<!DOCTYPE NETSCAPE-Bookmark-file-1>",
+    "<DL><p>",
+    "  <DT><H3>Reading</H3>",
+    "  <DL><p>",
+    "    <DT><A HREF=\"http://127.0.0.1:9/essay\" TAGS=\"longform\">An essay</A>",
+    "  </DL><p>",
+    "</DL><p>"
+  ].join("\n")
+  const chooser = page.waitForEvent("filechooser")
+  await page.getByRole("region", { name: "Your data" }).getByRole("button", { name: "Import bookmarks" }).click()
+  await (await chooser).setFiles({ name: "bookmarks.html", mimeType: "text/html", buffer: Buffer.from(bookmarks) })
+  const toast = page.locator(".toast").filter({ hasText: "Imported 1 link" })
+  await expect(toast).toBeVisible()
+  const sidebar = page.locator(".sidebar")
+  await expect(sidebar.getByRole("link", { name: "Reading" })).toBeVisible()
+  await expect(sidebar.getByRole("link", { name: "longform" })).toBeVisible()
+
+  await toast.getByRole("button", { name: "Undo" }).click()
+  await expect(sidebar.getByRole("link", { name: "Reading" })).toHaveCount(0)
+  await page.getByRole("link", { name: "Everything" }).click()
+  await expect(page.getByRole("heading", { name: "Nothing saved yet" })).toBeVisible()
+})
+
 test("a person downloads their library, then deletes their account", async ({ page }) => {
   const email = uniqueEmail("leaving")
   await signUp(page, email)

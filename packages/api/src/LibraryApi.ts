@@ -59,6 +59,19 @@ export const UploadPayload = Schema.Struct({
   ...reason
 }).pipe(HttpApiSchema.asMultipart({ maxFileSize: "50 MB", maxParts: 8, maxFieldSize: "1 MB" }))
 
+/** A browser's bookmarks file, or a CSV export from Pocket, Instapaper, Raindrop or similar. */
+export const ImportPayload = Schema.Struct({
+  file: Multipart.SingleFileSchema,
+  ...reason
+}).pipe(HttpApiSchema.asMultipart({ maxFileSize: "20 MB", maxParts: 2, maxFieldSize: "1 MB" }))
+
+export const ImportResult = Schema.Struct({
+  imported: Schema.Finite,
+  merged: Schema.Finite,
+  skipped: Schema.Finite,
+  change: ChangeResult
+})
+
 export const SavedItem = Schema.Struct({ item: Item, change: ChangeResult })
 export const SavedLink = Schema.Struct({ item: Item, merged: Schema.Boolean, change: ChangeResult })
 export const SavedFolder = Schema.Struct({ folder: Folder, change: ChangeResult })
@@ -82,6 +95,11 @@ export class ItemsApi extends HttpApiGroup.make("items")
     HttpApiEndpoint.post("saveNote", "/notes", { payload: SaveNotePayload, success: SavedItem, error: [BadRequest, NotFound] }),
     HttpApiEndpoint.post("upload", "/files", { payload: UploadPayload, success: SavedItem, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Upload an image or a PDF, up to 50 MB, as multipart form data with a `file` field."),
+    HttpApiEndpoint.post("import", "/import", { payload: ImportPayload, success: ImportResult, error: BadRequest })
+      .annotate(
+        OpenApi.Description,
+        "Import links from a browser's bookmarks file or a CSV with a `url` column, up to 20 MB and 10,000 links, as multipart form data with a `file` field. Folders come along, and links already saved get the file's tags. It's one change, so one undo takes it back."
+      ),
     HttpApiEndpoint.get("contextPack", "/context-pack", {
       query: {
         q: Schema.optional(Schema.String),

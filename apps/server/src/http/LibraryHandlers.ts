@@ -2,6 +2,7 @@ import { Api } from "@aruvi/api/Api"
 import { CurrentUser } from "@aruvi/api/Authorization"
 import { buildContextPack } from "@aruvi/core/agents/ContextPack"
 import { Files } from "@aruvi/core/files/Files"
+import { Importer } from "@aruvi/core/import/Import"
 import { type Caller, Library } from "@aruvi/core/library/Library"
 import { Effect, Layer } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -15,6 +16,7 @@ const userId = Effect.map(CurrentUser, ({ user }) => user.id)
 const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(handlers) {
   const library = yield* Library
   const files = yield* Files
+  const importer = yield* Importer
   return handlers
     .handle("search", ({ query }) =>
       Effect.flatMap(userId, (id) =>
@@ -38,6 +40,12 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
           folderId: folderId === undefined || folderId === "" ? null : folderId,
           tags: tags?.split(",") ?? []
         })
+      }))
+    .handle("import", ({ payload: { reason, file } }) =>
+      Effect.gen(function*() {
+        const c = yield* caller(reason)
+        const text = yield* Effect.promise(() => Bun.file(file.path).text())
+        return yield* importer.importFile(c, text)
       }))
     .handle("contextPack", ({ query }) =>
       Effect.flatMap(userId, (id) =>

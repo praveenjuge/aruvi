@@ -16,6 +16,10 @@ export const AppRoute = Route.union({
   SignUp: Route.make("/signup"),
   Consent: Route.make("/consent"),
   Device: Route.make("/device", { search: { user_code: Schema.optional(Schema.String) } }),
+  /** Where the phone's share sheet sends a link or text, through the installed web app. */
+  Share: Route.make("/share", {
+    search: { url: Schema.optional(Schema.String), text: Schema.optional(Schema.String), title: Schema.optional(Schema.String) }
+  }),
   NotFound: Route.make("/*")
 })
 export type AppRoute = typeof AppRoute.Type

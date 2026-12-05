@@ -224,4 +224,30 @@ const context = Command.make(
   Command.withExamples([{ command: "aruvi context --folder research | pbcopy", description: "Copy a folder for an AI chat" }])
 )
 
-export const itemCommands = [save, search, get, edit, trash, restore, deleteForever, emptyTrash, context] as const
+const importFile = Command.make(
+  "import",
+  {
+    file: Argument.String("file").pipe(Argument.withDescription("A browser's bookmarks file, or a CSV with a url column")),
+    reason
+  },
+  Effect.fn("aruvi.import")(function*(input) {
+    const aruvi = yield* Aruvi
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const isFile = yield* fs.stat(input.file).pipe(Effect.map((info) => info.type === "File"), Effect.orElseSucceed(() => false))
+    if (!isFile) return yield* fail(`There's no file at ${input.file}.`)
+    const form = new FormData()
+    form.append("file", Bun.file(input.file), path.basename(input.file))
+    if (Option.isSome(input.reason)) form.append("reason", input.reason.value)
+    const result = yield* aruvi.call((client) => client.items.import({ payload: form }))
+    yield* print(result, (r) => r.change.activityId === null ? r.change.summary : `${r.change.summary}  ${shortId(r.change.activityId)}`)
+  })
+).pipe(
+  Command.withDescription("Import links from a bookmarks file or a CSV from Pocket, Instapaper or Raindrop"),
+  Command.withExamples([
+    { command: "aruvi import ~/Downloads/bookmarks.html", description: "Import a browser's bookmarks, folders and all" },
+    { command: "aruvi import pocket.csv", description: "Import a CSV export" }
+  ])
+)
+
+export const itemCommands = [save, importFile, search, get, edit, trash, restore, deleteForever, emptyTrash, context] as const

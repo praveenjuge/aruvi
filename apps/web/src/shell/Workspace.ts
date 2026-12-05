@@ -9,6 +9,7 @@ import { AdminPage } from "../pages/AdminPage.ts"
 import { ItemPage } from "../pages/ItemPage.ts"
 import { LibraryPage, PaletteMode } from "../pages/LibraryPage.ts"
 import { SettingsPage } from "../pages/SettingsPage.ts"
+import { SharePage } from "../pages/SharePage.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog, undoToastPrefix } from "../services/ChangeLog.ts"
@@ -171,6 +172,8 @@ const page = (h: Html.H<BodyMessage>, route: AppRoute, user: typeof UserSchema.T
       return SettingsPage(h, { props: { name: user.name, email: user.email } })
     case "Admin":
       return user.role === "admin" ? AdminPage(h, {}) : notFound(h)
+    case "Share":
+      return SharePage(h, { key: AppRoute.printPath(route), props: route.search })
     case "Consent":
     case "Device":
     case "NotFound":

@@ -1,15 +1,19 @@
 import { Effect, Layer, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
-import { Keys } from "../services/ApiClient.ts"
+import { Html, HtmlFiles } from "effect/ui/html"
+import { ApiClient, Keys } from "../services/ApiClient.ts"
 import { AuthClient } from "../services/AuthClient.ts"
+import { ChangeLog } from "../services/ChangeLog.ts"
+import { ImportFile } from "../services/Commands.ts"
 import { strings } from "../strings.ts"
 import { icon } from "./Icons.ts"
 
 const t = strings.settings
 
 const DataMessage = UiSchema.TaggedEnum({
+  ClickedImport: {},
+  ChoseImportFile: { files: Schema.Array(Schema.instanceOf(File)) },
   ClickedDelete: {},
   ClickedCancel: {},
   UpdatedPassword: { value: Schema.String },
@@ -35,7 +39,7 @@ class DeleteAccount extends Command.Service<DeleteAccount>()("aruvi/DeleteAccoun
   }))
 }
 
-/** Exports of the whole library, and deleting the account with it. */
+/** Imports, exports of the whole library, and deleting the account with it. */
 export const YourData = Html.component({
   name: "YourData",
   model: Schema.Struct({ confirming: Schema.Boolean, password: Schema.String, error: Schema.NullOr(Schema.String) }),
@@ -44,6 +48,9 @@ export const YourData = Html.component({
   init: () => ({ confirming: false, password: "", error: null }),
   update: ($, message) =>
     DataMessage.match(message, {
+      ClickedImport: () =>
+        $.run(HtmlFiles.pick(({ files }) => DataMessage.ChoseImportFile({ files }), { accept: [".html", ".htm", ".csv"] })),
+      ChoseImportFile: ({ files: [file] }) => file === undefined ? $.model : $.run(ImportFile.make({ file }).pipe(Command.asNoop)),
       ClickedDelete: () => $.evolve({ confirming: true }),
       ClickedCancel: () => $.evolve({ confirming: false, password: "", error: null }),
       UpdatedPassword: ({ value }) => $.evolve({ password: value }),
@@ -54,8 +61,14 @@ export const YourData = Html.component({
     }),
   view: (h, model) => {
     const busy = h.isRunning(DeleteAccount)
+    const importing = h.isRunning(ImportFile)
     return h.section.class("card-section").attr("aria-labelledby", "data-title").children(
       h.h2.id("data-title").children(t.data),
+      h.p.class("muted").children(t.importHint),
+      h.div(
+        h.button.class("button").attrs({ type: "button", "aria-busy": `${importing}` }).disabled(importing)
+          .on("click", DataMessage.ClickedImport()).children(icon(h, importing ? "loader" : "upload"), importing ? t.importing : t.importBookmarks)
+      ),
       h.div.class("row-actions").children(
         h.a.class("button").attrs({ href: "/api/v1/export/markdown", download: "" }).children(icon(h, "download"), t.exportMarkdown),
         h.a.class("button").attrs({ href: "/api/v1/export/bookmarks", download: "" }).children(icon(h, "download"), t.exportBookmarks)
@@ -77,5 +90,8 @@ export const YourData = Html.component({
     )
   }
 }).pipe(
-  Component.provide(DeleteAccount.layer.pipe(Layer.provide(AuthClient.layer)))
+  Component.provide(Layer.mergeAll(
+    DeleteAccount.layer.pipe(Layer.provide(AuthClient.layer)),
+    ImportFile.layer.pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer))
+  ))
 )

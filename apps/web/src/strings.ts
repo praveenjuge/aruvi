@@ -1,6 +1,7 @@
 /** Every string the web app shows, in one place so translation is easy later. */
 export const strings = {
   appName: "Aruvi",
+  appDescription: "Your bookmarks, notes, images and PDFs, shared with your AI agents.",
   loading: "Loading…",
   skipToContent: "Skip to content",
   auth: {
@@ -169,6 +170,9 @@ export const strings = {
     data: "Your data",
     exportMarkdown: "Markdown with files",
     exportBookmarks: "Bookmarks file",
+    importBookmarks: "Import bookmarks",
+    importing: "Importing…",
+    importHint: "Bring links in from your browser's bookmarks file, or a CSV from Pocket, Instapaper or Raindrop.",
     deleteAccount: "Delete account",
     deletePassword: "Password",
     deleteConfirm: "Delete forever",
@@ -264,6 +268,11 @@ export const strings = {
     deny: "Cancel",
     approvedTitle: "Connected",
     deniedTitle: "Cancelled"
+  },
+  share: {
+    saving: "Saving…",
+    failed: "That couldn't be saved.",
+    empty: "There was nothing to save."
   },
   errors: {
     generic: "Something went wrong. Please try again."

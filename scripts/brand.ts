@@ -14,6 +14,10 @@ const square = svg.replace(/rx="8"/, 'rx="0"')
 
 const renders: Array<{ out: string; width: number; height: number; html: string }> = [
   { out: "apps/web/src/apple-touch-icon.png", width: 180, height: 180, html: square },
+  // The installed web app's icons: rounded as drawn, and full-bleed for launchers that mask it to their own shape.
+  { out: "apps/web/src/icons/icon-192.png", width: 192, height: 192, html: svg },
+  { out: "apps/web/src/icons/icon-512.png", width: 512, height: 512, html: svg },
+  { out: "apps/web/src/icons/icon-maskable-512.png", width: 512, height: 512, html: square },
   { out: "apps/docs/public/apple-touch-icon.png", width: 180, height: 180, html: square },
   {
     out: "brand/social-preview.png",
@@ -28,7 +32,7 @@ for (const { out, width, height, html } of renders) {
   const page = await browser.newPage({ viewport: { width, height } })
   await page.setContent(`<style>*{margin:0}svg{display:block;width:100%;height:100%}</style><div style="width:${width}px;height:${height}px">${html}</div>`)
   NodeFs.mkdirSync(NodePath.dirname(NodePath.join(root, out)), { recursive: true })
-  await page.screenshot({ path: NodePath.join(root, out) })
+  await page.screenshot({ path: NodePath.join(root, out), omitBackground: true })
   await page.close()
 }
 await browser.close()

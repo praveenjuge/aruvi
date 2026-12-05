@@ -82,6 +82,31 @@ describe("export and account deletion", () => {
     expect(html).toContain("<DD>A &lt;good&gt; one")
   })
 
+  it("imports an exported bookmarks file into another library, with its folder, tags and note", async () => {
+    await fill()
+    const html = await (await me.fetch("/api/v1/export/bookmarks")).text()
+    const before = (await run(me.api.items.search({ query: {} }))).total
+    const other = app.client()
+    await other.signUp("other@aruvi.test")
+    const form = new FormData()
+    form.append("file", new File([html], "bookmarks.html", { type: "text/html" }))
+    const response = await other.fetch("/api/v1/items/import", { method: "POST", body: form })
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(result).toMatchObject({ imported: 1, merged: 0, skipped: 0, change: { summary: "Imported 1 link" } })
+    const [item] = (await run(other.api.items.search({ query: {} }))).items
+    expect(item).toMatchObject({ url: "http://127.0.0.1:9/dosa?x=1&y=2", note: "A <good> one" })
+    expect(item?.tags.map((tag) => tag.name).toSorted()).toEqual(["food", "web"])
+    const folders = await run(other.api.folders.list())
+    expect(folders.find((folder) => folder.id === item?.folderId)?.name).toBe("Recipes")
+    expect((await run(me.api.items.search({ query: {} }))).total).toBe(before)
+
+    const notBookmarks = new FormData()
+    notBookmarks.append("file", new File(["hello"], "notes.txt", { type: "text/plain" }))
+    const refused = await other.fetch("/api/v1/items/import", { method: "POST", body: notBookmarks })
+    expect(refused.status).toBe(400)
+  })
+
   it("deletes an account with its whole library and stored files", async () => {
     await fill()
     expect(filesUnder(app.dataDir + "/files").length).toBeGreaterThan(0)

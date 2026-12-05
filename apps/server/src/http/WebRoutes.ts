@@ -12,9 +12,9 @@ const securityHeaders = {
   "x-frame-options": "DENY"
 }
 
-/** Hashed bundle files never change, so browsers may keep them forever. */
+/** Hashed bundle files never change, so browsers may keep them forever. The page and its manifest keep fixed names. */
 const cacheControl = (path: string) =>
-  path.endsWith(".html") ? "no-cache" : "public, max-age=31536000, immutable"
+  path.endsWith(".html") || path.endsWith(".webmanifest") ? "no-cache" : "public, max-age=31536000, immutable"
 
 /**
  * Serves the web build embedded in the binary, falling back to `index.html`

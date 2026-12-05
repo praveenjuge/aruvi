@@ -59,6 +59,8 @@ export interface NewItem {
   readonly note: string
   readonly folderId: string | null
   readonly source: "web" | "rest" | "mcp"
+  /** Its save time, for imports that keep when a link was first saved. Left out, it goes to the top of the library. */
+  readonly savedAt?: number | undefined
 }
 
 /**
@@ -102,7 +104,7 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
   })
 
   const insertItem = Effect.fnUntraced(function*(item: NewItem) {
-    const savedAt = yield* nextSavedAt()
+    const savedAt = item.savedAt ?? (yield* nextSavedAt())
     yield* sql`INSERT INTO items ${
       sql.insert({
         id: item.id,
@@ -258,13 +260,18 @@ export const applyPlan = Effect.fnUntraced(function*(recorder: Recorder, plan: U
   for (const id of plan.created) {
     yield* recorder.updateItem(id, { state: "trashed", trashed_at: recorder.now })
   }
-  // Folders the change created go last, once nothing points at them. Children
-  // were made after their parents, so the newest go first.
+  // Folders the change created go last, once nothing but trashed items points
+  // at them. Children were made after their parents, so the newest go first.
+  // Trashed items leave the folder through the recorder, so a redo puts them back in it.
   for (const { id, row } of plan.folders.toReversed()) {
     if (row !== null) continue
     const [children] = yield* sql<{ n: number }>`
-      SELECT (SELECT COUNT(*) FROM folders WHERE parent_id = ${id}) + (SELECT COUNT(*) FROM items WHERE folder_id = ${id}) AS n
+      SELECT (SELECT COUNT(*) FROM folders WHERE parent_id = ${id})
+        + (SELECT COUNT(*) FROM items WHERE folder_id = ${id} AND state != 'trashed') AS n
     `
-    if ((children?.n ?? 0) === 0) yield* recorder.deleteFolder(id)
+    if ((children?.n ?? 0) > 0) continue
+    const trashed = yield* sql<{ id: string }>`SELECT id FROM items WHERE folder_id = ${id} AND user_id = ${recorder.userId}`
+    for (const item of trashed) yield* recorder.updateItem(item.id, { folder_id: null })
+    yield* recorder.deleteFolder(id)
   }
 })

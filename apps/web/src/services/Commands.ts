@@ -205,6 +205,24 @@ export class UploadFiles extends Command.Service<UploadFiles>()("aruvi/UploadFil
   }))
 }
 
+/** Imports a bookmarks file or CSV as one change, with the usual toast and Undo. */
+export class ImportFile extends Command.Service<ImportFile>()("aruvi/ImportFile", {
+  args: { file: Schema.instanceOf(File) },
+  success: Schema.Boolean
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    const changes = yield* ChangeLog
+    return ({ file }) => {
+      const form = new FormData()
+      form.append("file", file, file.name)
+      return changes.run(api.items.import({ payload: form }), { keys: itemKeys, change: (result) => result.change }).pipe(
+        Effect.map((result) => result !== undefined)
+      )
+    }
+  }))
+}
+
 /** Applies a theme to the page at once and remembers it for the next load. */
 export const applyTheme = (theme: "system" | "light" | "dark") => {
   const root = globalThis.document?.documentElement

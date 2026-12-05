@@ -6,6 +6,7 @@ import { SafeFetch } from "@aruvi/core/extract/SafeFetch"
 import { Exporter } from "@aruvi/core/export/Export"
 import { FileStorage } from "@aruvi/core/files/FileStorage"
 import { Files } from "@aruvi/core/files/Files"
+import { Importer } from "@aruvi/core/import/Import"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { JobQueueLive, Jobs } from "@aruvi/core/jobs/Jobs"
 import { WorkerLive } from "@aruvi/core/jobs/Worker"
@@ -49,7 +50,7 @@ const LibraryLive = Library.layer.pipe(
 )
 
 /** The services behind the routes, given an `AppConfig`. */
-export const Services = Layer.mergeAll(ConnectedAgents.layer, WorkerLive, Exporter.layer).pipe(
+export const Services = Layer.mergeAll(ConnectedAgents.layer, WorkerLive, Exporter.layer, Importer.layer).pipe(
   Layer.provideMerge(AgentTokens.layer),
   Layer.provideMerge(Auth.layer),
   Layer.provideMerge(Files.layer),

@@ -60,6 +60,17 @@ export const hostOf = (url: string): string | undefined => {
   }
 }
 
+/**
+ * The first web address in some text, such as "Look at this https://example.com/a."
+ * from a phone's share sheet. Punctuation that ends the sentence isn't part of it.
+ */
+export const findUrl = (text: string): string | undefined => {
+  const trimmed = text.trim()
+  if (looksLikeUrl(trimmed)) return trimmed
+  const match = /https?:\/\/[^\s<>"']+/i.exec(trimmed)?.[0]
+  return match?.replace(/[.,;:!?)\]}]+$/, "")
+}
+
 /** True when the whole text is one URL, as when someone pastes a link. */
 export const looksLikeUrl = (text: string) => {
   const trimmed = text.trim()

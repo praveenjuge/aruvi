@@ -1,7 +1,7 @@
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { type Client, makeTestApp, testPassword } from "./harness.ts"
+import { type Client, makeTestApp, run, testPassword } from "./harness.ts"
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
 
@@ -29,22 +29,19 @@ describe("export and account deletion", () => {
   afterEach(() => app.close())
 
   const fill = async () => {
-    const parent = await me.json("/api/v1/folders", { method: "POST", body: { name: "Recipes" } })
-    const child = await me.json("/api/v1/folders", { method: "POST", body: { name: "South Indian", parentId: parent.body.folder.id } })
-    await me.json("/api/v1/items/notes", {
-      method: "POST",
-      body: { note: "# Dosa batter\n\nSoak rice and urad dal overnight.", tags: ["food"], folderId: child.body.folder.id }
-    })
+    const notes = (payload: Parameters<typeof me.api.items.saveNote>[0]["payload"]) => run(me.api.items.saveNote({ payload }))
+    const { folder: parent } = await run(me.api.folders.create({ payload: { name: "Recipes" } }))
+    const { folder: child } = await run(me.api.folders.create({ payload: { name: "South Indian", parentId: parent.id } }))
+    await notes({ note: "# Dosa batter\n\nSoak rice and urad dal overnight.", tags: ["food"], folderId: child.id })
     // Two items with the same title in one folder get different file names.
-    await me.json("/api/v1/items/notes", { method: "POST", body: { title: "Tray", note: "A second try: “more” fenugreek." } })
-    await me.json("/api/v1/items/links", {
-      method: "POST",
-      body: { url: "http://127.0.0.1:9/dosa?x=1&y=2", note: "A <good> one", tags: ["food", "web"], folderId: parent.body.folder.id }
-    })
+    await notes({ title: "Tray", note: "A second try: “more” fenugreek." })
+    await run(me.api.items.saveLink({
+      payload: { url: "http://127.0.0.1:9/dosa?x=1&y=2", note: "A <good> one", tags: ["food", "web"], folderId: parent.id }
+    }))
     // Names outside ASCII go in a PAX record.
-    await me.json("/api/v1/items/notes", { method: "POST", body: { title: "அருவி பற்றி", note: "நீர்வீழ்ச்சி" } })
-    const trashed = await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Gone soon" } })
-    await me.json("/api/v1/items/trash", { method: "POST", body: { ids: [trashed.body.item.id] } })
+    await notes({ title: "அருவி பற்றி", note: "நீர்வீழ்ச்சி" })
+    const trashed = await notes({ note: "Gone soon" })
+    await run(me.api.items.trash({ payload: { ids: [trashed.item.id] } }))
     expect((await upload(me, "tray.png")).status).toBe(200)
   }
 
@@ -107,15 +104,15 @@ describe("export and account deletion", () => {
   it("lets the admin delete someone else's account, and nobody else", async () => {
     const member = app.client()
     await member.signUp("member@aruvi.test")
-    await member.json("/api/v1/items/notes", { method: "POST", body: { note: "Mine" } })
-    const users = (await me.json("/api/v1/admin/users")).body as Array<{ id: string; email: string }>
+    await run(member.api.items.saveNote({ payload: { note: "Mine" } }))
+    const users = await run(me.api.admin.users())
     const memberId = users.find((user) => user.email === "member@aruvi.test")!.id
     const adminId = users.find((user) => user.email === "me@aruvi.test")!.id
 
     expect((await member.json(`/api/v1/admin/users/${adminId}`, { method: "DELETE" })).status).toBe(403)
     expect((await me.json(`/api/v1/admin/users/${adminId}`, { method: "DELETE" })).status).toBe(400)
     expect((await me.json(`/api/v1/admin/users/${memberId}`, { method: "DELETE" })).status).toBe(204)
-    expect((await me.json("/api/v1/admin/users")).body.map((user: any) => user.email)).toEqual(["me@aruvi.test"])
+    expect((await run(me.api.admin.users())).map((user) => user.email)).toEqual(["me@aruvi.test"])
     // Their session ended with the account.
     expect((await member.json("/api/v1/items")).status).toBe(401)
   })

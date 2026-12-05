@@ -6,7 +6,7 @@ import { Effect, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 
 /** What a tool returns when it can't do what was asked. The agent sees the message. */
-export class ToolError extends Schema.TaggedError<ToolError>()("ToolError", { message: Schema.String }) {}
+class ToolError extends Schema.TaggedError<ToolError>()("ToolError", { message: Schema.String }) {}
 
 const reason = Schema.optional(Schema.String.annotate({
   description: "Why you're making this change, in a short sentence. It shows in the person's activity log."

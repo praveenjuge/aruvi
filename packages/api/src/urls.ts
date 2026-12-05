@@ -38,7 +38,7 @@ export const normalizeUrl = (input: string): NormalizedUrl | undefined => {
   url.hash = ""
   url.username = ""
   url.password = ""
-  for (const name of [...url.searchParams.keys()]) {
+  for (const name of Array.from(url.searchParams.keys())) {
     if (name.toLowerCase().startsWith("utm_") || trackingParams.has(name.toLowerCase())) url.searchParams.delete(name)
   }
   const host = url.hostname.toLowerCase().replace(/^www\./, "")

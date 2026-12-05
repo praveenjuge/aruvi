@@ -1,7 +1,9 @@
 import { BunHttpServer } from "@effect/platform-bun"
+import { Api } from "@aruvi/api/Api"
 import { AppConfig } from "@aruvi/core/AppConfig"
-import { Layer } from "effect"
-import { HttpRouter } from "effect/http"
+import { Effect, Layer } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpRouter } from "effect/http"
+import { HttpApiClient } from "effect/http-api"
 import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
@@ -15,7 +17,12 @@ export interface Client {
   readonly json: <T = any>(path: string, init?: Omit<RequestInit, "body"> & { body?: unknown }) => Promise<{ status: number; body: T }>
   readonly signUp: (email: string, password?: string, name?: string) => Promise<Response>
   readonly signIn: (email: string, password?: string) => Promise<Response>
+  /** The typed REST client the web app uses, sending this browser's cookies. Run its calls with `run`. */
+  readonly api: HttpApiClient.ForApi<typeof Api>
 }
+
+/** Runs a typed client call. Wrap it in `Effect.flip` to check the error a call fails with. */
+export const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
 
 export const testPassword = "test-password-123"
 
@@ -61,7 +68,19 @@ export const makeTestApp = (overrides: Partial<AppConfig["Service"]> = {}) => {
       const text = await response.text()
       return { status: response.status, body: text === "" ? undefined : JSON.parse(text) }
     }
+    const fetchAsBrowser = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      return doFetch(url.pathname + url.search, init)
+    }) as typeof globalThis.fetch
+    const api = Effect.runSync(HttpApiClient.make(Api, {
+      transformClient: (client) =>
+        client.pipe(
+          HttpClient.mapRequest(HttpClientRequest.prependUrl(origin)),
+          HttpClient.transformResponse(Effect.provideService(FetchHttpClient.Fetch, fetchAsBrowser))
+        )
+    }).pipe(Effect.provide(FetchHttpClient.layer)))
     return {
+      api,
       fetch: doFetch,
       json,
       signUp: (email, password = testPassword, name = email.split("@")[0]!) =>

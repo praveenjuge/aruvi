@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Layer } from "effect"
+import { PersistedQueue } from "effect/persistence"
 import { Ai } from "../src/ai/Ai.ts"
 import { AiSettings } from "../src/ai/AiSettings.ts"
 import { AppConfig } from "../src/AppConfig.ts"
@@ -16,16 +17,24 @@ import { Library, type Caller } from "../src/library/Library.ts"
 import { PlatformLive } from "../src/Platform.ts"
 import { Secrets } from "../src/Secrets.ts"
 
-/** An in-memory library with real SQL, queues and events. */
-export const TestLibrary = Files.layer.pipe(
+const library = (queues: typeof JobQueueLive) => Files.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(Library.layer, SafeFetch.layer, FileStorage.layer)),
   Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, InstanceSettings.layer, AiSettings.layer, Ai.layer)),
-  Layer.provideMerge(JobQueueLive),
+  Layer.provideMerge(queues),
   Layer.provideMerge(DatabaseLive),
   Layer.provideMerge(Secrets.layer),
   Layer.provideMerge(PlatformLive),
   Layer.provideMerge(Layer.suspend(() => AppConfig.layerTest(mkdtempSync(join(tmpdir(), "aruvi-core-")))))
 )
+
+/** An in-memory library with real SQL, queues and events. */
+export const TestLibrary = library(JobQueueLive)
+
+/**
+ * The same library with its job queues in memory. The SQL queue store times
+ * retries with the database's clock; this one uses Effect's, so `TestClock` drives them.
+ */
+export const TestLibraryOnTestClock = library(PersistedQueue.layer.pipe(Layer.provide(PersistedQueue.layerStoreMemory)))
 
 export const person = (userId: string): Caller => ({ userId, actor: { _tag: "Person", source: "web" } })
 export const agent = (userId: string, reason?: string): Caller => ({

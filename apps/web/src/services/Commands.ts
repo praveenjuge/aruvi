@@ -178,7 +178,7 @@ export class UndoLast extends Command.Service<UndoLast>()("aruvi/UndoLast", {}) 
   }))
 }
 
-export class UploadFailed extends Schema.TaggedError<UploadFailed>()("BadRequest", { message: Schema.String }) {}
+class UploadFailed extends Schema.TaggedError<UploadFailed>()("BadRequest", { message: Schema.String }) {}
 
 /** Uploads images and PDFs one after another, each as its own change. */
 export class UploadFiles extends Command.Service<UploadFiles>()("aruvi/UploadFiles", {

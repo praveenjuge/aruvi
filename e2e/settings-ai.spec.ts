@@ -1,7 +1,6 @@
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
-import { expect, test } from "@playwright/test"
-import { password } from "./helpers.ts"
+import { expect, password, test } from "./helpers.ts"
 
 /** Each topic is one dimension; words that mean the same count toward the same one. */
 const topics: Record<string, number> = { cat: 0, kitten: 0, feline: 0, food: 1, feeding: 1 }

@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test"
-import { signUp, uniqueEmail } from "./helpers.ts"
+import { expect, signUp, test, uniqueEmail } from "./helpers.ts"
 
 const pdf = Buffer.from(`%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj

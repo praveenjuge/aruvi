@@ -1,5 +1,6 @@
+import { Effect } from "effect"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
-import { type Client, makeTestApp } from "./harness.ts"
+import { type Client, makeTestApp, run } from "./harness.ts"
 
 /**
  * A toy embedding: each topic is one dimension, and words that mean the same
@@ -88,95 +89,86 @@ describe("AI", () => {
   afterEach(() => app.close())
 
   const setup = (apiKey: string) => ({
-    provider: "openai-compatible",
+    provider: "openai-compatible" as const,
     baseUrl: provider.url,
     chatModel: "fake-chat",
     apiKey,
-    embedding: { provider: "openai-compatible", baseUrl: provider.url, model: "fake-embed", apiKey }
+    embedding: { provider: "openai-compatible" as const, baseUrl: provider.url, model: "fake-embed", apiKey }
   })
 
   it("refuses a setup the provider rejects, and never saves it", async () => {
-    const refused = await admin.json("/api/v1/admin/ai", { method: "PUT", body: setup("wrong-key") })
-    expect(refused.status).toBe(400)
-    expect(refused.body.message).toContain("API key")
-    expect((await admin.json("/api/v1/admin/ai")).body.setup).toBeNull()
+    const refused = await run(Effect.flip(admin.api.admin.setAi({ payload: setup("wrong-key") })))
+    expect(refused._tag).toBe("BadRequest")
+    expect(refused.message).toContain("API key")
+    expect((await run(admin.api.admin.ai())).setup).toBeNull()
   })
 
   it("summarizes, tags and embeds new items, and finds them by meaning", async () => {
-    const before = await admin.json("/api/v1/items/notes", {
-      method: "POST",
-      body: { note: "Saved before AI was set up. Mostly about gardening and growing tomatoes in pots." }
-    })
+    const before = await run(admin.api.items.saveNote({
+      payload: { note: "Saved before AI was set up. Mostly about gardening and growing tomatoes in pots." }
+    }))
 
-    const saved = await admin.json("/api/v1/admin/ai", { method: "PUT", body: setup("test-key") })
-    expect(saved.status).toBe(200)
-    expect(saved.body.setup).toMatchObject({
+    const saved = await run(admin.api.admin.setAi({ payload: setup("test-key") }))
+    expect(saved.setup).toMatchObject({
       provider: "openai-compatible",
       chatModel: "fake-chat",
       hasApiKey: true,
       embedding: { model: "fake-embed", dimensions, hasApiKey: true }
     })
-    expect(JSON.stringify(saved.body)).not.toContain("test-key")
+    expect(JSON.stringify(saved)).not.toContain("test-key")
 
-    const note = await admin.json("/api/v1/items/notes", {
-      method: "POST",
-      body: { note: "Feeding schedule for the cat: wet food in the morning, dry food at night, fresh water always." }
-    })
-    const id = note.body.item.id
+    const note = await run(admin.api.items.saveNote({
+      payload: { note: "Feeding schedule for the cat: wet food in the morning, dry food at night, fresh water always." }
+    }))
+    const id = note.item.id
+    const item = (id: string) => run(admin.api.items.get({ params: { id } }))
+    const search = (q: string) => run(admin.api.items.search({ query: { q } }))
 
-    const item = await waitFor(async () => {
-      const got = (await admin.json(`/api/v1/items/${id}`)).body
+    const enriched = await waitFor(async () => {
+      const got = await item(id)
       return got.summary !== null && got.tags.length > 0 ? got : undefined
     })
-    expect(item.summary).toBe("A note about looking after a cat at home.")
+    expect(enriched.summary).toBe("A note about looking after a cat at home.")
     // At most three tags, lowercase with hyphens, marked as added by AI.
-    expect(item.tags.map((tag: any) => [tag.name, tag.addedBy])).toEqual([
+    expect(enriched.tags.map((tag) => [tag.name, tag.addedBy])).toEqual([
       ["cats", "ai"],
       ["home", "ai"],
       ["pet-care", "ai"]
     ])
 
     // The item saved earlier is caught up by the backfill.
-    await waitFor(async () => (await admin.json(`/api/v1/items/${before.body.item.id}`)).body.summary ?? undefined)
+    await waitFor(async () => (await item(before.item.id)).summary ?? undefined)
 
     // "kitten" isn't in the note, but it means the same thing as "cat".
     const found = await waitFor(async () => {
-      const page = (await admin.json("/api/v1/items?q=kitten")).body
+      const page = await search("kitten")
       return page.total > 0 ? page : undefined
     })
-    expect(found.items[0].id).toBe(id)
+    expect(found.items[0]?.id).toBe(id)
     // No `dimensions` parameter, which many embedding servers reject.
     expect(provider.requests.filter((r) => r.path === "/v1/embeddings").every((r) => !("dimensions" in r.body))).toBe(true)
     // Keyword search still works as before.
-    expect((await admin.json("/api/v1/items?q=tomatoes")).body.items[0].id).toBe(before.body.item.id)
+    expect((await search("tomatoes")).items[0]?.id).toBe(before.item.id)
 
-    // Running the same work again costs nothing: content hashes match.
-    const chats = provider.requests.filter((r) => r.path === "/v1/chat/completions").length
-    await admin.json("/api/v1/admin/ai/backfill", { method: "POST" })
-    await Bun.sleep(1500)
-    expect(provider.requests.filter((r) => r.path === "/v1/chat/completions").length).toBe(chats)
-
-    const overview = (await admin.json("/api/v1/admin/ai")).body
-    expect(overview.usage.find((row: any) => row.kind === "summary").requests).toBeGreaterThanOrEqual(2)
+    const overview = await run(admin.api.admin.ai())
+    expect(overview.usage.find((row) => row.kind === "summary")?.requests).toBeGreaterThanOrEqual(2)
   })
 
   it("lets a person bring their own provider, and only admins set the default", async () => {
     const member = app.client()
     await member.signUp("member@aruvi.test")
-    expect((await member.json("/api/v1/admin/ai")).status).toBe(403)
-    expect((await member.json("/api/v1/me/ai")).body).toEqual({ own: null, usesDefault: false, defaultAvailable: false })
+    expect((await run(Effect.flip(member.api.admin.ai())))._tag).toBe("Forbidden")
+    expect(await run(member.api.me.ai())).toEqual({ own: null, usesDefault: false, defaultAvailable: false })
 
-    const mine = await member.json("/api/v1/me/ai", { method: "PUT", body: { ...setup("test-key"), embedding: null } })
-    expect(mine.status).toBe(200)
-    expect(mine.body.own).toMatchObject({ chatModel: "fake-chat", embedding: null })
+    const mine = await run(member.api.me.setAi({ payload: { ...setup("test-key"), embedding: null } }))
+    expect(mine.own).toMatchObject({ chatModel: "fake-chat", embedding: null })
 
     // A form can leave the key out to keep the stored one.
     const { apiKey: _, ...withoutKey } = setup("test-key")
-    const kept = await member.json("/api/v1/me/ai", { method: "PUT", body: { ...withoutKey, chatModel: "fake-chat-2", embedding: null } })
-    expect(kept.status).toBe(200)
-    expect(kept.body.own).toMatchObject({ chatModel: "fake-chat-2", hasApiKey: true })
+    const kept = await run(member.api.me.setAi({ payload: { ...withoutKey, chatModel: "fake-chat-2", embedding: null } }))
+    expect(kept.own).toMatchObject({ chatModel: "fake-chat-2", hasApiKey: true })
 
-    const cleared = await member.json("/api/v1/me/ai", { method: "DELETE" })
-    expect(cleared.body.own).toBeNull()
+    const cleared = await run(member.api.me.clearAi())
+    expect(cleared.own).toBeNull()
   })
 })

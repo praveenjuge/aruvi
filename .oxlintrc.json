@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
+  "extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
+  "ignorePatterns": ["**/dist", "apps/docs/.blume", "test-results", "playwright-report"],
+  "rules": {
+    "effecttsgo/unstable-api-usage": "off",
+    "effecttsgo/schema-class-missing-brand": "off",
+    "eslint/no-unused-vars": ["warn", { "ignoreRestSiblings": true }]
+  }
+}

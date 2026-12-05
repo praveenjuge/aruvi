@@ -32,7 +32,7 @@ const AppNavigation = Router.navigable(AppRoute)
 export const PaletteMode = Schema.Literals(["all", "move", "tag"])
 export type PaletteMode = typeof PaletteMode.Type
 
-export const LibraryEvents = UiSchema.TaggedEnum({
+const LibraryEvents = UiSchema.TaggedEnum({
   SelectionChanged: { ids: Schema.Array(Schema.String) },
   RequestedPalette: { mode: PaletteMode }
 })

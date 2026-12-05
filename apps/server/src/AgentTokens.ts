@@ -24,7 +24,7 @@ const Claims = Schema.Struct({ azp: Schema.String, scope: Schema.optional(Schema
 const algorithms = ["EdDSA", "ES256", "ES384", "PS256", "RS256"] as const
 
 /** The table Better Auth's OAuth provider keeps its clients in. */
-export const clientTable = "oauthClient"
+const clientTable = "oauthClient"
 
 const decodeTokenUsers = decodeRows(Schema.Struct({
   id: Schema.String,

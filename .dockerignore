@@ -4,7 +4,8 @@ aruvi-data
 .git
 .claude
 apps/web/dist
-docs/.blume
-docs/dist
+apps/docs/.blume
+apps/docs/dist
 test-results
 playwright-report
+**/.tsbuild

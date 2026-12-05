@@ -13,26 +13,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
-      - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun run test
-      - run: bunx playwright install --with-deps chromium
-        working-directory: e2e
-      - run: bun run test:e2e
-      - uses: actions/upload-artifact@v7
-        if: failure()
+      - uses: actions/cache@v6
         with:
-          name: playwright-report
-          path: e2e/playwright-report
-          retention-days: 7
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - uses: actions/cache@v6
+        with:
+          path: |
+            .tsbuild
+            apps/*/.tsbuild
+            packages/*/.tsbuild
+          key: tsbuild-${{ hashFiles('bun.lock', '**/tsconfig*.json') }}-${{ github.sha }}
+          restore-keys: tsbuild-${{ hashFiles('bun.lock', '**/tsconfig*.json') }}-
+      - run: bun run lint
+      - run: bun run typecheck:tsc
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - run: bun run test
 
   binary:
     runs-on: ubuntu-latest
@@ -42,6 +60,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
       - run: bun run build --target=linux-x64
       - name: Start the binary and load the login page
@@ -49,23 +71,49 @@ jobs:
           ARUVI_DATA_DIR="$RUNNER_TEMP/aruvi" PORT=4100 ./dist/aruvi-linux-x64 &
           for i in $(seq 1 30); do curl -sf http://localhost:4100/api/v1/session && break; sleep 1; done
           curl -sf -H 'accept: text/html' http://localhost:4100/login | grep -q '<div id="app">'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aruvi-linux-x64
+          path: dist/aruvi-linux-x64
+          retention-days: 1
 
-  docker:
+  # The browser tests run against the binary the job above built, so they test what ships.
+  e2e:
+    needs: binary
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
+      - uses: oven-sh/setup-bun@v2
         with:
-          context: .
-          load: true
-          tags: aruvi:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Run the image and load the login page
-        run: |
-          docker run -d --name aruvi -p 4100:4100 -v aruvi-data:/data aruvi:ci
-          for i in $(seq 1 30); do curl -sf http://localhost:4100/api/v1/session && break; sleep 1; done
-          curl -sf -H 'accept: text/html' http://localhost:4100/login | grep -q '<div id="app">'
-          docker logs aruvi 2>&1 | grep -q 'semanticSearch: "available"'
+          bun-version-file: package.json
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ hashFiles('bun.lock') }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: bunx playwright install --with-deps chromium
+        working-directory: e2e
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: bunx playwright install-deps chromium
+        working-directory: e2e
+      - uses: actions/download-artifact@v8
+        with:
+          name: aruvi-linux-x64
+          path: dist
+      - run: chmod +x dist/aruvi-linux-x64
+      - run: bun run test:e2e
+        env:
+          ARUVI_E2E_BINARY: dist/aruvi-linux-x64
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+          retention-days: 7

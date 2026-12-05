@@ -50,7 +50,7 @@ import X from "vadivam/icons/x"
 type IconNode = typeof Search
 
 /** Every icon the app uses, all from Vadivam. */
-export const icons = {
+const icons = {
   archive: Archive,
   archiveRestore: ArchiveRestore,
   arrowLeft: ArrowLeft,

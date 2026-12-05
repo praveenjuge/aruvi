@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test"
-import { signUp, uniqueEmail } from "./helpers.ts"
+import { expect, signUp, test, uniqueEmail } from "./helpers.ts"
 
 test("a script signs in with the device flow and shows up as a connected agent", async ({ page, request }) => {
   await signUp(page, uniqueEmail("device"))

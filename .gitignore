@@ -14,3 +14,4 @@ aruvi-data/
 dist/
 .cloudflare/
 .amp/portals/
+.tsbuild/

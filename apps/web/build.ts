@@ -1,8 +1,12 @@
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
 
-/** Bundles the web app into `apps/web/dist`. Pass `--watch` to rebuild on change. */
+/**
+ * Bundles the web app into `apps/web/dist`. Pass `--watch` to rebuild on change,
+ * and `--dev` for an unminified build with the Effect UI devtools.
+ */
 const root = import.meta.dir
+const dev = process.argv.includes("--dev")
 const outdir = NodePath.join(root, "dist")
 
 const build = async () => {
@@ -11,10 +15,13 @@ const build = async () => {
     entrypoints: [NodePath.join(root, "src/index.html")],
     outdir,
     publicPath: "/",
-    minify: true,
+    minify: !dev,
     sourcemap: "linked",
     naming: { entry: "[name].[ext]", chunk: "assets/[name]-[hash].[ext]", asset: "assets/[name]-[hash].[ext]" },
-    define: { "process.env.NODE_ENV": JSON.stringify("production") }
+    define: {
+      "process.env.NODE_ENV": JSON.stringify(dev ? "development" : "production"),
+      "import.meta.env.DEV": JSON.stringify(dev)
+    }
   })
   if (!result.success) {
     for (const log of result.logs) console.error(log)

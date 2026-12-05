@@ -46,13 +46,16 @@ const decodeLinkRows = decodeRows(Schema.Struct({
 /** A name that is safe on every file system, and still readable. */
 export const safeName = (text: string, fallback = "Untitled") => {
   const cleaned = text
+    .toWellFormed()
     .normalize("NFC")
+    // oxlint-disable-next-line no-control-regex -- control characters are what this strips
     .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^\.+|\.+$/g, "")
+    .replace(/^[\s.]+/, "")
     .slice(0, 80)
-    .trim()
+    // The cut can split an emoji, or leave a dot or space at the end, which Windows refuses.
+    .replace(/[\uD800-\uDBFF]$/, "")
+    .replace(/[\s.]+$/, "")
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(cleaned) || cleaned === "" ? fallback : cleaned
 }
 

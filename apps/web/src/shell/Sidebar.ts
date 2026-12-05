@@ -16,7 +16,7 @@ const t = strings.library
 const s = strings.sidebar
 const AppNavigation = Router.navigable(AppRoute)
 
-export const SidebarEvents = UiSchema.TaggedEnum({
+const SidebarEvents = UiSchema.TaggedEnum({
   RequestedSignOut: {},
   Navigated: {}
 })

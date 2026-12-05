@@ -6,7 +6,7 @@ import { strings } from "../strings.ts"
 import { ApiClient, Keys } from "./ApiClient.ts"
 
 /** The message of an API error, or a plain fallback. */
-export const errorMessage = (error: unknown) =>
+const errorMessage = (error: unknown) =>
   Predicate.isObject(error) && "message" in error && typeof error.message === "string" &&
     "_tag" in error && ["BadRequest", "NotFound", "Conflict", "Forbidden"].includes(String(error._tag))
     ? error.message
@@ -57,7 +57,7 @@ export class ChangeLog extends Context.Service<ChangeLog, {
         options: { readonly keys: ReadonlyArray<string>; readonly change: (a: A) => ChangeResult | undefined; readonly quiet?: boolean }
       ) =>
         effect.pipe(
-          Effect.tap((result) => reactivity.invalidate([...options.keys, Keys.activity])),
+          Effect.tap(() => reactivity.invalidate([...options.keys, Keys.activity])),
           Effect.tap((result) => {
             const change = options.change(result)
             return change === undefined || options.quiet ? Effect.void : announce(change)

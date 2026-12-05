@@ -1,0 +1,42 @@
+name: Docker
+
+# The image takes the longest to build, so pull requests build it only when they change how it's made.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - bun.lock
+      - scripts/build.ts
+      - .github/workflows/docker.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: aruvi:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Run the image and load the login page
+        run: |
+          docker run -d --name aruvi -p 4100:4100 -v aruvi-data:/data aruvi:ci
+          for i in $(seq 1 30); do curl -sf http://localhost:4100/api/v1/session && break; sleep 1; done
+          curl -sf -H 'accept: text/html' http://localhost:4100/login | grep -q '<div id="app">'
+          docker logs aruvi 2>&1 | grep -q 'semanticSearch: "available"'

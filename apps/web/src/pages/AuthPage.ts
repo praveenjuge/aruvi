@@ -10,8 +10,8 @@ import { strings } from "../strings.ts"
 
 const t = strings.auth
 
-export const AuthMode = Schema.Literals(["signIn", "signUp"])
-export type AuthMode = typeof AuthMode.Type
+const AuthMode = Schema.Literals(["signIn", "signUp"])
+type AuthMode = typeof AuthMode.Type
 
 const AuthMessage = UiSchema.TaggedEnum({
   UpdatedName: { value: Schema.String },
@@ -24,7 +24,7 @@ const AuthMessage = UiSchema.TaggedEnum({
   FailedAuth: { message: Schema.String }
 })
 
-export const AuthEvents = UiSchema.TaggedEnum({
+const AuthEvents = UiSchema.TaggedEnum({
   Authenticated: {}
 })
 

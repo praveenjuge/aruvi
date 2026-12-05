@@ -1,5 +1,6 @@
-import { describe, expect, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { normalizeUrl } from "@aruvi/api/urls"
+import { describe, expect, it, layer } from "@effect/vitest"
+import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Library } from "../src/library/Library.ts"
 import { agent, person, TestLibrary } from "./layers.ts"
@@ -7,7 +8,7 @@ import { agent, person, TestLibrary } from "./layers.ts"
 const alice = person("alice")
 const bob = person("bob")
 
-describe("Library", () => {
+layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
   it.effect("merges a second save of the same page and moves it to the top", () =>
     Effect.gen(function*() {
       const library = yield* Library
@@ -23,14 +24,14 @@ describe("Library", () => {
       const page = yield* library.search("alice", { query: "" })
       expect(page.items[0]?.id).toBe(first.item.id)
       expect(page.total).toBe(2)
-    }).pipe(Effect.provide(TestLibrary)))
+    }))
 
   it.effect("rejects things that aren't web addresses", () =>
     Effect.gen(function*() {
       const library = yield* Library
       const error = yield* Effect.flip(library.saveLink(alice, { url: "javascript:alert(1)" }))
       expect(error._tag).toBe("BadRequest")
-    }).pipe(Effect.provide(TestLibrary)))
+    }))
 
   it.effect("undoes a save by moving it to the trash, and redoes it", () =>
     Effect.gen(function*() {
@@ -43,7 +44,7 @@ describe("Library", () => {
       const { entries } = yield* library.listActivity("alice", {})
       expect(entries.map((e) => e.action)).toEqual(["undo", "undo", "save"])
       expect(entries[2]).toMatchObject({ actorKind: "agent", clientName: "Claude Code", reason: "Useful for the report", canUndo: false })
-    }).pipe(Effect.provide(TestLibrary)))
+    }))
 
   it.effect("undo restores only what the change touched", () =>
     Effect.gen(function*() {
@@ -57,7 +58,7 @@ describe("Library", () => {
       expect(after.title).toBe("Groceries")
       expect(after.tags).toEqual([])
       expect(after.note).toBe("milk, eggs")
-    }).pipe(Effect.provide(TestLibrary)))
+    }))
 
   it.effect("deleting a folder moves its contents up, and undo puts them back", () =>
     Effect.gen(function*() {
@@ -71,7 +72,7 @@ describe("Library", () => {
       yield* library.undo(alice, removed.activityId!)
       expect((yield* library.getItem("alice", item.id)).folderId).toBe(design.id)
       expect((yield* library.listFolders("alice")).find((f) => f.id === design.id)?.parentId).toBe(work.id)
-    }).pipe(Effect.provide(TestLibrary)))
+    }))
 
   it.effect("won't put a folder inside itself or next to a twin", () =>
     Effect.gen(function*() {
@@ -80,7 +81,7 @@ describe("Library", () => {
       const b = (yield* library.createFolder(alice, { name: "B", parentId: a.id })).folder
       expect((yield* Effect.flip(library.updateFolder(alice, a.id, { parentId: b.id })))._tag).toBe("BadRequest")
       expect((yield* Effect.flip(library.createFolder(alice, { name: "a" })))._tag).toBe("Conflict")
-    }).pipe(Effect.provide(TestLibrary)))
+    }))
 
   it.effect("bulk moves and tags, undone in one step", () =>
     Effect.gen(function*() {
@@ -93,7 +94,7 @@ describe("Library", () => {
       yield* library.undo(alice, change.activityId!)
       const items = yield* library.getItems("alice", [a.id, b.id])
       expect(items.every((item) => item.folderId === null && item.tags.length === 0)).toBe(true)
-    }).pipe(Effect.provide(TestLibrary)))
+    }))
 
   it.effect("keeps Tags by AI apart and promotes them", () =>
     Effect.gen(function*() {
@@ -109,8 +110,35 @@ describe("Library", () => {
         { name: "ai-agents", addedBy: "person" },
         { name: "mine", addedBy: "person" }
       ])
-    }).pipe(Effect.provide(TestLibrary)))
+    }))
 
+  it.effect("trashes, restores, deletes for good and purges after 30 days", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const a = (yield* library.saveNote(alice, { note: "a" })).item
+      const b = (yield* library.saveNote(alice, { note: "b" })).item
+      yield* library.trashItems(alice, [a.id, b.id])
+      yield* library.restoreItems(alice, [a.id])
+      expect((yield* Effect.flip(library.deleteForever(alice, [a.id])))._tag).toBe("BadRequest")
+      yield* TestClock.adjust("29 days")
+      expect(yield* library.purgeExpiredTrash).toBe(0)
+      yield* TestClock.adjust("2 days")
+      expect(yield* library.purgeExpiredTrash).toBe(1)
+      expect((yield* Effect.flip(library.getItem("alice", b.id)))._tag).toBe("NotFound")
+      expect((yield* library.listActivity("alice", {})).entries[0]).toMatchObject({ action: "purge", actorKind: "system" })
+    }))
+
+  it.effect("keeps each library private", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const { item } = yield* library.saveNote(alice, { note: "secret" })
+      expect((yield* Effect.flip(library.getItem("bob", item.id)))._tag).toBe("NotFound")
+      expect((yield* Effect.flip(library.updateItem(bob, item.id, { title: "mine now" })))._tag).toBe("NotFound")
+      expect((yield* library.search("bob", { query: "secret" })).total).toBe(0)
+    }))
+})
+
+describe("Library search", () => {
   // The clock is set before the layers start, so their timers don't replay decades.
   it.effect("searches words and filters", () =>
     Effect.andThen(TestClock.setTime(Date.parse("2026-06-01T00:00:00Z")), Effect.gen(function*() {
@@ -135,28 +163,42 @@ describe("Library", () => {
       expect(yield* titles("a\"b*(")).toEqual([])
     }).pipe(Effect.provide(TestLibrary))))
 
-  it.effect("trashes, restores, deletes for good and purges after 30 days", () =>
-    Effect.gen(function*() {
-      const library = yield* Library
-      const a = (yield* library.saveNote(alice, { note: "a" })).item
-      const b = (yield* library.saveNote(alice, { note: "b" })).item
-      yield* library.trashItems(alice, [a.id, b.id])
-      yield* library.restoreItems(alice, [a.id])
-      expect((yield* Effect.flip(library.deleteForever(alice, [a.id])))._tag).toBe("BadRequest")
-      yield* TestClock.adjust("29 days")
-      expect(yield* library.purgeExpiredTrash).toBe(0)
-      yield* TestClock.adjust("2 days")
-      expect(yield* library.purgeExpiredTrash).toBe(1)
-      expect((yield* Effect.flip(library.getItem("alice", b.id)))._tag).toBe("NotFound")
-      expect((yield* library.listActivity("alice", {})).entries[0]).toMatchObject({ action: "purge", actorKind: "system" })
-    }).pipe(Effect.provide(TestLibrary)))
+  // Search text goes straight into SQLite's full-text syntax, so no query may break it.
+  const token = Schema.Union([
+    Schema.Literals(['"', "*", "(", ")", "-", "+", "^", ":", "NOT", "AND", "OR", "NEAR", "NEAR(", "tag:", "folder:\"", "before:2026-13", "type:pdf", "is:trashed", "site:"]),
+    Schema.String
+  ])
+  layer(TestLibrary)((it) => {
+    it.effect.prop("never fails on what someone types", [Schema.Array(token)], ([tokens]) =>
+      Effect.gen(function*() {
+        const library = yield* Library
+        yield* library.saveNote(alice, { note: "tokens and themes" })
+        yield* library.search("alice", { query: tokens.join(" ") })
+      }))
+  })
+})
 
-  it.effect("keeps each library private", () =>
-    Effect.gen(function*() {
-      const library = yield* Library
-      const { item } = yield* library.saveNote(alice, { note: "secret" })
-      expect((yield* Effect.flip(library.getItem("bob", item.id)))._tag).toBe("NotFound")
-      expect((yield* Effect.flip(library.updateItem(bob, item.id, { title: "mine now" })))._tag).toBe("NotFound")
-      expect((yield* library.search("bob", { query: "secret" })).total).toBe(0)
-    }).pipe(Effect.provide(TestLibrary)))
+describe("saving a web address", () => {
+  const label = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9]{0,7}$/))
+  const param = Schema.Tuple([Schema.String.check(Schema.isPattern(/^[a-z]{1,6}$/)), Schema.String])
+  const junk = Schema.Literals(["utm_source", "UTM_Campaign", "fbclid", "gclid", "mc_eid"])
+
+  it.prop(
+    "keys a page the same with or without tracking, case, www and fragments",
+    [Schema.Array(label).check(Schema.isMinLength(2)), Schema.Array(Schema.String), Schema.Array(param), Schema.Array(junk), Schema.String],
+    ([labels, path, params, tracking, fragment]) => {
+      const host = labels.join(".")
+      const pathname = path.map((segment) => encodeURIComponent(segment.toWellFormed())).join("/")
+      const query = (pairs: ReadonlyArray<readonly [string, string]>) =>
+        pairs.length === 0 ? "" : `?${new URLSearchParams(pairs.map(([k, v]) => [k, v])).toString()}`
+      const kept = params.filter(([name]) => normalizeUrl(`https://a.b/?${name}=1`)?.key === `a.b?${name}=1`)
+      const noisy = [...tracking.map((name) => [name, "x"] as const), ...kept]
+      const clean = normalizeUrl(`https://${host}/${pathname}${query(kept)}`)
+      const dirty = normalizeUrl(`HTTPS://www.${host.toUpperCase()}/${pathname}${query(noisy)}#${encodeURIComponent(fragment.toWellFormed())}`)
+      expect(clean).toBeDefined()
+      expect(dirty?.key).toBe(clean?.key)
+      // Normalizing again changes nothing.
+      expect(normalizeUrl(dirty!.url)).toEqual(dirty)
+    }
+  )
 })

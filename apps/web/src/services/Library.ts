@@ -33,7 +33,7 @@ export class SearchItems extends Query.InfiniteService<SearchItems>()("aruvi/Sea
   }))
 }
 
-export const LoadError = Schema.Struct({ notFound: Schema.Boolean })
+const LoadError = Schema.Struct({ notFound: Schema.Boolean })
 
 export class GetItem extends Query.Service<GetItem>()("aruvi/GetItem", {
   args: { id: Schema.String },

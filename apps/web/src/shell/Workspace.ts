@@ -1,4 +1,3 @@
-import type { User } from "@aruvi/api/domain/User"
 import { looksLikeUrl } from "@aruvi/api/urls"
 import { Layer, Schema, Stream } from "effect"
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
@@ -27,7 +26,7 @@ const UserSchema = Schema.Struct({
   role: Schema.Literals(["admin", "member"])
 })
 
-export const WorkspaceEvents = UiSchema.TaggedEnum({ RequestedSignOut: {} })
+const WorkspaceEvents = UiSchema.TaggedEnum({ RequestedSignOut: {} })
 
 const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||

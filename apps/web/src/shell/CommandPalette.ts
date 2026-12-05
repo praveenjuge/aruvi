@@ -27,7 +27,7 @@ import { strings } from "../strings.ts"
 const t = strings.palette
 const AppNavigation = Router.navigable(AppRoute)
 
-export const PaletteEvents = UiSchema.TaggedEnum({
+const PaletteEvents = UiSchema.TaggedEnum({
   Closed: {},
   ChangedMode: { mode: PaletteMode }
 })

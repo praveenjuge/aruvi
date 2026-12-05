@@ -1,5 +1,6 @@
+import { Effect } from "effect"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { type Client, makeTestApp } from "./harness.ts"
+import { type Client, makeTestApp, run } from "./harness.ts"
 
 describe("library API", () => {
   let app: ReturnType<typeof makeTestApp>
@@ -12,40 +13,37 @@ describe("library API", () => {
   afterEach(() => app.close())
 
   it("saves, finds, edits, trashes and undoes", async () => {
-    const saved = await me.json("/api/v1/items/links", {
-      method: "POST",
-      body: { url: "http://127.0.0.1:9/recipes/dosa", note: "crispy", tags: ["Food"] }
-    })
-    expect(saved.status).toBe(200)
-    expect(saved.body.item).toMatchObject({ type: "link", note: "crispy", tags: [{ name: "food", addedBy: "person" }] })
-    const id = saved.body.item.id
+    const saved = await run(me.api.items.saveLink({ payload: { url: "http://127.0.0.1:9/recipes/dosa", note: "crispy", tags: ["Food"] } }))
+    expect(saved.item).toMatchObject({ type: "link", note: "crispy", tags: [{ name: "food", addedBy: "person" }] })
+    const id = saved.item.id
 
-    const again = await me.json("/api/v1/items/links", { method: "POST", body: { url: "127.0.0.1:9/recipes/dosa/" } })
-    expect(again.body).toMatchObject({ merged: true, item: { id } })
+    const again = await run(me.api.items.saveLink({ payload: { url: "127.0.0.1:9/recipes/dosa/" } }))
+    expect(again).toMatchObject({ merged: true, item: { id } })
 
-    expect((await me.json("/api/v1/items?q=tag:food")).body.total).toBe(1)
-    expect((await me.json("/api/v1/items?q=crispy")).body.items[0].id).toBe(id)
+    const search = (query: { q?: string; folder?: string; state?: "trashed" }) => run(me.api.items.search({ query }))
+    expect((await search({ q: "tag:food" })).total).toBe(1)
+    expect((await search({ q: "crispy" })).items[0]?.id).toBe(id)
 
-    const folder = await me.json("/api/v1/folders", { method: "POST", body: { name: "Kitchen" } })
-    const moved = await me.json("/api/v1/items/bulk", { method: "POST", body: { ids: [id], folderId: folder.body.folder.id } })
-    expect(moved.body.summary).toContain("Kitchen")
-    expect((await me.json(`/api/v1/items?folder=${folder.body.folder.id}`)).body.total).toBe(1)
+    const { folder } = await run(me.api.folders.create({ payload: { name: "Kitchen" } }))
+    const moved = await run(me.api.items.bulk({ payload: { ids: [id], folderId: folder.id } }))
+    expect(moved.summary).toContain("Kitchen")
+    expect((await search({ folder: folder.id })).total).toBe(1)
 
-    const trashed = await me.json("/api/v1/items/trash", { method: "POST", body: { ids: [id] } })
-    expect((await me.json("/api/v1/items")).body.total).toBe(0)
-    expect((await me.json("/api/v1/items?state=trashed")).body.total).toBe(1)
-    await me.json(`/api/v1/activity/${trashed.body.activityId}/undo`, { method: "POST" })
-    expect((await me.json(`/api/v1/items/${id}`)).body.state).toBe("active")
+    const trashed = await run(me.api.items.trash({ payload: { ids: [id] } }))
+    expect((await search({})).total).toBe(0)
+    expect((await search({ state: "trashed" })).total).toBe(1)
+    await run(me.api.activity.undo({ params: { id: trashed.activityId! } }))
+    expect((await run(me.api.items.get({ params: { id } }))).state).toBe("active")
 
-    const log = await me.json("/api/v1/activity")
-    expect(log.body.entries.map((e: { action: string }) => e.action)).toEqual(["undo", "trash", "update", "create-folder", "merge", "save"])
+    const log = await run(me.api.activity.list({ query: {} }))
+    expect(log.entries.map((e) => e.action)).toEqual(["undo", "trash", "update", "create-folder", "merge", "save"])
   })
 
   it("explains bad input", async () => {
-    const bad = await me.json("/api/v1/items/links", { method: "POST", body: { url: "not a url" } })
-    expect(bad.status).toBe(400)
-    expect(bad.body.message).toBe("That doesn't look like a web address.")
-    expect((await me.json("/api/v1/items/missing")).status).toBe(404)
+    const bad = await run(Effect.flip(me.api.items.saveLink({ payload: { url: "not a url" } })))
+    expect(bad).toMatchObject({ _tag: "BadRequest", message: "That doesn't look like a web address." })
+    expect((await run(Effect.flip(me.api.items.get({ params: { id: "missing" } }))))._tag).toBe("NotFound")
+    // A body the typed client can't send: the server still answers with a 400.
     expect((await me.json("/api/v1/items/links", { method: "POST", body: {} })).status).toBe(400)
   })
 
@@ -69,11 +67,11 @@ describe("library API", () => {
   })
 
   it("keeps libraries apart", async () => {
-    const note = await me.json("/api/v1/items/notes", { method: "POST", body: { note: "mine" } })
+    const { item } = await run(me.api.items.saveNote({ payload: { note: "mine" } }))
     const other = app.client()
     await other.signUp("other@aruvi.test")
-    expect((await other.json(`/api/v1/items/${note.body.item.id}`)).status).toBe(404)
-    expect((await other.json("/api/v1/items")).body.total).toBe(0)
+    expect((await run(Effect.flip(other.api.items.get({ params: { id: item.id } }))))._tag).toBe("NotFound")
+    expect((await run(other.api.items.search({ query: {} }))).total).toBe(0)
     expect((await app.client().fetch("/api/v1/events")).status).toBe(401)
   })
 })

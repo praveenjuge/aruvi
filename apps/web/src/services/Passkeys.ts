@@ -2,12 +2,12 @@ import { Effect, Schema } from "effect"
 import { Query } from "effect/ui"
 import { AuthClient } from "./AuthClient.ts"
 
-export const Passkey = Schema.Struct({
+const Passkey = Schema.Struct({
   id: Schema.String,
   name: Schema.NullOr(Schema.String),
   createdAt: Schema.Finite
 })
-export type Passkey = typeof Passkey.Type
+type Passkey = typeof Passkey.Type
 
 export class ListPasskeys extends Query.Service<ListPasskeys>()("aruvi/ListPasskeys", {
   success: Schema.Array(Passkey),

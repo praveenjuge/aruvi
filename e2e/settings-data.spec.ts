@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test"
-import { password, signUp, uniqueEmail } from "./helpers.ts"
+import { expect, password, signUp, test, uniqueEmail } from "./helpers.ts"
 
 test("a person downloads their library, then deletes their account", async ({ page }) => {
   const email = uniqueEmail("leaving")

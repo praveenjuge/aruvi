@@ -22,7 +22,7 @@ const acquireTimeout = Duration.seconds(30)
  * Runs an effect, and on failure throws SQLite's own error, so Better Auth
  * can tell a unique-constraint violation from other failures.
  */
-const runSurfacingSqliteErrors = async <A>(effect: Effect.Effect<A, unknown>) => {
+const runSurfacingSqliteErrors = async <A, E>(effect: Effect.Effect<A, E>) => {
   const exit = await Effect.runPromiseExit(effect)
   if (Exit.isSuccess(exit)) return exit.value
   const failure = exit.cause.reasons.find((reason) => reason._tag === "Fail")
@@ -57,7 +57,7 @@ class EffectConnection implements DatabaseConnection {
     }))
   }
 
-  async *streamQuery(): AsyncIterableIterator<QueryResult<never>> {
+  streamQuery(): AsyncIterableIterator<QueryResult<never>> {
     throw new Error("Streaming queries aren't supported.")
   }
 }

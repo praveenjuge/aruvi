@@ -43,10 +43,11 @@ Aruvi is built with [Bun](https://bun.sh) and [Effect](https://effect.website): 
 
 ```bash
 bun install
-bun run dev          # http://localhost:4100
+bun run dev          # http://localhost:4100, with the Effect UI devtools for agents
 bun run test         # unit and API tests
 bun run test:e2e     # browser tests with Playwright
 bun run typecheck
+bun run lint         # Oxlint with Effect's rules
 bun run build        # web app and binaries in dist/
 ```
 

@@ -4,7 +4,7 @@ import { HttpServerRequest } from "effect/http"
 import { AgentTokens } from "../AgentTokens.ts"
 import { Auth } from "../Auth.ts"
 
-export interface Authenticated {
+interface Authenticated {
   readonly user: User
   readonly actor: Actor
   /** True for a browser session, which writes are checked against cross-site requests for. */

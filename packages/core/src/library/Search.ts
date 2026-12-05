@@ -26,7 +26,8 @@ export const toFtsQuery = (words: ReadonlyArray<string>) =>
   words
     .map((word) => {
       const phrase = word.startsWith('"') && word.endsWith('"') && word.length > 1
-      const text = (phrase ? word.slice(1, -1) : word).replace(/"/g, " ").trim()
+      // FTS5 ends a string at a NUL, so control characters go along with quotes.
+      const text = (phrase ? word.slice(1, -1) : word).replace(/["\p{Cc}]/gu, " ").trim()
       if (text === "") return undefined
       return phrase ? `"${text}"` : `"${text}"*`
     })

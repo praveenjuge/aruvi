@@ -17,11 +17,11 @@ import { SqlClient } from "effect/sql"
 import { effectSqliteDialect } from "./AuthDatabase.ts"
 import { clientIpHeader } from "./http/AuthRoutes.ts"
 
-export class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
+class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
   cause: Schema.Defect()
 }) {}
 
-export interface MakeAuthOptions {
+interface MakeAuthOptions {
   readonly publicUrl: string
   readonly secret: string
   readonly sql: SqlClient.SqlClient
@@ -37,7 +37,7 @@ export interface MakeAuthOptions {
 export const CLI_CLIENT_ID = "aruvi-cli"
 
 /** OAuth needs HTTPS, or a loopback address while developing. */
-export const agentsEnabled = (publicUrl: string) => {
+const agentsEnabled = (publicUrl: string) => {
   const url = new URL(publicUrl)
   return url.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
 }
@@ -64,7 +64,7 @@ const agentPlugins = (publicUrl: string) => {
   ]
 }
 
-export const makeAuth = (options: MakeAuthOptions) => {
+const makeAuth = (options: MakeAuthOptions) => {
   const url = new URL(options.publicUrl)
   return betterAuth({
     appName: "Aruvi",

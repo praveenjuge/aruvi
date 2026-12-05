@@ -1,7 +1,8 @@
-import { expect, test } from "@playwright/test"
-import { password, signUp, uniqueEmail } from "./helpers.ts"
+import { expect, password, signUp, test, uniqueEmail } from "./helpers.ts"
 
 test.describe.configure({ mode: "serial" })
+// These tests create the admin themselves, on an instance that is still on its first run.
+test.use({ admin: false })
 
 test("first run creates the admin, then sign out and back in", async ({ page }) => {
   await page.setExtraHTTPHeaders({ "x-forwarded-for": "198.18.0.1" })

@@ -66,7 +66,7 @@ class SaveAi extends Command.Service<SaveAi>()("aruvi/SaveAi", {
     const reactivity = yield* Reactivity.Reactivity
     return ({ scope, input }) => {
       const payload = input as AiSetupInput
-      const call: Effect.Effect<unknown, unknown> = scope === "instance" ? api.admin.setAi({ payload }) : api.me.setAi({ payload })
+      const call: Effect.Effect<unknown, Error> = scope === "instance" ? api.admin.setAi({ payload }) : api.me.setAi({ payload })
       return call.pipe(
         Effect.andThen(reactivity.invalidate(["ai"])),
         Effect.match({ onSuccess: () => AiMessage.Finished({ error: null }), onFailure: (error) => AiMessage.Finished({ error: failureMessage(error) }) })
@@ -87,7 +87,7 @@ class ChangeAi extends Command.Service<ChangeAi>()("aruvi/ChangeAi", {
     const api = yield* ApiClient
     const reactivity = yield* Reactivity.Reactivity
     return ({ action, scope, jobs }) => {
-      const call: Effect.Effect<unknown, unknown> = action === "remove"
+      const call: Effect.Effect<unknown, Error> = action === "remove"
         ? scope === "instance" ? api.admin.clearAi() : api.me.clearAi()
         : action === "jobs"
         ? api.admin.setAiJobs({ payload: jobs ?? {} })

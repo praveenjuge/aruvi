@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test"
-import { signUp, uniqueEmail } from "./helpers.ts"
+import { expect, signUp, test, uniqueEmail } from "./helpers.ts"
 
 test("the library works on a phone", async ({ page }) => {
   await signUp(page, uniqueEmail("phone"))

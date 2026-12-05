@@ -1,5 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "types": ["bun"], "lib": ["ES2024", "DOM"] },
+  "compilerOptions": { "composite": true, "noEmit": false, "emitDeclarationOnly": true, "types": ["bun"], "lib": ["ES2024", "DOM"] },
+  "references": [{ "path": "../api" }],
   "include": ["src", "test"]
 }

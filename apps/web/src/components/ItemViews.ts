@@ -7,7 +7,7 @@ import { icon, type IconName } from "./Icons.ts"
 /** Where the browser loads an item's stored file from. */
 export const fileUrl = (fileId: string) => `/api/v1/files/${encodeURIComponent(fileId)}`
 
-export const typeIcon: Record<Item["type"], IconName> = {
+const typeIcon: Record<Item["type"], IconName> = {
   link: "link",
   note: "note",
   image: "image",
@@ -17,7 +17,7 @@ export const typeIcon: Record<Item["type"], IconName> = {
 /** The name to show for an item: its title, else its address, else "Untitled". */
 export const itemTitle = (item: Pick<Item, "title" | "url">) => item.title.trim() || item.url || strings.library.untitled
 
-export const siteOf = (item: Pick<Item, "siteName" | "url">) => {
+const siteOf = (item: Pick<Item, "siteName" | "url">) => {
   if (item.siteName) return item.siteName
   if (item.url === null) return null
   try {
@@ -34,8 +34,8 @@ const noteWithoutTitle = (item: Item) => {
 }
 
 /** A short line under the title: the summary, else the start of the note. */
-export const blurb = (item: Item) => {
-  const text = item.summary ?? noteWithoutTitle(item).replace(/[#*_>`\[\]]/g, "").replace(/\s+/g, " ").trim()
+const blurb = (item: Item) => {
+  const text = item.summary ?? noteWithoutTitle(item).replace(/[#*_>`[\]]/g, "").replace(/\s+/g, " ").trim()
   return text.length > 220 ? `${text.slice(0, 217)}…` : text
 }
 

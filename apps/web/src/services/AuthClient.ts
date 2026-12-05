@@ -4,7 +4,7 @@ import { createAuthClient } from "better-auth/client"
 import { Context, Effect, Layer, Schema } from "effect"
 import { strings } from "../strings.ts"
 
-export class AuthFailed extends Schema.TaggedError<AuthFailed>()("AuthFailed", {
+class AuthFailed extends Schema.TaggedError<AuthFailed>()("AuthFailed", {
   message: Schema.String
 }) {}
 

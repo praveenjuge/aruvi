@@ -13,7 +13,7 @@ const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" })
 const exact = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" })
 
 /** "3 days ago", or "just now" for the last minute. */
-export const relativeTime = (ms: number, now = Date.now()) => {
+const relativeTime = (ms: number, now = Date.now()) => {
   const diff = ms - now
   for (const [unit, size] of units) {
     if (Math.abs(diff) >= size) return relative.format(Math.round(diff / size), unit)

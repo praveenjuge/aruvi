@@ -91,7 +91,7 @@ export class SafeFetch extends Context.Service<SafeFetch, {
       )
       const settings = yield* InstanceSettings
 
-      const readBody = (stream: Stream.Stream<Uint8Array, unknown>, maxBytes: number) =>
+      const readBody = <E>(stream: Stream.Stream<Uint8Array, E>, maxBytes: number) =>
         Effect.gen(function*() {
           const chunks: Array<Uint8Array> = []
           let size = 0

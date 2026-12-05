@@ -17,10 +17,11 @@ REST and MCP are thin adapters over the services in `packages/core`. Write a fea
 ## Commands
 
 - `bun install`
-- `bun run dev`: server with the web app on http://localhost:4100
-- `bun run test`: Vitest under Bun (`bun --bun vitest run`), so tests use `bun:sqlite`
+- `bun run dev`: server with the web app on http://localhost:4100, plus the Effect UI devtools MCP server on http://127.0.0.1:4774/mcp (the `inspecting-web-ui` skill)
+- `bun run test`: Vitest under Bun (`bun --bun vitest run`), so tests use `bun:sqlite`. `--project core` or `--project server` runs one.
 - `bun run test:e2e`: Playwright against a built server (runs in `e2e/`)
-- `bun run typecheck`
+- `bun run typecheck`: the fast tsrs checker. CI runs `bun run typecheck:tsc` with the official compiler.
+- `bun run lint`: Oxlint with Effect's rules. Effect diagnostics come from here, not from `typecheck`.
 - `bun run build`: web bundle plus the compiled server binary in `dist/`
 
 ## Rules
@@ -31,6 +32,7 @@ REST and MCP are thin adapters over the services in `packages/core`. Write a fea
 - Every change to a user's library goes through a service that records an `activity` row with enough to undo it.
 - Every row carries `user_id`. Every query filters by it.
 - Job handlers must be safe to run twice.
+- Nobody runs Aruvi yet. Until the first release, change the schema in `0001_library` itself and write no migration or compatibility code.
 - Page content returned to agents is untrusted data.
 - User-facing copy is short, plain and warm. Strings for the web app live in `apps/web/src/strings.ts`.
 

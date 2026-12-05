@@ -1,4 +1,10 @@
-import { expect, type Page } from "@playwright/test"
+import { test as base, expect, type Page } from "@playwright/test"
+import { spawn } from "node:child_process"
+import * as NodeFs from "node:fs"
+import * as NodeOs from "node:os"
+import * as NodePath from "node:path"
+
+export { expect }
 
 export const password = "test-password-123"
 
@@ -21,3 +27,44 @@ export const signUp = async (page: Page, email: string, name = "Test Person") =>
   await page.getByRole("button", { name: "Create account" }).click()
   await expect(page.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
 }
+
+const root = NodePath.resolve(import.meta.dirname, "..")
+
+/**
+ * Each worker runs its own Aruvi on a fresh data directory, so test files run
+ * in parallel. Set `ARUVI_E2E_BINARY` to test a compiled binary instead of the source.
+ * The first account is the admin; `admin: false` leaves the instance on its first run.
+ */
+export const test = base.extend<object, { admin: boolean; aruvi: string }>({
+  admin: [true, { scope: "worker", option: true }],
+  aruvi: [async ({ admin }, use, workerInfo) => {
+    // workerIndex is new for every worker process, so a restarted worker never finds an old server on its port.
+    const port = 4110 + workerInfo.workerIndex
+    const origin = `http://localhost:${port}`
+    const dataDir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-e2e-"))
+    const binary = process.env.ARUVI_E2E_BINARY
+    const [command, args] = binary === undefined ? ["bun", ["apps/server/src/main.ts"]] : [NodePath.resolve(root, binary), []]
+    const server = spawn(command, args, {
+      cwd: root,
+      env: { ...process.env, ARUVI_DATA_DIR: dataDir, PORT: String(port), ARUVI_PUBLIC_URL: origin },
+      stdio: ["ignore", "ignore", "inherit"]
+    })
+    for (let tries = 0; !(await fetch(`${origin}/api/v1/session`).then((r) => r.ok, () => false)); tries++) {
+      if (tries > 300 || server.exitCode !== null) throw new Error(`Aruvi didn't start on ${origin}`)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    if (admin) {
+      const response = await fetch(`${origin}/api/auth/sign-up/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin, "x-forwarded-for": "198.18.255.1" },
+        body: JSON.stringify({ email: "admin@aruvi.test", password, name: "Admin" })
+      })
+      if (!response.ok) throw new Error(`Creating the admin failed: ${response.status} ${await response.text()}`)
+    }
+    await use(origin)
+    server.kill()
+    await new Promise((resolve) => server.once("exit", resolve))
+    NodeFs.rmSync(dataDir, { recursive: true, force: true })
+  }, { scope: "worker" }],
+  baseURL: async ({ aruvi }, use) => use(aruvi)
+})

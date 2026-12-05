@@ -16,15 +16,10 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "composite": false,
+    "incremental": true,
+    "outDir": "${configDir}/.tsbuild",
     "plugins": [
-      {
-        "name": "@effect/language-service",
-        "diagnosticSeverity": {
-          "unstableApiUsage": "off",
-          "schemaClassMissingBrand": "off"
-        }
-      }
+      { "name": "@effect/language-service", "diagnostics": false }
     ]
   }
 }

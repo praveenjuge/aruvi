@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it, layer } from "@effect/vitest"
 import { Effect } from "effect"
 import { tidyMarkdown } from "../src/extract/Extract.ts"
 import { isPrivateAddress } from "../src/extract/SafeFetch.ts"
@@ -47,36 +47,38 @@ describe("fetching links", () => {
       expect(isPrivateAddress("2606:4700::1111")).toBe(false)
     }))
 
-  it.effect("stores clean text, title, image and site, and makes them searchable", () =>
-    Effect.gen(function*() {
-      const server = yield* serve
-      const library = yield* Library
-      yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
-      const { item } = yield* library.saveLink(person("alice"), { url: `http://127.0.0.1:${server.port}/redirect` })
-      yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
-      const detail = yield* library.getItem("alice", item.id)
-      expect(detail.fetchStatus).toBe("ok")
-      expect(detail.title).toBe("Waterfalls of Tamil Nadu")
-      expect(detail.siteName).toBe("Travel Notes")
-      expect(detail.previewImageUrl).toBe(`http://127.0.0.1:${server.port}/images/cover.jpg`)
-      expect(detail.faviconUrl).toBe(`http://127.0.0.1:${server.port}/icon.png`)
-      expect(detail.content).toContain("coracles carry visitors")
-      expect(detail.content).toContain(`http://127.0.0.1:${server.port}/images/falls.jpg`)
-      expect(detail.content).not.toContain("Copyright")
-      const found = yield* library.search("alice", { query: "coracle" })
-      expect(found.items.map((i) => i.id)).toEqual([item.id])
-    }).pipe(Effect.scoped, Effect.provide(TestLibrary)))
+  layer(TestLibrary, { buildPerTest: true })((it) => {
+    it.effect("stores clean text, title, image and site, and makes them searchable", () =>
+      Effect.gen(function*() {
+        const server = yield* serve
+        const library = yield* Library
+        yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
+        const { item } = yield* library.saveLink(person("alice"), { url: `http://127.0.0.1:${server.port}/redirect` })
+        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
+        const detail = yield* library.getItem("alice", item.id)
+        expect(detail.fetchStatus).toBe("ok")
+        expect(detail.title).toBe("Waterfalls of Tamil Nadu")
+        expect(detail.siteName).toBe("Travel Notes")
+        expect(detail.previewImageUrl).toBe(`http://127.0.0.1:${server.port}/images/cover.jpg`)
+        expect(detail.faviconUrl).toBe(`http://127.0.0.1:${server.port}/icon.png`)
+        expect(detail.content).toContain("coracles carry visitors")
+        expect(detail.content).toContain(`http://127.0.0.1:${server.port}/images/falls.jpg`)
+        expect(detail.content).not.toContain("Copyright")
+        const found = yield* library.search("alice", { query: "coracle" })
+        expect(found.items.map((i) => i.id)).toEqual([item.id])
+      }))
 
-  it.effect("marks the item when the page is on a private network", () =>
-    Effect.gen(function*() {
-      const server = yield* serve
-      const library = yield* Library
-      const { item } = yield* library.saveLink(person("alice"), { url: `http://127.0.0.1:${server.port}/article` })
-      yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
-      const detail = yield* library.getItem("alice", item.id)
-      expect(detail.fetchStatus).toBe("failed")
-      expect(detail.fetchError).toContain("private network")
-    }).pipe(Effect.scoped, Effect.provide(TestLibrary)))
+    it.effect("marks the item when the page is on a private network", () =>
+      Effect.gen(function*() {
+        const server = yield* serve
+        const library = yield* Library
+        const { item } = yield* library.saveLink(person("alice"), { url: `http://127.0.0.1:${server.port}/article` })
+        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
+        const detail = yield* library.getItem("alice", item.id)
+        expect(detail.fetchStatus).toBe("failed")
+        expect(detail.fetchError).toContain("private network")
+      }))
+  })
 })
 
 describe("tidying markdown", () => {

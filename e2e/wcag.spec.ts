@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright"
-import { expect, type Page, test } from "@playwright/test"
-import { password } from "./helpers.ts"
+import { type Page } from "@playwright/test"
+import { expect, password, test } from "./helpers.ts"
 
 /** Checks a page against WCAG 2.2 A and AA with axe. */
 const check = async (page: Page, label: string) => {

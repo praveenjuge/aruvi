@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test"
-import { signUp, uniqueEmail } from "./helpers.ts"
+import { type Page } from "@playwright/test"
+import { expect, signUp, test, uniqueEmail } from "./helpers.ts"
 
 const palette = async (page: Page, text: string) => {
   await page.keyboard.press("ControlOrMeta+k")

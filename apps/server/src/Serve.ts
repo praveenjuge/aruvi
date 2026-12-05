@@ -14,9 +14,19 @@ const Startup = Layer.effectDiscard(Effect.gen(function*() {
   }))
 }))
 
+/**
+ * Every address: `::` takes IPv4 too, but can't be bound where the kernel has
+ * IPv6 turned off, so fall back to every IPv4 address there.
+ */
+const anyAddress = Effect.tryPromise(() => Bun.serve({ hostname: "::", port: 0, fetch: () => new Response() }).stop(true)).pipe(
+  Effect.as("::"),
+  Effect.orElseSucceed(() => "0.0.0.0")
+)
+
 const HttpServer = Layer.unwrap(Effect.gen(function*() {
   const config = yield* AppConfig
-  return HttpRouter.serve(Routes).pipe(Layer.provide(BunHttpServer.layer({ port: config.port })))
+  const hostname = yield* anyAddress
+  return HttpRouter.serve(Routes).pipe(Layer.provide(BunHttpServer.layer({ port: config.port, hostname })))
 }))
 
 const Main = Layer.mergeAll(Startup, HttpServer).pipe(

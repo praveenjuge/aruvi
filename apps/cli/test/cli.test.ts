@@ -134,6 +134,7 @@ layer(TestApp.layer(), { buildPerTest: true })("aruvi", (it) => {
       yield* fs.writeFile(huge, new Uint8Array(0))
       yield* fs.truncate(huge, 51 * 1024 * 1024)
       expect((yield* Effect.flip(runCli("save", huge))).message).toBe("Files can be at most 50 MB.")
+      expect((yield* Effect.flip(runCli("import", huge))).message).toBe("Import files can be at most 20 MB.")
     }))
 
   it.effect("won't delete for good without --yes when nobody can answer", () =>

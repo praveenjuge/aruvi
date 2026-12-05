@@ -3,11 +3,12 @@ import * as NodePath from "node:path"
 
 /**
  * Bundles the web app into `apps/web/dist`. Pass `--watch` to rebuild on change,
- * and `--dev` for an unminified build with the Effect UI devtools.
+ * and `--dev` for an unminified build with the Effect UI devtools, which goes in
+ * `apps/web/dist-dev` so a production build never replaces it under `bun run dev`.
  */
 const root = import.meta.dir
 const dev = process.argv.includes("--dev")
-const outdir = NodePath.join(root, "dist")
+const outdir = NodePath.join(root, dev ? "dist-dev" : "dist")
 
 const build = async () => {
   NodeFs.rmSync(outdir, { recursive: true, force: true })

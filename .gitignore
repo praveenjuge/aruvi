@@ -15,3 +15,4 @@ dist/
 .cloudflare/
 .amp/portals/
 .tsbuild/
+dist-dev/

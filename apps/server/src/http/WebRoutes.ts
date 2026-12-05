@@ -1,5 +1,5 @@
 import { embedded } from "@aruvi/core/Embedded"
-import { Effect, Layer } from "effect"
+import { Config, Effect, Layer } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse, HttpStaticServer } from "effect/http"
 import * as NodePath from "node:path"
 import { fileURLToPath } from "node:url"
@@ -43,8 +43,13 @@ const embeddedRoute = (assets: ReadonlyMap<string, string>) =>
     })
   )
 
-export const WebRoutes = Layer.suspend(() =>
-  embedded.webAssets !== undefined
-    ? embeddedRoute(embedded.webAssets)
-    : HttpStaticServer.layer({ root: devRoot, spa: true, cacheControl: "no-cache" })
-)
+/**
+ * Without an embedded build, serves `apps/web/dist`, or the folder in
+ * `ARUVI_WEB_DIR`. `bun run dev` points it at its own build, so production
+ * builds don't replace the page a dev server is showing.
+ */
+export const WebRoutes = Layer.unwrap(Effect.gen(function*() {
+  if (embedded.webAssets !== undefined) return embeddedRoute(embedded.webAssets)
+  const root = yield* Config.String("ARUVI_WEB_DIR").pipe(Config.withDefault(devRoot))
+  return HttpStaticServer.layer({ root: NodePath.resolve(root), spa: true, cacheControl: "no-cache" })
+}))

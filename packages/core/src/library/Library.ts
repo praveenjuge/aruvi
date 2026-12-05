@@ -624,10 +624,16 @@ export class Library extends Context.Service<Library, {
       if (target === "") return yield* new BadRequest({ message: "A tag needs a name." })
       const rows = yield* taggedItems(caller.userId, source)
       if (source === target) return { activityId: null, summary: "Nothing changed" }
+      // Merging into a tag an item already has: it stays the person's own if either one was.
+      const existing = yield* orDie(sql`
+        SELECT it.item_id, it.added_by FROM item_tags it JOIN tags t ON t.id = it.tag_id
+        WHERE t.user_id = ${caller.userId} AND t.name = ${target}
+      `).pipe(Effect.flatMap(decodeTaggedItems))
+      const ownTarget = new Set(existing.filter((row) => row.added_by === "person").map((row) => row.item_id))
       const { change: result } = yield* change(caller, "rename-tag", (recorder) =>
         Effect.gen(function*() {
           for (const row of rows) {
-            yield* recorder.setTag(row.item_id, target, row.added_by)
+            yield* recorder.setTag(row.item_id, target, ownTarget.has(row.item_id) ? "person" : row.added_by)
             yield* recorder.setTag(row.item_id, source, null)
           }
           return { result: undefined, summary: `Renamed the tag ${quote(source)} to ${quote(target)}` }

@@ -34,6 +34,22 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect(error._tag).toBe("BadRequest")
     }))
 
+  it.effect("merges a tag into one an item already has, keeping it the person's own", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const { item: both } = yield* library.saveNote(alice, { note: "Both", tags: ["design"] })
+      const { item: aiOnly } = yield* library.saveNote(alice, { note: "AI only" })
+      yield* library.addAiTags("alice", both.id, ["ui"])
+      yield* library.addAiTags("alice", aiOnly.id, ["ui"])
+      const merge = yield* library.renameTag(alice, "ui", "design")
+      const tagsOf = (id: string) =>
+        library.getItem("alice", id).pipe(Effect.map((item) => item.tags.map((t) => [t.name, t.addedBy])))
+      expect(yield* tagsOf(both.id)).toEqual([["design", "person"]])
+      expect(yield* tagsOf(aiOnly.id)).toEqual([["design", "ai"]])
+      yield* library.undo(alice, merge.activityId!)
+      expect(yield* tagsOf(both.id)).toEqual([["design", "person"], ["ui", "ai"]])
+    }))
+
   it.effect("undoes a save by moving it to the trash, and redoes it", () =>
     Effect.gen(function*() {
       const library = yield* Library

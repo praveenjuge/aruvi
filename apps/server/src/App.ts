@@ -1,4 +1,5 @@
 import { Ai } from "@aruvi/core/ai/Ai"
+import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { AiSettings } from "@aruvi/core/ai/AiSettings"
 import { Api } from "@aruvi/api/Api"
 import { DatabaseLive } from "@aruvi/core/Database"
@@ -50,7 +51,7 @@ const LibraryLive = Library.layer.pipe(
 )
 
 /** The services behind the routes, given an `AppConfig`. */
-export const Services = Layer.mergeAll(ConnectedAgents.layer, WorkerLive, Exporter.layer, Importer.layer).pipe(
+export const Services = Layer.mergeAll(ConnectedAgents.layer, WorkerLive, Exporter.layer, Importer.layer, AiAdmin.layer).pipe(
   Layer.provideMerge(AgentTokens.layer),
   Layer.provideMerge(Auth.layer),
   Layer.provideMerge(Files.layer),

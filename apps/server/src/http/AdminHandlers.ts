@@ -1,11 +1,8 @@
-import { Ai } from "@aruvi/core/ai/Ai"
-import { backfillAll, clearAi, configureAi, instanceAi, setAiJobs } from "@aruvi/core/ai/AiAdmin"
-import { AiSettings } from "@aruvi/core/ai/AiSettings"
+import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { Api } from "@aruvi/api/Api"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
-import { Jobs } from "@aruvi/core/jobs/Jobs"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
-import { Context, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import { Auth } from "../Auth.ts"
@@ -27,13 +24,9 @@ export const AdminHandlers = HttpApiBuilder.group(
     const sql = yield* SqlClient.SqlClient
     const auth = yield* Auth
 
-    const context = Context.make(AiSettings, yield* AiSettings).pipe(
-      Context.add(Ai, yield* Ai),
-      Context.add(Jobs, yield* Jobs),
-      Context.add(SqlClient.SqlClient, sql)
-    )
-    const withAi = <A, E>(effect: Effect.Effect<A, E, AiSettings | Ai | Jobs | SqlClient.SqlClient>) =>
-      requireAdmin.pipe(Effect.andThen(effect), Effect.andThen(instanceAi()), Effect.provideContext(context))
+    const ai = yield* AiAdmin
+    /** Runs an AI change as the admin, then answers with the instance's AI as it now stands. */
+    const withAi = <E>(effect: Effect.Effect<void, E>) => requireAdmin.pipe(Effect.andThen(effect), Effect.andThen(ai.instance))
 
     const current = Effect.map(settings.get, (data) => ({ ...data, signupForcedOff: settings.signupForcedOff }))
 
@@ -70,9 +63,9 @@ export const AdminHandlers = HttpApiBuilder.group(
           yield* auth.deleteAccount(params.id)
         }))
       .handle("ai", () => withAi(Effect.void))
-      .handle("setAi", ({ payload }) => withAi(configureAi("instance", payload)))
-      .handle("clearAi", () => withAi(clearAi("instance")))
-      .handle("setAiJobs", ({ payload }) => withAi(setAiJobs(payload)))
-      .handle("backfillAi", () => withAi(backfillAll()))
+      .handle("setAi", ({ payload }) => withAi(ai.configure("instance", payload)))
+      .handle("clearAi", () => withAi(ai.clear("instance")))
+      .handle("setAiJobs", ({ payload }) => withAi(ai.setJobs(payload)))
+      .handle("backfillAi", () => withAi(ai.backfillAll))
   })
 )

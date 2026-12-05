@@ -1,0 +1,160 @@
+import { Effect, Schema } from "effect"
+import { SqlClient } from "effect/sql"
+import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
+import { findFolderByPath, type Folder, folderPaths, splitFolderPath } from "@aruvi/api/domain/Item"
+import { decodeRows, newId } from "../Database.ts"
+import { type Caller, type ChangeRunner, orDie, quote } from "./Changes.ts"
+
+const decodeFolderRows = decodeRows(Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  parent_id: Schema.NullOr(Schema.String),
+  created_at: Schema.Finite,
+  item_count: Schema.Finite
+}))
+
+const cleanFolderName = (name: string) => name.trim().replace(/\s+/g, " ").slice(0, 100)
+
+/** Each `folder:` filter as the folders it names: a folder whose path ends with it, such as `design` or `work/design`. */
+export const folderFilterRoots = (folders: ReadonlyArray<Folder>, filters: ReadonlyArray<string>) => {
+  const paths = [...folderPaths(folders)].map(([id, names]) => [id, names.map((name) => name.toLowerCase())] as const)
+  return filters.map((filter) => {
+    const wanted = splitFolderPath(filter.toLowerCase())
+    return paths
+      .filter(([, names]) => wanted.length > 0 && wanted.every((name, i) => names[names.length - wanted.length + i] === name))
+      .map(([id]) => id)
+  })
+}
+
+/**
+ * A library's nested folders. Every change goes through the change runner,
+ * so it shows in the activity log and can be undone.
+ */
+export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["change"]) => {
+  const listFolders = Effect.fn("Library.listFolders")(function*(userId: string) {
+    const rows = yield* orDie(sql`
+      SELECT f.id, f.name, f.parent_id, f.created_at,
+        (SELECT COUNT(*) FROM items i WHERE i.folder_id = f.id AND i.state = 'active') AS item_count
+      FROM folders f WHERE f.user_id = ${userId} ORDER BY f.name COLLATE NOCASE
+    `).pipe(Effect.flatMap(decodeFolderRows))
+    return rows.map((row): Folder => ({
+      id: row.id,
+      name: row.name,
+      parentId: row.parent_id,
+      itemCount: row.item_count,
+      createdAt: row.created_at
+    }))
+  })
+
+  const resolveFolder = Effect.fnUntraced(function*(userId: string, ref: string | null | undefined) {
+    if (ref === undefined || ref === null) return ref
+    if (splitFolderPath(ref).length === 0) return null
+    const folders = yield* listFolders(userId)
+    const found = folders.some((folder) => folder.id === ref) ? ref : findFolderByPath(folders, ref)
+    if (found === undefined) return yield* new NotFound({ message: `There's no folder called ${quote(ref)}.` })
+    return found
+  })
+
+  /** A folder's name as a change summary says it. */
+  const folderName = (userId: string, id: string | null | undefined) =>
+    id === null || id === undefined
+      ? Effect.succeed("no folder")
+      : orDie(sql<{ name: string }>`SELECT name FROM folders WHERE id = ${id} AND user_id = ${userId}`).pipe(
+        Effect.map(([row]) => quote(row?.name ?? "folder"))
+      )
+
+  const checkFolderName = Effect.fnUntraced(function*(userId: string, name: string, parentId: string | null, exceptId?: string) {
+    if (name === "") return yield* new BadRequest({ message: "A folder needs a name." })
+    if (name.includes("/")) return yield* new BadRequest({ message: "Folder names can't have a / in them." })
+    const clash = yield* orDie(sql<{ id: string }>`
+      SELECT id FROM folders WHERE user_id = ${userId} AND name = ${name} COLLATE NOCASE
+        AND parent_id IS ${parentId} AND id != ${exceptId ?? ""}
+    `)
+    if (clash.length > 0) return yield* new Conflict({ message: `There's already a folder called ${quote(name)} here.` })
+  })
+
+  const getFolder = (userId: string, id: string) =>
+    listFolders(userId).pipe(
+      Effect.flatMap((folders) => {
+        const folder = folders.find((f) => f.id === id)
+        return folder === undefined ? Effect.fail(new NotFound({ message: "That folder doesn't exist." })) : Effect.succeed(folder)
+      })
+    )
+
+  const createFolder = Effect.fn("Library.createFolder")(function*(caller: Caller, input: { name: string; parentId?: string | null | undefined }) {
+    const names = splitFolderPath(input.name).map(cleanFolderName)
+    const last = names.pop()
+    if (last === undefined) return yield* new BadRequest({ message: "A folder needs a name." })
+    const folders = yield* listFolders(caller.userId)
+    // Parents that already exist are used as they are; the rest are made with the folder, in one change.
+    let parentId = (yield* resolveFolder(caller.userId, input.parentId)) ?? null
+    const missing: Array<string> = []
+    for (const name of names) {
+      const existing = missing.length > 0
+        ? undefined
+        : folders.find((folder) => folder.parentId === parentId && folder.name.toLowerCase() === name.toLowerCase())
+      if (existing !== undefined) parentId = existing.id
+      else missing.push(name)
+    }
+    if (missing.length === 0) yield* checkFolderName(caller.userId, last, parentId)
+    const id = newId()
+    const { change: result } = yield* change(caller, "create-folder", (recorder) =>
+      Effect.gen(function*() {
+        let parent = parentId
+        for (const name of missing) {
+          const made = newId()
+          yield* recorder.insertFolder({ id: made, name, parentId: parent })
+          parent = made
+        }
+        yield* recorder.insertFolder({ id, name: last, parentId: parent })
+        return { result: undefined, summary: `Created the folder ${quote([...missing, last].join("/"))}` }
+      }))
+    return { folder: yield* getFolder(caller.userId, id), change: result }
+  })
+
+  const descendants = (userId: string, id: string) =>
+    orDie(sql<{ id: string }>`
+      WITH RECURSIVE tree(id) AS (
+        SELECT id FROM folders WHERE id = ${id} AND user_id = ${userId}
+        UNION ALL SELECT f.id FROM folders f JOIN tree ON f.parent_id = tree.id
+      ) SELECT id FROM tree
+    `).pipe(Effect.map((rows) => new Set(rows.map((row) => row.id))))
+
+  const updateFolder = Effect.fn("Library.updateFolder")(function*(caller: Caller, id: string, input: { name?: string | undefined; parentId?: string | null | undefined }) {
+    const folder = yield* getFolder(caller.userId, id)
+    const name = input.name === undefined ? folder.name : cleanFolderName(input.name)
+    const parentId = input.parentId === undefined ? folder.parentId : (yield* resolveFolder(caller.userId, input.parentId)) ?? null
+    if (parentId !== null && (yield* descendants(caller.userId, id)).has(parentId)) {
+      return yield* new BadRequest({ message: "A folder can't go inside itself." })
+    }
+    yield* checkFolderName(caller.userId, name, parentId, id)
+    const target = yield* folderName(caller.userId, parentId)
+    const { change: result } = yield* change(caller, "update-folder", (recorder) =>
+      recorder.updateFolder(id, { name, parent_id: parentId }).pipe(
+        Effect.as({
+          result: undefined,
+          summary: name !== folder.name
+            ? `Renamed the folder ${quote(folder.name)} to ${quote(name)}`
+            : `Moved the folder ${quote(folder.name)} into ${parentId === null ? "the top level" : target}`
+        })
+      ))
+    return { folder: yield* getFolder(caller.userId, id), change: result }
+  })
+
+  const deleteFolder = Effect.fn("Library.deleteFolder")(function*(caller: Caller, id: string) {
+    const folder = yield* getFolder(caller.userId, id)
+    const { change: result } = yield* change(caller, "delete-folder", (recorder) =>
+      Effect.gen(function*() {
+        // Its items and subfolders move up one level, so nothing is lost.
+        const items = yield* sql<{ id: string }>`SELECT id FROM items WHERE folder_id = ${id} AND user_id = ${caller.userId}`
+        for (const item of items) yield* recorder.updateItem(item.id, { folder_id: folder.parentId })
+        const children = yield* sql<{ id: string }>`SELECT id FROM folders WHERE parent_id = ${id} AND user_id = ${caller.userId}`
+        for (const child of children) yield* recorder.updateFolder(child.id, { parent_id: folder.parentId })
+        yield* recorder.deleteFolder(id)
+        return { result: undefined, summary: `Deleted the folder ${quote(folder.name)}` }
+      }))
+    return result
+  })
+
+  return { listFolders, resolveFolder, folderName, createFolder, updateFolder, deleteFolder }
+}

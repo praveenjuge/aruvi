@@ -59,6 +59,9 @@ export interface PlainSetup {
   } | null
 }
 
+/** Where a setup applies: one person's own library, or the instance default. */
+export type AiScope = { readonly userId: string } | "instance"
+
 const decodeStored = Schema.decodeUnknownOption(Schema.fromJsonString(StoredSetup))
 const decodeJobs = Schema.decodeUnknownOption(Schema.fromJsonString(AiJobs))
 
@@ -73,9 +76,9 @@ export class AiSettings extends Context.Service<AiSettings, {
   readonly jobs: Effect.Effect<AiJobs>
   readonly setJobs: (jobs: Partial<AiJobs>) => Effect.Effect<AiJobs>
   /** Merges an input with the stored keys, so a form needn't resend them. */
-  readonly plan: (scope: { userId: string } | "instance", input: AiSetupInput) => Effect.Effect<PlainSetup>
-  readonly save: (scope: { userId: string } | "instance", setup: PlainSetup, dimensions: number | null) => Effect.Effect<void>
-  readonly clear: (scope: { userId: string } | "instance") => Effect.Effect<void>
+  readonly plan: (scope: AiScope, input: AiSetupInput) => Effect.Effect<PlainSetup>
+  readonly save: (scope: AiScope, setup: PlainSetup, dimensions: number | null) => Effect.Effect<void>
+  readonly clear: (scope: AiScope) => Effect.Effect<void>
   /** The setup a library's AI work uses: the person's own, else the instance default. */
   readonly effective: (userId: string) => Effect.Effect<ResolvedAi | undefined>
   /** Users whose AI comes from the instance default, for a backfill after it changes. */
@@ -90,7 +93,7 @@ export class AiSettings extends Context.Service<AiSettings, {
       const open = (value: string | null) =>
         value === null ? Effect.succeed(null) : Effect.map(secrets.open(value), (opened) => opened ?? null)
 
-      const readStored = (scope: { userId: string } | "instance") =>
+      const readStored = (scope: AiScope) =>
         (scope === "instance"
           ? sql<{ value: string }>`SELECT value FROM instance_settings WHERE key = 'ai'`
           : sql<{ value: string | null }>`SELECT ai AS value FROM user_settings WHERE user_id = ${scope.userId}`
@@ -137,7 +140,7 @@ export class AiSettings extends Context.Service<AiSettings, {
           return next
         })
 
-      const plan = (scope: { userId: string } | "instance", input: AiSetupInput) =>
+      const plan = (scope: AiScope, input: AiSetupInput) =>
         Effect.gen(function*() {
           const stored = yield* readStored(scope)
           const keep = (given: string | undefined, sealed: string | null | undefined) =>
@@ -163,7 +166,7 @@ export class AiSettings extends Context.Service<AiSettings, {
           } satisfies PlainSetup
         })
 
-      const save = (scope: { userId: string } | "instance", setup: PlainSetup, dimensions: number | null) =>
+      const save = (scope: AiScope, setup: PlainSetup, dimensions: number | null) =>
         Effect.gen(function*() {
           const stored: StoredSetup = {
             provider: setup.provider,
@@ -189,7 +192,7 @@ export class AiSettings extends Context.Service<AiSettings, {
           }
         }).pipe(Effect.orDie)
 
-      const clear = (scope: { userId: string } | "instance") =>
+      const clear = (scope: AiScope) =>
         (scope === "instance"
           ? sql`DELETE FROM instance_settings WHERE key = 'ai'`
           : sql`UPDATE user_settings SET ai = NULL WHERE user_id = ${scope.userId}`

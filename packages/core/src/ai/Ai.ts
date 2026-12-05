@@ -1,10 +1,5 @@
 import { AnthropicClient, AnthropicLanguageModel } from "@effect/ai-anthropic"
-import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai"
-import {
-  OpenAiClient as CompatClient,
-  OpenAiEmbeddingModel as CompatEmbeddingModel,
-  OpenAiLanguageModel as CompatLanguageModel
-} from "@effect/ai-openai-compat"
+import { OpenAiClient, OpenAiEmbeddingModel, OpenAiLanguageModel } from "@effect/ai-openai-compat"
 import { Context, DateTime, Effect, Layer, Redacted, Schema } from "effect"
 import { EmbeddingModel, LanguageModel, Prompt } from "effect/ai"
 import { FetchHttpClient } from "effect/http"
@@ -24,43 +19,32 @@ type EmbedConfig = NonNullable<PlainSetup["embedding"]>
 
 const redacted = (key: string | null) => key === null ? undefined : Redacted.make(key)
 
-const chatLayer = (config: ChatConfig): Layer.Layer<LanguageModel.LanguageModel> => {
-  const http = FetchHttpClient.layer
-  switch (config.provider) {
-    case "openai":
-      return OpenAiLanguageModel.model(config.chatModel).pipe(
-        Layer.provide(OpenAiClient.layer({ apiKey: redacted(config.apiKey), ...(config.baseUrl === null ? {} : { apiUrl: config.baseUrl }) })),
-        Layer.provide(http)
-      ) as Layer.Layer<LanguageModel.LanguageModel>
-    case "anthropic":
-      return AnthropicLanguageModel.model(config.chatModel).pipe(
-        Layer.provide(AnthropicClient.layer({ apiKey: redacted(config.apiKey), ...(config.baseUrl === null ? {} : { apiUrl: config.baseUrl }) })),
-        Layer.provide(http)
-      ) as Layer.Layer<LanguageModel.LanguageModel>
-    case "openai-compatible":
-      return CompatLanguageModel.model(config.chatModel).pipe(
-        Layer.provide(CompatClient.layer({ apiKey: redacted(config.apiKey), apiUrl: config.baseUrl ?? openAiUrl })),
-        Layer.provide(http)
-      ) as Layer.Layer<LanguageModel.LanguageModel>
-  }
-}
+/**
+ * OpenAI and OpenAI-compatible servers share one client that speaks the chat
+ * completions API; the OpenAI choice only fills in OpenAI's address.
+ */
+const openAiClient = (apiKey: string | null, baseUrl: string | null) =>
+  OpenAiClient.layer({ apiKey: redacted(apiKey), apiUrl: baseUrl ?? openAiUrl }).pipe(Layer.provide(FetchHttpClient.layer))
+
+const chatLayer = (config: ChatConfig): Layer.Layer<LanguageModel.LanguageModel> =>
+  config.provider === "anthropic"
+    ? AnthropicLanguageModel.model(config.chatModel).pipe(
+      Layer.provide(AnthropicClient.layer({ apiKey: redacted(config.apiKey), ...(config.baseUrl === null ? {} : { apiUrl: config.baseUrl }) })),
+      Layer.provide(FetchHttpClient.layer)
+    ) as Layer.Layer<LanguageModel.LanguageModel>
+    : OpenAiLanguageModel.model(config.chatModel).pipe(
+      Layer.provide(openAiClient(config.apiKey, config.baseUrl))
+    ) as Layer.Layer<LanguageModel.LanguageModel>
 
 /**
- * Embeddings go through the OpenAI-compatible client for OpenAI too. The
- * request leaves out `dimensions`, which older models and many servers reject,
- * so each model returns vectors of its own length.
+ * The request leaves out `dimensions`, which older models and many servers
+ * reject, so each model returns vectors of its own length.
  */
 const embedLayer = (config: EmbedConfig, dimensions: number): Layer.Layer<EmbeddingModel.EmbeddingModel> =>
   Layer.merge(
-    CompatEmbeddingModel.layer({ model: config.model }),
+    OpenAiEmbeddingModel.layer({ model: config.model }),
     Layer.succeed(EmbeddingModel.Dimensions, dimensions)
-  ).pipe(
-    Layer.provide(CompatClient.layer({
-      apiKey: redacted(config.apiKey),
-      apiUrl: config.baseUrl ?? openAiUrl
-    })),
-    Layer.provide(FetchHttpClient.layer)
-  ) as Layer.Layer<EmbeddingModel.EmbeddingModel>
+  ).pipe(Layer.provide(openAiClient(config.apiKey, config.baseUrl))) as Layer.Layer<EmbeddingModel.EmbeddingModel>
 
 const toFailure = (error: unknown) => {
   const text = String((error as { message?: unknown })?.message ?? error)

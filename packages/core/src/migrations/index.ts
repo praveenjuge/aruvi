@@ -108,13 +108,12 @@ const library = Effect.gen(function*() {
       id INTEGER PRIMARY KEY,
       item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
       user_id TEXT NOT NULL,
-      idx INTEGER NOT NULL,
-      text TEXT NOT NULL,
       model TEXT NOT NULL,
-      dimensions INTEGER NOT NULL
+      embedding BLOB NOT NULL
     )
   `
   yield* sql`CREATE INDEX chunks_item ON chunks(item_id)`
+  yield* sql`CREATE INDEX chunks_user_model ON chunks(user_id, model)`
 
   // The FTS rowid is items.seq.
   yield* sql`

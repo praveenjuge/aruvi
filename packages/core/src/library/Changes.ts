@@ -1,7 +1,27 @@
 import { Clock, Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { decodeRows, newId } from "../Database.ts"
-import { TagOrigin } from "@aruvi/api/domain/Item"
+import { type ChangeResult, TagOrigin } from "@aruvi/api/domain/Item"
+import type { Actor } from "@aruvi/api/domain/User"
+import type { LibraryEvents } from "./Events.ts"
+import { reindexItems } from "./SearchIndex.ts"
+
+/** Who is changing the library, for whom, and why. */
+export interface Caller {
+  readonly userId: string
+  readonly actor: Actor
+  /** The reason an agent gave. Shown in the activity log. */
+  readonly reason?: string | undefined
+}
+
+/** Quotes a name for a change summary, cut short when it's long. */
+export const quote = (text: string) => `“${text.length > 60 ? `${text.slice(0, 57)}…` : text}”`
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
+export const itemLabel = (item: { title: string; url: string | null }) => quote(item.title || item.url || "Untitled")
+
+/** A failed query is a bug, not something a caller can handle, so it dies. */
+export const orDie = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.catchTag(effect as Effect.Effect<A, E | { readonly _tag: "SqlError" }, R>, "SqlError", (error) => Effect.die(error)) as Effect.Effect<A, Exclude<E, { readonly _tag: "SqlError" }>, R>
 
 /** Item columns a change may write. */
 export const ItemColumns = [
@@ -275,3 +295,66 @@ export const applyPlan = Effect.fnUntraced(function*(recorder: Recorder, plan: U
     yield* recorder.deleteFolder(id)
   }
 })
+
+const actorColumns = (actor: Actor) =>
+  actor._tag === "Person"
+    ? { actor_kind: "person", client_id: null, client_name: null, source: actor.source }
+    : { actor_kind: "agent", client_id: actor.clientId, client_name: actor.clientName, source: actor.source }
+
+/**
+ * The one way the library changes: `change` runs a body in one transaction,
+ * records it in the activity log with its undo plan, re-indexes what it
+ * touched and tells open tabs.
+ */
+export const makeChangeRunner = (sql: SqlClient.SqlClient, events: LibraryEvents["Service"]) => {
+  const notify = (userId: string, recorder: Recorder) =>
+    Effect.gen(function*() {
+      const items = recorder.changedItems()
+      if (items.length > 0) yield* events.publish(userId, { kind: "items", ids: items })
+      if (recorder.changedFolders().length > 0) yield* events.publish(userId, { kind: "folders", ids: recorder.changedFolders() })
+      if (recorder.tagsChanged()) yield* events.publish(userId, { kind: "tags", ids: [] })
+    })
+
+  const change = <A, E, R>(
+    caller: Caller,
+    action: string,
+    body: (recorder: Recorder) => Effect.Effect<{ result: A; summary: string; itemIds?: ReadonlyArray<string> }, E, R>,
+    options: { undoable?: boolean; undoOf?: string } = {}
+  ) =>
+    Effect.gen(function*() {
+      const recorder = yield* makeRecorder(caller.userId)
+      const { result, summary, itemIds } = yield* body(recorder)
+      const plan = recorder.plan()
+      const touched = itemIds ?? recorder.changedItems()
+      let activityId: string | null = null
+      if (!isEmptyPlan(plan) || options.undoable === false) {
+        activityId = newId()
+        yield* sql`INSERT INTO activity ${
+          sql.insert({
+            id: activityId,
+            user_id: caller.userId,
+            ...actorColumns(caller.actor),
+            action,
+            summary,
+            reason: caller.reason ?? null,
+            item_ids: JSON.stringify(touched.slice(0, 1000)),
+            undo: options.undoable === false ? null : JSON.stringify(plan),
+            undo_of: options.undoOf ?? null,
+            created_at: recorder.now
+          })
+        }`
+      }
+      yield* reindexItems(recorder.changedItems())
+      const change: ChangeResult = { activityId: options.undoable === false ? null : activityId, summary }
+      return { result, change, recorder }
+    }).pipe(
+      sql.withTransaction,
+      Effect.tap(({ recorder }) => notify(caller.userId, recorder)),
+      Effect.map(({ result, change }) => ({ result, change })),
+      orDie
+    )
+
+  return { change, notify }
+}
+
+export type ChangeRunner = ReturnType<typeof makeChangeRunner>

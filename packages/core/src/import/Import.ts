@@ -6,7 +6,9 @@ import { SqlClient } from "effect/sql"
 import { newId } from "../Database.ts"
 import { Jobs } from "../jobs/Jobs.ts"
 import type { Recorder } from "../library/Changes.ts"
-import { type Caller, cleanTag, Library } from "../library/Library.ts"
+import type { Caller } from "../library/Changes.ts"
+import { Library } from "../library/Library.ts"
+import { cleanTag } from "../library/Tags.ts"
 import { type ImportEntry, parseImport } from "./Parse.ts"
 
 /** The most links one import takes, so it stays one quick change. */

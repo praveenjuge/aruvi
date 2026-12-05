@@ -4,7 +4,7 @@ import { mcp } from "@better-auth/mcp"
 import { DEVICE_CODE_GRANT_TYPE, oauthDeviceAuthorization } from "@better-auth/oauth-provider"
 import { passkey } from "@better-auth/passkey"
 import { deleteLibrary } from "@aruvi/core/account/DeleteLibrary"
-import { AppConfig } from "@aruvi/core/AppConfig"
+import { type AgentUrls, AppConfig } from "@aruvi/core/AppConfig"
 import { FileStorage } from "@aruvi/core/files/FileStorage"
 import { Secrets } from "@aruvi/core/Secrets"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
@@ -15,7 +15,6 @@ import { jwt } from "better-auth/plugins/jwt"
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { CLI_CLIENT_ID } from "@aruvi/api/Authorization"
-import { isLoopback } from "@aruvi/api/urls"
 import { effectSqliteDialect } from "./AuthDatabase.ts"
 import { clientIpHeader } from "./http/AuthRoutes.ts"
 
@@ -25,6 +24,7 @@ class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
 
 interface MakeAuthOptions {
   readonly publicUrl: string
+  readonly agents: AgentUrls
   readonly secret: string
   readonly sql: SqlClient.SqlClient
   /** Whether a new account may be created right now. True on a fresh install. */
@@ -35,15 +35,9 @@ interface MakeAuthOptions {
   readonly deleteLibrary: (userId: string) => Promise<void>
 }
 
-/** OAuth needs HTTPS, or a loopback address while developing. */
-const agentsEnabled = (publicUrl: string) => {
-  const url = new URL(publicUrl)
-  return url.protocol === "https:" || isLoopback(url.hostname)
-}
+const agentScopes = ["openid", "profile", "email", "offline_access"]
 
-const agentPlugins = (publicUrl: string) => {
-  const mcpResource = `${publicUrl}/mcp`
-  const apiResource = `${publicUrl}/api/v1`
+const agentPlugins = ({ mcpResource, apiResource }: AgentUrls) => {
   return [
     jwt({ disableSettingJwtHeader: true }),
     mcp({
@@ -53,7 +47,7 @@ const agentPlugins = (publicUrl: string) => {
       // Some clients send the MCP URL with a trailing slash; treat it as the same resource.
       resources: [apiResource, `${mcpResource}/`],
       clientRegistrationDefaultResources: [mcpResource, `${mcpResource}/`, apiResource],
-      scopes: ["openid", "profile", "email", "offline_access"],
+      scopes: agentScopes,
       accessTokenExpiresIn: 60 * 60,
       // Agents stay signed in until the person disconnects them; each refresh restarts this.
       refreshTokenExpiresIn: 60 * 60 * 24 * 365
@@ -111,7 +105,7 @@ const makeAuth = (options: MakeAuthOptions) => {
         rpName: "Aruvi",
         origin: url.origin
       }),
-      ...(agentsEnabled(options.publicUrl) ? agentPlugins(options.publicUrl) : [])
+      ...(options.agents.enabled ? agentPlugins(options.agents) : [])
     ],
     // These hooks run outside Better Auth's own transactions, so they can use
     // the shared connection. Database hooks would run inside them.
@@ -136,16 +130,14 @@ export type BetterAuth = ReturnType<typeof makeAuth>
  * Creates the built-in public client that scripts use with the device flow,
  * linked to both the MCP and REST resources. Safe to run on every start.
  */
-const seedCliClient = async (auth: BetterAuth, publicUrl: string) => {
+const seedCliClient = async (auth: BetterAuth, { mcpResource, apiResource }: AgentUrls) => {
   const { adapter } = await auth.$context
   const now = new Date()
-  for (const identifier of [`${publicUrl}/mcp`, `${publicUrl}/api/v1`]) {
+  const resources = [{ identifier: mcpResource, name: "Aruvi MCP" }, { identifier: apiResource, name: "Aruvi API" }]
+  for (const { identifier, name } of resources) {
     const resource = await adapter.findOne({ model: "oauthResource", where: [{ field: "identifier", value: identifier }] })
     if (resource === null) {
-      await adapter.create({
-        model: "oauthResource",
-        data: { identifier, name: identifier.endsWith("/mcp") ? "Aruvi MCP" : "Aruvi API", disabled: false, createdAt: now, updatedAt: now }
-      })
+      await adapter.create({ model: "oauthResource", data: { identifier, name, disabled: false, createdAt: now, updatedAt: now } })
     }
   }
   const existing = await adapter.findOne({ model: "oauthClient", where: [{ field: "clientId", value: CLI_CLIENT_ID }] })
@@ -160,7 +152,7 @@ const seedCliClient = async (auth: BetterAuth, publicUrl: string) => {
         grantTypes: [DEVICE_CODE_GRANT_TYPE, "refresh_token"],
         responseTypes: [],
         redirectUris: [],
-        scopes: ["openid", "profile", "email", "offline_access"],
+        scopes: agentScopes,
         clientCredentialsScopes: [],
         disabled: false,
         skipConsent: true,
@@ -170,7 +162,7 @@ const seedCliClient = async (auth: BetterAuth, publicUrl: string) => {
       }
     })
   }
-  for (const resourceId of [`${publicUrl}/mcp`, `${publicUrl}/api/v1`]) {
+  for (const { identifier: resourceId } of resources) {
     const link = await adapter.findOne({
       model: "oauthClientResource",
       where: [{ field: "clientId", value: CLI_CLIENT_ID }, { field: "resourceId", value: resourceId }]
@@ -203,16 +195,12 @@ export class Auth extends Context.Service<Auth, {
       const secrets = yield* Secrets
       const services = yield* Effect.context<SqlClient.SqlClient | FileStorage>()
       const run = Effect.runPromiseWith(services)
-      const userCount = sql<{ n: number }>`SELECT COUNT(*) AS n FROM user`.pipe(
-        Effect.map(([row]) => row?.n ?? 0),
-        Effect.orDie
-      )
       const auth = makeAuth({
         publicUrl: config.publicUrl,
+        agents: config.agents,
         secret: Redacted.value(secrets.installSecret),
         sql,
-        canSignUp: () =>
-          run(Effect.flatMap(userCount, (n) => n === 0 ? Effect.succeed(true) : settings.signupOpen)),
+        canSignUp: () => run(settings.signupOpen),
         ensureAdmin: () =>
           run(sql`
             UPDATE user SET role = 'admin'
@@ -230,8 +218,8 @@ export class Auth extends Context.Service<Auth, {
         catch: (cause) => new AuthError({ cause })
       })
 
-      if (agentsEnabled(config.publicUrl)) {
-        yield* Effect.tryPromise({ try: () => seedCliClient(auth, config.publicUrl), catch: (cause) => new AuthError({ cause }) })
+      if (config.agents.enabled) {
+        yield* Effect.tryPromise({ try: () => seedCliClient(auth, config.agents), catch: (cause) => new AuthError({ cause }) })
       }
 
       const handler = (request: Request) => Effect.promise(() => auth.handler(request))

@@ -1,6 +1,5 @@
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { deleteUserChunks } from "../ai/Vectors.ts"
 import { decodeRows } from "../Database.ts"
 import { FileStorage, StorageBackend } from "../files/FileStorage.ts"
 
@@ -19,7 +18,7 @@ export const deleteLibrary = Effect.fn("Account.deleteLibrary")(function*(userId
   )
   yield* Effect.gen(function*() {
     yield* sql`DELETE FROM items_fts WHERE rowid IN (SELECT seq FROM items WHERE user_id = ${userId})`
-    yield* deleteUserChunks(userId)
+    yield* sql`DELETE FROM chunks WHERE user_id = ${userId}`
     yield* sql`DELETE FROM item_tags WHERE user_id = ${userId}`
     yield* sql`DELETE FROM item_content WHERE item_id IN (SELECT id FROM items WHERE user_id = ${userId})`
     yield* sql`DELETE FROM files WHERE user_id = ${userId}`

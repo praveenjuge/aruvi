@@ -12,7 +12,13 @@ const Row = Schema.Struct({ key: Schema.String, value: Schema.fromJsonString(Sch
 export class InstanceSettings extends Context.Service<InstanceSettings, {
   readonly get: Effect.Effect<InstanceSettingsData>
   readonly update: (patch: InstanceSettingsPatch) => Effect.Effect<InstanceSettingsData>
-  /** Sign-ups are open unless the admin or `ARUVI_DISABLE_SIGNUP` turned them off. */
+  /** True until the first account exists. */
+  readonly firstRun: Effect.Effect<boolean>
+  /**
+   * Whether a new account may be created: always on a fresh install, so the
+   * first person can become the admin, then unless the admin or
+   * `ARUVI_DISABLE_SIGNUP` turned sign-ups off.
+   */
   readonly signupOpen: Effect.Effect<boolean>
   readonly signupForcedOff: boolean
 }>()("aruvi/InstanceSettings") {
@@ -43,11 +49,17 @@ export class InstanceSettings extends Context.Service<InstanceSettings, {
           return yield* get
         }).pipe(Effect.orDie)
 
-      const signupOpen = config.signupForcedOff
-        ? Effect.succeed(false)
-        : Effect.map(get, (settings) => settings.signupEnabled)
+      const firstRun = sql<{ n: number }>`SELECT COUNT(*) AS n FROM user`.pipe(
+        Effect.map(([row]) => (row?.n ?? 0) === 0),
+        Effect.orDie
+      )
 
-      return InstanceSettings.of({ get, update, signupOpen, signupForcedOff: config.signupForcedOff })
+      const signupOpen = Effect.flatMap(firstRun, (first) =>
+        first ? Effect.succeed(true)
+        : config.signupForcedOff ? Effect.succeed(false)
+        : Effect.map(get, (settings) => settings.signupEnabled))
+
+      return InstanceSettings.of({ get, update, firstRun, signupOpen, signupForcedOff: config.signupForcedOff })
     })
   )
 }

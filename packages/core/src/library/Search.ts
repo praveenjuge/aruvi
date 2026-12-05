@@ -115,17 +115,16 @@ const hybridIds = Effect.fnUntraced(function*(
 ) {
   const sql = yield* SqlClient.SqlClient
   const keyword = yield* keywordHits(userId, filters, input, hybridDepth)
-  const near = (yield* nearestItems(userId, semantic.model, semantic.vector, hybridDepth)).filter((hit) => hit.distance <= maxDistance)
-  // Meaning matches skip the SQL filters, so apply them here.
-  const allowed = near.length === 0 ? new Set<string>() : new Set((yield* sql<{ id: string }>`
-    SELECT i.id FROM items i WHERE ${sql.in("i.id", near.map((hit) => hit.id))}
-      AND ${sql.and(filterConditions(sql, userId, filters, input))}
-  `).map((row) => row.id))
+  const near = (yield* nearestItems({
+    userId,
+    model: semantic.model,
+    vector: semantic.vector,
+    conditions: sql.and(filterConditions(sql, userId, filters, input)),
+    limit: hybridDepth
+  })).filter((hit) => hit.distance <= maxDistance)
   const scores = new Map<string, number>()
   keyword.forEach((hit) => scores.set(hit.id, (scores.get(hit.id) ?? 0) + 1 / (rrfK + hit.rank + 1)))
-  near.filter((hit) => allowed.has(hit.id)).forEach((hit, rank) =>
-    scores.set(hit.id, (scores.get(hit.id) ?? 0) + 1 / (rrfK + rank + 1))
-  )
+  near.forEach((hit, rank) => scores.set(hit.id, (scores.get(hit.id) ?? 0) + 1 / (rrfK + rank + 1)))
   return [...scores].sort((a, b) => b[1] - a[1]).map(([id]) => id)
 })
 

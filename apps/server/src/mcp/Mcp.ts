@@ -39,8 +39,7 @@ const McpAuth = HttpRouter.middleware<{ provides: CurrentUser }>()(
 /** The MCP endpoint at `/mcp`, for agents such as Claude Code and Codex. */
 export const McpRoutes = Layer.unwrap(Effect.gen(function*() {
   const config = yield* AppConfig
-  const tokens = yield* AgentTokens
-  if (!tokens.enabled) {
+  if (!config.agents.enabled) {
     yield* Effect.logWarning(
       "Agents can't connect: MCP and OAuth need HTTPS. Set ARUVI_PUBLIC_URL to an https:// address behind a reverse proxy."
     )

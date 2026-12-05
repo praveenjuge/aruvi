@@ -1,19 +1,16 @@
 import { BunHttpServer } from "@effect/platform-bun"
 import { AppConfig } from "@aruvi/core/AppConfig"
-import { VectorSupport } from "@aruvi/core/Database"
 import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { Routes, Services } from "./App.ts"
 
 const Startup = Layer.effectDiscard(Effect.gen(function*() {
   const config = yield* AppConfig
-  const vectors = yield* VectorSupport
   yield* Effect.logInfo("Aruvi is starting").pipe(Effect.annotateLogs({
     version: config.version,
     dataDir: config.dataDir,
     publicUrl: config.publicUrl,
-    storage: config.s3 === undefined ? "disk" : "s3",
-    semanticSearch: vectors.available ? "available" : "unavailable"
+    storage: config.s3 === undefined ? "disk" : "s3"
   }))
 }))
 

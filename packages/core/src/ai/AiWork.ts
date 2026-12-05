@@ -113,13 +113,10 @@ const embed = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Conte
   if (row.embedded_hash === hash) return
   // Later passages carry the title too, so each one says what it's part of.
   const passages = chunkText(text).map((passage, index) => index === 0 || row.title === "" ? passage : `${row.title}\n\n${passage}`)
-  const vectors: Array<ReadonlyArray<number>> = []
-  for (let i = 0; i < passages.length; i += 32) {
-    vectors.push(...(yield* (yield* Ai).embed(ai, passages.slice(i, i + 32))))
-  }
+  const vectors = yield* (yield* Ai).embed(ai, passages)
   const sql = yield* SqlClient.SqlClient
   yield* Effect.gen(function*() {
-    yield* replaceChunks({ userId: job.userId, itemId: job.itemId, model, dimensions, passages, vectors })
+    yield* replaceChunks({ userId: job.userId, itemId: job.itemId, model, vectors })
     yield* sql`UPDATE item_content SET embedded_hash = ${hash} WHERE item_id = ${job.itemId}`
   }).pipe(sql.withTransaction)
   yield* (yield* Ai).recordUsage(job.userId, "embedding", estimateTokens(passages.join("")))

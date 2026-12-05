@@ -39,4 +39,3 @@ jobs:
           docker run -d --name aruvi -p 4100:4100 -v aruvi-data:/data aruvi:ci
           for i in $(seq 1 30); do curl -sf http://localhost:4100/api/v1/session && break; sleep 1; done
           curl -sf -H 'accept: text/html' http://localhost:4100/login | grep -q '<div id="app">'
-          docker logs aruvi 2>&1 | grep -q 'semanticSearch: "available"'

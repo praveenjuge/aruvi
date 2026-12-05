@@ -5,7 +5,6 @@ import { Clock, Context, Effect, Layer, Ref, Schema } from "effect"
 import { SecureRandom, Signature } from "effect/crypto"
 import { Jwks, Jwt } from "effect/jose"
 import { SqlClient } from "effect/sql"
-import { isLoopback } from "@aruvi/api/urls"
 import { Auth } from "./Auth.ts"
 import { clientIpHeader } from "./http/AuthRoutes.ts"
 
@@ -41,10 +40,6 @@ const decodeTokenUsers = decodeRows(Schema.Struct({
  * and says which person and which agent a request comes from.
  */
 export class AgentTokens extends Context.Service<AgentTokens, {
-  /** Whether agents can connect: OAuth needs HTTPS, or localhost while developing. */
-  readonly enabled: boolean
-  readonly mcpResource: string
-  readonly apiResource: string
   /** The `WWW-Authenticate` value that points a client at the sign-in flow. */
   readonly challenge: (error?: string) => string
   readonly authenticate: (authorization: string | undefined) => Effect.Effect<AgentIdentity, TokenRejected>
@@ -58,11 +53,8 @@ export class AgentTokens extends Context.Service<AgentTokens, {
       const { auth } = yield* Auth
       const sql = yield* SqlClient.SqlClient
       const issuer = `${config.publicUrl}/api/auth`
-      const mcpResource = `${config.publicUrl}/mcp`
-      const apiResource = `${config.publicUrl}/api/v1`
+      const { mcpResource, apiResource } = config.agents
       const metadataUrl = `${config.publicUrl}/.well-known/oauth-protected-resource/mcp`
-      const url = new URL(config.publicUrl)
-      const enabled = url.protocol === "https:" || isLoopback(url.hostname)
 
       // The signing keys are created on first use, so an empty set is normal on a new install.
       const loadKeys = Effect.promise(async () => {
@@ -138,7 +130,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
       const challenge = (error?: string) =>
         `Bearer resource_metadata="${metadataUrl}"${error === undefined ? "" : `, error="${error}"`}`
 
-      return AgentTokens.of({ enabled, mcpResource, apiResource, challenge, authenticate, revoke })
+      return AgentTokens.of({ challenge, authenticate, revoke })
     })
   )
 }

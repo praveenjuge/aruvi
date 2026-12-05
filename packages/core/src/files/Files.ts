@@ -165,12 +165,11 @@ export class Files extends Context.Service<Files, {
       const bytesOfItem = Effect.fn("Files.bytesOfItem")(function*(userId: string, itemId: string) {
         const row = yield* fileRow(userId, { itemId })
         if (row === undefined) return undefined
-        const bytes = yield* storage.get(row.storage_key, row.backend).pipe(
-          Effect.flatMap(Stream.mkUint8Array),
-          Effect.option
-        )
-        if (bytes._tag === "None") return undefined
-        return { bytes: bytes.value, mimeType: row.mime_type }
+        const stream = yield* storage.get(row.storage_key, row.backend).pipe(Effect.option)
+        if (stream._tag === "None") return undefined
+        // A file that is there but can't be read is a fault, not a missing file.
+        const bytes = yield* Effect.orDie(Stream.mkUint8Array(stream.value))
+        return { bytes, mimeType: row.mime_type }
       })
 
       const purgeOrphans = Effect.gen(function*() {

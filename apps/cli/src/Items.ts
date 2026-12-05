@@ -1,5 +1,6 @@
 import { Effect, FileSystem, Option, Path, Stdio, Stream } from "effect"
-import { Argument, Command, Flag } from "effect/cli"
+import { MAX_FILE_SIZE } from "@aruvi/core/files/FileTypes"
+import { Argument, CliError, Command, Flag } from "effect/cli"
 import { itemDetail, itemLines, shortId } from "./Format.ts"
 import { confirm, fail, folder, ids, print, reason, repeated, yes } from "./Root.ts"
 import { Aruvi } from "./Session.ts"
@@ -12,14 +13,17 @@ const readStdin = Effect.gen(function*() {
   return yield* stdio.stdin.pipe(Stream.decodeText(), Stream.mkString, Effect.orDie)
 })
 
-/** A file on disk as the `File` an upload form sends. */
-const readUpload = (file: string) =>
+/** A file on disk as the `File` an upload form sends. A file over `maxBytes` isn't read at all. */
+const readUpload = (file: string, maxBytes?: number) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
+    if (maxBytes !== undefined && Number((yield* fs.stat(file)).size) > maxBytes) return yield* tooLarge
     const bytes = yield* fs.readFile(file)
     return new File([new Uint8Array(bytes)], path.basename(file))
-  }).pipe(Effect.catch(() => fail(`Couldn't read ${file}.`)))
+  }).pipe(Effect.catchIf((error) => error !== tooLarge, () => fail(`Couldn't read ${file}.`)))
+
+const tooLarge = new CliError.UserError({ cause: "too large", userMessage: `Files can be at most ${MAX_FILE_SIZE / 1024 / 1024} MB.` })
 
 const save = Command.make(
   "save",
@@ -59,7 +63,7 @@ const save = Command.make(
     const isFile = yield* fs.stat(target).pipe(Effect.map((info) => info.type === "File"), Effect.orElseSucceed(() => false))
     if (isFile) {
       const form = new FormData()
-      form.append("file", yield* readUpload(target))
+      form.append("file", yield* readUpload(target, MAX_FILE_SIZE))
       if (common.title !== undefined) form.append("title", common.title)
       if (Option.isSome(input.note)) form.append("note", input.note.value)
       if (tags !== undefined) form.append("tags", tags.join(","))

@@ -122,12 +122,18 @@ layer(TestApp.layer(), { buildPerTest: true })("aruvi", (it) => {
 
   it.effect("uploads an image file", () =>
     Effect.gen(function*() {
-      const { app, fs, json, login, path } = yield* setup
+      const { app, fs, json, login, path, runCli } = yield* setup
       yield* login
       const image = path.join(app.dataDir, "pixel-art.png")
       yield* fs.writeFile(image, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]))
       const saved = yield* json("save", image)
       expect(saved.item).toMatchObject({ type: "image", title: "pixel art" })
+
+      // A file over the server's limit is refused before it's read.
+      const huge = path.join(app.dataDir, "huge.png")
+      yield* fs.writeFile(huge, new Uint8Array(0))
+      yield* fs.truncate(huge, 51 * 1024 * 1024)
+      expect((yield* Effect.flip(runCli("save", huge))).message).toBe("Files can be at most 50 MB.")
     }))
 
   it.effect("won't delete for good without --yes when nobody can answer", () =>

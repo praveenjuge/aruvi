@@ -1,7 +1,7 @@
 import { Console, Effect, FileSystem, Layer, Path, Schema, Stream } from "effect"
 import { Command, Flag } from "effect/cli"
 import { Digest } from "effect/crypto"
-import { CliServicesLive, runMain } from "../../packages/core/src/Platform.ts"
+import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { strings } from "./src/strings.ts"
 
 /**
@@ -114,6 +114,6 @@ const web = Command.make(
 )
 
 Command.run(web, { version: "dev" }).pipe(
-  Effect.provide(Layer.mergeAll(CliServicesLive, Digest.layerWebCrypto)),
-  runMain
+  Effect.provide(Layer.mergeAll(BunServices.layer, Digest.layerWebCrypto)),
+  BunRuntime.runMain
 )

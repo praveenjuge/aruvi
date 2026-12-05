@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { DateTime, Effect } from "effect"
 import type { ItemDetail } from "@aruvi/api/domain/Item"
 import type { Library } from "../library/Library.ts"
 
@@ -16,7 +16,7 @@ const section = (item: ItemDetail, content: string | null) => {
     `- type: ${item.type}`,
     item.url !== null ? `- url: ${item.url}` : undefined,
     item.tags.length > 0 ? `- tags: ${item.tags.map((tag) => tag.name).join(", ")}` : undefined,
-    `- saved: ${new Date(item.savedAt).toISOString().slice(0, 10)}`,
+    `- saved: ${DateTime.formatIsoDate(DateTime.makeUnsafe(item.savedAt))}`,
     item.summary !== null ? `- summary: ${item.summary}` : undefined
   ].filter((line) => line !== undefined)
   if (item.note.trim() !== "") lines.push("", "### Note", "", item.note.trim())

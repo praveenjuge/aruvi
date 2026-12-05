@@ -1,3 +1,5 @@
+import { DateTime } from "effect"
+
 /**
  * Search accepts plain words or filters such as
  * `tag:design type:pdf folder:work before:2026-06 is:archived site:example.com`.
@@ -32,13 +34,9 @@ export const parseDatePeriod = (value: string): { start: number; end: number } |
   const month = match[2] === undefined ? undefined : Number(match[2]) - 1
   const day = match[3] === undefined ? undefined : Number(match[3])
   if (month !== undefined && (month < 0 || month > 11)) return undefined
-  const start = Date.UTC(year, month ?? 0, day ?? 1)
-  const end = day !== undefined
-    ? Date.UTC(year, month!, day + 1)
-    : month !== undefined
-    ? Date.UTC(year, month + 1, 1)
-    : Date.UTC(year + 1, 0, 1)
-  return Number.isNaN(start) ? undefined : { start, end }
+  const start = DateTime.makeUnsafe({ year, month: (month ?? 0) + 1, day: day ?? 1 })
+  const end = DateTime.add(start, day !== undefined ? { days: 1 } : month !== undefined ? { months: 1 } : { years: 1 })
+  return { start: DateTime.toEpochMillis(start), end: DateTime.toEpochMillis(end) }
 }
 
 export const parseSearch = (query: string): SearchFilters => {

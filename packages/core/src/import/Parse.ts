@@ -1,3 +1,4 @@
+import { DateTime, Option } from "effect"
 /** One link from another app's export, before it's checked. */
 export interface ImportEntry {
   readonly url: string
@@ -32,8 +33,7 @@ const parseTime = (value: string | undefined): number | undefined => {
     if (n <= 0) return undefined
     return Math.round(n > 1e14 ? n / 1000 : n > 1e11 ? n : n * 1000)
   }
-  const parsed = Date.parse(trimmed)
-  return Number.isNaN(parsed) ? undefined : parsed
+  return DateTime.make(trimmed).pipe(Option.map(DateTime.toEpochMillis), Option.getOrUndefined)
 }
 
 /** Tags as `a, b`, `a|b` or a JSON list such as `["a","b"]`. */

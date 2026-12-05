@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Layer, Option, Schema, Stream } from "effect"
+import { Clock, Context, DateTime, Effect, Layer, Option, Schema, Stream } from "effect"
 import { Tar } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 import { decodeRows } from "../Database.ts"
@@ -62,7 +62,7 @@ export const safeName = (text: string, fallback = "Untitled") => {
 /** YAML that any Markdown tool reads: every string quoted, so nothing is misread. */
 const yamlString = (value: string) => JSON.stringify(value)
 const yamlList = (values: ReadonlyArray<string>) => `[${values.map(yamlString).join(", ")}]`
-const iso = (ms: number) => new Date(ms).toISOString()
+const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms))
 
 const frontmatter = (row: ExportRow, folder: string | null, file: string | null) => {
   const lines = [

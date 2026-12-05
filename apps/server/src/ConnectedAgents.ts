@@ -27,7 +27,7 @@ const decodeAgentRows = decodeRows(Schema.Struct({
   last_used_at: Schema.NullOr(Schema.Finite)
 }))
 
-const toMs = (value: string | number | null) => value === null ? null : typeof value === "number" ? value : Date.parse(value)
+const toMs = (value: string | number | null) => value === null ? null : DateTime.toEpochMillis(DateTime.makeUnsafe(value))
 
 /**
  * The agents a person signed in, from Better Auth's consents and refresh

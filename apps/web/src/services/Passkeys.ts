@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { DateTime, Effect, Schema } from "effect"
 import { Query } from "effect/ui"
 import { AuthClient } from "./AuthClient.ts"
 
@@ -22,7 +22,7 @@ export class ListPasskeys extends Query.Service<ListPasskeys>()("aruvi/ListPassk
           (data ?? []).map((key) => ({
             id: key.id,
             name: key.name ?? null,
-            createdAt: new Date(key.createdAt).getTime()
+            createdAt: DateTime.toEpochMillis(DateTime.makeUnsafe(key.createdAt))
           }))
         )
       )

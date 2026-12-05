@@ -3,7 +3,7 @@ import { buildContextPack, UNTRUSTED_NOTICE } from "@aruvi/core/agents/ContextPa
 import { type Folder, folderPaths, type Item, type ItemDetail } from "@aruvi/api/domain/Item"
 import type { Caller } from "@aruvi/core/library/Changes"
 import { Library } from "@aruvi/core/library/Library"
-import { Effect, Schema } from "effect"
+import { DateTime, Effect, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 
 /** What a tool returns when it can't do what was asked. The agent sees the message. */
@@ -36,7 +36,7 @@ const toSummary = (item: Item): typeof ItemSummary.Type => ({
   ai_tags: item.tags.filter((tag) => tag.addedBy === "ai").map((tag) => tag.name),
   folder_id: item.folderId,
   state: item.state,
-  saved_at: new Date(item.savedAt).toISOString()
+  saved_at: DateTime.formatIso(DateTime.makeUnsafe(item.savedAt))
 })
 
 const Change = Schema.Struct({ summary: Schema.String, activity_id: Schema.NullOr(Schema.String) })

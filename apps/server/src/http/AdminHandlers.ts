@@ -2,7 +2,7 @@ import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { Api } from "@aruvi/api/Api"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
-import { Effect, Schema } from "effect"
+import { DateTime, Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import { Auth } from "../Auth.ts"
@@ -47,7 +47,7 @@ export const AdminHandlers = HttpApiBuilder.group(
               email: row.email,
               name: row.name,
               role: row.role === "admin" ? "admin" as const : "member" as const,
-              createdAt: typeof row.createdAt === "number" ? row.createdAt : Date.parse(row.createdAt)
+              createdAt: DateTime.toEpochMillis(DateTime.makeUnsafe(row.createdAt))
             }))
           ),
           Effect.catchTag(["SqlError", "SchemaError"], Effect.die)

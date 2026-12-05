@@ -21,7 +21,7 @@ REST, MCP and the CLI are thin adapters over the services in `packages/core`. Wr
 - `bun run dev`: server with the web app on http://localhost:4100, plus the Effect UI devtools MCP server on http://127.0.0.1:4774/mcp (the `inspecting-web-ui` skill)
 - `bun run test`: Vitest under Bun (`bun --bun vitest run`), so tests use `bun:sqlite`. `--project core` or `--project server` runs one.
 - `bun run aruvi <command>`: the CLI from source, such as `bun run aruvi login localhost:4100`
-- `bun run test:e2e`: Playwright against a built server (runs in `e2e/`)
+- `bun run test:e2e`: Playwright against a built server (runs in `e2e/`). Where the machine's Chromium isn't the build the pinned Playwright wants, as in a cloud sandbox, set `ARUVI_E2E_CHROMIUM` to its path (`/opt/pw-browsers/chromium` there).
 - `bun run typecheck`: the fast tsrs checker. CI runs `bun run typecheck:tsc` with the official compiler.
 - `bun run lint`: Oxlint with Effect's rules. Effect diagnostics come from here, not from `typecheck`.
 - `bun run build`: web bundle plus the compiled server binary in `dist/`

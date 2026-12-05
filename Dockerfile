@@ -2,13 +2,14 @@
 FROM oven/bun:1.4.5 AS build
 WORKDIR /src
 COPY package.json bun.lock ./
+COPY apps/cli/package.json apps/cli/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/api/package.json packages/api/
 COPY packages/core/package.json packages/core/
 COPY apps/docs/package.json apps/docs/
 COPY e2e/package.json e2e/
-RUN bun install --frozen-lockfile --filter '@aruvi/server' --filter '@aruvi/web' --filter '@aruvi/core' --filter '@aruvi/api'
+RUN bun install --frozen-lockfile --filter '@aruvi/cli' --filter '@aruvi/server' --filter '@aruvi/web' --filter '@aruvi/core' --filter '@aruvi/api'
 COPY . .
 ARG TARGETARCH
 ARG ARUVI_VERSION=dev
@@ -28,3 +29,4 @@ ENV ARUVI_DATA_DIR=/data PORT=4100
 VOLUME /data
 EXPOSE 4100
 ENTRYPOINT ["/usr/local/bin/aruvi"]
+CMD ["serve"]

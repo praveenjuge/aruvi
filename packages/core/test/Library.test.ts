@@ -1,6 +1,7 @@
 import { normalizeUrl } from "@aruvi/api/urls"
 import { describe, expect, it, layer } from "@effect/vitest"
 import { Effect, Schema } from "effect"
+import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { Library } from "../src/library/Library.ts"
 import { agent, person, TestLibrary } from "./layers.ts"
@@ -135,6 +136,30 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect((yield* Effect.flip(library.getItem("bob", item.id)))._tag).toBe("NotFound")
       expect((yield* Effect.flip(library.updateItem(bob, item.id, { title: "mine now" })))._tag).toBe("NotFound")
       expect((yield* library.search("bob", { query: "secret" })).total).toBe(0)
+    }))
+
+  it.effect("finds items and changes by the short ids the CLI shows", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const sql = yield* SqlClient.SqlClient
+      const { item: a } = yield* library.saveNote(alice, { note: "first" })
+      const { item: b, change } = yield* library.saveNote(alice, { note: "second" })
+      const short = (id: string) => id.slice(-8)
+
+      expect((yield* library.getItem("alice", short(a.id).toUpperCase())).id).toBe(a.id)
+      yield* library.updateItems(alice, [short(a.id), b.id], { addTags: ["both"] })
+      expect((yield* library.getItem("alice", b.id)).tags.map((t) => t.name)).toEqual(["both"])
+      yield* library.undo(alice, short(change.activityId!))
+      expect((yield* library.getItem("alice", b.id)).state).toBe("trashed")
+      // A short id never reaches into someone else's library.
+      expect((yield* Effect.flip(library.getItem("bob", short(a.id))))._tag).toBe("NotFound")
+
+      // Two ids with the same ending can't be told apart by it.
+      yield* sql`PRAGMA foreign_keys = OFF`
+      yield* sql`UPDATE items SET id = ${`${a.id.slice(0, -12)}0000aaaabbbb`} WHERE id = ${a.id}`
+      yield* sql`UPDATE items SET id = ${`${b.id.slice(0, -12)}1111aaaabbbb`} WHERE id = ${b.id}`
+      const ambiguous = yield* Effect.flip(library.getItem("alice", "aaaabbbb"))
+      expect(ambiguous.message).toBe("More than one item ends in aaaabbbb. Use the full id.")
     }))
 })
 

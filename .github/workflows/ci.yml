@@ -68,7 +68,7 @@ jobs:
       - run: bun run build --target=linux-x64
       - name: Start the binary and load the login page
         run: |
-          ARUVI_DATA_DIR="$RUNNER_TEMP/aruvi" PORT=4100 ./dist/aruvi-linux-x64 &
+          ARUVI_DATA_DIR="$RUNNER_TEMP/aruvi" PORT=4100 ./dist/aruvi-linux-x64 serve &
           for i in $(seq 1 30); do curl -sf http://localhost:4100/api/v1/session && break; sleep 1; done
           curl -sf -H 'accept: text/html' http://localhost:4100/login | grep -q '<div id="app">'
       - uses: actions/upload-artifact@v7

@@ -8,12 +8,13 @@ description: Run Aruvi from one binary or one Docker image. Everything it keeps 
 Binaries for Linux and macOS, on x64 and arm64, are on [GitHub Releases](https://github.com/praveenjuge/aruvi/releases/latest), with a `SHA256SUMS` file to check them against.
 
 ```bash
-curl -LO https://github.com/praveenjuge/aruvi/releases/latest/download/aruvi-linux-x64
-chmod +x aruvi-linux-x64
-ARUVI_DATA_DIR=/var/lib/aruvi ./aruvi-linux-x64
+curl -L -o aruvi https://github.com/praveenjuge/aruvi/releases/latest/download/aruvi-linux-x64
+chmod +x aruvi
+sudo mv aruvi /usr/local/bin/
+ARUVI_DATA_DIR=/var/lib/aruvi aruvi serve
 ```
 
-The binary includes the web app and everything else it needs. Search by meaning uses `sqlite-vec`, which is built in for every target.
+The binary includes the web app and everything else it needs. The same binary is also the [CLI](/cli). Search by meaning uses `sqlite-vec`, which is built in for every target.
 
 :::note
 On macOS, Apple's built-in SQLite can't load extensions. Aruvi uses Homebrew's SQLite when it's installed (`brew install sqlite`); without it, everything works except search by meaning.
@@ -27,7 +28,7 @@ Description=Aruvi
 After=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/aruvi
+ExecStart=/usr/local/bin/aruvi serve
 Environment=ARUVI_DATA_DIR=/var/lib/aruvi
 Environment=ARUVI_PUBLIC_URL=https://aruvi.example.com
 User=aruvi

@@ -214,7 +214,21 @@ export class Library extends Context.Service<Library, {
         orDie
       )
 
-    const requireItems = Effect.fnUntraced(function*(userId: string, ids: ReadonlyArray<string>) {
+    /**
+     * Turns a short id, the last 8 characters of an id as the CLI shows them,
+     * into the full id. Anything else passes through unchanged.
+     */
+    const fullId = Effect.fnUntraced(function*(table: "items" | "activity", userId: string, id: string) {
+      if (!/^[0-9a-f]{8}$/i.test(id)) return id
+      const rows = yield* orDie(sql<{ id: string }>`
+        SELECT id FROM ${sql(table)} WHERE user_id = ${userId} AND id LIKE ${`%-____${id.toLowerCase()}`} LIMIT 2
+      `)
+      if (rows.length > 1) return yield* new NotFound({ message: `More than one ${table === "items" ? "item" : "change"} ends in ${id}. Use the full id.` })
+      return rows[0]?.id ?? id
+    })
+
+    const requireItems = Effect.fnUntraced(function*(userId: string, shortOrFullIds: ReadonlyArray<string>) {
+      const ids = yield* Effect.forEach(shortOrFullIds, (id) => fullId("items", userId, id))
       const unique = [...new Set(ids)]
       if (unique.length === 0) return yield* new BadRequest({ message: "Choose at least one item." })
       if (unique.length > MAX_BULK) return yield* new BadRequest({ message: `At most ${MAX_BULK} items at a time.` })
@@ -238,7 +252,8 @@ export class Library extends Context.Service<Library, {
     })
 
     const loadOne = (userId: string, id: string) =>
-      orDie(selectItems(userId, [id])).pipe(
+      fullId("items", userId, id).pipe(
+        Effect.flatMap((full) => orDie(selectItems(userId, [full]))),
         Effect.flatMap(([item]) => item === undefined ? Effect.fail(new NotFound({ message: "That item doesn't exist." })) : Effect.succeed(item))
       )
 
@@ -326,12 +341,13 @@ export class Library extends Context.Service<Library, {
 
     const getItem = Effect.fn("Library.getItem")(function*(userId: string, id: string) {
       const item = yield* loadOne(userId, id)
-      const [content] = yield* orDie(sql<{ markdown: string | null }>`SELECT markdown FROM item_content WHERE item_id = ${id}`)
+      const [content] = yield* orDie(sql<{ markdown: string | null }>`SELECT markdown FROM item_content WHERE item_id = ${item.id}`)
       return { ...item, content: content?.markdown ?? null } satisfies ItemDetail
     })
 
-    const updateItem = Effect.fn("Library.updateItem")(function*(caller: Caller, id: string, patch: ItemPatch) {
-      const item = yield* loadOne(caller.userId, id)
+    const updateItem = Effect.fn("Library.updateItem")(function*(caller: Caller, shortOrFullId: string, patch: ItemPatch) {
+      const item = yield* loadOne(caller.userId, shortOrFullId)
+      const id = item.id
       yield* checkText(patch)
       yield* requireFolder(caller.userId, patch.folderId)
       const { change: changeResult } = yield* change(caller, "update", (recorder) =>
@@ -659,7 +675,8 @@ export class Library extends Context.Service<Library, {
       }
     })
 
-    const undo = Effect.fn("Library.undo")(function*(caller: Caller, activityId: string) {
+    const undo = Effect.fn("Library.undo")(function*(caller: Caller, shortOrFullId: string) {
+      const activityId = yield* fullId("activity", caller.userId, shortOrFullId)
       const [row] = yield* orDie(sql<{ summary: string; undo: string | null; undone_at: number | null }>`
         SELECT summary, undo, undone_at FROM activity WHERE id = ${activityId} AND user_id = ${caller.userId}
       `)

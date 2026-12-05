@@ -1,4 +1,4 @@
-import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
+import { BunHttpServer } from "@effect/platform-bun"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { VectorSupport } from "@aruvi/core/Database"
 import { Effect, Layer } from "effect"
@@ -27,4 +27,5 @@ const Main = Layer.mergeAll(Startup, HttpServer).pipe(
   Layer.provide(AppConfig.layer)
 )
 
-Layer.launch(Main).pipe(BunRuntime.runMain)
+/** Runs the server until the process is stopped. `aruvi serve` loads this lazily. */
+export const serve = Layer.launch(Main)

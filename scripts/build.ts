@@ -1,5 +1,5 @@
 /**
- * Builds the web app and compiles the server into one executable per target,
+ * Builds the web app and compiles the `aruvi` command, server included, into one executable per target,
  * with the web build and the sqlite-vec library embedded.
  *
  *   bun scripts/build.ts                     # the current platform
@@ -71,7 +71,7 @@ const listFiles = (dir: string): Array<string> =>
     return entry.isDirectory() ? listFiles(path) : [path]
   })
 
-/** An entry module that registers the embedded files, then starts the server. */
+/** An entry module that registers the embedded files, then runs the `aruvi` command. */
 const writeEntry = (target: Target, vecPath: string) => {
   const webFiles = listFiles(webDist).filter((file) => !file.endsWith(".map"))
   const imports = webFiles.map((file, i) => `import web${i} from ${JSON.stringify(file)} with { type: "file" }`)
@@ -89,7 +89,7 @@ const writeEntry = (target: Target, vecPath: string) => {
     `embedded.webAssets = new Map([\n${entries.join(",\n")}\n])`,
     `process.env.ARUVI_VERSION ??= ${JSON.stringify(version)}`,
     "",
-    `await import(${JSON.stringify(NodePath.join(root, "apps/server/src/main.ts"))})`,
+    `await import(${JSON.stringify(NodePath.join(root, "apps/cli/src/main.ts"))})`,
     ""
   ].join("\n")
   NodeFs.mkdirSync(buildDir, { recursive: true })

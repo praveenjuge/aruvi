@@ -19,7 +19,7 @@ NodeFs.mkdirSync(out, { recursive: true })
 if (Bun.spawnSync(["bun", "run", "apps/web/build.ts"], { cwd: root, stdout: "inherit", stderr: "inherit" }).exitCode !== 0) {
   process.exit(1)
 }
-const server = Bun.spawn(["bun", "apps/server/src/main.ts"], {
+const server = Bun.spawn(["bun", "apps/cli/src/main.ts", "serve"], {
   cwd: root,
   env: { ...process.env, ARUVI_DATA_DIR: dataDir, PORT: String(port) },
   stdout: "ignore",

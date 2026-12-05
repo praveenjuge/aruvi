@@ -2,6 +2,9 @@
   "name": "@aruvi/server",
   "private": true,
   "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
   "dependencies": {
     "@aruvi/api": "workspace:*",
     "@aruvi/core": "workspace:*",

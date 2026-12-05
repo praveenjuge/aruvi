@@ -1,0 +1,11 @@
+{
+  "name": "@aruvi/cli",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aruvi/api": "workspace:*",
+    "@aruvi/server": "workspace:*",
+    "@effect/platform-bun": "4.2.0",
+    "effect": "4.2.0"
+  }
+}

@@ -3,7 +3,7 @@ title: Aruvi
 description: A self-hosted bookmarking app where you and your AI agents share one library.
 ---
 
-Aruvi (அருவி, "waterfall") keeps the links, notes, images and PDFs you save, and lets your AI agents search, read, save and organize the same library. You use a fast web app. Agents such as Claude Code use a built-in MCP server and a REST API, signing in with OAuth.
+Aruvi (அருவி, "waterfall") keeps the links, notes, images and PDFs you save, and lets your AI agents search, read, save and organize the same library. You use a fast web app. Agents such as Claude Code use a built-in MCP server and a REST API, signing in with OAuth, and the `aruvi` command does it all from a terminal.
 
 It runs as one program with one SQLite file. There's nothing else to set up, and it never phones home.
 
@@ -19,10 +19,10 @@ It runs as one program with one SQLite file. There's nothing else to set up, and
 
 ## Try it
 
-Download the binary for your system from the [latest release](https://github.com/praveenjuge/aruvi/releases/latest) and run it:
+Download the binary for your system from the [latest release](https://github.com/praveenjuge/aruvi/releases/latest) and start the server:
 
 ```bash
-./aruvi-darwin-arm64
+./aruvi-darwin-arm64 serve
 ```
 
 Open http://localhost:4100 and create the first account. It becomes the admin.

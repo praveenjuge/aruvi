@@ -23,7 +23,7 @@ One program, one SQLite file, no telemetry. MIT licensed.
 
 ## Run it
 
-Download a binary from [Releases](https://github.com/praveenjuge/aruvi/releases/latest), or run the image:
+Download a binary from [Releases](https://github.com/praveenjuge/aruvi/releases/latest) and run `aruvi serve`, or run the image:
 
 ```bash
 docker run -d -p 4100:4100 -v aruvi-data:/data ghcr.io/praveenjuge/aruvi:latest
@@ -35,15 +35,24 @@ Open http://localhost:4100 and create the first account; it becomes the admin. T
 claude mcp add --transport http aruvi https://aruvi.example.com/mcp
 ```
 
+The same binary is a CLI for your library, here or on any other machine:
+
+```bash
+aruvi login aruvi.example.com
+aruvi save https://example.com/article --tag reading
+aruvi search tag:reading
+```
+
 The [docs](https://aruvi.praveenjuge.com) cover installing, reverse proxies, configuration, agents, the API and AI.
 
 ## Develop
 
-Aruvi is built with [Bun](https://bun.sh) and [Effect](https://effect.website): an Effect `HttpApi` server, an Effect UI web app, and services in `packages/core` that both REST and MCP use.
+Aruvi is built with [Bun](https://bun.sh) and [Effect](https://effect.website): an Effect `HttpApi` server, an Effect UI web app, an Effect CLI, and services in `packages/core` that both REST and MCP use.
 
 ```bash
 bun install
 bun run dev          # http://localhost:4100, with the Effect UI devtools for agents
+bun run aruvi --help # the CLI, from source
 bun run test         # unit and API tests
 bun run test:e2e     # browser tests with Playwright
 bun run typecheck

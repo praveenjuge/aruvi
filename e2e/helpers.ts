@@ -43,7 +43,7 @@ export const test = base.extend<object, { admin: boolean; aruvi: string }>({
     const origin = `http://localhost:${port}`
     const dataDir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-e2e-"))
     const binary = process.env.ARUVI_E2E_BINARY
-    const [command, args] = binary === undefined ? ["bun", ["apps/server/src/main.ts"]] : [NodePath.resolve(root, binary), []]
+    const [command, args] = binary === undefined ? ["bun", ["apps/cli/src/main.ts", "serve"]] : [NodePath.resolve(root, binary), ["serve"]]
     const server = spawn(command, args, {
       cwd: root,
       env: { ...process.env, ARUVI_DATA_DIR: dataDir, PORT: String(port), ARUVI_PUBLIC_URL: origin },

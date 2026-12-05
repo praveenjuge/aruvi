@@ -19,6 +19,8 @@ export interface Client {
   readonly signIn: (email: string, password?: string) => Promise<Response>
   /** The typed REST client the web app uses, sending this browser's cookies. Run its calls with `run`. */
   readonly api: HttpApiClient.ForApi<typeof Api>
+  /** A `fetch` for full URLs on the app, such as one to give `FetchHttpClient`. */
+  readonly webFetch: typeof globalThis.fetch
 }
 
 /** Runs a typed client call. Wrap it in `Effect.flip` to check the error a call fails with. */
@@ -81,6 +83,7 @@ export const makeTestApp = (overrides: Partial<AppConfig["Service"]> = {}) => {
     }).pipe(Effect.provide(FetchHttpClient.layer)))
     return {
       api,
+      webFetch: fetchAsBrowser,
       fetch: doFetch,
       json,
       signUp: (email, password = testPassword, name = email.split("@")[0]!) =>

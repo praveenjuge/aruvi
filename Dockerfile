@@ -28,5 +28,7 @@ COPY --from=build --chown=nonroot:nonroot /data /data
 ENV ARUVI_DATA_DIR=/data PORT=4100
 VOLUME /data
 EXPOSE 4100
+# Distroless has no shell or curl, so the binary checks itself.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 CMD ["/usr/local/bin/aruvi", "health"]
 ENTRYPOINT ["/usr/local/bin/aruvi"]
 CMD ["serve"]

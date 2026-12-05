@@ -130,3 +130,5 @@ ARUVI_DATA_DIR=/var/lib/aruvi aruvi serve
 ```
 
 `aruvi serve` takes its settings from the environment variables in [Configuration](/configuration). Plain `aruvi` shows help.
+
+`aruvi health` checks the server on this machine, on `PORT`, through its `/health` endpoint, and exits with 1 when it isn't healthy. The Docker image uses it as its health check.

@@ -129,4 +129,16 @@ describe("aruvi", () => {
       const error = yield* Effect.flip(runCli("search"))
       expect(error.message).toBe("You're not signed in. Run `aruvi login <url>` first.")
     }))
+
+  it.effect("checks the local server's health without a sign-in, failing on a 503", () =>
+    Effect.gen(function*() {
+      expect(yield* aruvi("health")).toBe("Aruvi is healthy.")
+      const unhealthy = Layer.mergeAll(
+        BunServices.layer,
+        Layer.succeed(ConfigFile, { path: configPath }),
+        FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, (async () => new Response(null, { status: 503 })) as unknown as typeof fetch)))
+      )
+      const error = yield* Effect.flip(Command.runWith(cli, { version: "test" })(["health"]).pipe(Effect.provide(unhealthy)))
+      expect(error.message).toMatch(/^Aruvi at http:\/\/localhost:\d+\/health is unhealthy \(503\)\.$/)
+    }))
 })

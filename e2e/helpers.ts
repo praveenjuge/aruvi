@@ -28,7 +28,13 @@ export const signUp = async (page: Page, email: string, name = "Test Person") =>
   await expect(page.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
 }
 
-const root = NodePath.resolve(import.meta.dirname, "..")
+export const root = NodePath.resolve(import.meta.dirname, "..")
+
+/** How to run `aruvi`: the compiled binary in `ARUVI_E2E_BINARY`, else the CLI from source. */
+export const aruviCommand = (...args: Array<string>): [string, Array<string>] => {
+  const binary = process.env.ARUVI_E2E_BINARY
+  return binary === undefined ? ["bun", ["apps/cli/src/main.ts", ...args]] : [NodePath.resolve(root, binary), args]
+}
 
 /**
  * Each worker runs its own Aruvi on a fresh data directory, so test files run
@@ -42,14 +48,13 @@ export const test = base.extend<object, { admin: boolean; aruvi: string }>({
     const port = 4110 + workerInfo.workerIndex
     const origin = `http://localhost:${port}`
     const dataDir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-e2e-"))
-    const binary = process.env.ARUVI_E2E_BINARY
-    const [command, args] = binary === undefined ? ["bun", ["apps/cli/src/main.ts", "serve"]] : [NodePath.resolve(root, binary), ["serve"]]
+    const [command, args] = aruviCommand("serve")
     const server = spawn(command, args, {
       cwd: root,
       env: { ...process.env, ARUVI_DATA_DIR: dataDir, PORT: String(port), ARUVI_PUBLIC_URL: origin },
       stdio: ["ignore", "ignore", "inherit"]
     })
-    for (let tries = 0; !(await fetch(`${origin}/api/v1/session`).then((r) => r.ok, () => false)); tries++) {
+    for (let tries = 0; !(await fetch(`${origin}/health`).then((r) => r.ok, () => false)); tries++) {
       if (tries > 300 || server.exitCode !== null) throw new Error(`Aruvi didn't start on ${origin}`)
       await new Promise((resolve) => setTimeout(resolve, 100))
     }

@@ -62,6 +62,8 @@ volumes:
 docker compose up -d
 ```
 
+The image has a health check, so `docker ps` shows when Aruvi is healthy. Proxies and orchestrators can ask `GET /health` themselves: it needs no sign-in and answers `200` while Aruvi and its database work, and `503` when the database doesn't.
+
 ## First run
 
 Open Aruvi in your browser. The first account you create becomes the admin, who can turn sign-ups off, set up AI and manage accounts. The admin can't see anyone else's library.

@@ -1,6 +1,8 @@
 services:
   web:
     command: ARUVI_PUBLIC_URL="$PUBLIC_URL" bun run dev
+    # The port AGENTS.md and the inspecting-web-ui skill open the app on.
+    port: 4100
     health: /api/v1/session
     portal:
       title: Aruvi

@@ -3,7 +3,9 @@ import { Effect, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Head, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { Button } from "effect/ui/kit"
 import { AiSection } from "../components/AiSetup.ts"
+import { confirmDialog, settingSwitch } from "../components/Controls.ts"
 import { icon } from "../components/Icons.ts"
 import { exactTime } from "../components/Time.ts"
 import { ApiClient } from "../services/ApiClient.ts"
@@ -73,22 +75,22 @@ class DeleteUser extends Command.Service<DeleteUser>()("aruvi/DeleteUser", {
 
 export const AdminPage = Html.component({
   name: "AdminPage",
-  model: Schema.Struct({ confirming: Schema.NullOr(Schema.String) }),
+  model: Schema.Struct({ confirming: Schema.NullOr(Schema.String), deleting: Schema.Boolean }),
   message: AdminMessage,
   queries: {
     settings: { query: GetAdminSettings, args: () => ({}) },
     users: { query: ListUsers, args: () => ({}) }
   }
 }).make({
-  init: () => ({ confirming: null }),
+  init: () => ({ confirming: null, deleting: false }),
   update: ($, message) =>
     AdminMessage.match(message, {
       ToggledSignup: ({ on }) => $.run(UpdateAdminSettings.make({ signupEnabled: on })),
       ToggledPrivateFetch: ({ on }) => $.run(UpdateAdminSettings.make({ allowPrivateNetworkFetch: on })),
       ClickedDelete: ({ id }) => $.evolve({ confirming: id }),
-      CancelledDelete: () => $.evolve({ confirming: null }),
-      ConfirmedDelete: ({ id, name }) => $.run(DeleteUser.make({ id, name })),
-      FinishedDelete: () => $.evolve({ confirming: null })
+      CancelledDelete: () => $.model.deleting ? $.model : $.evolve({ confirming: null }),
+      ConfirmedDelete: ({ id, name }) => $.model.deleting ? $.model : $.evolve({ deleting: true }).run(DeleteUser.make({ id, name })),
+      FinishedDelete: () => $.evolve({ confirming: null, deleting: false })
     }),
   head: () => [Head.title(t.title)],
   view: (h, model) =>
@@ -100,18 +102,19 @@ export const AdminPage = Html.component({
         onSuccess: ({ value }) =>
           h.section.class("card-section").attr("aria-labelledby", "instance-title").children(
             h.h2.id("instance-title").children(t.instance),
-            h.label.class("switch-row").children(
-              h.input.attrs({ type: "checkbox", role: "switch" }).checked(value.signupEnabled && !value.signupForcedOff)
-                .disabled(value.signupForcedOff)
-                .on("change", ({ checked }) => AdminMessage.ToggledSignup({ on: checked })),
-              // When the environment forces sign-ups off, the switch is locked and says why.
-              h.span(t.signups, value.signupForcedOff && h.span.class("muted").children(` · ${t.signupsForced}`))
-            ),
-            h.label.class("switch-row").children(
-              h.input.attrs({ type: "checkbox", role: "switch" }).checked(value.allowPrivateNetworkFetch)
-                .on("change", ({ checked }) => AdminMessage.ToggledPrivateFetch({ on: checked })),
-              h.span(t.privateFetch)
-            )
+            // When the environment forces sign-ups off, the switch is locked and says why.
+            settingSwitch(h, {
+              label: t.signups,
+              hint: value.signupForcedOff ? t.signupsForced : undefined,
+              checked: value.signupEnabled && !value.signupForcedOff,
+              disabled: value.signupForcedOff,
+              onToggle: (on) => AdminMessage.ToggledSignup({ on })
+            }),
+            settingSwitch(h, {
+              label: t.privateFetch,
+              checked: value.allowPrivateNetworkFetch,
+              onToggle: (on) => AdminMessage.ToggledPrivateFetch({ on })
+            })
           )
       }),
       AiSection(h, { props: { scope: "instance" } }),
@@ -138,16 +141,21 @@ export const AdminPage = Html.component({
                   h.td(
                     user.role === "admin"
                       ? null
-                      : model.confirming === user.id
-                      ? h.div.class("row-actions").attr("role", "group").attr("aria-label", t.confirmDelete(user.name)).children(
-                        h.span.class("visually-hidden").children(t.confirmDelete(user.name)),
-                        h.button.class("button", "small", "danger").attr("type", "button").disabled(h.isRunning(DeleteUser))
-                          .on("click", AdminMessage.ConfirmedDelete({ id: user.id, name: user.name })).children(t.confirmDeleteButton),
-                        h.button.class("button", "small").attr("type", "button")
-                          .on("click", AdminMessage.CancelledDelete()).children(t.cancel)
-                      )
-                      : h.button.class("button", "small", "danger").attrs({ type: "button", "aria-label": t.deleteUser(user.name) })
-                        .on("click", AdminMessage.ClickedDelete({ id: user.id })).children(icon(h, "trash"))
+                      : confirmDialog(h, {
+                        key: user.id,
+                        open: model.confirming === user.id,
+                        trigger: h.button.class("button", "small", "danger").attr("aria-label", t.deleteUser(user.name)).children(icon(h, "trash")),
+                        title: t.deleteTitle(user.name),
+                        description: t.deleteDescription,
+                        cancelLabel: t.cancel,
+                        onOpen: AdminMessage.ClickedDelete({ id: user.id }),
+                        onClose: AdminMessage.CancelledDelete(),
+                        confirm: Button(h, {
+                          element: h.button.class("button", "danger"),
+                          props: { disabled: model.deleting, focusableWhenDisabled: true },
+                          onPress: AdminMessage.ConfirmedDelete({ id: user.id, name: user.name })
+                        }).children(t.confirmDeleteButton)
+                      })
                   )
                 )
               ))

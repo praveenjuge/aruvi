@@ -3,6 +3,7 @@ import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard } from "effect/ui/html"
+import { Menu } from "effect/ui/kit"
 import { icon, type IconName } from "../components/Icons.ts"
 import { folderOptions } from "../pages/ItemPage.ts"
 import { AppRoute } from "../routes.ts"
@@ -30,12 +31,12 @@ type Editing = typeof Editing.Type
 
 const SidebarMessage = UiSchema.TaggedEnum({
   ClickedNewFolder: { parentId: Schema.NullOr(Schema.String) },
-  ClickedRenameFolder: { id: Schema.String, name: Schema.String },
   UpdatedFolderName: { name: Schema.String },
   SubmittedFolder: {},
   CancelledFolder: {},
-  ClickedFolderMenu: { id: Schema.String },
-  ClickedDeleteFolder: { id: Schema.String, current: Schema.Boolean },
+  OpenedFolderMenu: { id: Schema.String },
+  ClosedFolderMenu: {},
+  PickedFolderAction: { id: Schema.String, name: Schema.String, current: Schema.Boolean, action: Schema.String },
   ClickedSignOut: {},
   ClickedLink: {},
   CreatedFolder: { id: Schema.NullOr(Schema.String) }
@@ -59,7 +60,6 @@ export const Sidebar = Html.component({
   update: ($, message) =>
     SidebarMessage.match(message, {
       ClickedNewFolder: ({ parentId }) => $.set({ editing: { _tag: "New", parentId, name: "" }, menuFor: null }),
-      ClickedRenameFolder: ({ id, name }) => $.set({ editing: { _tag: "Rename", id, name }, menuFor: null }),
       UpdatedFolderName: ({ name }) =>
         $.evolve({ editing: (editing) => editing._tag === "None" ? editing : { ...editing, name } }),
       SubmittedFolder: () => {
@@ -75,8 +75,11 @@ export const Sidebar = Html.component({
       CreatedFolder: ({ id }) =>
         id === null ? $.model : $.run(AppNavigation.Folder.push({ params: { id }, search: {} }).pipe(Command.asNoop)),
       CancelledFolder: () => $.evolve({ editing: { _tag: "None" } }),
-      ClickedFolderMenu: ({ id }) => $.evolve({ menuFor: (current) => current === id ? null : id }),
-      ClickedDeleteFolder: ({ id, current }) => {
+      OpenedFolderMenu: ({ id }) => $.evolve({ menuFor: id }),
+      ClosedFolderMenu: () => $.evolve({ menuFor: null }),
+      PickedFolderAction: ({ id, name, current, action }) => {
+        if (action === "rename") return $.set({ editing: { _tag: "Rename", id, name }, menuFor: null })
+        if (action === "subfolder") return $.set({ editing: { _tag: "New", parentId: id, name: "" }, menuFor: null })
         const step = $.evolve({ menuFor: null }).run(DeleteFolder.make({ id }).pipe(Command.asNoop))
         return current ? step.run(AppNavigation.Library.push({ search: {} }).pipe(Command.asNoop)) : step
       },
@@ -160,25 +163,47 @@ const folderTree = (h: H, folders: ReadonlyArray<Folder>, route: AppRoute, model
               icon(h, "folder"),
               h.span.class("nav-label").children(folder.name)
             ),
-            h.button.class("icon-button", "small", "row-menu").attrs({
-              type: "button",
-              "aria-label": s.folderActions(folder.name),
-              "aria-expanded": `${model.menuFor === folder.id}`
-            }).on("click", SidebarMessage.ClickedFolderMenu({ id: folder.id })).children(icon(h, "ellipsis"))
+            folderMenu(h, folder, current, model.menuFor === folder.id)
           ),
-        model.menuFor === folder.id && h.div.class("folder-menu").children(
-          h.button.class("button", "quiet", "small").attr("type", "button")
-            .on("click", SidebarMessage.ClickedRenameFolder({ id: folder.id, name: folder.name })).children(s.rename),
-          h.button.class("button", "quiet", "small").attr("type", "button")
-            .on("click", SidebarMessage.ClickedNewFolder({ parentId: folder.id })).children(s.newSubfolder),
-          h.button.class("button", "quiet", "small", "danger").attr("type", "button")
-            .on("click", SidebarMessage.ClickedDeleteFolder({ id: folder.id, current })).children(s.deleteFolder)
-        ),
         editing._tag === "New" && editing.parentId === folder.id && folderForm(h, editing.name, s.newSubfolder)
       )
     })
   )
 }
+
+const folderActions = [
+  { value: "rename", label: s.rename, icon: "pencil" },
+  { value: "subfolder", label: s.newSubfolder, icon: "folderPlus" },
+  { value: "delete", label: s.deleteFolder, icon: "trash" }
+] as const
+
+/** Rename, add a subfolder or delete, from the folder's ⋯ button. */
+const folderMenu = (h: H, folder: Folder, current: boolean, open: boolean) =>
+  Menu(h, {
+    key: folder.id,
+    props: { open, items: folderActions.map(({ value, label }) => ({ value, label })), side: "bottom", align: "end" },
+    onEmit: {
+      RequestedOpen: () => SidebarMessage.OpenedFolderMenu({ id: folder.id }),
+      RequestedClose: () => SidebarMessage.ClosedFolderMenu(),
+      Picked: ({ value }) => SidebarMessage.PickedFolderAction({ id: folder.id, name: folder.name, current, action: value }),
+      Highlighted: () => undefined,
+      RequestedQuery: () => undefined,
+      Settled: () => undefined
+    },
+    view: (menu) =>
+      h.div.class("dialog-root").children(
+        menu.trigger({
+          element: h.button.class("icon-button", "small", "row-menu").attrs({ "aria-label": s.folderActions(folder.name) })
+        }).children(icon(h, "ellipsis")),
+        menu.positioner(h.div.class("menu-positioner")).children(
+          menu.popup(h.div.class("menu")).children(
+            folderActions.map(({ value, label, icon: name }) =>
+              menu.item({ element: h.div.class("menu-item", value === "delete" && "danger"), value }).children(icon(h, name), label)
+            )
+          )
+        )
+      )
+  })
 
 /** Every tag in one list. A tag only AI has added shows a sparkle instead of `#`. */
 const tagSection = (h: H, tags: ReadonlyArray<TagSummary>, q: string) =>

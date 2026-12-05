@@ -43,12 +43,13 @@ test("a person downloads their library, then deletes their account", async ({ pa
   expect((await bookmarks).suggestedFilename()).toMatch(/^aruvi-bookmarks-.*\.html$/)
 
   await data.getByRole("button", { name: "Delete account" }).click()
-  await data.getByLabel("Password").fill("not-the-password")
-  await data.getByRole("button", { name: "Delete forever" }).click()
-  await expect(data.getByRole("alert")).toContainText("Invalid password")
+  const confirm = page.getByRole("alertdialog", { name: "Delete your account?" })
+  await confirm.getByLabel("Password").fill("not-the-password")
+  await confirm.getByRole("button", { name: "Delete forever" }).click()
+  await expect(confirm.getByRole("alert")).toContainText("Invalid password")
 
-  await data.getByLabel("Password").fill(password)
-  await data.getByRole("button", { name: "Delete forever" }).click()
+  await confirm.getByLabel("Password").fill(password)
+  await confirm.getByRole("button", { name: "Delete forever" }).click()
   await expect(page.getByRole("heading", { name: "Sign in to Aruvi" })).toBeVisible()
 
   await page.getByLabel("Email").fill(email)
@@ -73,7 +74,7 @@ test("the admin deletes someone's account", async ({ browser }) => {
   await page.goto("/admin")
   const row = page.getByRole("row").filter({ hasText: memberEmail })
   await row.getByRole("button", { name: "Delete Removed Person" }).click()
-  await row.getByRole("button", { name: "Delete for good" }).click()
+  await page.getByRole("alertdialog", { name: "Delete Removed Person?" }).getByRole("button", { name: "Delete for good" }).click()
   await expect(page.getByText("Deleted Removed Person and their library.")).toBeVisible()
   await expect(page.getByRole("row").filter({ hasText: memberEmail })).toHaveCount(0)
 })

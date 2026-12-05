@@ -5,6 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema, type View } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { FileDrop, VirtualList } from "effect/ui/kit"
+import { segmented } from "../components/Controls.ts"
 import { icon } from "../components/Icons.ts"
 import { itemCard, itemRow } from "../components/ItemViews.ts"
 import { AppRoute } from "../routes.ts"
@@ -320,38 +321,41 @@ const toolbar = (h: H, route: LibraryRoute, folders: ReadonlyArray<{ id: string;
         }).value(q).on("input", ({ value }) => LibraryMessage.UpdatedSearch({ text: value }))
       ),
       upload,
-      h.div.class("segmented").attrs({ role: "group", "aria-label": "View" }).children(
-        viewButton(h, "grid", mode),
-        viewButton(h, "list", mode)
-      ),
+      // Pressing the view that is already on keeps it.
+      segmented(h, {
+        key: "view",
+        label: t.view,
+        value: mode,
+        iconsOnly: true,
+        options: [{ value: "grid", label: t.grid, icon: "grid" }, { value: "list", label: t.list, icon: "list" }],
+        onPick: (picked) => picked === null ? undefined : LibraryMessage.ClickedView({ mode: picked })
+      }),
       route._tag === "Trash" && h.button.class("button", "danger", "small").on("click", LibraryMessage.ClickedEmptyTrash())
         .children(t.emptyTrashButton)
     )
   )
 
-const viewButton = (h: H, value: "grid" | "list", mode: "grid" | "list") =>
-  h.button.class("icon-button").attrs({
-    type: "button",
-    "aria-pressed": `${mode === value}`,
-    "aria-label": value === "grid" ? t.grid : t.list,
-    title: value === "grid" ? t.grid : t.list
-  }).on("click", LibraryMessage.ClickedView({ mode: value })).children(icon(h, value))
-
 const typeFilters = (h: H, q: string) => {
   const current = parseSearch(q).types
-  const only = current.length === 1 ? current[0] : undefined
-  const button = (type: "link" | "note" | "image" | "pdf" | null, label: string) => {
-    const active = type === null ? current.length === 0 : only === type
-    return h.button.key(type ?? "all").class("tab").attrs({ type: "button", "aria-pressed": `${active}` })
-      .on("click", LibraryMessage.ClickedTypeFilter({ type: active && type !== null ? null : type })).children(label)
-  }
-  return h.div.class("segmented", "type-filters").attrs({ role: "group", "aria-label": t.filterByType }).children(
-    button(null, t.allTypes),
-    button("link", t.typesPlural.link),
-    button("note", t.typesPlural.note),
-    button("image", t.typesPlural.image),
-    button("pdf", t.typesPlural.pdf)
-  )
+  const only = current.length === 0 ? "all" : current.length === 1 ? current[0]! : null
+  // Pressing the type that is on shows every type again.
+  return segmented(h, {
+    key: "types",
+    label: t.filterByType,
+    className: "type-filters",
+    value: only,
+    options: [
+      { value: "all", label: t.allTypes },
+      { value: "link", label: t.typesPlural.link },
+      { value: "note", label: t.typesPlural.note },
+      { value: "image", label: t.typesPlural.image },
+      { value: "pdf", label: t.typesPlural.pdf }
+    ],
+    onPick: (picked) =>
+      picked === "all" ? LibraryMessage.ClickedTypeFilter({ type: null })
+      : picked === null ? (only === "all" ? undefined : LibraryMessage.ClickedTypeFilter({ type: null }))
+      : LibraryMessage.ClickedTypeFilter({ type: picked })
+  })
 }
 
 const filterChips = (h: H, q: string) => {

@@ -1,29 +1,39 @@
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
-import { Command, Component, UiSchema } from "effect/ui"
+import { Command, Component, UiSchema, Validation } from "effect/ui"
 import { Html, HtmlFiles } from "effect/ui/html"
+import { Button, Form } from "effect/ui/kit"
 import { ApiClient, Keys } from "../services/ApiClient.ts"
 import { AuthClient } from "../services/AuthClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
 import { ImportFile } from "../services/Commands.ts"
 import { strings } from "../strings.ts"
+import { confirmDialog, textField } from "./Controls.ts"
 import { icon } from "./Icons.ts"
 
 const t = strings.settings
 
-const DataMessage = UiSchema.TaggedEnum({
+const Secret = Schema.Redacted(Schema.String)
+
+const DeleteForm = Validation.make({
+  password: { value: Secret, required: strings.auth.passwordRequired }
+})
+
+const blank = DeleteForm.init({ password: Redacted.make("") })
+
+export const DataMessage = UiSchema.TaggedEnum({
   ClickedImport: {},
   ChoseImportFile: { files: Schema.Array(Schema.instanceOf(File)) },
   ClickedDelete: {},
   ClickedCancel: {},
-  UpdatedPassword: { value: Schema.String },
+  UpdatedPassword: { value: Secret },
   SubmittedDelete: {},
   FailedDelete: { message: Schema.String },
   Deleted: {}
 })
 
-class DeleteAccount extends Command.Service<DeleteAccount>()("aruvi/DeleteAccount", {
-  args: { password: Schema.String },
+export class DeleteAccount extends Command.Service<DeleteAccount>()("aruvi/DeleteAccount", {
+  args: { password: Secret },
   success: DataMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
@@ -42,26 +52,34 @@ class DeleteAccount extends Command.Service<DeleteAccount>()("aruvi/DeleteAccoun
 /** Imports, exports of the whole library, and deleting the account with it. */
 export const YourData = Html.component({
   name: "YourData",
-  model: Schema.Struct({ confirming: Schema.Boolean, password: Schema.String, error: Schema.NullOr(Schema.String) }),
+  model: Schema.Struct({ confirming: Schema.Boolean, form: DeleteForm.State, deleting: Schema.Boolean }),
   message: DataMessage
 }).make({
-  init: () => ({ confirming: false, password: "", error: null }),
+  init: () => ({ confirming: false, form: blank, deleting: false }),
   update: ($, message) =>
     DataMessage.match(message, {
       ClickedImport: () =>
         $.run(HtmlFiles.pick(({ files }) => DataMessage.ChoseImportFile({ files }), { accept: [".html", ".htm", ".csv"] })),
       ChoseImportFile: ({ files: [file] }) => file === undefined ? $.model : $.run(ImportFile.make({ file }).pipe(Command.asNoop)),
       ClickedDelete: () => $.evolve({ confirming: true }),
-      ClickedCancel: () => $.evolve({ confirming: false, password: "", error: null }),
-      UpdatedPassword: ({ value }) => $.evolve({ password: value }),
-      SubmittedDelete: () =>
-        $.model.password === "" ? $ : $.evolve({ error: null }).run(DeleteAccount.make({ password: $.model.password })),
-      FailedDelete: ({ message }) => $.evolve({ error: message }),
-      Deleted: () => $.evolve({ password: "" })
+      // Closing lets go of the password, so it isn't kept for next time.
+      ClickedCancel: () => $.model.deleting ? $.model : $.evolve({ confirming: false, form: () => blank }),
+      UpdatedPassword: ({ value }) => $.evolve({ form: DeleteForm.change("password", value) }),
+      SubmittedDelete: () => {
+        if ($.model.deleting) return $.model
+        const form = DeleteForm.submit($.model.form)
+        return Option.match(DeleteForm.validate(form).value, {
+          onNone: () => $.evolve({ form: () => form }),
+          onSome: ({ password }) => $.evolve({ form: () => form, deleting: true }).run(DeleteAccount.make({ password }))
+        })
+      },
+      // The server's answer, such as a wrong password, shows on the field.
+      FailedDelete: ({ message }) => $.evolve({ deleting: false, form: DeleteForm.reject({ password: [message] }) }),
+      Deleted: () => $.evolve({ form: () => blank, deleting: false })
     }),
   view: (h, model) => {
-    const busy = h.isRunning(DeleteAccount)
     const importing = h.isRunning(ImportFile)
+    const { password } = DeleteForm.validate(model.form).fields
     return h.section.class("card-section").attr("aria-labelledby", "data-title").children(
       h.h2.id("data-title").children(t.data),
       h.p.class("muted").children(t.importHint),
@@ -73,20 +91,36 @@ export const YourData = Html.component({
         h.a.class("button").attrs({ href: "/api/v1/export/markdown", download: "" }).children(icon(h, "download"), t.exportMarkdown),
         h.a.class("button").attrs({ href: "/api/v1/export/bookmarks", download: "" }).children(icon(h, "download"), t.exportBookmarks)
       ),
-      // Deleting asks for the password in a second step, so it never happens by accident.
-      model.confirming
-        ? h.form.class("inline-form").on("submit", DataMessage.SubmittedDelete()).children(
-          h.label.class("visually-hidden").attr("for", "delete-password").children(t.deletePassword),
-          h.input.class("input").id("delete-password")
-            .attrs({ type: "password", autocomplete: "current-password", placeholder: t.deletePassword, required: "", autofocus: "" })
-            .value(model.password).on("input", ({ value }) => DataMessage.UpdatedPassword({ value })),
-          h.button.class("button", "danger").attr("type", "submit").disabled(busy || model.password === "").children(t.deleteConfirm),
-          h.button.class("button", "quiet").attr("type", "button").on("click", DataMessage.ClickedCancel()).children(t.cancel)
-        )
-        : h.div(
-          h.button.class("button", "danger").attr("type", "button").on("click", DataMessage.ClickedDelete()).children(icon(h, "trash"), t.deleteAccount)
-        ),
-      model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error)
+      // Deleting asks for the password in a dialog, so it never happens by accident.
+      h.div(confirmDialog(h, {
+        key: "delete-account",
+        open: model.confirming,
+        trigger: h.button.class("button", "danger").children(icon(h, "trash"), t.deleteAccount),
+        title: t.deleteTitle,
+        description: t.deleteDescription,
+        cancelLabel: t.cancel,
+        onOpen: DataMessage.ClickedDelete(),
+        onClose: DataMessage.ClickedCancel(),
+        body: Form(h, {
+          onEmit: () => DataMessage.SubmittedDelete(),
+          view: (form) =>
+            form.root(h.form.id("delete-account")).children(
+              textField(h, {
+                key: "password",
+                label: t.deletePassword,
+                type: "password",
+                autocomplete: "current-password",
+                value: Redacted.value(password.value),
+                check: password,
+                onUpdate: (value) => DataMessage.UpdatedPassword({ value: Redacted.make(value) })
+              })
+            )
+        }),
+        confirm: Button(h, {
+          element: h.button.class("button", "danger").attr("form", "delete-account"),
+          props: { type: "submit", disabled: model.deleting, focusableWhenDisabled: true }
+        }).children(t.deleteConfirm)
+      }))
     )
   }
 }).pipe(

@@ -1,7 +1,7 @@
 import { oauthDeviceAuthorizationClient, oauthProviderClient } from "@better-auth/oauth-provider/client"
 import { passkeyClient } from "@better-auth/passkey/client"
 import { createAuthClient } from "better-auth/client"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { strings } from "../strings.ts"
 
 class AuthFailed extends Schema.TaggedError<AuthFailed>()("AuthFailed", {
@@ -40,10 +40,11 @@ const make = () => {
     plugins: [passkeyClient(), oauthProviderClient(), oauthDeviceAuthorizationClient()]
   })
   return {
-    signIn: (input: { email: string; password: string }) =>
-      call(() => client.signIn.email(input)),
-    signUp: (input: { name: string; email: string; password: string }) =>
-      call(() => client.signUp.email(input)),
+    // Passwords stay redacted until they're handed to Better Auth.
+    signIn: ({ email, password }: { email: string; password: Redacted.Redacted<string> }) =>
+      call(() => client.signIn.email({ email, password: Redacted.value(password) })),
+    signUp: ({ name, email, password }: { name: string; email: string; password: Redacted.Redacted<string> }) =>
+      call(() => client.signUp.email({ name, email, password: Redacted.value(password) })),
     signInWithPasskey: call(() => client.signIn.passkey()),
     signOut: call(() => client.signOut()),
     /** Accepts or denies an OAuth client's request. The response redirects back to the agent. */
@@ -62,7 +63,7 @@ const make = () => {
     addPasskey: (name: string) => call(() => client.passkey.addPasskey({ name })),
     deletePasskey: (id: string) => call(() => client.passkey.deletePasskey({ id })),
     /** Deletes the account and its whole library after checking the password. */
-    deleteAccount: (password: string) => call(() => client.deleteUser({ password })),
+    deleteAccount: (password: Redacted.Redacted<string>) => call(() => client.deleteUser({ password: Redacted.value(password) })),
     client
   }
 }

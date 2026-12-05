@@ -3,7 +3,9 @@ import { Reactivity } from "effect/reactivity"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { makeRadioGroup } from "effect/ui/kit"
 import { AiSection } from "../components/AiSetup.ts"
+import { textField } from "../components/Controls.ts"
 import { YourData } from "../components/YourData.ts"
 import { icon } from "../components/Icons.ts"
 import { timeView } from "../components/Time.ts"
@@ -17,6 +19,12 @@ import { strings } from "../strings.ts"
 
 const t = strings.settings
 const Theme = Schema.Literals(["system", "light", "dark"])
+const ThemeRadioGroup = makeRadioGroup({ value: Theme })
+const themes = [
+  { value: "system", icon: "monitor" },
+  { value: "light", icon: "sun" },
+  { value: "dark", icon: "moon" }
+] as const
 
 const SettingsMessage = UiSchema.TaggedEnum({
   PickedTheme: { theme: Theme },
@@ -117,13 +125,16 @@ export const SettingsPage = Html.component({
       ),
       h.section.class("card-section").attr("aria-labelledby", "theme-title").children(
         h.h2.id("theme-title").children(t.appearance),
-        h.div.class("segmented").attrs({ role: "radiogroup", "aria-labelledby": "theme-title" }).children(
-          (["system", "light", "dark"] as const).map((value) =>
-            h.button.key(value).class("tab").attrs({ type: "button", role: "radio", "aria-checked": `${theme === value}` })
-              .on("click", SettingsMessage.PickedTheme({ theme: value }))
-              .children(icon(h, value === "system" ? "monitor" : value === "light" ? "sun" : "moon"), t.themes[value])
-          )
-        )
+        ThemeRadioGroup(h, {
+          props: { value: theme, items: themes.map(({ value }) => ({ value })) },
+          onEmit: { Picked: ({ value }) => SettingsMessage.PickedTheme({ theme: value }) },
+          view: (group) =>
+            group.root(h.div.class("segmented").attr("aria-labelledby", "theme-title")).children(
+              themes.map(({ value, icon: name }) =>
+                group.radio({ element: h.button.class("tab"), value }).children(icon(h, name), t.themes[value])
+              )
+            )
+        })
       ),
       AiSection(h, { props: { scope: "me" } }),
       h.section.class("card-section").attr("aria-labelledby", "agents-title").children(
@@ -166,9 +177,14 @@ export const SettingsPage = Html.component({
               ))
         }),
         h.form.class("inline-form").on("submit", SettingsMessage.ClickedAddPasskey()).children(
-          h.label.class("visually-hidden").attr("for", "passkey-name").children(t.passkeyName),
-          h.input.class("input").id("passkey-name").attrs({ placeholder: t.passkeyNamePlaceholder, autocomplete: "off" })
-            .value(model.passkeyName).on("input", ({ value }) => SettingsMessage.UpdatedPasskeyName({ value })),
+          textField(h, {
+            key: "passkey-name",
+            label: t.passkeyName,
+            hideLabel: true,
+            placeholder: t.passkeyNamePlaceholder,
+            value: model.passkeyName,
+            onUpdate: (value) => SettingsMessage.UpdatedPasskeyName({ value })
+          }),
           h.button.class("button").attr("type", "submit").disabled(busy).children(icon(h, "plus"), t.addPasskey)
         ),
         model.passkeyError !== null && h.p.class("notice", "error").attr("role", "alert").children(model.passkeyError)

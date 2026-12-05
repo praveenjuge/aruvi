@@ -1,8 +1,10 @@
-import { AiSetup as AiSetupSchema, type AiSetupInput, InstanceAi, MyAi } from "@aruvi/api/domain/AiSettings"
-import { Effect, Layer, Schema } from "effect"
+import { AiSetup as AiSetupSchema, AiSetupInput, InstanceAi, MyAi } from "@aruvi/api/domain/AiSettings"
+import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
-import { Command, Component, Query, UiSchema } from "effect/ui"
+import { Command, Component, Query, UiSchema, Validation } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { Button, Form } from "effect/ui/kit"
+import { settingSwitch, textField } from "./Controls.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { strings } from "../strings.ts"
 import { icon } from "./Icons.ts"
@@ -14,6 +16,7 @@ type Scope = typeof Scope.Type
 const Provider = Schema.Literals(["openai", "anthropic", "openai-compatible"])
 const EmbeddingProvider = Schema.Literals(["openai", "openai-compatible"])
 const JobName = Schema.Literals(["summaries", "tags", "captions", "embeddings"])
+const Secret = Schema.Redacted(Schema.String)
 
 const failureMessage = (error: unknown) =>
   typeof error === "object" && error !== null && "_tag" in error && error._tag === "BadRequest" && "message" in error
@@ -46,7 +49,9 @@ const AiMessage = UiSchema.TaggedEnum({
   ClickedChange: { setup: Schema.NullOr(AiSetupSchema) },
   ClickedCancel: {},
   PickedProvider: { value: Provider },
-  UpdatedField: { field: Schema.Literals(["baseUrl", "chatModel", "apiKey", "embeddingBaseUrl", "embeddingModel", "embeddingApiKey"]), value: Schema.String },
+  UpdatedField: { field: Schema.Literals(["baseUrl", "chatModel", "embeddingBaseUrl", "embeddingModel"]), value: Schema.String },
+  // Keys travel redacted, so the message log never shows them.
+  UpdatedKey: { field: Schema.Literals(["apiKey", "embeddingApiKey"]), value: Secret },
   ToggledEmbedding: { on: Schema.Boolean },
   PickedEmbeddingProvider: { value: EmbeddingProvider },
   Submitted: {},
@@ -56,16 +61,25 @@ const AiMessage = UiSchema.TaggedEnum({
   Finished: { error: Schema.NullOr(Schema.String) }
 })
 
-/** Saves a setup after the server checked it with the provider. */
+/**
+ * Saves a setup after the server checked it with the provider. The keys
+ * stay redacted until they're added to the request.
+ */
 class SaveAi extends Command.Service<SaveAi>()("aruvi/SaveAi", {
-  args: { scope: Scope, input: Schema.Any },
+  args: { scope: Scope, input: AiSetupInput, apiKey: Schema.optional(Secret), embeddingApiKey: Schema.optional(Secret) },
   success: AiMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
     const reactivity = yield* Reactivity.Reactivity
-    return ({ scope, input }) => {
-      const payload = input as AiSetupInput
+    return ({ scope, input, apiKey, embeddingApiKey }) => {
+      const payload: AiSetupInput = {
+        ...input,
+        ...(apiKey === undefined ? {} : { apiKey: Redacted.value(apiKey) }),
+        embedding: input.embedding == null || embeddingApiKey === undefined
+          ? input.embedding
+          : { ...input.embedding, apiKey: Redacted.value(embeddingApiKey) }
+      }
       const call: Effect.Effect<unknown, Error> = scope === "instance" ? api.admin.setAi({ payload }) : api.me.setAi({ payload })
       return call.pipe(
         Effect.andThen(reactivity.invalidate(["ai"])),
@@ -100,52 +114,71 @@ class ChangeAi extends Command.Service<ChangeAi>()("aruvi/ChangeAi", {
   }))
 }
 
-const Form = Schema.Struct({
-  provider: Provider,
-  baseUrl: Schema.String,
-  chatModel: Schema.String,
-  apiKey: Schema.String,
-  hasApiKey: Schema.Boolean,
-  embedding: Schema.Boolean,
-  embeddingProvider: EmbeddingProvider,
-  embeddingBaseUrl: Schema.String,
-  embeddingModel: Schema.String,
-  embeddingApiKey: Schema.String,
-  embeddingHasApiKey: Schema.Boolean
-})
-type Form = typeof Form.Type
+const Http = Validation.Rule.url({ message: t.addressInvalid })
 
-const formFrom = (setup: AiSetupSchema | null): Form => ({
-  provider: setup?.provider ?? "openai",
-  baseUrl: setup?.baseUrl ?? "",
-  chatModel: setup?.chatModel ?? "",
-  apiKey: "",
-  hasApiKey: setup?.hasApiKey ?? false,
-  embedding: setup === null || setup.embedding !== null,
-  embeddingProvider: setup?.embedding?.provider ?? "openai",
-  embeddingBaseUrl: setup?.embedding?.baseUrl ?? "",
-  embeddingModel: setup?.embedding?.model ?? "",
-  embeddingApiKey: "",
-  embeddingHasApiKey: setup?.embedding?.hasApiKey ?? false
+// Which fields are needed depends on the provider: an OpenAI-compatible
+// server needs its address and may not need a key, and a saved key is kept
+// when the field is left blank.
+const AiForm = Validation.make({
+  provider: { value: Provider },
+  baseUrl: { required: (values) => values.provider === "openai-compatible" && t.addressRequired, rules: [Http] },
+  chatModel: { required: t.modelRequired },
+  apiKey: { value: Secret, required: (values) => !values.hasApiKey && values.provider !== "openai-compatible" && t.keyRequired },
+  hasApiKey: { value: Schema.Boolean },
+  embedding: { value: Schema.Boolean },
+  embeddingProvider: { value: EmbeddingProvider },
+  embeddingBaseUrl: {
+    required: (values) => values.embedding && values.embeddingProvider === "openai-compatible" && t.addressRequired,
+    rules: [Http]
+  },
+  embeddingModel: { required: (values) => values.embedding && t.modelRequired },
+  embeddingApiKey: { value: Secret },
+  embeddingHasApiKey: { value: Schema.Boolean }
 })
+type Values = typeof AiForm.State.Type["values"]
+
+const noKey = Redacted.make("")
+
+const formFrom = (setup: AiSetupSchema | null) =>
+  AiForm.init({
+    provider: setup?.provider ?? "openai",
+    baseUrl: setup?.baseUrl ?? "",
+    chatModel: setup?.chatModel ?? "",
+    apiKey: noKey,
+    hasApiKey: setup?.hasApiKey ?? false,
+    embedding: setup === null || setup.embedding !== null,
+    embeddingProvider: setup?.embedding?.provider ?? "openai",
+    embeddingBaseUrl: setup?.embedding?.baseUrl ?? "",
+    embeddingModel: setup?.embedding?.model ?? "",
+    embeddingApiKey: noKey,
+    embeddingHasApiKey: setup?.embedding?.hasApiKey ?? false
+  })
 
 /** A blank key keeps the stored one, so a form never needs to show or resend it. */
-const toInput = (form: Form): AiSetupInput => ({
-  provider: form.provider,
-  baseUrl: form.provider === "openai-compatible" ? form.baseUrl : null,
-  chatModel: form.chatModel,
-  ...(form.apiKey.trim() === "" ? {} : { apiKey: form.apiKey }),
-  embedding: form.embedding
-    ? {
-      provider: form.embeddingProvider,
-      baseUrl: form.embeddingProvider === "openai-compatible" ? form.embeddingBaseUrl : null,
-      model: form.embeddingModel,
-      ...(form.embeddingApiKey.trim() === "" ? {} : { apiKey: form.embeddingApiKey })
-    }
-    : null
-})
+const keyOf = (key: Redacted.Redacted<string>) => Redacted.value(key).trim() === "" ? undefined : key
 
-type FieldName = typeof AiMessage.cases.UpdatedField.Type["field"]
+const saveArgs = (scope: Scope, form: Values) => {
+  const apiKey = keyOf(form.apiKey)
+  const embeddingApiKey = form.embedding ? keyOf(form.embeddingApiKey) : undefined
+  return {
+    scope,
+    input: {
+      provider: form.provider,
+      baseUrl: form.provider === "openai-compatible" ? form.baseUrl : null,
+      chatModel: form.chatModel,
+      embedding: form.embedding
+        ? {
+          provider: form.embeddingProvider,
+          baseUrl: form.embeddingProvider === "openai-compatible" ? form.embeddingBaseUrl : null,
+          model: form.embeddingModel
+        }
+        : null
+    },
+    ...(apiKey === undefined ? {} : { apiKey }),
+    ...(embeddingApiKey === undefined ? {} : { embeddingApiKey })
+  }
+}
+
 
 /**
  * The AI provider for this Aruvi (admins) or for one person's library. The
@@ -154,35 +187,50 @@ type FieldName = typeof AiMessage.cases.UpdatedField.Type["field"]
 export const AiSection = Html.component({
   name: "AiSection",
   props: Schema.Struct({ scope: Scope }),
-  model: Schema.Struct({ form: Schema.NullOr(Form), error: Schema.NullOr(Schema.String) }),
+  model: Schema.Struct({ form: Schema.NullOr(AiForm.State), saving: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
   message: AiMessage,
   queries: {
     instance: { query: GetInstanceAi, args: ({ props }) => props.scope === "instance" ? {} : undefined },
     mine: { query: GetMyAi, args: ({ props }) => props.scope === "me" ? {} : undefined }
   }
 }).make({
-  init: () => ({ form: null, error: null }),
+  init: () => ({ form: null, saving: false, error: null }),
   update: ($, message) => {
     const form = $.model.form
-    const edit = (patch: Partial<Form>) => form === null ? $ : $.evolve({ form: { ...form, ...patch } })
+    const edit = (change: (state: typeof AiForm.State.Type) => typeof AiForm.State.Type) =>
+      form === null ? $ : $.evolve({ form: change(form) })
     return AiMessage.match(message, {
       ClickedChange: ({ setup }) => $.evolve({ form: formFrom(setup), error: null }),
-      ClickedCancel: () => $.evolve({ form: null, error: null }),
+      // Closing the form lets go of any key typed into it.
+      ClickedCancel: () => $.model.saving ? $.model : $.evolve({ form: null, error: null }),
       PickedProvider: ({ value }) =>
         // Anthropic has no embeddings, so search by meaning needs another provider.
-        edit({ provider: value, ...(value === "openai-compatible" ? { embeddingProvider: "openai-compatible" as const } : value === "openai" ? { embeddingProvider: "openai" as const } : {}) }),
-      UpdatedField: ({ field, value }) => edit({ [field]: value } as Partial<Form>),
-      ToggledEmbedding: ({ on }) => edit({ embedding: on }),
-      PickedEmbeddingProvider: ({ value }) => edit({ embeddingProvider: value }),
-      Submitted: () => form === null ? $ : $.evolve({ error: null }).run(SaveAi.make({ scope: $.props.scope, input: toInput(form) })),
+        edit((state) => {
+          const next = AiForm.change(state, "provider", value)
+          return value === "anthropic" ? next : AiForm.change(next, "embeddingProvider", value)
+        }),
+      UpdatedField: ({ field, value }) => edit(AiForm.change(field, value)),
+      UpdatedKey: ({ field, value }) => edit(AiForm.change(field, value)),
+      ToggledEmbedding: ({ on }) => edit(AiForm.change("embedding", on)),
+      PickedEmbeddingProvider: ({ value }) => edit(AiForm.change("embeddingProvider", value)),
+      Submitted: () => {
+        if (form === null || $.model.saving) return $.model
+        const submitted = AiForm.submit(form)
+        return Option.match(AiForm.validate(submitted).value, {
+          onNone: () => $.evolve({ form: submitted }),
+          onSome: (values) =>
+            $.evolve({ form: submitted, saving: true, error: null }).run(SaveAi.make(saveArgs($.props.scope, values)))
+        })
+      },
       ClickedRemove: () => $.run(ChangeAi.make({ action: "remove", scope: $.props.scope })),
       ToggledJob: ({ job, on }) => $.run(ChangeAi.make({ action: "jobs", scope: "instance", jobs: { [job]: on } })),
       ClickedBackfill: () => $.run(ChangeAi.make({ action: "backfill", scope: "instance" })),
-      Finished: ({ error }) => error === null ? $.evolve({ form: null, error: null }) : $.evolve({ error })
+      Finished: ({ error }) =>
+        error === null ? $.evolve({ form: null, saving: false, error: null }) : $.evolve({ saving: false, error })
     })
   },
   view: (h, model) => {
-    const busy = h.isRunning(SaveAi) || h.isRunning(ChangeAi)
+    const busy = model.saving || h.isRunning(ChangeAi)
     const body = (setup: AiSetupSchema | null) => [
       model.form === null ? summaryView(h, setup, busy) : formView(h, model.form, h.props.scope, busy),
       model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error)
@@ -236,89 +284,83 @@ const summaryView = (h: View, setup: AiSetupSchema | null, busy: boolean) =>
       )
     )
 
-const textField = (
-  h: View,
-  options: { id: string; label: string; field: FieldName; value: string; placeholder?: string; type?: string }
-) =>
-  h.div.class("field").children(
-    h.label.attr("for", options.id).children(options.label),
-    h.input.class("input").id(options.id)
-      .attrs({
-        type: options.type ?? "text",
-        autocomplete: "off",
-        spellcheck: "false",
-        ...(options.placeholder === undefined ? {} : { placeholder: options.placeholder })
-      })
-      .value(options.value)
-      .on("input", ({ value }) => AiMessage.UpdatedField({ field: options.field, value }))
-  )
-
-const formView = (h: View, form: Form, scope: Scope, busy: boolean) => {
+const formView = (h: View, state: typeof AiForm.State.Type, scope: Scope, busy: boolean) => {
   const id = (name: string) => `ai-${scope}-${name}`
-  return h.form.class("stack").on("submit", AiMessage.Submitted()).children(
-    h.div.class("field").children(
-      h.label.attr("for", id("provider")).children(t.provider),
-      h.select.class("select").id(id("provider")).value(form.provider)
-        .on("change", ({ value }) => AiMessage.PickedProvider({ value: value as Form["provider"] }))
-        .children((["openai", "anthropic", "openai-compatible"] as const).map((value) =>
-          h.option.key(value).attr("value", value).children(providerName(value))
-        ))
-    ),
-    form.provider === "openai-compatible" &&
-      textField(h, { id: id("base-url"), label: t.baseUrl, field: "baseUrl", value: form.baseUrl, placeholder: "http://localhost:11434/v1" }),
-    textField(h, { id: id("chat-model"), label: t.chatModel, field: "chatModel", value: form.chatModel }),
+  const { fields } = AiForm.validate(state)
+  const form = state.values
+  const plain = (key: string, label: string, field: "baseUrl" | "chatModel" | "embeddingBaseUrl" | "embeddingModel", placeholder?: string) =>
     textField(h, {
-      id: id("api-key"),
-      label: t.apiKey,
-      field: "apiKey",
+      key,
+      label,
+      value: fields[field].value,
+      check: fields[field],
+      placeholder,
+      onUpdate: (value) => AiMessage.UpdatedField({ field, value })
+    })
+  // The key is unwrapped only to fill the input, and wrapped again as it leaves.
+  const secret = (key: string, label: string, field: "apiKey" | "embeddingApiKey", placeholder: string | undefined) =>
+    textField(h, {
+      key,
+      label,
       type: "password",
-      value: form.apiKey,
-      // A blank key keeps the saved one; the placeholder says when there is one.
-      ...(form.hasApiKey ? { placeholder: t.keySaved } : form.provider === "openai-compatible" ? { placeholder: t.optional } : {})
-    }),
-    h.label.class("switch-row").children(
-      h.input.attrs({ type: "checkbox", role: "switch" }).checked(form.embedding)
-        .on("change", ({ checked }) => AiMessage.ToggledEmbedding({ on: checked })),
-      h.span(t.searchByMeaning)
-    ),
-    form.embedding && h.fieldset.class("stack", "nested").children(
-      h.legend.class("visually-hidden").children(t.searchByMeaning),
-      h.div.class("field").children(
-        h.label.attr("for", id("embedding-provider")).children(t.embeddingProvider),
-        h.select.class("select").id(id("embedding-provider")).value(form.embeddingProvider)
-          .on("change", ({ value }) => AiMessage.PickedEmbeddingProvider({ value: value as Form["embeddingProvider"] }))
-          .children((["openai", "openai-compatible"] as const).map((value) =>
-            h.option.key(value).attr("value", value).children(providerName(value))
-          ))
-      ),
-      form.embeddingProvider === "openai-compatible" &&
-        textField(h, { id: id("embedding-url"), label: t.baseUrl, field: "embeddingBaseUrl", value: form.embeddingBaseUrl, placeholder: "http://localhost:11434/v1" }),
-      textField(h, { id: id("embedding-model"), label: t.embeddingModel, field: "embeddingModel", value: form.embeddingModel, placeholder: "text-embedding-3-small" }),
-      textField(h, {
-        id: id("embedding-key"),
-        label: t.embeddingKey,
-        field: "embeddingApiKey",
-        type: "password",
-        value: form.embeddingApiKey,
-        placeholder: form.embeddingHasApiKey ? t.keySaved : t.sameKey
-      })
-    ),
-    h.div.class("row-actions").children(
-      h.button.class("button", "primary").attr("type", "submit").disabled(busy).children(busy ? t.checking : t.save),
-      h.button.class("button").attr("type", "button").disabled(busy).on("click", AiMessage.ClickedCancel()).children(t.cancel)
-    )
-  )
+      value: Redacted.value(fields[field].value),
+      check: fields[field],
+      placeholder,
+      onUpdate: (value) => AiMessage.UpdatedKey({ field, value: Redacted.make(value) })
+    })
+  return Form(h, {
+    onEmit: () => AiMessage.Submitted(),
+    view: (parts) =>
+      parts.root(h.form.class("stack")).children(
+        h.div.class("field").children(
+          h.label.attr("for", id("provider")).children(t.provider),
+          h.select.class("select").id(id("provider")).value(form.provider)
+            .on("change", ({ value }) => AiMessage.PickedProvider({ value: value as Values["provider"] }))
+            .children((["openai", "anthropic", "openai-compatible"] as const).map((value) =>
+              h.option.key(value).attr("value", value).children(providerName(value))
+            ))
+        ),
+        form.provider === "openai-compatible" && plain("base-url", t.baseUrl, "baseUrl", "http://localhost:11434/v1"),
+        plain("chat-model", t.chatModel, "chatModel"),
+        // A blank key keeps the saved one; the placeholder says when there is one.
+        secret("api-key", t.apiKey, "apiKey", form.hasApiKey ? t.keySaved : form.provider === "openai-compatible" ? t.optional : undefined),
+        settingSwitch(h, { label: t.searchByMeaning, checked: form.embedding, onToggle: (on) => AiMessage.ToggledEmbedding({ on }) }),
+        form.embedding && h.fieldset.class("stack", "nested").children(
+          h.legend.class("visually-hidden").children(t.searchByMeaning),
+          h.div.class("field").children(
+            h.label.attr("for", id("embedding-provider")).children(t.embeddingProvider),
+            h.select.class("select").id(id("embedding-provider")).value(form.embeddingProvider)
+              .on("change", ({ value }) => AiMessage.PickedEmbeddingProvider({ value: value as Values["embeddingProvider"] }))
+              .children((["openai", "openai-compatible"] as const).map((value) =>
+                h.option.key(value).attr("value", value).children(providerName(value))
+              ))
+          ),
+          form.embeddingProvider === "openai-compatible" &&
+            plain("embedding-url", t.baseUrl, "embeddingBaseUrl", "http://localhost:11434/v1"),
+          plain("embedding-model", t.embeddingModel, "embeddingModel", "text-embedding-3-small"),
+          secret("embedding-key", t.embeddingKey, "embeddingApiKey", form.embeddingHasApiKey ? t.keySaved : t.sameKey)
+        ),
+        h.div.class("row-actions").children(
+          Button(h, {
+            element: h.button.class("button", "primary"),
+            props: { type: "submit", disabled: busy, focusableWhenDisabled: true }
+          }).children(busy ? t.checking : t.save),
+          h.button.class("button").attr("type", "button").disabled(busy).on("click", AiMessage.ClickedCancel()).children(t.cancel)
+        )
+      )
+  })
 }
 
 const instanceExtras = (h: View, value: InstanceAi, busy: boolean) =>
   h.div.class("stack").children(
     h.h3(t.jobsTitle),
     (["summaries", "tags", "captions", "embeddings"] as const).map((job) =>
-      h.label.key(job).class("switch-row").children(
-        h.input.attrs({ type: "checkbox", role: "switch" }).checked(value.jobs[job]).disabled(busy)
-          .on("change", ({ checked }) => AiMessage.ToggledJob({ job, on: checked })),
-        h.span(t.jobs[job])
-      )
+      settingSwitch(h, {
+        label: t.jobs[job],
+        checked: value.jobs[job],
+        disabled: busy,
+        onToggle: (on) => AiMessage.ToggledJob({ job, on })
+      }).key(job)
     ),
     h.h3(t.usageTitle),
     value.usage.length === 0

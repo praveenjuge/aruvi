@@ -5,6 +5,7 @@ import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard } from "effect/ui/html"
 import { icon } from "../components/Icons.ts"
 import { fileUrl, itemTitle } from "../components/ItemViews.ts"
+import { segmented } from "../components/Controls.ts"
 import { markdownView } from "../components/MarkdownView.ts"
 import { exactTime } from "../components/Time.ts"
 import { AppRoute } from "../routes.ts"
@@ -243,12 +244,14 @@ const noteSection = (h: H, item: ItemDetail, model: Model, editing: boolean) => 
   const dirty = model.note !== null && model.note !== item.note
   return h.section.class("note-section").attr("aria-label", t.note).children(
     h.div.class("section-head").children(
-      h.div.class("segmented", "narrow").attrs({ role: "group", "aria-label": t.noteView }).children(
-        h.button.class("tab").attrs({ type: "button", "aria-pressed": `${model.noteTab === "write"}` })
-          .on("click", ItemMessage.ClickedNoteTab({ tab: "write" })).children(t.write),
-        h.button.class("tab").attrs({ type: "button", "aria-pressed": `${model.noteTab === "preview"}` })
-          .on("click", ItemMessage.ClickedNoteTab({ tab: "preview" })).children(t.preview)
-      )
+      segmented(h, {
+        key: "note-tab",
+        label: t.noteView,
+        className: "narrow",
+        value: model.noteTab,
+        options: [{ value: "write", label: t.write }, { value: "preview", label: t.preview }],
+        onPick: (tab) => tab === null ? undefined : ItemMessage.ClickedNoteTab({ tab })
+      })
     ),
     h.div.class("note-editor", model.noteTab === "preview" ? "show-preview" : "show-write").children(
       h.div.class("note-write").children(

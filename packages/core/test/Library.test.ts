@@ -150,6 +150,12 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       yield* library.updateItem(alice, b.id, { archived: true })
       yield* library.updateItem(alice, b.id, { archived: false })
       expect(yield* later("is:later")).toEqual([a.id])
+
+      // Archived and trashed items stay out of the queue.
+      yield* library.updateItem(alice, b.id, { archived: true })
+      expect((yield* Effect.flip(library.updateItem(alice, b.id, { readLater: true })))._tag).toBe("BadRequest")
+      expect((yield* Effect.flip(library.updateItems(alice, [b.id], { readLater: true })))._tag).toBe("BadRequest")
+      expect(yield* later("is:archived is:later")).toEqual([])
     }))
 
   it.effect("keeps Tags by AI apart and promotes them", () =>

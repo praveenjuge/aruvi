@@ -268,6 +268,9 @@ export class Library extends Context.Service<Library, {
       const item = yield* loadOne(caller.userId, shortOrFullId)
       const id = item.id
       yield* checkText(patch)
+      if (patch.readLater === true && !("read_later_at" in readLaterFields(item, patch, 0))) {
+        return yield* new BadRequest({ message: "Only items in your library can go in Read later. Unarchive or restore it first." })
+      }
       const folderId = yield* resolveFolder(caller.userId, patch.folderId)
       const { change: changeResult } = yield* change(caller, "update", (recorder) =>
         Effect.gen(function*() {
@@ -288,6 +291,9 @@ export class Library extends Context.Service<Library, {
 
     const updateItems = Effect.fn("Library.updateItems")(function*(caller: Caller, ids: ReadonlyArray<string>, patch: BulkPatch) {
       const items = yield* requireItems(caller.userId, ids)
+      if (patch.readLater === true && items.every((item) => !("read_later_at" in readLaterFields(item, patch, 0)))) {
+        return yield* new BadRequest({ message: "Only items in your library can go in Read later. Unarchive or restore them first." })
+      }
       const folderId = yield* resolveFolder(caller.userId, patch.folderId)
       const addTags = cleanTags(patch.addTags)
       const removeTags = cleanTags(patch.removeTags)
@@ -495,11 +501,13 @@ const firstLine = (text: string) => {
 }
 
 /**
- * The queue fields a patch sets. An item keeps its place in the queue when it's
- * added again, and leaves the queue when it's archived.
+ * The queue fields a patch sets. Only active items join the queue, or archived
+ * ones the same patch brings back. An item keeps its place when it's added
+ * again, and leaves the queue when it's archived.
  */
 const readLaterFields = (item: Item, patch: BulkPatch, now: number): ItemFields => {
-  if (patch.readLater === true && patch.archived !== true) return { read_later_at: item.readLaterAt ?? now }
+  const active = item.state === "active" ? patch.archived !== true : item.state === "archived" && patch.archived === false
+  if (patch.readLater === true && active) return { read_later_at: item.readLaterAt ?? now }
   if (patch.readLater === false || patch.archived === true) return { read_later_at: null }
   return {}
 }

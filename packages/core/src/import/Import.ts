@@ -79,7 +79,8 @@ export class Importer extends Context.Service<Importer, {
             message: `That file has ${plural(pages.size, "link")}. Aruvi imports up to ${MAX_IMPORT_LINKS.toLocaleString("en-US")} at a time, so split it and import each part.`
           })
         }
-        const folders = yield* library.listFolders(caller.userId)
+        // Imported links can't go in smart folders, so only real folders count.
+        const folders = (yield* library.listFolders(caller.userId)).filter((folder) => folder.query === null)
 
         const { result, change } = yield* library.runChange(caller, "import", (recorder) =>
           Effect.gen(function*() {

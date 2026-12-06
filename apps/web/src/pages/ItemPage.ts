@@ -187,7 +187,7 @@ const actions = (h: H, item: ItemDetail, folders: ReadonlyArray<Folder>) =>
         .on("change", ({ value }) => ItemMessage.ChangedFolder({ folderId: value }))
         .children(
           h.option.attr("value", "").children(t.noFolder),
-          folderOptions(folders).map(({ folder, depth }) =>
+          folderOptions(folders, { filing: true }).map(({ folder, depth }) =>
             h.option.key(folder.id).attr("value", folder.id).children(`${"  ".repeat(depth)}${folder.name}`)
           )
         )
@@ -203,9 +203,17 @@ const actions = (h: H, item: ItemDetail, folders: ReadonlyArray<Folder>) =>
         .children(icon(h, "trash"), strings.library.trashAction)
   )
 
-/** Folders in tree order with their depth, for indented pickers. */
-export const folderOptions = (folders: ReadonlyArray<Folder>) => {
-  const children = Map.groupBy(folders, (folder) => folder.parentId ?? "")
+/** Where something saved from a folder's page goes: that folder, or no folder when it's a smart one. */
+export const filingFolder = (folderId: string | null, folders: ReadonlyArray<Folder>) =>
+  folders.some((folder) => folder.id === folderId && folder.query !== null) ? null : folderId
+
+/**
+ * Folders in tree order with their depth, for indented pickers. Pickers that
+ * file things pass `filing`, which leaves out smart folders: nothing goes in them.
+ */
+export const folderOptions = (folders: ReadonlyArray<Folder>, options: { readonly filing?: boolean } = {}) => {
+  const shown = options.filing === true ? folders.filter((folder) => folder.query === null) : folders
+  const children = Map.groupBy(shown, (folder) => folder.parentId ?? "")
   const out: Array<{ folder: Folder; depth: number }> = []
   const walk = (parent: string, depth: number) => {
     for (const folder of children.get(parent) ?? []) {

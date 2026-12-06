@@ -114,6 +114,46 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect((yield* Effect.flip(library.createFolder(alice, { name: "a" })))._tag).toBe("Conflict")
     }))
 
+  it.effect("a smart folder shows what its search matches and stays up to date", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const work = (yield* library.createFolder(alice, { name: "Work" })).folder
+      const made = yield* library.createFolder(alice, { name: "Design reads", query: "  tag:design   folder:work " })
+      expect(made.folder.query).toBe("tag:design folder:work")
+      expect(made.change.summary).toBe("Created the smart folder “Design reads”")
+      const a = (yield* library.saveLink(alice, { url: "https://a.example.com", tags: ["design"], folderId: work.id })).item
+      yield* library.saveLink(alice, { url: "https://b.example.com", tags: ["design"] })
+      yield* library.saveNote(alice, { note: "fonts", folderId: work.id })
+      const shown = yield* library.search("alice", { query: "", folderId: made.folder.id })
+      expect(shown.items.map((item) => item.id)).toEqual([a.id])
+      expect((yield* library.listFolders("alice")).find((f) => f.id === made.folder.id)?.itemCount).toBe(1)
+      // By path too, and more words narrow it.
+      expect((yield* library.search("alice", { query: "nothing-like-this", folderId: "Design reads" })).total).toBe(0)
+      // Archived items leave it, unless its search asks for them.
+      yield* library.updateItem(alice, a.id, { archived: true })
+      expect((yield* library.search("alice", { query: "", folderId: made.folder.id })).total).toBe(0)
+      const edited = yield* library.updateFolder(alice, made.folder.id, { query: "tag:design is:archived" })
+      expect(edited.change.summary).toBe("Changed the search in the smart folder “Design reads” to “tag:design is:archived”")
+      expect((yield* library.search("alice", { query: "", folderId: made.folder.id })).items.map((item) => item.id)).toEqual([a.id])
+      yield* library.undo(alice, edited.change.activityId!)
+      expect((yield* library.listFolders("alice")).find((f) => f.id === made.folder.id)?.query).toBe("tag:design folder:work")
+    }))
+
+  it.effect("nothing can be filed in a smart folder", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const smart = (yield* library.createFolder(alice, { name: "Unread", query: "type:link" })).folder
+      expect((yield* Effect.flip(library.saveNote(alice, { note: "x", folderId: smart.id })))._tag).toBe("BadRequest")
+      expect((yield* Effect.flip(library.createFolder(alice, { name: "Inside", parentId: smart.id })))._tag).toBe("BadRequest")
+      expect((yield* Effect.flip(library.createFolder(alice, { name: "Empty", query: "   " })))._tag).toBe("BadRequest")
+      const plain = (yield* library.createFolder(alice, { name: "Plain" })).folder
+      expect((yield* Effect.flip(library.updateFolder(alice, plain.id, { query: "tag:x" })))._tag).toBe("BadRequest")
+      const removed = yield* library.deleteFolder(alice, smart.id)
+      expect(removed.summary).toBe("Deleted the smart folder “Unread”")
+      yield* library.undo(alice, removed.activityId!)
+      expect((yield* library.listFolders("alice")).find((f) => f.id === smart.id)?.query).toBe("type:link")
+    }))
+
   it.effect("bulk moves and tags, undone in one step", () =>
     Effect.gen(function*() {
       const library = yield* Library

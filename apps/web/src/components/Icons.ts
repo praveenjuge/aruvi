@@ -16,6 +16,7 @@ import FileText from "vadivam/icons/file-text"
 import Hash from "vadivam/icons/hash"
 import Folder from "vadivam/icons/folder"
 import FolderPlus from "vadivam/icons/folder-plus"
+import FolderSearch from "vadivam/icons/folder-search"
 import Image from "vadivam/icons/image"
 import Inbox from "vadivam/icons/inbox"
 import Info from "vadivam/icons/info"
@@ -68,6 +69,7 @@ const icons = {
   folder: Folder,
   hash: Hash,
   folderPlus: FolderPlus,
+  folderSearch: FolderSearch,
   image: Image,
   inbox: Inbox,
   info: Info,

@@ -123,6 +123,36 @@ describe("the library", () => {
     await expect(sidebar.getByRole("link", { name: "Trips" })).toBeVisible()
   })
 
+  test("a search is saved as a smart folder that keeps up and can be edited", web, async ({ app, screen, browser, me }) => {
+    await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Kerning", tags: ["type"] } })
+    await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Groceries" } })
+    await app.open("/?q=tag:type")
+    await expect(titles(browser)).toHaveText(["Kerning"])
+    await screen.getByRole("button", { name: "Save as smart folder" }).click()
+    await expect(browser).toHaveURL(/\/folders\//)
+    await expect(screen.getByRole("heading", { level: 1 })).toHaveText("tag:type")
+    await expect(screen.getByText("Everything matching tag:type")).toBeVisible()
+    await expect(titles(browser)).toHaveText(["Kerning"])
+
+    // New matches show up on their own.
+    await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Ligatures", tags: ["type"] } })
+    await browser.reload()
+    await expect(titles(browser)).toHaveText(["Ligatures", "Kerning"])
+
+    const sidebar = screen.getByRole("navigation", { name: "Library" })
+    await sidebar.getByRole("button", { name: "Actions for tag:type" }).click()
+    await screen.getByRole("menuitem", { name: "Rename" }).click()
+    await browser.locator("#folder-name").fill("Typography")
+    await browser.locator("#folder-name").press("Enter")
+    await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Typography")
+
+    await sidebar.getByRole("button", { name: "Actions for Typography" }).click()
+    await screen.getByRole("menuitem", { name: "Edit search" }).click()
+    await browser.locator("#folder-name").fill("Groceries")
+    await browser.locator("#folder-name").press("Enter")
+    await expect(titles(browser)).toHaveText(["Groceries"])
+  })
+
   test("trash with #, undo with ⌘Z, then restore and delete from the trash", web, async ({ app, screen, browser, me }) => {
     for (const note of ["Keep", "Lose", "Toss"]) await me.json("/api/v1/items/notes", { method: "POST", body: { note } })
     await app.open("/")

@@ -135,7 +135,8 @@ export class Exporter extends Context.Service<Exporter, {
       const storage = yield* FileStorage
 
       const folders = (userId: string) =>
-        sql`SELECT id, name, parent_id FROM folders WHERE user_id = ${userId}`.pipe(Effect.orDie, Effect.flatMap(decodeFolderRows))
+        // Smart folders are saved searches with nothing filed in them, so they stay out of exports.
+        sql`SELECT id, name, parent_id FROM folders WHERE user_id = ${userId} AND query IS NULL`.pipe(Effect.orDie, Effect.flatMap(decodeFolderRows))
 
       const page = (userId: string, afterSeq: number) =>
         sql`

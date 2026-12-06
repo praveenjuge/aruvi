@@ -48,6 +48,7 @@ const FolderRow = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   parent_id: Schema.NullOr(Schema.String),
+  query: Schema.optionalKey(Schema.NullOr(Schema.String)),
   created_at: Schema.Finite
 })
 type FolderRow = typeof FolderRow.Type
@@ -183,7 +184,7 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
   })
 
   const folderRow = (id: string) =>
-    sql`SELECT id, name, parent_id, created_at FROM folders WHERE id = ${id} AND user_id = ${userId}`.pipe(
+    sql`SELECT id, name, parent_id, query, created_at FROM folders WHERE id = ${id} AND user_id = ${userId}`.pipe(
       Effect.flatMap(decodeFolderRows),
       Effect.map((rows) => rows[0] ?? null)
     )
@@ -194,7 +195,7 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
     folders.set(id, yield* folderRow(id))
   })
 
-  const insertFolder = Effect.fnUntraced(function*(folder: { id: string; name: string; parentId: string | null }) {
+  const insertFolder = Effect.fnUntraced(function*(folder: { id: string; name: string; parentId: string | null; query?: string | null }) {
     yield* rememberFolder(folder.id)
     yield* sql`INSERT INTO folders ${
       sql.insert({
@@ -202,13 +203,14 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
         user_id: userId,
         name: folder.name,
         parent_id: folder.parentId,
+        query: folder.query ?? null,
         created_at: now,
         updated_at: now
       })
     }`
   })
 
-  const updateFolder = Effect.fnUntraced(function*(id: string, fields: { name?: string; parent_id?: string | null }) {
+  const updateFolder = Effect.fnUntraced(function*(id: string, fields: { name?: string; parent_id?: string | null; query?: string | null }) {
     yield* rememberFolder(id)
     yield* sql`UPDATE folders SET ${sql.update({ ...fields, updated_at: now })} WHERE id = ${id} AND user_id = ${userId}`
   })
@@ -217,9 +219,10 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
   const restoreFolder = Effect.fnUntraced(function*(row: FolderRow) {
     yield* rememberFolder(row.id)
     yield* sql`
-      INSERT INTO folders (id, user_id, name, parent_id, created_at, updated_at)
-      VALUES (${row.id}, ${userId}, ${row.name}, ${row.parent_id}, ${row.created_at}, ${now})
-      ON CONFLICT (id) DO UPDATE SET name = excluded.name, parent_id = excluded.parent_id, updated_at = excluded.updated_at
+      INSERT INTO folders (id, user_id, name, parent_id, query, created_at, updated_at)
+      VALUES (${row.id}, ${userId}, ${row.name}, ${row.parent_id}, ${row.query ?? null}, ${row.created_at}, ${now})
+      ON CONFLICT (id) DO UPDATE SET name = excluded.name, parent_id = excluded.parent_id, query = excluded.query,
+        updated_at = excluded.updated_at
     `
   })
 

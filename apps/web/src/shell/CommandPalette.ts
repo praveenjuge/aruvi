@@ -7,7 +7,7 @@ import { Html } from "effect/ui/html"
 import { Combobox, Dialog } from "effect/ui/kit"
 import { icon } from "../components/Icons.ts"
 import { itemTitle } from "../components/ItemViews.ts"
-import { folderOptions } from "../pages/ItemPage.ts"
+import { filingFolder, folderOptions } from "../pages/ItemPage.ts"
 import { PaletteMode } from "../pages/LibraryPage.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
@@ -48,7 +48,8 @@ interface Option {
   readonly group: string
 }
 
-const scopeFolder = (route: AppRoute) => route._tag === "Folder" ? route.params.id : null
+const scopeFolder = (route: AppRoute, folders: ReadonlyArray<Folder>) =>
+  filingFolder(route._tag === "Folder" ? route.params.id : null, folders)
 
 export const CommandPalette = Html.component({
   name: "CommandPalette",
@@ -82,6 +83,7 @@ export const CommandPalette = Html.component({
     // Closing to another page leaves focus to it, instead of returning it to where the palette opened.
     const leave = $.set({ text: "", navigating: true }).emit(PaletteEvents.Closed())
     const targets = $.props.targets
+    const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
     return PaletteMessage.match(message, {
       UpdatedText: ({ text }) => $.evolve({ text }),
       RequestedClose: () => close,
@@ -95,10 +97,10 @@ export const CommandPalette = Html.component({
         const arg = rest.join(":")
         switch (kind) {
           case "save":
-            return close.run(SaveLink.make({ url: arg, folderId: scopeFolder($.props.route) }).pipe(Command.map((id) => PaletteMessage.SavedLink({ id }))))
+            return close.run(SaveLink.make({ url: arg, folderId: scopeFolder($.props.route, folders) }).pipe(Command.map((id) => PaletteMessage.SavedLink({ id }))))
           case "note":
             return leave.run(
-              SaveNote.make({ title: arg || t.untitledNote, note: "", folderId: scopeFolder($.props.route) }).pipe(
+              SaveNote.make({ title: arg || t.untitledNote, note: "", folderId: scopeFolder($.props.route, folders) }).pipe(
                 Command.map((id) => PaletteMessage.CreatedNote({ id }))
               )
             )
@@ -241,13 +243,13 @@ const optionsFor = (
   if (mode === "move") {
     const list: Array<Option> = [
       { value: "move:", label: t.noFolder, group: t.groups.folders },
-      ...folderOptions(folders).map(({ folder, depth }) => ({
+      ...folderOptions(folders, { filing: true }).map(({ folder, depth }) => ({
         value: `move:${folder.id}`,
         label: `${"› ".repeat(depth)}${folder.name}`,
         group: t.groups.folders
       }))
     ]
-    const create: Array<Option> = trimmed !== "" && !folders.some((f) => f.name.toLowerCase() === trimmed.toLowerCase())
+    const create: Array<Option> = trimmed !== "" && !folders.some((f) => f.query === null && f.name.toLowerCase() === trimmed.toLowerCase())
       ? [{ value: `newfolder:${trimmed}`, label: t.newFolderAndMove(trimmed), group: t.groups.create }]
       : []
     return [...list.filter(filter), ...create]

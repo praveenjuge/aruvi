@@ -185,3 +185,18 @@ export const searchItems = Effect.fnUntraced(function*(userId: string, input: Se
     nextOffset: offset + items.length < count ? offset + items.length : null
   } satisfies ItemPage
 })
+
+/** How many items a search matches by keywords and filters, for a smart folder's count. */
+export const countItems = Effect.fnUntraced(function*(userId: string, input: SearchInput) {
+  const sql = yield* SqlClient.SqlClient
+  const filters = parseSearch(input.query)
+  const conditions = sql.and(filterConditions(sql, userId, filters, input))
+  const fts = toFtsQuery(filters.words)
+  const [row] = fts === ""
+    ? yield* sql<{ n: number }>`SELECT COUNT(*) AS n FROM items i WHERE ${conditions}`
+    : yield* sql<{ n: number }>`
+      SELECT COUNT(*) AS n FROM items_fts JOIN items i ON i.seq = items_fts.rowid
+      WHERE items_fts MATCH ${fts} AND ${conditions}
+    `
+  return row?.n ?? 0
+})

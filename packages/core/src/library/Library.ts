@@ -9,7 +9,7 @@ import { queueAi } from "../ai/Queue.ts"
 import { Jobs } from "../jobs/Jobs.ts"
 import { applyPlan, type Caller, type ItemFields, itemLabel, makeChangeRunner, orDie, plural, quote, type Recorder, UndoPlan } from "./Changes.ts"
 import { LibraryEvents } from "./Events.ts"
-import { makeFolders, smartSearch } from "./Folders.ts"
+import { folderFilterRoots, makeFolders } from "./Folders.ts"
 import { relatedItems } from "./Related.ts"
 import { selectItems } from "./Rows.ts"
 import { parseSearch } from "@aruvi/api/domain/SearchQuery"
@@ -475,8 +475,10 @@ export class Library extends Context.Service<Library, {
       const smart = folder?.query ?? undefined
       const both = smart === undefined ? input.query : `${smart} ${input.query}`.trim()
       const folderId = smart === undefined ? folder === undefined ? undefined : folder?.id ?? null : undefined
-      // Each `folder:` filter, the smart folder's or the query's, has to hold.
-      const folderRoots = parseSearch(both).folders.length === 0 ? undefined : smartSearch(yield* folderRows(userId), both).folderRoots
+      // Each `folder:` filter, the smart folder's or the query's, has to hold. Each is read on its own,
+      // so a stray quote in one can't swallow the other's filters.
+      const folderFilters = [...(smart === undefined ? [] : parseSearch(smart).folders), ...parseSearch(input.query).folders]
+      const folderRoots = folderFilters.length === 0 ? undefined : folderFilterRoots(yield* folderRows(userId), folderFilters)
       // Matches by meaning can't promise a smart folder's words, so its words keep the search to keywords.
       const semantic = smart !== undefined && parseSearch(smart).words.length > 0 ? undefined : yield* embedQuery(userId, both)
       return yield* searchItems(userId, { ...input, scope: smart, folderId, folderRoots }, semantic).pipe(Effect.orDie)

@@ -237,8 +237,14 @@ export const LibraryPage = Html.component({
       ClickedSaveSmartFolder: () => {
         const query = queryOf($.props.route).trim()
         if (query === "") return $.model
+        // A name no top-level folder has yet, so saving never runs into one.
+        const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
+        const taken = new Set(folders.filter((f) => f.parentId === null).map((f) => f.name.toLowerCase()))
+        const base = query.replaceAll("/", " ").slice(0, 90)
+        let name = base
+        for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`
         return $.run(
-          CreateFolder.make({ name: query.replaceAll("/", " ").slice(0, 100), parentId: null, query }).pipe(
+          CreateFolder.make({ name, parentId: null, query }).pipe(
             Command.map((id) => LibraryMessage.CreatedSmartFolder({ id }))
           )
         )

@@ -1,10 +1,12 @@
 import { describe, expect, it, layer } from "@effect/vitest"
 import { Effect } from "effect"
+import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { tidyMarkdown } from "../src/extract/Extract.ts"
 import { isPrivateAddress } from "../src/extract/SafeFetch.ts"
 import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { fetchLink } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
+import { fakeServer } from "./FakeServer.ts"
 import { person, TestLibrary } from "./layers.ts"
 
 const article = `<!doctype html><html><head>
@@ -23,18 +25,10 @@ const article = `<!doctype html><html><head>
   <footer>Copyright</footer>
 </body></html>`
 
-const serve = Effect.acquireRelease(
-  Effect.sync(() =>
-    Bun.serve({
-      port: 0,
-      fetch: (request) =>
-        new URL(request.url).pathname === "/redirect"
-          ? Response.redirect("/article", 302)
-          : new Response(article, { headers: { "content-type": "text/html; charset=utf-8" } })
-    })
-  ),
-  (server) => Effect.promise(() => server.stop(true))
-)
+const serve = fakeServer(Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
+  new URL(request.url, "http://localhost").pathname === "/redirect"
+    ? HttpServerResponse.redirect("/article", { status: 302 })
+    : HttpServerResponse.text(article, { contentType: "text/html; charset=utf-8" })))
 
 describe("fetching links", () => {
   it.effect("refuses private network addresses", () =>
@@ -53,16 +47,16 @@ describe("fetching links", () => {
         const server = yield* serve
         const library = yield* Library
         yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
-        const { item } = yield* library.saveLink(person("alice"), { url: `http://127.0.0.1:${server.port}/redirect` })
+        const { item } = yield* library.saveLink(person("alice"), { url: `${server}/redirect` })
         yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
         const detail = yield* library.getItem("alice", item.id)
         expect(detail.fetchStatus).toBe("ok")
         expect(detail.title).toBe("Waterfalls of Tamil Nadu")
         expect(detail.siteName).toBe("Travel Notes")
-        expect(detail.previewImageUrl).toBe(`http://127.0.0.1:${server.port}/images/cover.jpg`)
-        expect(detail.faviconUrl).toBe(`http://127.0.0.1:${server.port}/icon.png`)
+        expect(detail.previewImageUrl).toBe(`${server}/images/cover.jpg`)
+        expect(detail.faviconUrl).toBe(`${server}/icon.png`)
         expect(detail.content).toContain("coracles carry visitors")
-        expect(detail.content).toContain(`http://127.0.0.1:${server.port}/images/falls.jpg`)
+        expect(detail.content).toContain(`${server}/images/falls.jpg`)
         expect(detail.content).not.toContain("Copyright")
         const found = yield* library.search("alice", { query: "coracle" })
         expect(found.items.map((i) => i.id)).toEqual([item.id])
@@ -72,7 +66,7 @@ describe("fetching links", () => {
       Effect.gen(function*() {
         const server = yield* serve
         const library = yield* Library
-        const { item } = yield* library.saveLink(person("alice"), { url: `http://127.0.0.1:${server.port}/article` })
+        const { item } = yield* library.saveLink(person("alice"), { url: `${server}/article` })
         yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
         const detail = yield* library.getItem("alice", item.id)
         expect(detail.fetchStatus).toBe("failed")

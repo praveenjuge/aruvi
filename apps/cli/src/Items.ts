@@ -1,4 +1,6 @@
 import { Effect, FileSystem, Option, Path, Stdio, Stream } from "effect"
+import { MAX_FILE_SIZE } from "@aruvi/core/files/FileTypes"
+import { MAX_IMPORT_SIZE } from "@aruvi/core/import/Import"
 import { Argument, Command, Flag } from "effect/cli"
 import { itemDetail, itemLines, shortId } from "./Format.ts"
 import { confirm, fail, folder, ids, print, reason, repeated, yes } from "./Root.ts"
@@ -11,6 +13,21 @@ const readStdin = Effect.gen(function*() {
   const stdio = yield* Stdio.Stdio
   return yield* stdio.stdin.pipe(Stream.decodeText(), Stream.mkString, Effect.orDie)
 })
+
+/** A file on disk as the `File` an upload form sends. A file over `maxBytes` isn't read at all. */
+const readUpload = (file: string, maxBytes: number, tooLarge: string) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    if (Number((yield* fs.stat(file)).size) > maxBytes) return { tooLarge }
+    const bytes = yield* fs.readFile(file)
+    return new File([new Uint8Array(bytes)], path.basename(file))
+  }).pipe(
+    Effect.catch(() => fail(`Couldn't read ${file}.`)),
+    Effect.filterOrElse((result): result is File => result instanceof File, (result) => fail(result.tooLarge))
+  )
+
+const megabytes = (bytes: number) => `${bytes / 1024 / 1024} MB`
 
 const save = Command.make(
   "save",
@@ -31,7 +48,6 @@ const save = Command.make(
   Effect.fn("aruvi.save")(function*(input) {
     const aruvi = yield* Aruvi
     const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
     const common = {
       title: Option.getOrUndefined(input.title),
       ...inFolder(input.folder),
@@ -51,7 +67,7 @@ const save = Command.make(
     const isFile = yield* fs.stat(target).pipe(Effect.map((info) => info.type === "File"), Effect.orElseSucceed(() => false))
     if (isFile) {
       const form = new FormData()
-      form.append("file", Bun.file(target), path.basename(target))
+      form.append("file", yield* readUpload(target, MAX_FILE_SIZE, `Files can be at most ${megabytes(MAX_FILE_SIZE)}.`))
       if (common.title !== undefined) form.append("title", common.title)
       if (Option.isSome(input.note)) form.append("note", input.note.value)
       if (tags !== undefined) form.append("tags", tags.join(","))
@@ -233,11 +249,10 @@ const importFile = Command.make(
   Effect.fn("aruvi.import")(function*(input) {
     const aruvi = yield* Aruvi
     const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
     const isFile = yield* fs.stat(input.file).pipe(Effect.map((info) => info.type === "File"), Effect.orElseSucceed(() => false))
     if (!isFile) return yield* fail(`There's no file at ${input.file}.`)
     const form = new FormData()
-    form.append("file", Bun.file(input.file), path.basename(input.file))
+    form.append("file", yield* readUpload(input.file, MAX_IMPORT_SIZE, `Import files can be at most ${megabytes(MAX_IMPORT_SIZE)}.`))
     if (Option.isSome(input.reason)) form.append("reason", input.reason.value)
     const result = yield* aruvi.call((client) => client.items.import({ payload: form }))
     yield* print(result, (r) => r.change.activityId === null ? r.change.summary : `${r.change.summary}  ${shortId(r.change.activityId)}`)

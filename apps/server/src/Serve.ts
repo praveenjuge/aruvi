@@ -1,5 +1,5 @@
-import { BunHttpServer } from "@effect/platform-bun"
 import { AppConfig } from "@aruvi/core/AppConfig"
+import { HttpServerLive } from "@aruvi/core/Platform"
 import { Config, Effect, Layer, Logger, References } from "effect"
 import { HttpRouter } from "effect/http"
 import { Routes, Services } from "./App.ts"
@@ -15,18 +15,15 @@ const Startup = Layer.effectDiscard(Effect.gen(function*() {
 }))
 
 /**
- * Every address: `::` takes IPv4 too, but can't be bound where the kernel has
- * IPv6 turned off, so fall back to every IPv4 address there.
+ * Listens on every address: `::` takes IPv4 too, but can't be bound where the
+ * kernel has IPv6 turned off, so fall back to every IPv4 address there.
  */
-const anyAddress = Effect.tryPromise(() => Bun.serve({ hostname: "::", port: 0, fetch: () => new Response() }).stop(true)).pipe(
-  Effect.as("::"),
-  Effect.orElseSucceed(() => "0.0.0.0")
-)
-
 const HttpServer = Layer.unwrap(Effect.gen(function*() {
   const config = yield* AppConfig
-  const hostname = yield* anyAddress
-  return HttpRouter.serve(Routes).pipe(Layer.provide(BunHttpServer.layer({ port: config.port, hostname })))
+  const server = HttpServerLive({ port: config.port, hostname: "::" }).pipe(
+    Layer.catchCause(() => HttpServerLive({ port: config.port, hostname: "0.0.0.0" }))
+  )
+  return HttpRouter.serve(Routes).pipe(Layer.provide(server))
 }))
 
 /**

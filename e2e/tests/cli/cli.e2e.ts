@@ -2,7 +2,7 @@ import * as NodeFs from "node:fs"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import * as NodePath from "node:path"
-import { connectAgent, terminal, untar } from "../../support/aruvi.ts"
+import { connectAgent, png, terminal, untar } from "../../support/aruvi.ts"
 import { api, describe, expect, test } from "../../support/test.ts"
 
 /** A terminal already signed in as `person`, as `aruvi login` leaves it. */
@@ -65,6 +65,28 @@ describe("the aruvi command", () => {
       const archive = NodePath.join(shell.config, "library.tar.gz")
       await shell.ok("export", "markdown", "-o", archive)
       expect([...untar(NodeFs.readFileSync(archive)).keys()]).toContain("aruvi/README.md")
+    } finally {
+      shell.remove()
+    }
+  })
+
+  test("uploads an image, and refuses files over the server's limits before reading them", api, async ({ person }) => {
+    const shell = await signedIn(person)
+    try {
+      const image = NodePath.join(shell.config, "pixel-art.png")
+      NodeFs.writeFileSync(image, png)
+      const saved = await shell.json("save", image)
+      expect(saved.item).toMatchObject({ type: "image", title: "pixel art" })
+
+      const huge = NodePath.join(shell.config, "huge.png")
+      NodeFs.writeFileSync(huge, "")
+      NodeFs.truncateSync(huge, 51 * 1024 * 1024)
+      const upload = await shell.run(["save", huge])
+      expect(upload.status).not.toBe(0)
+      expect(upload.stderr).toContain("Files can be at most 50 MB.")
+      const imported = await shell.run(["import", huge])
+      expect(imported.status).not.toBe(0)
+      expect(imported.stderr).toContain("Import files can be at most 20 MB.")
     } finally {
       shell.remove()
     }

@@ -13,6 +13,8 @@ import { type ImportEntry, parseImport } from "./Parse.ts"
 
 /** The most links one import takes, so it stays one quick change. */
 export const MAX_IMPORT_LINKS = 10_000
+/** The largest import file the REST API accepts: `maxFileSize` on its multipart payload. */
+export const MAX_IMPORT_SIZE = 20 * 1024 * 1024
 
 export interface ImportResult {
   /** Links new to the library. */

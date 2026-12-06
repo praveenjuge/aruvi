@@ -1,43 +1,39 @@
 import { expect, layer } from "@effect/vitest"
 import { Clock, Effect, Layer } from "effect"
+import { HttpServerResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { AiSettings } from "../src/ai/AiSettings.ts"
 import { Jobs } from "../src/jobs/Jobs.ts"
 import { WorkerLive } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
+import { fakeServer } from "./FakeServer.ts"
 import { person, TestLibraryOnTestClock } from "./layers.ts"
 
 /**
  * An OpenAI-compatible server that is rate limited for its first chat request.
  * It notes the test clock's time as each request arrives.
  */
-const rateLimitedProvider = Effect.acquireRelease(
-  Clock.clockWith((clock) =>
-    Effect.sync(() => {
-      const arrivals: Array<number> = []
-      const server = Bun.serve({
-        port: 0,
-        fetch: () => {
-          arrivals.push(clock.currentTimeMillisUnsafe())
-          if (arrivals.length === 1) return Response.json({ error: { message: "Rate limit reached" } }, { status: 429 })
-          return Response.json({
-            id: "chatcmpl-1",
-            object: "chat.completion",
-            created: 0,
-            model: "fake-chat",
-            choices: [{
-              index: 0,
-              message: { role: "assistant", content: JSON.stringify({ summary: "How to water tomatoes.", tags: ["garden"] }) },
-              finish_reason: "stop"
-            }],
-            usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
-          })
-        }
+const rateLimitedProvider = Clock.clockWith((clock) =>
+  Effect.gen(function*() {
+    const arrivals: Array<number> = []
+    const url = yield* fakeServer(Effect.sync(() => {
+      arrivals.push(clock.currentTimeMillisUnsafe())
+      if (arrivals.length === 1) return HttpServerResponse.jsonUnsafe({ error: { message: "Rate limit reached" } }, { status: 429 })
+      return HttpServerResponse.jsonUnsafe({
+        id: "chatcmpl-1",
+        object: "chat.completion",
+        created: 0,
+        model: "fake-chat",
+        choices: [{
+          index: 0,
+          message: { role: "assistant", content: JSON.stringify({ summary: "How to water tomatoes.", tags: ["garden"] }) },
+          finish_reason: "stop"
+        }],
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
       })
-      return { url: `http://127.0.0.1:${server.port}/v1`, arrivals, stop: () => server.stop(true) }
-    })
-  ),
-  (provider) => Effect.promise(provider.stop)
+    }))
+    return { url: `${url}/v1`, arrivals }
+  })
 )
 
 /** Moves the test clock a second at a time until `done` holds. The live pause lets real HTTP requests finish between steps. */

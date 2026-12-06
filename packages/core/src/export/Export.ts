@@ -182,13 +182,12 @@ export class Exporter extends Context.Service<Exporter, {
             const markdownName = unique(dir, safeName(displayTitle(row)), ".md")
             const entries: Array<Tar.Entry> = []
             let fileName: string | null = null
-            if (row.file_key !== null && row.file_backend !== null) {
+            if (row.file_key !== null && row.file_backend !== null && row.file_size !== null) {
               const name = unique(dir, markdownName.slice(0, -3), `.${extensionFor(row.file_mime ?? "")}`)
-              const blob = yield* storage.get(row.file_key, row.file_backend).pipe(Effect.option)
-              if (blob._tag === "Some") {
+              const stream = yield* storage.get(row.file_key, row.file_backend).pipe(Effect.option)
+              if (stream._tag === "Some") {
                 fileName = name
-                const body = Stream.orDie(Stream.fromReadableStream({ evaluate: () => blob.value.stream(), onError: (cause) => cause }))
-                entries.push(Tar.fileStream(`${dir}/${name}`, row.file_size ?? blob.value.size, body, { mtime: new Date(row.saved_at) }))
+                entries.push(Tar.fileStream(`${dir}/${name}`, row.file_size, Stream.orDie(stream.value), { mtime: new Date(row.saved_at) }))
               }
             }
             const body = markdownBody(row)

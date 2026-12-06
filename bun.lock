@@ -22,7 +22,6 @@
         "@aruvi/api": "workspace:*",
         "@aruvi/core": "workspace:*",
         "@aruvi/server": "workspace:*",
-        "@effect/platform-bun": "4.2.0",
         "effect": "4.2.0",
       },
     },
@@ -42,7 +41,6 @@
         "@better-auth/mcp": "1.7.29",
         "@better-auth/oauth-provider": "1.7.29",
         "@better-auth/passkey": "1.7.29",
-        "@effect/platform-bun": "4.2.0",
         "better-auth": "1.7.29",
         "effect": "4.2.0",
         "kysely": "0.29.9",
@@ -60,6 +58,7 @@
         "vadivam": "0.0.83",
       },
       "devDependencies": {
+        "@effect/platform-bun": "4.2.0",
         "@effect/platform-node": "4.2.0",
         "@effect/ui-devtools": "4.2.0",
       },

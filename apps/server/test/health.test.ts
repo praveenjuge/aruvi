@@ -1,4 +1,4 @@
-import { BunHttpServer } from "@effect/platform-bun"
+import { HttpServicesLive } from "@aruvi/core/Platform"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
@@ -8,7 +8,7 @@ import { HealthRoute } from "../src/http/HealthRoute.ts"
 import { origin } from "./harness.ts"
 
 // A healthy /health is checked end to end in e2e/tests/api; a database that fails needs a fake.
-describe("/health", () => {
+describe("/health without a database", () => {
   it.effect("answers 503 when the database doesn't", () =>
     Effect.gen(function*() {
       const unreachable = Layer.effect(
@@ -21,7 +21,7 @@ describe("/health", () => {
         })
       ).pipe(Layer.provide(Reactivity.layer))
       const { dispose, handler } = HttpRouter.toWebHandler(
-        HealthRoute.pipe(Layer.provideMerge(unreachable), Layer.provide(BunHttpServer.layerHttpServices)),
+        HealthRoute.pipe(Layer.provideMerge(unreachable), Layer.provide(HttpServicesLive)),
         { disableLogger: true }
       )
       yield* Effect.addFinalizer(() => Effect.promise(dispose))

@@ -54,6 +54,10 @@ describe("the aruvi command", () => {
       expect(await shell.ok("get", short)).toContain("in work/design")
       expect(await shell.ok("undo")).toBe("Undid: Edited “https://example.com/a”")
       expect((await shell.json("get", short)).title).toBe("")
+      expect(await shell.ok("redo")).toBe("Redid: Edited “https://example.com/a”")
+      expect((await shell.json("get", short)).title).toBe("Renamed")
+      await shell.ok("undo")
+      expect((await shell.json("get", short)).title).toBe("")
 
       // Tags alone go through the bulk endpoint, which must leave the folder alone too.
       await shell.ok("edit", short, "--tag", "more")

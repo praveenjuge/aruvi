@@ -50,7 +50,8 @@ reason you give, and they can undo any of it.
 - \`rename_tag\` merges a tag into another that already exists. \`delete_folder\`
   moves the folder's items up a level.
 - Prefer archiving over trashing. \`trash_item\` keeps things for 30 days.
-- Every change returns an \`activity_id\`. If you got something wrong, \`undo\` it.
+- Every change returns an \`activity_id\`. If you got something wrong, \`undo\` it;
+  \`redo\` brings back a change you undid.
 
 ## Safety
 

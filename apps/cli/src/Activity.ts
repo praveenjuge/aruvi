@@ -17,7 +17,7 @@ const undo = Command.make(
   "undo",
   {
     id: Argument.String("id").pipe(
-      Argument.withDescription("The change to undo, as `aruvi activity` shows it. Leave it out to undo the latest change."),
+      Argument.withDescription("The change to undo, as `aruvi activity` shows it. Leave it out to undo your latest change."),
       Argument.optional
     )
   },
@@ -25,17 +25,39 @@ const undo = Command.make(
     const aruvi = yield* Aruvi
     let target = Option.getOrUndefined(id)
     if (target === undefined) {
-      const { entries: [latest] } = yield* aruvi.call((client) => client.activity.list({ query: { limit: 1 } }))
-      if (latest === undefined) return yield* fail("There's nothing to undo yet.")
-      if (!latest.canUndo || latest.undoneAt !== null) {
-        return yield* fail("Your latest change can't be undone. Pick one from `aruvi activity`.")
-      }
+      const { entries } = yield* aruvi.call((client) => client.activity.list({ query: { limit: 50 } }))
+      const latest = entries.find((entry) => entry.canUndo)
+      if (latest === undefined) return yield* fail("There's nothing to undo. Pick a change from `aruvi activity`.")
       target = latest.id
     }
     const change = yield* aruvi.call((client) => client.activity.undo({ params: { id: target } }))
     yield* print(change, (c) => c.summary)
   })
-).pipe(Command.withDescription("Undo a change. The change stays in the log, marked undone."))
+).pipe(Command.withDescription("Undo a change. It stays in the log, marked undone, and `aruvi redo` brings it back."))
+
+const redo = Command.make(
+  "redo",
+  {
+    id: Argument.String("id").pipe(
+      Argument.withDescription("The change to redo, as `aruvi activity` shows it. Leave it out to redo your last undo."),
+      Argument.optional
+    )
+  },
+  Effect.fn("aruvi.redo")(function*({ id }) {
+    const aruvi = yield* Aruvi
+    let target = Option.getOrUndefined(id)
+    if (target === undefined) {
+      const { entries } = yield* aruvi.call((client) => client.activity.list({ query: { limit: 50 } }))
+      const lastUndone = entries
+        .filter((entry) => entry.canRedo)
+        .reduce<typeof entries[number] | undefined>((last, entry) => last === undefined || entry.undoneAt! > last.undoneAt! ? entry : last, undefined)
+      if (lastUndone === undefined) return yield* fail("There's nothing to redo.")
+      target = lastUndone.id
+    }
+    const change = yield* aruvi.call((client) => client.activity.redo({ params: { id: target } }))
+    yield* print(change, (c) => c.summary)
+  })
+).pipe(Command.withDescription("Redo a change you undid"))
 
 const suggestedName = (headers: { readonly "content-disposition": string }) =>
   /filename="([^"]+)"/.exec(headers["content-disposition"])?.[1]
@@ -67,4 +89,4 @@ const exportLibrary = Command.make(
   })
 ).pipe(Command.withDescription("Download your whole library"))
 
-export const activityCommands = [activity, undo, exportLibrary] as const
+export const activityCommands = [activity, undo, redo, exportLibrary] as const

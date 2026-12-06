@@ -52,7 +52,8 @@ aruvi folders search Reading "tag:reading type:pdf"            # change its sear
 aruvi tags rename later someday       # also ls, delete, keep
 
 aruvi activity
-aruvi undo [change-id]
+aruvi undo [change-id]                # your latest change if left out
+aruvi redo [change-id]                # your last undo if left out
 ```
 
 `--folder /` means the top level. Every change takes `--reason`, shown in your activity log.

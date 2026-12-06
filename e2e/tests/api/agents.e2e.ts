@@ -93,7 +93,7 @@ describe("agents", () => {
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(expect.arrayContaining([
       "search", "get_item", "related_items", "find_link", "save_link", "save_note", "update_item", "update_items", "trash_item", "restore_item",
       "list_folders", "list_tags", "create_folder", "update_folder", "delete_folder", "rename_tag", "delete_tag",
-      "undo", "context_pack"
+      "undo", "redo", "context_pack"
     ]))
 
     const folder = await mcp.call("create_folder", { name: "Agent finds", reason: "Grouping test notes" })
@@ -113,6 +113,9 @@ describe("agents", () => {
     expect((await agent.json("/api/v1/items?q=tag:from-agent", { headers: bearer })).body.total).toBe(2)
     await mcp.call("undo", { activity_id: moved.structuredContent.activity_id })
     expect((await agent.json("/api/v1/items?q=tag:from-agent", { headers: bearer })).body.total).toBe(0)
+    await mcp.call("redo", { activity_id: moved.structuredContent.activity_id })
+    expect((await agent.json("/api/v1/items?q=tag:from-agent", { headers: bearer })).body.total).toBe(2)
+    await mcp.call("undo", { activity_id: moved.structuredContent.activity_id })
     await mcp.call("delete_folder", { id: "Agent finds", reason: "No longer needed" })
     expect((await person.json("/api/v1/folders")).body).toEqual([])
 

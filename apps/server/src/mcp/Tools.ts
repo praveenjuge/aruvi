@@ -240,7 +240,14 @@ const DeleteTag = Tool.make("delete_tag", {
 
 const Undo = Tool.make("undo", {
   description:
-    "Undo a change by the activity_id a tool returned, such as a move you got wrong. The person can redo it from their activity log.",
+    "Undo a change by the activity_id a tool returned, such as a move you got wrong. The change stays in the activity log, marked undone.",
+  parameters: Schema.Struct({ activity_id: Schema.String, reason }),
+  success: Change,
+  ...common
+})
+
+const Redo = Tool.make("redo", {
+  description: "Redo a change that was undone, by its activity_id. Use it when an undo went too far.",
   parameters: Schema.Struct({ activity_id: Schema.String, reason }),
   success: Change,
   ...common
@@ -277,6 +284,7 @@ export const AruviToolkit = Toolkit.make(
   RenameTag,
   DeleteTag,
   Undo,
+  Redo,
   ContextPack
 )
 
@@ -402,6 +410,8 @@ export const AruviToolkitLive = AruviToolkit.toLayer(Effect.gen(function*() {
       Effect.flatMap(caller(reason), (c) => library.deleteTag(c, name)).pipe(asToolError, Effect.map(change)),
     undo: ({ activity_id, reason }) =>
       Effect.flatMap(caller(reason), (c) => library.undo(c, activity_id)).pipe(asToolError, Effect.map(change)),
+    redo: ({ activity_id, reason }) =>
+      Effect.flatMap(caller(reason), (c) => library.redo(c, activity_id)).pipe(asToolError, Effect.map(change)),
     context_pack: ({ folder_id, query, max_tokens }) =>
       Effect.gen(function*() {
         const pack = yield* buildContextPack(library, yield* userId, {

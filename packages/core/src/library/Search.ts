@@ -54,9 +54,10 @@ export const filterConditions = (
 ): Array<Statement.Fragment> => {
   const scope = input.scope === undefined ? undefined : parseSearch(input.scope)
   const conditions: Array<Statement.Fragment> = [sql`i.user_id = ${userId}`]
-  conditions.push(sql`i.state = ${filters.state ?? scope?.state ?? input.state ?? "active"}`)
-  // A query that asks for another state than its smart folder's matches nothing.
-  if (scope?.state !== undefined && filters.state !== undefined && scope.state !== filters.state) conditions.push(sql`0`)
+  // A smart folder shows active items unless its search says otherwise, and a query can't change that.
+  const scopeState = scope === undefined ? undefined : scope.state ?? "active"
+  conditions.push(sql`i.state = ${scopeState ?? filters.state ?? input.state ?? "active"}`)
+  if (scopeState !== undefined && filters.state !== undefined && scopeState !== filters.state) conditions.push(sql`0`)
   if (input.folderId !== undefined) {
     conditions.push(input.folderId === null ? sql`i.folder_id IS NULL` : sql`i.folder_id = ${input.folderId}`)
   }

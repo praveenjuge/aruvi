@@ -169,6 +169,11 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect((yield* Effect.flip(library.createFolder(alice, { name: "Inside", parentId: smart.id })))._tag).toBe("BadRequest")
       expect((yield* Effect.flip(library.createFolder(alice, { name: "Empty", query: "   " })))._tag).toBe("BadRequest")
       expect((yield* Effect.flip(library.createFolder(alice, { name: "unread/Inside" })))._tag).toBe("BadRequest")
+      yield* library.saveLink(alice, { url: "https://gone.example.com" }).pipe(
+        Effect.flatMap(({ item }) => library.updateItem(alice, item.id, { archived: true }))
+      )
+      // A smart folder without `is:` shows active items, and `is:archived` can't widen it.
+      expect((yield* library.search("alice", { query: "is:archived", folderId: smart.id })).total).toBe(0)
       const plain = (yield* library.createFolder(alice, { name: "Plain" })).folder
       expect((yield* Effect.flip(library.updateFolder(alice, plain.id, { query: "tag:x" })))._tag).toBe("BadRequest")
       const removed = yield* library.deleteFolder(alice, smart.id)

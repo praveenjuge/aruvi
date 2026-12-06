@@ -105,7 +105,8 @@ export class Importer extends Context.Service<Importer, {
               for (const raw of names) {
                 const plain = folderName(raw)
                 // A smart folder's path goes to a regular folder beside it, made once and reused after.
-                const name = smartPaths.has(pathKey([...path, plain])) ? `${plain} (imported)` : plain
+                let name = plain
+                for (let n = 1; smartPaths.has(pathKey([...path, name])); n++) name = `${plain} (imported${n === 1 ? "" : ` ${n}`})`
                 path.push(name)
                 const known = folderIds.get(pathKey(path))
                 if (known !== undefined) {

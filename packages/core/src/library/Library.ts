@@ -474,7 +474,8 @@ export class Library extends Context.Service<Library, {
       const folderId = smart === undefined ? folder === undefined ? undefined : folder?.id ?? null : undefined
       // Each `folder:` filter, the smart folder's or the query's, has to hold.
       const folderRoots = parseSearch(both).folders.length === 0 ? undefined : smartSearch(yield* folderRows(userId), both).folderRoots
-      const semantic = yield* embedQuery(userId, both)
+      // Matches by meaning can't promise a smart folder's words, so its words keep the search to keywords.
+      const semantic = smart !== undefined && parseSearch(smart).words.length > 0 ? undefined : yield* embedQuery(userId, both)
       return yield* searchItems(userId, { ...input, scope: smart, folderId, folderRoots }, semantic).pipe(Effect.orDie)
     })
 

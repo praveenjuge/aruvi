@@ -4,6 +4,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard } from "effect/ui/html"
 import { FileDrop } from "effect/ui/kit"
+import { appBar } from "../components/AppBar.ts"
 import { FolderPicker } from "../components/Folders.ts"
 import { icon } from "../components/Icons.ts"
 import { itemRow } from "../components/ItemViews.ts"
@@ -176,8 +177,7 @@ export const AddPage = Html.component({
   view: (h, model) => {
     const saving = model.pending > 0
     const uploading = model.uploading > 0
-    return h.section.class("page").attr("aria-labelledby", "add-title").children(
-      h.h1.id("add-title").children(t.title),
+    return h.div.class("screen").children(appBar(h, { title: t.title, titleId: "add-title" }), h.section.class("page").attr("aria-labelledby", "add-title").children(
       FileDrop(h, {
         props: { accept: ["image/*", "application/pdf"], multiple: true, maxSize: ByteSize.mebibytes(50) },
         onEmit: {
@@ -212,7 +212,7 @@ export const AddPage = Html.component({
         h.h2.id("add-saved").children(t.saved),
         h.ul.class("item-list").children(model.saved.map((id) => SavedRow(h, { key: id, props: { id } })))
       )
-    )
+    ))
   }
 }).pipe(
   Component.provide(

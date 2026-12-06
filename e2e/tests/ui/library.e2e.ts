@@ -26,7 +26,9 @@ describe("the library", () => {
     const editor = browser.locator("#note-editor")
     await expect(editor).toBeFocused()
     await editor.fill("Take the **coracle** at Hogenakkal")
+    await screen.getByRole("button", { name: "Preview" }).click()
     await expect(browser.locator(".note-preview strong")).toHaveText("coracle")
+    await screen.getByRole("button", { name: "Write" }).click()
     await editor.press("ControlOrMeta+Enter")
     await expect(browser.locator(".toast").filter({ hasText: "Edited the note" })).toBeVisible()
 
@@ -210,6 +212,8 @@ describe("the library", () => {
     for (const key of ["j", "x", "j", "x"]) await browser.keyboard.press(key)
     await screen.getByRole("toolbar", { name: "2 selected" }).getByRole("button", { name: "Read later" }).click()
     await expect(screen.getByRole("toolbar", { name: "2 selected" })).toBeHidden()
+    // The bar hides at once; open an item only once the server has queued both.
+    await expect.poll(async () => (await me.json("/api/v1/items?q=is:later")).body.total).toBe(2)
 
     await screen.getByRole("link", { name: "Two" }).click()
     await screen.getByRole("toolbar", { name: "Item actions" }).getByRole("button", { name: "Mark read" }).click()
@@ -236,7 +240,7 @@ describe("the library", () => {
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Better title")
 
     const actions = screen.getByRole("toolbar", { name: "Item actions" })
-    await actions.getByRole("combobox", { name: "Folder" }).click()
+    await screen.getByRole("complementary", { name: "Details" }).getByRole("combobox", { name: "Folder" }).click()
     await screen.getByRole("option", { name: "Reading" }).click()
     await expect.poll(async () => (await me.json(`/api/v1/items/${body.item.id}`)).body.folderId).toBe(folder.id)
 

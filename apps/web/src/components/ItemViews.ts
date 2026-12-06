@@ -18,7 +18,7 @@ const typeIcon: Record<Item["type"], IconName> = {
 /** The name to show for an item: its title, else its address, else "Untitled". */
 export const itemTitle = (item: Pick<Item, "title" | "url">) => item.title.trim() || item.url || strings.library.untitled
 
-const siteOf = (item: Pick<Item, "siteName" | "url">) => {
+export const siteOf = (item: Pick<Item, "siteName" | "url">) => {
   if (item.siteName) return item.siteName
   return item.url === null ? null : hostOf(item.url) ?? null
 }

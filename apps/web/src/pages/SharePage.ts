@@ -2,6 +2,7 @@ import { findUrl } from "@aruvi/api/urls"
 import { Layer, Schema } from "effect"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { appBar } from "../components/AppBar.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
@@ -62,9 +63,9 @@ export const SharePage = Html.component({
         : $.run(AppNavigation.Item.replace({ params: { id }, search: {} }).pipe(Command.asNoop))
   },
   view: (h, model) =>
-    h.section.class("page").attr("aria-busy", `${model.status === "saving"}`).children(
-      h.h1(model.status === "saving" ? t.saving : model.status === "failed" ? t.failed : t.empty),
-      model.status !== "saving" && h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back)
+    h.div.class("screen").attr("aria-busy", `${model.status === "saving"}`).children(
+      appBar(h, { title: model.status === "saving" ? t.saving : model.status === "failed" ? t.failed : t.empty }),
+      model.status !== "saving" && h.section.class("page").children(h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back))
     )
 }).pipe(
   Component.provide(Layer.mergeAll(SaveLink.layer, SaveNote.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))

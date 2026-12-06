@@ -6,6 +6,7 @@ export const strings = {
   save: "Save",
   cancel: "Cancel",
   skipToContent: "Skip to content",
+  breadcrumb: "Breadcrumb",
   auth: {
     signInTitle: "Sign in to Aruvi",
     signUpTitle: "Create your account",
@@ -115,7 +116,17 @@ export const strings = {
     nothingYet: "Empty",
     saveNote: "Save note",
     discard: "Discard",
-    related: "Related"
+    related: "Related",
+    details: "Details",
+    saved: "Saved",
+    readingTime: "Reading time",
+    minutes: (n: number) => `${n} min`,
+    status: "Status",
+    inReadLater: "In Read later",
+    inbox: "In your library",
+    trashed: "In the trash",
+    source: "Source",
+    types: { link: "Link", note: "Note", image: "Image", pdf: "PDF" }
   },
   sidebar: {
     label: "Library",

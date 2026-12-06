@@ -6,6 +6,7 @@ import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { VirtualList } from "effect/ui/kit"
 import { segmented } from "../components/Controls.ts"
+import { appBar } from "../components/AppBar.ts"
 import { emptyState } from "../components/EmptyState.ts"
 import { icon } from "../components/Icons.ts"
 import { itemCard, itemRow } from "../components/ItemViews.ts"
@@ -268,8 +269,16 @@ export const LibraryPage = Html.component({
     const mode = settings?.views[scopeOf(route).viewKey] ?? "grid"
     const q = queryOf(route)
     const smart = smartFolderOf(route, folders)
-    return h.section.class("library").attr("aria-labelledby", "library-title").children(
-      toolbar(h, route, folders, q, mode),
+    return h.div.class("screen").children(appBar(h, {
+      title: titleOf(route, folders),
+      titleId: "library-title",
+      actions: [
+        route._tag === "Trash" && h.button.class("button", "danger", "small").on("click", LibraryMessage.ClickedEmptyTrash())
+          .children(t.emptyTrashButton),
+        viewToggle(h, mode)
+      ]
+    }), h.section.class("library").attr("aria-labelledby", "library-title").children(
+      searchBox(h, q),
       smart !== undefined && h.p.class("muted", "smart-query").children(icon(h, "folderSearch"), t.smartQuery(smart)),
       typeFilters(h, q),
       filterChips(h, q, route._tag === "Library"),
@@ -282,7 +291,7 @@ export const LibraryPage = Html.component({
             ? emptyView(h, route, q, smart !== undefined)
             : results(h, value.items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}`)
       })
-    )
+    ))
   }
 }).pipe(
   Component.provide(
@@ -320,33 +329,28 @@ const titleOf = (route: LibraryRoute, folders: ReadonlyArray<{ id: string; name:
     ? t.trash
     : t.everything
 
-const toolbar = (h: H, route: LibraryRoute, folders: ReadonlyArray<{ id: string; name: string }>, q: string, mode: "grid" | "list") =>
-  h.header.class("library-header").children(
-    h.h1.id("library-title").children(titleOf(route, folders)),
-    h.div.class("toolbar").children(
-      h.div.class("search-box").children(
-        icon(h, "search"),
-        h.label.class("visually-hidden").attr("for", "library-search").children(t.searchLabel),
-        h.input.class("input", "search-input").id("library-search").attrs({
-          type: "search",
-          placeholder: t.searchPlaceholder,
-          autocomplete: "off",
-          spellcheck: "false"
-        }).value(q).on("input", ({ value }) => LibraryMessage.UpdatedSearch({ text: value }))
-      ),
-      // Pressing the view that is already on keeps it.
-      segmented(h, {
-        key: "view",
-        label: t.view,
-        value: mode,
-        iconsOnly: true,
-        options: [{ value: "grid", label: t.grid, icon: "grid" }, { value: "list", label: t.list, icon: "list" }],
-        onPick: (picked) => picked === null ? undefined : LibraryMessage.ClickedView({ mode: picked })
-      }),
-      route._tag === "Trash" && h.button.class("button", "danger", "small").on("click", LibraryMessage.ClickedEmptyTrash())
-        .children(t.emptyTrashButton)
-    )
+const searchBox = (h: H, q: string) =>
+  h.div.class("search-box").children(
+    icon(h, "search"),
+    h.label.class("visually-hidden").attr("for", "library-search").children(t.searchLabel),
+    h.input.class("input", "search-input").id("library-search").attrs({
+      type: "search",
+      placeholder: t.searchPlaceholder,
+      autocomplete: "off",
+      spellcheck: "false"
+    }).value(q).on("input", ({ value }) => LibraryMessage.UpdatedSearch({ text: value }))
   )
+
+// Pressing the view that is already on keeps it.
+const viewToggle = (h: H, mode: "grid" | "list") =>
+  segmented(h, {
+    key: "view",
+    label: t.view,
+    value: mode,
+    iconsOnly: true,
+    options: [{ value: "grid", label: t.grid, icon: "grid" }, { value: "list", label: t.list, icon: "list" }],
+    onPick: (picked) => picked === null ? undefined : LibraryMessage.ClickedView({ mode: picked })
+  })
 
 const typeFilters = (h: H, q: string) => {
   const current = parseSearch(q).types

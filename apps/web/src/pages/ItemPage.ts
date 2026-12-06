@@ -3,12 +3,13 @@ import { Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard } from "effect/ui/html"
-import { icon } from "../components/Icons.ts"
-import { fileUrl, itemRow, itemTitle } from "../components/ItemViews.ts"
+import { appBar } from "../components/AppBar.ts"
+import { icon, type IconName } from "../components/Icons.ts"
+import { fileUrl, itemRow, itemTitle, siteOf } from "../components/ItemViews.ts"
 import { segmented } from "../components/Controls.ts"
 import { FolderPicker } from "../components/Folders.ts"
 import { markdownView } from "../components/MarkdownView.ts"
-import { exactTime } from "../components/Time.ts"
+import { exactTime, timeView } from "../components/Time.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
@@ -109,15 +110,21 @@ export const ItemPage = Html.component({
   head: ($) => [Head.title(AsyncResult.isSuccess($.queries.item) ? itemTitle($.queries.item.value) : t.loading)],
   view: (h, model) => {
     const related = AsyncResult.isSuccess(h.queries.related) ? h.queries.related.value : []
-    return h.article.class("item-page").children(
+    const back = [{ href: AppRoute.Library.href(), label: strings.library.everything }]
+    return h.article.class("screen").children(
       AsyncResult.match(h.queries.item, {
-        onInitial: () => h.p.class("muted", "pad").attr("aria-busy", "true").children(strings.loading),
-        onFailure: (failure) =>
-          h.div.class("pad").children(
-            h.h1(Option.exists(AsyncResult.error(failure), (error) => error.notFound) ? t.notFound : strings.errors.generic),
-            h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back)
-          ),
-        onSuccess: ({ value }) => itemView(h, value, model, related, h.props.edit)
+        onInitial: () => [
+          appBar(h, { title: t.loading, heading: false, crumbs: back }),
+          h.p.class("muted", "pad").attr("aria-busy", "true").children(strings.loading)
+        ],
+        onFailure: (failure) => [
+          appBar(h, { title: Option.exists(AsyncResult.error(failure), (error) => error.notFound) ? t.notFound : strings.errors.generic, crumbs: back }),
+          h.div.class("pad").children(h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back))
+        ],
+        onSuccess: ({ value }) => [
+          appBar(h, { title: itemTitle(value), heading: false, crumbs: back, actions: [actions(h, value)] }),
+          itemView(h, value, model, related, h.props.edit)
+        ]
       })
     )
   }
@@ -134,53 +141,93 @@ type H = Html.H<ItemMessage>
 
 const itemView = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<Item>, editing: boolean) => {
   const minutes = item.type === "link" ? readingMinutes(item.wordCount) : null
-  return h.div.class("item-layout").children(
-    h.nav.class("item-nav").children(
-      h.a.class("button", "quiet", "small").attr("href", AppRoute.Library.href()).children(icon(h, "arrowLeft"), strings.library.everything)
-    ),
-    h.header.class("item-header").children(
-      model.title === null
-        ? h.div.class("title-row").children(
-          h.h1.class("item-title").children(itemTitle(item)),
-          h.button.class("icon-button").attrs({ type: "button", "aria-label": t.rename, title: t.rename })
-            .on("click", ItemMessage.ClickedRename()).children(icon(h, "pencil"))
-        )
-        : h.form.class("title-form").on("submit", ItemMessage.SubmittedTitle()).children(
-          h.label.class("visually-hidden").attr("for", "item-title").children(t.title),
-          h.input.class("input", "title-input").id("item-title").attrs({ autofocus: "" }).value(model.title)
-            .on("input", ({ value }) => ItemMessage.UpdatedTitle({ value }))
-            .on("keydown", HtmlKeyboard.shortcuts([{ key: "Escape", message: ItemMessage.CancelledTitle(), whileTyping: true }])),
-          h.button.class("button", "primary", "small").attr("type", "submit").children(t.save),
-          h.button.class("button", "quiet", "small").attr("type", "button").on("click", ItemMessage.CancelledTitle()).children(t.cancel)
-        ),
-      (item.state === "archived" || minutes !== null) && h.p.class("meta").children(
-        item.state === "archived" && h.span(t.archived),
-        minutes !== null && h.span(t.minutesRead(minutes))
+  return h.div.class("item-page").children(
+    h.div.class("item-main").children(
+      h.header.class("item-header").children(
+        sourceLine(h, item),
+        titleBlock(h, item, model)
       ),
-      item.state === "trashed" && item.trashedAt !== null && h.p.class("meta").children(t.inTrash(exactTime(item.trashedAt))),
-      actions(h, item)
+      item.state === "trashed" && item.trashedAt !== null && h.p.class("notice").children(t.inTrash(exactTime(item.trashedAt))),
+      item.fetchStatus === "failed" && h.p.class("notice").attr("role", "status").children(`${t.fetchFailed} ${item.fetchError ?? ""}`),
+      item.fetchStatus === "pending" && h.p.class("notice").attr("role", "status").children(t.fetching),
+      item.type === "link" && item.previewImageUrl !== null &&
+        h.img.class("item-hero").attrs({ src: item.previewImageUrl, alt: "", decoding: "async", loading: "lazy" }),
+      item.type === "image" && item.file !== null && h.figure.class("image-viewer").children(
+        h.a.attrs({ href: fileUrl(item.file.id), target: "_blank", rel: "noopener" }).children(
+          h.img.attrs({ src: fileUrl(item.file.id), alt: item.title, decoding: "async" })
+        )
+      ),
+      item.type === "pdf" && item.file !== null && h.section.class("pdf-viewer").attr("aria-label", t.pdfViewer).children(
+        h.iframe.attrs({ src: fileUrl(item.file.id), title: item.title, loading: "lazy" })
+      ),
+      item.summary !== null && h.section.class("summary").attr("aria-label", t.summary).children(
+        h.p.class("summary-label").children(icon(h, "sparkles"), t.summary),
+        h.p(item.summary)
+      ),
+      noteSection(h, item, model, editing),
+      item.type === "link" && item.content !== null && item.content !== "" && h.section.class("reader").attr("aria-label", t.reader).children(
+        markdownView(h, item.content)
+      ),
+      relatedSection(h, related)
     ),
-    item.fetchStatus === "failed" && h.p.class("notice").attr("role", "status").children(`${t.fetchFailed} ${item.fetchError ?? ""}`),
-    item.fetchStatus === "pending" && h.p.class("notice").attr("role", "status").children(t.fetching),
-    item.type === "image" && item.file !== null && h.figure.class("image-viewer").children(
-      h.a.attrs({ href: fileUrl(item.file.id), target: "_blank", rel: "noopener" }).children(
-        h.img.attrs({ src: fileUrl(item.file.id), alt: item.title, decoding: "async" })
-      )
-    ),
-    item.type === "pdf" && item.file !== null && h.section.class("pdf-viewer").attr("aria-label", t.pdfViewer).children(
-      h.iframe.attrs({ src: fileUrl(item.file.id), title: item.title, loading: "lazy" })
-    ),
-    item.summary !== null && h.section.class("summary").attr("aria-label", t.summary).children(
-      h.p(item.summary)
-    ),
-    tagsSection(h, item, model),
-    noteSection(h, item, model, editing),
-    item.type === "link" && item.content !== null && item.content !== "" && h.section.class("reader").attr("aria-label", t.reader).children(
-      markdownView(h, item.content)
-    ),
-    relatedSection(h, related)
+    details(h, item, model, minutes)
   )
 }
+
+/** Where it came from: the site with its icon for a link, else what kind of thing it is. */
+const sourceLine = (h: H, item: ItemDetail) => {
+  const site = siteOf(item)
+  return h.p.class("item-source").children(
+    item.faviconUrl !== null
+      ? h.img.class("favicon").attrs({ src: item.faviconUrl, alt: "", loading: "lazy" })
+      : icon(h, item.type === "link" ? "link" : item.type === "note" ? "pencil" : item.type === "pdf" ? "file" : "image"),
+    item.url !== null && site !== null
+      ? h.a.attrs({ href: item.url, target: "_blank", rel: "noopener noreferrer" }).children(site)
+      : h.span(t.types[item.type])
+  )
+}
+
+const titleBlock = (h: H, item: ItemDetail, model: Model) =>
+  model.title === null
+    ? h.div.class("title-row").children(
+      h.h1.class("item-title").children(itemTitle(item)),
+      h.button.class("icon-button", "small", "title-edit").attrs({ type: "button", "aria-label": t.rename, title: t.rename })
+        .on("click", ItemMessage.ClickedRename()).children(icon(h, "pencil"))
+    )
+    : h.form.class("title-form").on("submit", ItemMessage.SubmittedTitle()).children(
+      h.label.class("visually-hidden").attr("for", "item-title").children(t.title),
+      h.input.class("input", "title-input").id("item-title").attrs({ autofocus: "" }).value(model.title)
+        .on("input", ({ value }) => ItemMessage.UpdatedTitle({ value }))
+        .on("keydown", HtmlKeyboard.shortcuts([{ key: "Escape", message: ItemMessage.CancelledTitle(), whileTyping: true }])),
+      h.div.class("row-actions").children(
+        h.button.class("button", "quiet", "small").attr("type", "button").on("click", ItemMessage.CancelledTitle()).children(t.cancel),
+        h.button.class("button", "primary", "small").attr("type", "submit").children(t.save)
+      )
+    )
+
+/** The quiet column beside the content: where it's filed, its tags, and when it was saved. */
+const details = (h: H, item: ItemDetail, model: Model, minutes: number | null) =>
+  h.aside.class("item-details").attr("aria-label", t.details).children(
+    h.dl.children(
+      h.div.class("detail").children(
+        h.dt(t.folder),
+        h.dd(item.state === "trashed"
+          ? h.span(item.folderPath ?? t.noFolder)
+          : FolderPicker(h, {
+            key: "folder",
+            props: { value: item.folderId, label: t.folder },
+            onEmit: { Picked: ({ folderId }) => ItemMessage.ChangedFolder({ folderId }) }
+          }))
+      ),
+      h.div.class("detail").children(h.dt(strings.library.tags), h.dd(tagsSection(h, item, model))),
+      h.div.class("detail").children(
+        h.dt(t.status),
+        h.dd(item.state === "trashed" ? t.trashed : item.state === "archived" ? t.archived : item.readLaterAt !== null ? t.inReadLater : t.inbox)
+      ),
+      h.div.class("detail").children(h.dt(t.saved), h.dd(timeView(h, item.savedAt))),
+      minutes !== null && h.div.class("detail").children(h.dt(t.readingTime), h.dd(t.minutes(minutes)))
+    )
+  )
 
 /** Other items about the same thing, as library rows. Hidden when there are none. */
 const relatedSection = (h: H, items: ReadonlyArray<Item>) =>
@@ -189,29 +236,27 @@ const relatedSection = (h: H, items: ReadonlyArray<Item>) =>
     h.ul.class("item-list").children(items.map((item) => h.li.key(item.id).class("item").children(itemRow(h, item))))
   )
 
+const iconButton = (h: H, label: string, name: IconName, message: ItemMessage) =>
+  h.button.class("icon-button").attrs({ type: "button", "aria-label": label, title: label }).on("click", message).children(icon(h, name))
+
+/** The item's state changes as quiet icon buttons, then download and open as labelled ones. */
 const actions = (h: H, item: ItemDetail) =>
   h.div.class("item-actions").attrs({ role: "toolbar", "aria-label": t.actions }).children(
-    item.url !== null && h.a.class("button", "small").attrs({ href: item.url, target: "_blank", rel: "noopener noreferrer" })
-      .children(icon(h, "externalLink"), strings.library.openOriginal),
+    item.state === "active" && iconButton(
+      h,
+      item.readLaterAt === null ? strings.library.readLater : strings.library.markRead,
+      item.readLaterAt === null ? "later" : "bookCheck",
+      ItemMessage.ClickedReadLater({ readLater: item.readLaterAt === null })
+    ),
+    item.state === "active" && iconButton(h, strings.library.archiveAction, "archive", ItemMessage.ClickedArchive({ archived: true })),
+    item.state === "archived" && iconButton(h, strings.library.unarchive, "archiveRestore", ItemMessage.ClickedArchive({ archived: false })),
+    item.state === "trashed"
+      ? iconButton(h, strings.library.restore, "restore", ItemMessage.ClickedRestore())
+      : iconButton(h, strings.library.trashAction, "trash", ItemMessage.ClickedTrash()),
     item.file !== null && h.a.class("button", "small").attrs({ href: fileUrl(item.file.id), download: item.file.name ?? "" })
       .children(icon(h, "download"), t.download),
-    item.state !== "trashed" && FolderPicker(h, {
-      key: "folder",
-      props: { value: item.folderId, label: t.folder },
-      onEmit: { Picked: ({ folderId }) => ItemMessage.ChangedFolder({ folderId }) }
-    }),
-    item.state === "active" && h.button.class("button", "small").attr("type", "button")
-      .on("click", ItemMessage.ClickedReadLater({ readLater: item.readLaterAt === null }))
-      .children(icon(h, item.readLaterAt === null ? "later" : "bookCheck"), item.readLaterAt === null ? strings.library.readLater : strings.library.markRead),
-    item.state === "active" && h.button.class("button", "small").attr("type", "button")
-      .on("click", ItemMessage.ClickedArchive({ archived: true })).children(icon(h, "archive"), strings.library.archiveAction),
-    item.state === "archived" && h.button.class("button", "small").attr("type", "button")
-      .on("click", ItemMessage.ClickedArchive({ archived: false })).children(icon(h, "archiveRestore"), strings.library.unarchive),
-    item.state === "trashed"
-      ? h.button.class("button", "small").attr("type", "button").on("click", ItemMessage.ClickedRestore())
-        .children(icon(h, "restore"), strings.library.restore)
-      : h.button.class("button", "small", "danger").attr("type", "button").on("click", ItemMessage.ClickedTrash())
-        .children(icon(h, "trash"), strings.library.trashAction)
+    item.url !== null && h.a.class("button", "small", "primary").attrs({ href: item.url, target: "_blank", rel: "noopener noreferrer" })
+      .children(icon(h, "externalLink"), strings.library.openOriginal)
   )
 
 /** Your tags and AI's in one row. AI's carry a sparkle and can be kept as yours. */
@@ -239,12 +284,12 @@ const tagsSection = (h: H, item: ItemDetail, model: Model) =>
 const noteSection = (h: H, item: ItemDetail, model: Model, editing: boolean) => {
   const text = model.note ?? item.note
   const dirty = model.note !== null && model.note !== item.note
-  return h.section.class("note-section").attr("aria-label", t.note).children(
+  return h.section.class("note-section", item.type === "note" && "is-note").attr("aria-label", t.note).children(
     h.div.class("section-head").children(
+      h.h2(t.note),
       segmented(h, {
         key: "note-tab",
         label: t.noteView,
-        className: "narrow",
         value: model.noteTab,
         options: [{ value: "write", label: t.write }, { value: "preview", label: t.preview }],
         onPick: (tab) => tab === null ? undefined : ItemMessage.ClickedNoteTab({ tab })

@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { NavigationLinks } from "effect/ui/kit"
+import { appBar } from "../components/AppBar.ts"
 import { AiSection } from "../components/AiSetup.ts"
 import { icon, type IconName } from "../components/Icons.ts"
 import { AppRoute, SettingsSection } from "../routes.ts"
@@ -46,12 +47,15 @@ export const SettingsPage = Html.component({
     const { section, isAdmin } = h.props
     const shown = pages(isAdmin)
     const current = shown.find((page) => page.section === section)
-    return h.div.class("settings-layout").children(
+    return h.div.class("screen").children(appBar(h, {
+      title: current?.label ?? strings.notFound.title,
+      titleId: "settings-title",
+      crumbs: [{ href: AppRoute.Settings.href(), label: t.title }]
+    }), h.div.class("settings-layout").children(
       NavigationLinks(h, {
         props: { orientation: "vertical" },
         view: (nav) =>
           nav.root(h.nav.class("settings-nav").attr("aria-label", t.title)).children(
-            h.p.class("settings-nav-title").children(t.title),
             nav.list(h.ul.class("nav-list")).children(
               shown.map((page) =>
                 nav.item(h.li.key(page.section ?? "general")).children(
@@ -63,10 +67,9 @@ export const SettingsPage = Html.component({
           )
       }),
       h.section.class("page").attr("aria-labelledby", "settings-title").children(
-        h.h1.id("settings-title").children(current?.label ?? strings.notFound.title),
         current === undefined ? null : sectionView(h, current.section, h.props.email)
       )
-    )
+    ))
   }
 })
 

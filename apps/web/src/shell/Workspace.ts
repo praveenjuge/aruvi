@@ -4,6 +4,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { Toaster, ToasterRelay, ToastProvider } from "effect/ui/kit"
+import { appBar } from "../components/AppBar.ts"
 import { icon } from "../components/Icons.ts"
 import { AddPage } from "../pages/AddPage.ts"
 import { filingFolder } from "../components/Folders.ts"
@@ -136,11 +137,11 @@ const WorkspaceBody = Html.component({
         h.button.class("icon-button").attrs({ type: "button", "aria-label": strings.library.commandPalette })
           .on("click", BodyMessage.PressedPalette()).children(icon(h, "command"))
       ),
+      h.div.class("app-brand").children(
+        h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), sidebarOpen && h.span(strings.appName)),
+        toggle(sidebarOpen ? strings.sidebar.hide : strings.sidebar.show)
+      ),
       h.aside.class("sidebar").id("sidebar").children(
-        h.div.class("sidebar-top").children(
-          h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), strings.appName),
-          toggle(strings.sidebar.hide)
-        ),
         Sidebar(h, {
           props: { route },
           onEmit: {
@@ -150,10 +151,7 @@ const WorkspaceBody = Html.component({
         })
       ),
       model.menuOpen && h.div.class("scrim").attr("aria-hidden", "true").on("click", BodyMessage.ClosedMenu()),
-      h.main.class("main").id("main").attr("tabindex", "-1").children(
-        !sidebarOpen && h.div.class("sidebar-show").children(toggle(strings.sidebar.show)),
-        page(h, route, h.props.user)
-      ),
+      h.main.class("main").id("main").attr("tabindex", "-1").children(page(h, route, h.props.user)),
       CommandPalette(h, {
         props: { open: model.palette.open, mode: model.palette.mode, route, targets },
         onEmit: {
@@ -205,11 +203,12 @@ const page = (h: Html.H<BodyMessage>, route: AppRoute, user: typeof UserSchema.T
   }
 }
 
-const notFound = (h: Html.H<BodyMessage>) =>
+const notFound = (h: Html.H<BodyMessage>) => [
+  appBar(h, { title: strings.notFound.title }),
   h.section.class("page").children(
-    h.h1(strings.notFound.title),
     h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back)
   )
+]
 
 const WorkspaceMessage = UiSchema.TaggedEnum({
   ClickedToastUndo: { toastId: Schema.String },

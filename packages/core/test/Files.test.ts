@@ -1,6 +1,7 @@
 import { describe, expect, it, layer } from "@effect/vitest"
 import { Effect, Stream } from "effect"
 import { HttpServerResponse } from "effect/http"
+import { Storage } from "../src/account/Storage.ts"
 import { sniffFile } from "../src/files/FileTypes.ts"
 import { Files } from "../src/files/Files.ts"
 import { InstanceSettings } from "../src/InstanceSettings.ts"
@@ -49,6 +50,24 @@ describe("files", () => {
         const stored = yield* files.read("alice", item.file!.id)
         expect(yield* Stream.mkUint8Array(stored.stream)).toEqual(pdf)
         expect((yield* Effect.flip(files.read("bob", item.file!.id)))._tag).toBe("NotFound")
+      }))
+
+    it.effect("counts a person's files and trash in their storage", () =>
+      Effect.gen(function*() {
+        const files = yield* Files
+        const library = yield* Library
+        const storage = { usage: (userId: string) => Storage.use((s) => s.usage(userId)).pipe(Effect.provide(Storage.layer)) }
+        const empty = yield* storage.usage("alice")
+        expect(empty).toMatchObject({ items: { count: 0, bytes: 0 }, files: { count: 0, bytes: 0 }, trash: { count: 0, bytes: 0 }, total: 0, backend: "disk" })
+        const { item } = yield* files.save(person("alice"), { bytes: png, name: "dot.png" })
+        yield* files.save(person("bob"), { bytes: pdf, name: "bob.pdf" })
+        const saved = yield* storage.usage("alice")
+        expect(saved).toMatchObject({ items: { count: 1 }, files: { count: 1, bytes: png.byteLength }, trash: { count: 0 } })
+        expect(saved.total).toBeGreaterThanOrEqual(png.byteLength)
+        yield* library.trashItems(person("alice"), [item.id])
+        const trashed = yield* storage.usage("alice")
+        expect(trashed.trash.count).toBe(1)
+        expect(trashed.trash.bytes).toBe(trashed.items.bytes + png.byteLength)
       }))
 
     it.effect("refuses files that aren't images or PDFs", () =>

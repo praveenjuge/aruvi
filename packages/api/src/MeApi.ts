@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { AiSetupInput, MyAi } from "./domain/AiSettings.ts"
+import { StorageUsage } from "./domain/Storage.ts"
 import { UserSettingsData, UserSettingsPatch } from "./domain/UserSettings.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, NotFound } from "./Errors.ts"
@@ -21,6 +22,7 @@ export class MeApi extends HttpApiGroup.make("me")
   .add(
     HttpApiEndpoint.get("settings", "/settings", { success: UserSettingsData }),
     HttpApiEndpoint.patch("updateSettings", "/settings", { payload: UserSettingsPatch, success: UserSettingsData }),
+    HttpApiEndpoint.get("storage", "/storage", { success: StorageUsage }),
     HttpApiEndpoint.get("agents", "/agents", { success: Schema.Array(ConnectedAgent) }),
     HttpApiEndpoint.delete("disconnectAgent", "/agents/:clientId", { params: { clientId: Schema.String }, error: NotFound }),
     HttpApiEndpoint.get("ai", "/ai", { success: MyAi }),

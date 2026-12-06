@@ -1,4 +1,4 @@
-import type { Item } from "@aruvi/api/domain/Item"
+import { type Item, readingMinutes } from "@aruvi/api/domain/Item"
 import { hostOf } from "@aruvi/api/urls"
 import type { Html } from "effect/ui/html"
 import { AppRoute } from "../routes.ts"
@@ -64,6 +64,12 @@ const status = <M>(h: Html.H<M>, item: Item) =>
     ? h.span.class("status", "status-failed").attr("title", item.fetchError ?? "").children(strings.library.fetchFailed)
     : null
 
+/** About how long a page takes to read, for links with extracted text. */
+const readingTime = <M>(h: Html.H<M>, item: Item) => {
+  const minutes = item.type === "link" ? readingMinutes(item.wordCount) : null
+  return minutes === null ? null : h.span.class("reading-time").children(strings.library.minutes(minutes))
+}
+
 /** A grid card: the share image (or the site's icon), title, site and tags. */
 export const itemCard = <M>(h: Html.H<M>, item: Item) => {
   const site = siteOf(item)
@@ -94,6 +100,7 @@ export const itemCard = <M>(h: Html.H<M>, item: Item) => {
       // Where it's from, and only a status when something is happening or went wrong.
       (site !== null || item.fetchStatus === "pending" || item.fetchStatus === "failed") && h.p.class("meta").children(
         site !== null && [favicon(h, item), h.span.class("site").children(site)],
+        readingTime(h, item),
         status(h, item)
       ),
       tagList(h, item, 3)
@@ -113,6 +120,7 @@ export const itemRow = <M>(h: Html.H<M>, item: Item) => {
       ),
       h.p.class("meta").children(
         site !== null && h.span.class("site").children(site),
+        readingTime(h, item),
         text !== "" && h.span.class("row-summary").children(text),
         status(h, item)
       )

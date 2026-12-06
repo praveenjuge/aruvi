@@ -152,6 +152,7 @@ const page = (h: Html.H<BodyMessage>, route: AppRoute, user: typeof UserSchema.T
   switch (route._tag) {
     case "Library":
     case "Folder":
+    case "Later":
     case "Archive":
     case "Trash":
     case "SignIn":

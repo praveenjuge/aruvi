@@ -204,6 +204,9 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
 
       const related = yield* library.related("alice", main)
       expect(related.map((item) => item.id)).toEqual([closer, close])
+      // A shared tag doesn't bring back an item its meaning ruled out.
+      yield* library.updateItems(alice, [main, far], { addTags: ["shared"] })
+      expect((yield* library.related("alice", far)).map((item) => item.id)).toEqual([])
       expect((yield* Effect.flip(library.related("bob", main)))._tag).toBe("NotFound")
     }))
 

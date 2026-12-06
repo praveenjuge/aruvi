@@ -8,7 +8,8 @@ const maxDistance = 0.6
 
 /**
  * Active items about the same thing as this one, closest first. Compares
- * embeddings when the item has them, else counts shared tags.
+ * embeddings when the item has them, and counts shared tags only when it has
+ * none, so tags never bring back an item its meaning ruled out.
  */
 export const relatedItems = Effect.fnUntraced(function*(userId: string, itemId: string, limit: number) {
   const sql = yield* SqlClient.SqlClient
@@ -16,8 +17,7 @@ export const relatedItems = Effect.fnUntraced(function*(userId: string, itemId: 
   const own = yield* itemVector(userId, itemId)
   if (own !== undefined) {
     const near = yield* nearestItems({ userId, model: own.model, vector: own.vector, conditions: others, limit })
-    const ids = near.filter((hit) => hit.distance <= maxDistance).map((hit) => hit.id)
-    if (ids.length > 0) return yield* selectItems(userId, ids)
+    return yield* selectItems(userId, near.filter((hit) => hit.distance <= maxDistance).map((hit) => hit.id))
   }
   const rows = yield* sql<{ id: string }>`
     SELECT i.id FROM item_tags mine

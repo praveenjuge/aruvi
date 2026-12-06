@@ -1,4 +1,4 @@
-import type { ActivityEntry, Folder, Item, ItemDetail, TagSummary } from "@aruvi/api/domain/Item"
+import { type ActivityEntry, type Folder, type Item, type ItemDetail, readingMinutes, type TagSummary } from "@aruvi/api/domain/Item"
 import { hostOf } from "@aruvi/api/urls"
 import { DateTime } from "effect"
 
@@ -26,7 +26,9 @@ export const itemDetail = (item: ItemDetail) => {
     item.type,
     `saved ${day(item.savedAt)}`,
     item.folderPath === null ? undefined : `in ${item.folderPath}`,
-    item.state === "active" ? undefined : item.state
+    item.state === "active" ? undefined : item.state,
+    item.readLaterAt === null ? undefined : "read later",
+    readingMinutes(item.wordCount) === null ? undefined : `${readingMinutes(item.wordCount)} min read`
   ].filter((fact) => fact !== undefined)
   const lines = [item.title || "Untitled"]
   if (item.url !== null) lines.push(item.url)

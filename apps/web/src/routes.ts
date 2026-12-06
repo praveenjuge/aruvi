@@ -6,6 +6,7 @@ const search = { q: Schema.optional(Schema.String) }
 export const AppRoute = Route.union({
   Library: Route.make("/", { search }),
   Folder: Route.make("/folders/:id", { params: { id: Schema.String }, search }),
+  Later: Route.make("/later", { search }),
   Archive: Route.make("/archive", { search }),
   Trash: Route.make("/trash", { search }),
   Item: Route.make("/items/:id", { params: { id: Schema.String }, search: { edit: Schema.optional(Schema.Literal("note")) } }),

@@ -11,6 +11,11 @@ export interface SearchInput {
   readonly folderId?: string | null | undefined
   /** The folders each `folder:` filter names. Items in them or their subfolders match. */
   readonly folderRoots?: ReadonlyArray<ReadonlyArray<string>> | undefined
+  /**
+   * A smart folder's saved search. Its words and filters hold as well as the
+   * query's, so a query narrows it and never widens it.
+   */
+  readonly scope?: string | undefined
   /** Which items to look at when the query has no `is:` filter. Defaults to active. */
   readonly state?: "active" | "archived" | "trashed" | undefined
   readonly offset?: number | undefined
@@ -36,6 +41,10 @@ export const toFtsQuery = (words: ReadonlyArray<string>) =>
     .filter((term): term is string => term !== undefined)
     .join(" ")
 
+/** The words to match: a smart folder's and the query's, all of them. */
+export const searchWords = (filters: SearchFilters, input: SearchInput) =>
+  input.scope === undefined ? filters.words : [...parseSearch(input.scope).words, ...filters.words]
+
 /** SQL conditions for every filter except the words. */
 export const filterConditions = (
   sql: SqlClient.SqlClient,
@@ -43,17 +52,13 @@ export const filterConditions = (
   filters: SearchFilters,
   input: SearchInput
 ): Array<Statement.Fragment> => {
+  const scope = input.scope === undefined ? undefined : parseSearch(input.scope)
   const conditions: Array<Statement.Fragment> = [sql`i.user_id = ${userId}`]
-  conditions.push(sql`i.state = ${filters.state ?? input.state ?? "active"}`)
+  conditions.push(sql`i.state = ${filters.state ?? scope?.state ?? input.state ?? "active"}`)
+  // A query that asks for another state than its smart folder's matches nothing.
+  if (scope?.state !== undefined && filters.state !== undefined && scope.state !== filters.state) conditions.push(sql`0`)
   if (input.folderId !== undefined) {
     conditions.push(input.folderId === null ? sql`i.folder_id IS NULL` : sql`i.folder_id = ${input.folderId}`)
-  }
-  if (filters.types.length > 0) conditions.push(sql.in("i.type", filters.types))
-  for (const tag of filters.tags) {
-    conditions.push(sql`EXISTS (
-      SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id
-      WHERE it.item_id = i.id AND t.name = ${tag}
-    )`)
   }
   for (const roots of input.folderRoots ?? []) {
     conditions.push(roots.length === 0 ? sql`0` : sql`i.folder_id IN (
@@ -61,6 +66,20 @@ export const filterConditions = (
         SELECT id FROM folders WHERE user_id = ${userId} AND ${sql.in("id", roots)}
         UNION ALL SELECT f.id FROM folders f JOIN tree ON f.parent_id = tree.id
       ) SELECT id FROM tree
+    )`)
+  }
+  for (const set of scope === undefined ? [filters] : [scope, filters]) conditions.push(...itemFilters(sql, set))
+  return conditions
+}
+
+/** Type, tag, site and date conditions for one set of filters. */
+const itemFilters = (sql: SqlClient.SqlClient, filters: SearchFilters): Array<Statement.Fragment> => {
+  const conditions: Array<Statement.Fragment> = []
+  if (filters.types.length > 0) conditions.push(sql.in("i.type", filters.types))
+  for (const tag of filters.tags) {
+    conditions.push(sql`EXISTS (
+      SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id
+      WHERE it.item_id = i.id AND t.name = ${tag}
     )`)
   }
   if (filters.sites.length > 0) {
@@ -79,7 +98,7 @@ export const keywordHits = Effect.fnUntraced(function*(
   limit: number
 ) {
   const sql = yield* SqlClient.SqlClient
-  const fts = toFtsQuery(filters.words)
+  const fts = toFtsQuery(searchWords(filters, input))
   if (fts === "") return [] as Array<KeywordHit>
   const rows = yield* sql<{ id: string }>`
     SELECT i.id FROM items_fts JOIN items i ON i.seq = items_fts.rowid
@@ -139,7 +158,7 @@ export const searchItems = Effect.fnUntraced(function*(userId: string, input: Se
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200)
   const offset = Math.max(input.offset ?? 0, 0)
   const conditions = sql.and(filterConditions(sql, userId, filters, input))
-  const fts = toFtsQuery(filters.words)
+  const fts = toFtsQuery(searchWords(filters, input))
 
   if (fts !== "" && semantic !== undefined) {
     const ids = yield* hybridIds(userId, filters, input, semantic)
@@ -191,7 +210,7 @@ export const countItems = Effect.fnUntraced(function*(userId: string, input: Sea
   const sql = yield* SqlClient.SqlClient
   const filters = parseSearch(input.query)
   const conditions = sql.and(filterConditions(sql, userId, filters, input))
-  const fts = toFtsQuery(filters.words)
+  const fts = toFtsQuery(searchWords(filters, input))
   const [row] = fts === ""
     ? yield* sql<{ n: number }>`SELECT COUNT(*) AS n FROM items i WHERE ${conditions}`
     : yield* sql<{ n: number }>`

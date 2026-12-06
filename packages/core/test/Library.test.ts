@@ -135,6 +135,9 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       const edited = yield* library.updateFolder(alice, made.folder.id, { query: "tag:design is:archived" })
       expect(edited.change.summary).toBe("Changed the search in the smart folder “Design reads” to “tag:design is:archived”")
       expect((yield* library.search("alice", { query: "", folderId: made.folder.id })).items.map((item) => item.id)).toEqual([a.id])
+      // More filters narrow it and never widen it.
+      expect((yield* library.search("alice", { query: "type:note", folderId: made.folder.id })).total).toBe(0)
+      expect((yield* library.search("alice", { query: "is:active", folderId: made.folder.id })).total).toBe(0)
       yield* library.undo(alice, edited.change.activityId!)
       expect((yield* library.listFolders("alice")).find((f) => f.id === made.folder.id)?.query).toBe("tag:design folder:work")
     }))
@@ -146,6 +149,7 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect((yield* Effect.flip(library.saveNote(alice, { note: "x", folderId: smart.id })))._tag).toBe("BadRequest")
       expect((yield* Effect.flip(library.createFolder(alice, { name: "Inside", parentId: smart.id })))._tag).toBe("BadRequest")
       expect((yield* Effect.flip(library.createFolder(alice, { name: "Empty", query: "   " })))._tag).toBe("BadRequest")
+      expect((yield* Effect.flip(library.createFolder(alice, { name: "unread/Inside" })))._tag).toBe("BadRequest")
       const plain = (yield* library.createFolder(alice, { name: "Plain" })).folder
       expect((yield* Effect.flip(library.updateFolder(alice, plain.id, { query: "tag:x" })))._tag).toBe("BadRequest")
       const removed = yield* library.deleteFolder(alice, smart.id)

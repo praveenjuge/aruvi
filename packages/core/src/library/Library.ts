@@ -447,13 +447,13 @@ export class Library extends Context.Service<Library, {
     /** A smart folder runs its own search, and any words or filters given narrow it. */
     const search = Effect.fn("Library.search")(function*(userId: string, input: SearchInput) {
       const folder = yield* findFolder(userId, input.folderId)
-      const smart = folder?.query ?? null
-      const query = smart === null ? input.query : `${smart} ${input.query}`.trim()
-      const folderId = smart === null ? folder === undefined ? undefined : folder?.id ?? null : undefined
-      const filters = parseSearch(query).folders
-      const folderRoots = filters.length === 0 ? undefined : smartSearch(yield* folderRows(userId), query).folderRoots
-      const semantic = yield* embedQuery(userId, query)
-      return yield* searchItems(userId, { ...input, query, folderId, folderRoots }, semantic).pipe(Effect.orDie)
+      const smart = folder?.query ?? undefined
+      const both = smart === undefined ? input.query : `${smart} ${input.query}`.trim()
+      const folderId = smart === undefined ? folder === undefined ? undefined : folder?.id ?? null : undefined
+      // Each `folder:` filter, the smart folder's or the query's, has to hold.
+      const folderRoots = parseSearch(both).folders.length === 0 ? undefined : smartSearch(yield* folderRows(userId), both).folderRoots
+      const semantic = yield* embedQuery(userId, both)
+      return yield* searchItems(userId, { ...input, scope: smart, folderId, folderRoots }, semantic).pipe(Effect.orDie)
     })
 
     const itemsChanged = (userId: string, ids: ReadonlyArray<string>) =>

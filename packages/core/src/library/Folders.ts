@@ -139,6 +139,12 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
     let parentId = (yield* resolveFolder(caller.userId, input.parentId)) ?? null
     const missing: Array<string> = []
     for (const name of names) {
+      const smart = missing.length > 0
+        ? undefined
+        : folders.find((folder) => folder.parentId === parentId && folder.query !== null && folder.name.toLowerCase() === name.toLowerCase())
+      if (smart !== undefined) {
+        return yield* new BadRequest({ message: `${quote(smart.name)} is a smart folder. It shows whatever matches its search, so nothing goes in it.` })
+      }
       const existing = missing.length > 0
         ? undefined
         : folders.find((folder) => folder.parentId === parentId && folder.query === null && folder.name.toLowerCase() === name.toLowerCase())

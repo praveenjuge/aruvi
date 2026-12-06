@@ -2,6 +2,7 @@ import type { Html } from "effect/ui/html"
 import Archive from "vadivam/icons/archive"
 import ArchiveRestore from "vadivam/icons/archive-arrow-up"
 import ArrowLeft from "vadivam/icons/arrow-left"
+import ArrowRight from "vadivam/icons/arrow-right"
 import BookCheck from "vadivam/icons/book-check"
 import BookOpen from "vadivam/icons/book-open"
 import Bot from "vadivam/icons/bot"
@@ -11,6 +12,7 @@ import ChevronRight from "vadivam/icons/chevron-right"
 import CircleUser from "vadivam/icons/circle-user"
 import Clock from "vadivam/icons/clock"
 import Command from "vadivam/icons/command"
+import Copy from "vadivam/icons/copy"
 import CornerDownLeft from "vadivam/icons/corner-down-left"
 import Database from "vadivam/icons/database"
 import Download from "vadivam/icons/download"
@@ -66,6 +68,7 @@ const icons = {
   archive: Archive,
   archiveRestore: ArchiveRestore,
   arrowLeft: ArrowLeft,
+  arrowRight: ArrowRight,
   bookCheck: BookCheck,
   later: BookOpen,
   bot: Bot,
@@ -75,6 +78,7 @@ const icons = {
   user: CircleUser,
   clock: Clock,
   command: Command,
+  copy: Copy,
   enter: CornerDownLeft,
   database: Database,
   download: Download,

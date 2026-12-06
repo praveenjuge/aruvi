@@ -271,3 +271,17 @@ export class UpdateSettings extends Command.Service<UpdateSettings>()("aruvi/Upd
       )
   }))
 }
+
+/** Copies text to the clipboard and says so in a toast. */
+export class CopyText extends Command.Service<CopyText>()("aruvi/CopyText", {
+  args: { text: Schema.String, done: Schema.String }
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const changes = yield* ChangeLog
+    return ({ text, done }) =>
+      Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
+        Effect.andThen(changes.notify(done)),
+        Effect.catch(() => changes.notify(strings.errors.copy, "error"))
+      )
+  }))
+}

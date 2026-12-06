@@ -83,6 +83,11 @@ export const strings = {
     restore: "Restore",
     deleteForever: "Delete forever",
     openOriginal: "Open original",
+    open: "Open",
+    copyLink: "Copy link",
+    linkCopied: "Link copied",
+    moveToFolder: "Move to folder…",
+    addTags: "Add tags…",
     menu: "Menu",
     closeMenu: "Close menu",
     commandPalette: "Commands"
@@ -402,7 +407,8 @@ export const strings = {
     empty: "There was nothing to save."
   },
   errors: {
-    generic: "Something went wrong. Please try again."
+    generic: "Something went wrong. Please try again.",
+    copy: "Couldn't copy that. Please try again."
   },
   changes: {
     nothingToUndo: "Nothing to undo.",

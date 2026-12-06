@@ -17,6 +17,15 @@ const focusLibrary = (browser: Browser) => browser.locator("main").click({ posit
 
 const titles = (browser: Browser) => browser.locator(".item h3")
 
+/** Right-clicks an item's title. The runner has no right button, so this sends the event a right click does. */
+const rightClick = (browser: Browser, title: string) =>
+  browser.evaluate((title) => {
+    const heading = [...document.querySelectorAll(".item h3")].find((h) => h.textContent === title)
+    if (heading === undefined) return false
+    const box = heading.getBoundingClientRect()
+    return heading.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: box.x + 4, clientY: box.y + 4 }))
+  }, title)
+
 describe("the library", () => {
   signedIn("a note is saved from the palette, edited, tagged, searched and found", web, async ({ app, screen, browser }) => {
     await app.open("/")
@@ -157,6 +166,25 @@ describe("the library", () => {
     await screen.getByRole("dialog").getByRole("textbox").fill("Groceries")
     await screen.getByRole("dialog").getByRole("textbox").press("Enter")
     await expect(titles(browser)).toHaveText(["Groceries"])
+  })
+
+  test("a right click opens an item's actions, or the selection's", web, async ({ app, screen, browser, me }) => {
+    for (const note of ["Keep", "Shelve", "Stash"]) await me.json("/api/v1/items/notes", { method: "POST", body: { note } })
+    await app.open("/")
+    await expect(titles(browser)).toHaveText(["Stash", "Shelve", "Keep"])
+
+    await rightClick(browser, "Keep")
+    await expect(screen.getByRole("menuitem", { name: "Open" })).toBeVisible()
+    await screen.getByRole("menuitem", { name: "Archive" }).click()
+    await expect(titles(browser)).toHaveText(["Stash", "Shelve"])
+
+    await screen.getByRole("button", { name: "Select Stash" }).click()
+    await screen.getByRole("button", { name: "Select Shelve" }).click()
+    await rightClick(browser, "Shelve")
+    // A selection's menu has no Open; its actions go to every selected item.
+    await expect(screen.getByRole("menuitem", { name: "Open" })).toHaveCount(0)
+    await screen.getByRole("menuitem", { name: "Trash" }).click()
+    await expect(titles(browser)).toHaveCount(0)
   })
 
   test("trash with #, undo with ⌘Z, then restore and delete from the trash", web, async ({ app, screen, browser, me }) => {

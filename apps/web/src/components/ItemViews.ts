@@ -106,7 +106,7 @@ export const itemCard = <M>(h: Html.H<M>, item: Item) => {
         ? h.p.class("card-note").children(blurb(item))
         : h.span.class("card-placeholder").children(
           item.faviconUrl === null
-            ? icon(h, typeIcon[item.type], "icon icon-large")
+            ? icon(h, typeIcon[item.type])
             : h.img.class("favicon-large").attrs({ src: item.faviconUrl, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })
         )
     ),

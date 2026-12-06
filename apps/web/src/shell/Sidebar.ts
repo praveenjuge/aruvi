@@ -224,7 +224,7 @@ const folderItems = (h: H, folders: ReadonlyArray<Folder>, route: AppRoute, mode
     const current = folder.id === currentId
     const row = anchor(AppRoute.Folder.href({ params: { id: folder.id } }), folder.query === null ? "folder" : "folderSearch", folder.name, current)
     return h.li.key(folder.id).class("folder").style({ "--depth": String(depth) }).children(
-      h.div.class("folder-row").children(row, folderMenu(h, folder, current, model.menuFor === folder.id, model.tip === folder.id))
+      folderMenu(h, folder, row, current, model.menuFor === folder.id, model.tip === folder.id)
     )
   })
 }
@@ -242,8 +242,8 @@ const smartFolderActions = [
   { value: "delete", label: s.deleteFolder, icon: "trash" }
 ] as const
 
-/** Rename, add a subfolder or edit the search, or delete, from the folder's ⋯ button. */
-const folderMenu = (h: H, folder: Folder, current: boolean, open: boolean, tip: boolean) => {
+/** Rename, add a subfolder or edit the search, or delete, from the folder's ⋯ button or a right click on its row. */
+const folderMenu = (h: H, folder: Folder, row: View.Content<SidebarMessage>, current: boolean, open: boolean, tip: boolean) => {
   const actions = folder.query === null ? folderActions : smartFolderActions
   return Menu(h, {
     key: folder.id,
@@ -258,7 +258,9 @@ const folderMenu = (h: H, folder: Folder, current: boolean, open: boolean, tip: 
       Settled: () => undefined
     },
     view: (menu) =>
-      h.div.class("dialog-root").children(
+      // The row's link keeps Tab; Shift+F10 on it still reaches the row.
+      menu.contextTrigger(h.div.class("folder-row").attr("tabindex", "-1")).children(
+        row,
         Tooltip(h, {
           key: `tip-${folder.id}`,
           props: { ...tooltipProps, open: tip && !open, side: "right" },

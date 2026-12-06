@@ -2,9 +2,9 @@ import type { Folder, Item } from "@aruvi/api/domain/Item"
 import { parseSearch, removeFilter, setFilter } from "@aruvi/api/domain/SearchQuery"
 import { Effect, Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, Router, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, UiSchema, type View } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
-import { Button, Input, Toggle, Toolbar, VirtualList } from "effect/ui/kit"
+import { Button, ContextMenu, Input, Toggle, Toolbar, VirtualList } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
 import { emptyState } from "../components/EmptyState.ts"
 import { icon, type IconName } from "../components/Icons.ts"
@@ -15,6 +15,7 @@ import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
 import {
+  CopyText,
   CreateFolder,
   DeleteForever,
   EmptyTrash,
@@ -61,6 +62,9 @@ const LibraryMessage = UiSchema.TaggedEnum({
   PressedEscape: {},
   PressedSearch: {},
   ClickedBulk: { action: BulkAction },
+  OpenedItemMenu: { triggerId: Schema.NullOr(Schema.String) },
+  ClosedItemMenu: {},
+  PickedItemAction: { value: Schema.String },
   ClickedClearSelection: {},
   ClickedEmptyTrash: {},
   ClickedSaveSmartFolder: {},
@@ -110,7 +114,10 @@ export const LibraryPage = Html.component({
     selected: Schema.Array(Schema.String),
     focused: Schema.NullOr(Schema.String),
     anchor: Schema.NullOr(Schema.String),
-    scrollRequest: Schema.Finite
+    scrollRequest: Schema.Finite,
+    /** The right-click menu: whether it's open and the items it acts on. */
+    menuOpen: Schema.Boolean,
+    menuFor: Schema.Array(Schema.String)
   }),
   message: LibraryMessage,
   events: LibraryEvents,
@@ -129,7 +136,7 @@ export const LibraryPage = Html.component({
     settings: { query: GetSettings, args: () => ({}) }
   }
 }).make({
-  init: () => ({ selected: [], focused: null, anchor: null, scrollRequest: 0 }),
+  init: () => ({ selected: [], focused: null, anchor: null, scrollRequest: 0, menuOpen: false, menuFor: [] }),
   update: ($, message) => {
     const items: ReadonlyArray<Item> = AsyncResult.isSuccess($.queries.items) ? $.queries.items.value.items : []
     const ids = items.map((item) => item.id)
@@ -138,6 +145,30 @@ export const LibraryPage = Html.component({
     // Actions apply to the selection, or to the focused item when nothing is selected.
     const targets = $.model.selected.length > 0 ? $.model.selected : $.model.focused === null ? [] : [$.model.focused]
     const trashView = $.props.route._tag === "Trash"
+    /** Runs a bulk action on `ids`, clearing the selection when that's what it acted on. */
+    const bulk = (action: typeof BulkAction.Type, ids: ReadonlyArray<string>, onSelection: boolean) => {
+      const start = onSelection
+        ? $.evolve({ menuOpen: false, selected: [] }).emit(LibraryEvents.SelectionChanged({ ids: [] }))
+        : $.evolve({ menuOpen: false })
+      switch (action) {
+        case "readLater":
+        case "markRead":
+          return start.run(UpdateItems.make({ ids, patch: { readLater: action === "readLater" } }).pipe(Command.asNoop))
+        case "archive":
+        case "unarchive":
+          return start.run(UpdateItems.make({ ids, patch: { archived: action === "archive" } }).pipe(Command.asNoop))
+        case "trash":
+          return start.run(TrashItems.make({ ids }).pipe(Command.asNoop))
+        case "restore":
+          return start.run(RestoreItems.make({ ids }).pipe(Command.asNoop))
+        case "deleteForever":
+          return start.run(DeleteForever.make({ ids }).pipe(Command.asNoop))
+        case "move":
+        case "tag":
+          // The palette acts on the selection it's given; the selection itself stays.
+          return $.evolve({ menuOpen: false }).emit(LibraryEvents.SelectionChanged({ ids }), LibraryEvents.RequestedPalette({ mode: action }))
+      }
+    }
 
     return LibraryMessage.match(message, {
       UpdatedSearch: ({ text }) =>
@@ -204,25 +235,28 @@ export const LibraryPage = Html.component({
           : $.emit(LibraryEvents.SelectionChanged({ ids: targets }), LibraryEvents.RequestedPalette({ mode })),
       PressedEscape: () => $.model.selected.length === 0 ? $.model : select([]),
       PressedSearch: () => $.run(FocusSearch.make()),
-      ClickedBulk: ({ action }) => {
-        if (targets.length === 0) return $.model
-        switch (action) {
-          case "readLater":
-          case "markRead":
-            return select([]).run(UpdateItems.make({ ids: targets, patch: { readLater: action === "readLater" } }).pipe(Command.asNoop))
-          case "archive":
-          case "unarchive":
-            return select([]).run(UpdateItems.make({ ids: targets, patch: { archived: action === "archive" } }).pipe(Command.asNoop))
-          case "trash":
-            return select([]).run(TrashItems.make({ ids: targets }).pipe(Command.asNoop))
-          case "restore":
-            return select([]).run(RestoreItems.make({ ids: targets }).pipe(Command.asNoop))
-          case "deleteForever":
-            return select([]).run(DeleteForever.make({ ids: targets }).pipe(Command.asNoop))
-          case "move":
-          case "tag":
-            return $.emit(LibraryEvents.SelectionChanged({ ids: targets }), LibraryEvents.RequestedPalette({ mode: action }))
+      ClickedBulk: ({ action }) => targets.length === 0 ? $.model : bulk(action, targets, true),
+      // Each item is its own trigger, named by its id.
+      OpenedItemMenu: ({ triggerId }) => {
+        const id = triggerId?.startsWith(menuTriggerPrefix) ? triggerId.slice(menuTriggerPrefix.length) : null
+        if (id === null) return $.model
+        // Like a file manager: a selected item's menu acts on the whole selection.
+        const menuFor = $.model.selected.includes(id) ? $.model.selected : [id]
+        return $.evolve({ menuOpen: true, menuFor, focused: id, anchor: $.model.anchor ?? id })
+      },
+      ClosedItemMenu: () => $.evolve({ menuOpen: false }),
+      PickedItemAction: ({ value }) => {
+        const menuFor = $.model.menuFor
+        const closed = $.evolve({ menuOpen: false })
+        const [first] = menuFor
+        if (first === undefined) return closed
+        if (value === "open") return closed.run(AppNavigation.Item.push({ params: { id: first } }).pipe(Command.asNoop))
+        if (value === "copy") {
+          const url = items.find((item) => item.id === first)?.url
+          return url == null ? closed : closed.run(CopyText.make({ text: url, done: t.linkCopied }).pipe(Command.asNoop))
         }
+        const action = BulkAction.literals.find((a) => a === value)
+        return action === undefined ? closed : bulk(action, menuFor, menuFor === $.model.selected)
       },
       ClickedClearSelection: () => select([]),
       ClickedEmptyTrash: () => $.run(EmptyTrash.make().pipe(Command.asNoop)),
@@ -289,7 +323,7 @@ export const LibraryPage = Html.component({
         onSuccess: ({ value, waiting }) =>
           value.items.length === 0
             ? emptyView(h, route, q, smart !== undefined)
-            : results(h, value.items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}`)
+            : itemMenu(h, route, value.items, model, (area) => results(h, value.items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}`, area))
       }),
       // After the list, so it sticks to the bottom of the screen while you scroll.
       model.selected.length > 0 && bulkBar(h, route, model.selected.length)
@@ -309,7 +343,8 @@ export const LibraryPage = Html.component({
       EmptyTrash.layer,
       UpdateSettings.layer,
       FocusItem.layer,
-      FocusSearch.layer
+      FocusSearch.layer,
+      CopyText.layer
     ).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer))
   )
 )
@@ -479,12 +514,14 @@ const results = (
   h: H,
   items: ReadonlyArray<Item>,
   hasMore: boolean,
-  model: { readonly selected: ReadonlyArray<string>; readonly focused: string | null; readonly scrollRequest: number },
+  model: MenuModel & { readonly selected: ReadonlyArray<string>; readonly focused: string | null; readonly scrollRequest: number },
   mode: "grid" | "list",
   waiting: boolean,
-  dataset: string
+  dataset: string,
+  menuArea: MenuArea
 ) => {
   const selected = new Set(model.selected)
+  const inMenu = new Set(model.menuOpen ? model.menuFor : [])
   const focusedIndex = model.focused === null ? -1 : items.findIndex((item) => item.id === model.focused)
   return VirtualList(h, {
     props: {
@@ -504,7 +541,7 @@ const results = (
           const item = items[index]!
           const isSelected = selected.has(item.id)
           return list.item({
-            element: h.li.key(item.id).class("item", isSelected ? "selected" : "").attrs({
+            element: h.li.key(item.id).class("item", isSelected ? "selected" : "", inMenu.has(item.id) && "menu-open").attrs({
               "data-item-id": item.id,
               tabindex: item.id === model.focused || (model.focused === null && index === 0) ? "0" : "-1",
               "data-focused": `${item.id === model.focused}`
@@ -513,15 +550,82 @@ const results = (
               .on("click", ({ shift, meta, ctrl }) =>
                 shift || meta || ctrl ? LibraryMessage.ClickedItem({ id: item.id, shift, toggle: meta || ctrl }) : undefined, { preventDefault: true }),
             index
-          }).children(
+          }).children(menuArea(item.id, [
             Toggle(h, {
               element: h.button.class("select-box").attrs({ "aria-label": `${t.selectItem} ${item.title || item.url || t.untitled}`, tabindex: "-1" }),
               props: { pressed: isSelected },
               onToggle: () => LibraryMessage.ToggledItem({ id: item.id })
             }).children(icon(h, isSelected ? "squareCheck" : "square")),
             mode === "grid" ? itemCard(h, item) : itemRow(h, item)
-          )
+          ]))
         })
+      )
+  })
+}
+
+/** Wraps an item's content in the area a right click on it opens the menu from. */
+type MenuArea = (id: string, children: ReadonlyArray<View.Content<LibraryMessage>>) => View.Content<LibraryMessage>
+const menuTriggerPrefix = "item-menu-"
+
+type MenuModel = { readonly menuOpen: boolean; readonly menuFor: ReadonlyArray<string> }
+type MenuAction = { readonly value: string; readonly label: string; readonly icon: IconName; readonly danger?: boolean; readonly href?: string }
+
+/** What the right-click menu offers, in groups split by a line. One item gets open and its link too. */
+const menuGroups = (route: LibraryRoute, items: ReadonlyArray<Item>, ids: ReadonlyArray<string>): ReadonlyArray<ReadonlyArray<MenuAction>> => {
+  const one = ids.length === 1 ? items.find((item) => item.id === ids[0]) : undefined
+  const open: Array<MenuAction> = one === undefined ? [] : [
+    { value: "open", label: t.open, icon: "arrowRight" },
+    ...(one.url === null ? [] : [
+      { value: "original", label: t.openOriginal, icon: "externalLink", href: one.url },
+      { value: "copy", label: t.copyLink, icon: "copy" }
+    ] satisfies Array<MenuAction>)
+  ]
+  if (route._tag === "Trash") {
+    return [open, [{ value: "restore", label: t.restore, icon: "restore" }, { value: "deleteForever", label: t.deleteForever, icon: "trash", danger: true }]]
+  }
+  const later = one !== undefined ? one.readLaterAt !== null : route._tag === "Later"
+  const archived = one !== undefined ? one.state === "archived" : route._tag === "Archive"
+  return [
+    open,
+    [
+      later ? { value: "markRead", label: t.markRead, icon: "bookCheck" } : { value: "readLater", label: t.readLater, icon: "later" },
+      { value: "move", label: t.moveToFolder, icon: "folder" },
+      { value: "tag", label: t.addTags, icon: "tag" },
+      archived ? { value: "unarchive", label: t.unarchive, icon: "archiveRestore" } : { value: "archive", label: t.archiveAction, icon: "archive" }
+    ],
+    [{ value: "trash", label: t.trashAction, icon: "trash", danger: true }]
+  ]
+}
+
+/** A right click on an item opens what you can do with it, or with the selection it's in. */
+const itemMenu = (h: H, route: LibraryRoute, items: ReadonlyArray<Item>, model: MenuModel, content: (area: MenuArea) => View.Content<LibraryMessage>) => {
+  const groups = menuGroups(route, items, model.menuFor).filter((group) => group.length > 0)
+  return ContextMenu(h, {
+    key: "item-menu",
+    props: { open: model.menuOpen, items: groups.flat().map(({ value, label }) => ({ value, label })) },
+    onEmit: {
+      RequestedOpen: ({ triggerId }) => LibraryMessage.OpenedItemMenu({ triggerId }),
+      RequestedClose: () => LibraryMessage.ClosedItemMenu(),
+      Picked: ({ value }) => LibraryMessage.PickedItemAction({ value }),
+      Highlighted: () => undefined,
+      Settled: () => undefined
+    },
+    view: (menu) =>
+      h.div.class("item-menu").children(
+        content((id, children) => menu.trigger(h.div.class("item-area").id(`${menuTriggerPrefix}${id}`).attr("tabindex", "-1")).children(...children)),
+        menu.positioner(h.div.class("menu-positioner")).children(
+          menu.popup(h.div.class("menu")).children(
+            groups.flatMap((group, index) => [
+              index > 0 ? menu.separator(h.div.class("menu-sep")) : null,
+              ...group.map(({ value, label, icon: name, danger, href }) =>
+                href === undefined
+                  ? menu.item({ element: h.div.class("menu-item", danger === true && "danger"), value }).children(icon(h, name), label)
+                  : menu.linkItem({ element: h.a.class("menu-item").attrs({ href, target: "_blank", rel: "noopener noreferrer" }), value })
+                    .children(icon(h, name), label)
+              )
+            ])
+          )
+        )
       )
   })
 }

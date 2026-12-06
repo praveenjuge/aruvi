@@ -35,7 +35,6 @@ try {
   const context = await browser.newContext({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: 2 })
   const page = await context.newPage()
   await page.goto(`${origin}/signup`)
-  await page.getByLabel("Name").fill("Praveen")
   await page.getByLabel("Email").fill("me@example.com")
   await page.getByLabel("Password").fill("a-long-password-here")
   await page.getByRole("button", { name: "Create account" }).click()

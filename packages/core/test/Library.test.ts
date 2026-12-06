@@ -33,6 +33,7 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       const { item } = yield* library.saveLink(alice, { url: "https://www.youtube.com/watch?v=abc123&t=10" })
       expect((yield* library.findLink("alice", "http://youtu.be/abc123?t=10&si=share"))?.id).toBe(item.id)
       expect((yield* library.findLink("alice", "m.youtube.com/watch?t=10&v=abc123&utm_medium=x"))?.id).toBe(item.id)
+      expect((yield* library.findLink("alice", "https://www.youtu.be/abc123?t=10"))?.id).toBe(item.id)
       expect(yield* library.findLink("alice", "https://youtube.com/watch?v=other")).toBeNull()
       expect(yield* library.findLink("bob", "https://youtube.com/watch?v=abc123&t=10")).toBeNull()
       expect((yield* Effect.flip(library.findLink("alice", "not a link")))._tag).toBe("BadRequest")

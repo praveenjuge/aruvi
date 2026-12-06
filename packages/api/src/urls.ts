@@ -69,7 +69,7 @@ export const normalizeUrl = (input: string): NormalizedUrl | undefined => {
   const host = siteKey(url.hostname)
   let path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : ""
   const params = new URLSearchParams(url.searchParams)
-  if (url.hostname.toLowerCase() === "youtu.be" && /^\/[\w-]+$/.test(path)) {
+  if (/^(www\.)?(m\.|mobile\.)?youtu\.be$/i.test(url.hostname) && /^\/[\w-]+$/.test(path)) {
     params.set("v", path.slice(1))
     path = "/watch"
   }

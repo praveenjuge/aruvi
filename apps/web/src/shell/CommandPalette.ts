@@ -119,6 +119,8 @@ export const CommandPalette = Html.component({
                 ? AppNavigation.Archive.push({ search: {} })
                 : arg === "trash"
                 ? AppNavigation.Trash.push({ search: {} })
+                : arg === "add"
+                ? AppNavigation.Add.push()
                 : arg === "activity"
                 ? AppNavigation.Activity.push()
                 : arg === "settings"
@@ -287,6 +289,7 @@ const optionsFor = (
     { value: "trash:", label: t.trash(targets.length), group: t.groups.selection }
   ]
   const places: Array<Option> = [
+    { value: "go:add", label: t.goTo(strings.library.add), group: t.groups.go },
     { value: "go:all", label: t.goTo(strings.library.everything), group: t.groups.go },
     { value: "go:later", label: t.goTo(strings.library.later), group: t.groups.go },
     { value: "go:archive", label: t.goTo(strings.library.archive), group: t.groups.go },

@@ -5,6 +5,7 @@ import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { Toaster, ToasterRelay, ToastProvider } from "effect/ui/kit"
 import { icon } from "../components/Icons.ts"
 import { ActivityPage } from "../pages/ActivityPage.ts"
+import { AddPage } from "../pages/AddPage.ts"
 import { AdminPage } from "../pages/AdminPage.ts"
 import { ItemPage } from "../pages/ItemPage.ts"
 import { LibraryPage, PaletteMode } from "../pages/LibraryPage.ts"
@@ -88,10 +89,11 @@ const WorkspaceBody = Html.component({
     BodyMessage.match(message, {
       PressedPalette: () => $.evolve({ palette: { open: !$.model.palette.open, mode: "all" } }),
       PressedUndo: () => $.run(UndoLast.make()),
+      // The add page saves what's pasted on it itself, with its own folder and tags.
       Pasted: ({ text }) =>
-        $.run(SaveLink.make({ url: text.trim(), folderId: $.props.route._tag === "Folder" ? $.props.route.params.id : null }).pipe(Command.asNoop)),
+        $.props.route._tag === "Add" ? $.model : $.run(SaveLink.make({ url: text.trim(), folderId: $.props.route._tag === "Folder" ? $.props.route.params.id : null }).pipe(Command.asNoop)),
       PastedFiles: ({ files }) =>
-        $.run(UploadFiles.make({ files, folderId: $.props.route._tag === "Folder" ? $.props.route.params.id : null }).pipe(Command.asNoop)),
+        $.props.route._tag === "Add" ? $.model : $.run(UploadFiles.make({ files, folderId: $.props.route._tag === "Folder" ? $.props.route.params.id : null }).pipe(Command.asNoop)),
       ClosedPalette: () => $.evolve({ palette: { open: false, mode: "all" } }),
       ChangedPaletteMode: ({ mode }) => $.evolve({ palette: { open: true, mode } }),
       SelectionChanged: ({ ids }) => $.evolve({ selection: { route: routeKey($.props.route), ids } }),
@@ -167,6 +169,8 @@ const page = (h: Html.H<BodyMessage>, route: AppRoute, user: typeof UserSchema.T
     }
     case "Item":
       return ItemPage(h, { key: route.params.id, props: { id: route.params.id, edit: route.search.edit === "note" } })
+    case "Add":
+      return AddPage(h, {})
     case "Activity":
       return ActivityPage(h, {})
     case "Settings":

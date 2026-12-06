@@ -109,6 +109,7 @@ export const Sidebar = Html.component({
     const q = route._tag === "Library" || route._tag === "Folder" || route._tag === "Later" || route._tag === "Archive" || route._tag === "Trash" ? route.search.q ?? "" : ""
     return h.nav.class("sidebar-nav").attr("aria-label", s.label).children(
       h.ul.class("nav-list").children(
+        navLink(h, AppRoute.Add.href(), "plus", t.add, route._tag === "Add"),
         navLink(h, AppRoute.Library.href(), "inbox", t.everything, route._tag === "Library" && q === ""),
         navLink(h, AppRoute.Later.href(), "later", t.later, route._tag === "Later"),
         navLink(h, AppRoute.Archive.href(), "archive", t.archive, route._tag === "Archive"),

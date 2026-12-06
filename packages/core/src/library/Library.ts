@@ -61,6 +61,8 @@ export class Library extends Context.Service<Library, {
     { item: Item; merged: boolean; change: ChangeResult },
     BadRequest | NotFound
   >
+  /** The item already saved at this address, in any state, or `null`. */
+  readonly findLink: (userId: string, url: string) => Effect.Effect<Item | null, BadRequest>
   readonly saveNote: (caller: Caller, input: SaveNoteInput) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
   readonly getItem: (userId: string, id: string) => Effect.Effect<ItemDetail, NotFound>
   readonly getItems: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<Item>>
@@ -235,6 +237,15 @@ export class Library extends Context.Service<Library, {
       if (!result.merged) yield* jobs.fetchLink({ userId: caller.userId, itemId: result.id })
       const item = yield* loadOne(caller.userId, result.id)
       return { item, merged: result.merged, change: changeResult }
+    })
+
+    const findLink = Effect.fn("Library.findLink")(function*(userId: string, url: string) {
+      const normalized = normalizeUrl(url)
+      if (normalized === undefined) return yield* new BadRequest({ message: "That doesn't look like a web address." })
+      const [row] = yield* orDie(sql<{ id: string }>`SELECT id FROM items WHERE user_id = ${userId} AND url_key = ${normalized.key}`)
+      if (row === undefined) return null
+      const [item] = yield* orDie(selectItems(userId, [row.id]))
+      return item ?? null
     })
 
     const saveNote = Effect.fn("Library.saveNote")(function*(caller: Caller, input: SaveNoteInput) {
@@ -477,6 +488,7 @@ export class Library extends Context.Service<Library, {
 
     return Library.of({
       saveLink: p(saveLink),
+      findLink: p(findLink),
       saveNote: p(saveNote),
       getItem: p(getItem),
       getItems: p((userId: string, ids: ReadonlyArray<string>) => orDie(selectItems(userId, ids))),

@@ -1,4 +1,5 @@
 import { DateTime } from "effect"
+import { siteKey } from "../urls.ts"
 
 /**
  * Search accepts plain words or filters such as
@@ -59,7 +60,7 @@ export const parseSearch = (query: string): SearchFilters => {
     if (key === "tag" && value !== "") tags.push(value.toLowerCase())
     else if (key === "type" && types.has(value.toLowerCase())) found.push(value.toLowerCase() as never)
     else if (key === "folder" && value !== "") folders.push(value)
-    else if (key === "site" && value !== "") sites.push(value.toLowerCase().replace(/^www\./, ""))
+    else if (key === "site" && value !== "") sites.push(siteKey(value))
     else if (key === "before" && parseDatePeriod(value)) before = parseDatePeriod(value)!.start
     else if (key === "after" && parseDatePeriod(value)) after = parseDatePeriod(value)!.start
     else if ((key === "is" || key === "in") && states.has(value.toLowerCase())) state = value.toLowerCase() as never
@@ -79,11 +80,13 @@ export const setFilter = (query: string, key: string, value: string | undefined)
   return [...kept, ...formatted].join(" ")
 }
 
-/** Removes one exact filter token, such as `tag:design`. */
+/** Removes one filter token, such as `tag:design`. `site:` matches the way search does, so `site:youtu.be` removes the `youtube.com` chip. */
 export const removeFilter = (query: string, key: string, value: string) =>
   tokenize(query)
-    .filter((token) => token.toLowerCase() !== `${key}:${value}`.toLowerCase() &&
-      token.toLowerCase() !== `${key}:"${value}"`.toLowerCase())
+    .filter((token) => {
+      if (key === "site" && token.toLowerCase().startsWith("site:")) return siteKey(unquote(token.slice(5)).trim()) !== siteKey(value)
+      return token.toLowerCase() !== `${key}:${value}`.toLowerCase() && token.toLowerCase() !== `${key}:"${value}"`.toLowerCase()
+    })
     .join(" ")
 
 /** Adds a filter token unless it is already there. */

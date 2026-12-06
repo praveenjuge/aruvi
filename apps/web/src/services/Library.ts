@@ -1,6 +1,7 @@
 import { ActivityPage } from "@aruvi/api/LibraryApi"
 import { ConnectedAgent } from "@aruvi/api/MeApi"
-import { Folder, ItemDetail, ItemPage, ItemState, TagSummary } from "@aruvi/api/domain/Item"
+import { Folder, Item, ItemDetail, ItemPage, ItemState, TagSummary } from "@aruvi/api/domain/Item"
+import { StorageUsage } from "@aruvi/api/domain/Storage"
 import { UserSettingsData } from "@aruvi/api/domain/UserSettings"
 import { Effect, Option, Schema } from "effect"
 import { Query } from "effect/ui"
@@ -111,6 +112,23 @@ export class QuickSearch extends Query.Service<QuickSearch>()("aruvi/QuickSearch
   }))
 }
 
+/** The item already saved at a web address, or `null`, so a save can say so first. */
+export class FindLink extends Query.Service<FindLink>()("aruvi/FindLink", {
+  args: { url: Schema.String },
+  success: Schema.NullOr(Item),
+  staleTime: "30 seconds",
+  reactivityKeys: () => [Keys.items]
+}) {
+  static readonly layer = this.toLayer(Effect.fnUntraced(function*({ url }) {
+    const api = yield* ApiClient
+    return yield* api.items.findLink({ query: { url } }).pipe(
+      Effect.map((found) => found.item),
+      Effect.catchTag("BadRequest", () => Effect.succeed(null)),
+      Effect.orDie
+    )
+  }))
+}
+
 export class ListAgents extends Query.Service<ListAgents>()("aruvi/ListAgents", {
   success: Schema.Array(ConnectedAgent),
   staleTime: "30 seconds",
@@ -119,5 +137,17 @@ export class ListAgents extends Query.Service<ListAgents>()("aruvi/ListAgents", 
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
     return () => api.me.agents().pipe(Effect.orDie)
+  }))
+}
+
+/** How much room the library takes. Saving or deleting changes it. */
+export class GetStorage extends Query.Service<GetStorage>()("aruvi/GetStorage", {
+  success: StorageUsage,
+  staleTime: "1 minute",
+  reactivityKeys: () => [Keys.items]
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    return () => api.me.storage().pipe(Effect.orDie)
   }))
 }

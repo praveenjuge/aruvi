@@ -181,6 +181,17 @@
     & .icon { width: 2rem; height: 2rem; }
   }
   .library[data-drag-over] .drop-hint { display: grid; }
+  .add-drop {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 2px dashed var(--border);
+    border-radius: var(--radius-lg);
+    & .button { margin-inline-start: auto; }
+    &[data-drag-over] { border-color: var(--accent); color: var(--accent); }
+  }
   .empty { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-6) 0; color: var(--text-muted); & h2 { color: var(--text); } }
 
   .item-grid {

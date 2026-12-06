@@ -46,8 +46,8 @@ const writeManifest = (outdir: string) =>
       start_url: "/",
       scope: "/",
       display: "standalone",
-      background_color: "#fbfbfa",
-      theme_color: "#fbfbfa",
+      background_color: "#ffffff",
+      theme_color: "#ffffff",
       icons: iconEntries,
       share_target: { action: "/share", method: "GET", params: { title: "title", text: "text", url: "url" } }
     }

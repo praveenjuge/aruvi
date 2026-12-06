@@ -41,7 +41,7 @@ A classy, minimal SaaS tool: white, true-neutral greys, one meadow green accent,
 - Colour: white main area, a faint `--bg-sunken` sidebar, hairline `--border`. Dark mode is near-black neutral. No shadows.
 - Green (`--accent`) is for primary buttons, the selected nav item (soft tint, green icon), focus rings, links, switches, checks and selection. Nothing else.
 - Text: `--text` for content, labels and nav. `--text-muted` only for metadata and hints. Icons stay muted. Keep text pairs at WCAG AA.
-- Type: Geist (bundled), 13px base. Hierarchy comes from weight: titles semibold with slight negative tracking, not bigger sizes.
+- Type: the system font, 13px base. Hierarchy comes from weight: titles semibold with slight negative tracking, not bigger sizes.
 - Corners: 6px controls, 10px cards and panels.
 - Hover is a faint neutral (`--bg-hover`). Cards and panels are white with a hairline border, not fills.
 - Buttons: primary (solid green), secondary (white, hairline), quiet (borderless), danger (red text; solid red only in a confirm dialog). At most one primary per page or dialog.

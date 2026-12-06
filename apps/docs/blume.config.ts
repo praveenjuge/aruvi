@@ -9,7 +9,7 @@ export default defineConfig({
   },
   theme: {
     // The web app's own accent, so the docs and the app look like one product.
-    accent: { light: "#0b6aa8", dark: "#5bb2ec" },
+    accent: { light: "#2b7a3b", dark: "#5fbf72" },
     radius: "md",
     mode: "system"
   },

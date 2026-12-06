@@ -23,7 +23,7 @@ const renders: Array<{ out: string; width: number; height: number; html: string 
     out: "brand/social-preview.png",
     width: 1280,
     height: 640,
-    html: `<div style="display:flex;align-items:center;justify-content:center;gap:56px;width:100%;height:100%;background:#fbfbfa;font:700 128px/1 system-ui,-apple-system,sans-serif;letter-spacing:-0.03em;color:#1d1d1b"><div style="width:180px;height:180px">${svg}</div>Aruvi</div>`
+    html: `<div style="display:flex;align-items:center;justify-content:center;gap:56px;width:100%;height:100%;background:#ffffff;font:700 128px/1 system-ui,-apple-system,sans-serif;letter-spacing:-0.03em;color:#0a0a0a"><div style="width:180px;height:180px">${svg}</div>Aruvi</div>`
   }
 ]
 

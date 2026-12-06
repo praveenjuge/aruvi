@@ -1,6 +1,6 @@
 import { ActivityPage } from "@aruvi/api/LibraryApi"
 import { ConnectedAgent } from "@aruvi/api/MeApi"
-import { Folder, ItemDetail, ItemPage, ItemState, TagSummary } from "@aruvi/api/domain/Item"
+import { Folder, Item, ItemDetail, ItemPage, ItemState, TagSummary } from "@aruvi/api/domain/Item"
 import { UserSettingsData } from "@aruvi/api/domain/UserSettings"
 import { Effect, Option, Schema } from "effect"
 import { Query } from "effect/ui"
@@ -47,6 +47,19 @@ export class GetItem extends Query.Service<GetItem>()("aruvi/GetItem", {
     return yield* api.items.get({ params: { id } }).pipe(
       Effect.mapError((error) => ({ notFound: error._tag === "NotFound" }))
     )
+  }))
+}
+
+/** A few items about the same thing as one item. */
+export class RelatedItems extends Query.Service<RelatedItems>()("aruvi/RelatedItems", {
+  args: { id: Schema.String },
+  success: Schema.Array(Item),
+  staleTime: "5 minutes",
+  reactivityKeys: ({ id }) => [Keys.items, `item:${id}`]
+}) {
+  static readonly layer = this.toLayer(Effect.fnUntraced(function*({ id }) {
+    const api = yield* ApiClient
+    return yield* api.items.related({ params: { id }, query: {} }).pipe(Effect.orElseSucceed(() => []))
   }))
 }
 

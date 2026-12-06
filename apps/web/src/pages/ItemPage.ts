@@ -1,10 +1,10 @@
-import type { Folder, ItemDetail } from "@aruvi/api/domain/Item"
+import type { Folder, Item, ItemDetail } from "@aruvi/api/domain/Item"
 import { Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard } from "effect/ui/html"
 import { icon } from "../components/Icons.ts"
-import { fileUrl, itemTitle } from "../components/ItemViews.ts"
+import { fileUrl, itemRow, itemTitle } from "../components/ItemViews.ts"
 import { segmented } from "../components/Controls.ts"
 import { markdownView } from "../components/MarkdownView.ts"
 import { exactTime } from "../components/Time.ts"
@@ -12,7 +12,7 @@ import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
 import { RestoreItems, TrashItems, UpdateItem } from "../services/Commands.ts"
-import { GetItem, ListFolders } from "../services/Library.ts"
+import { GetItem, ListFolders, RelatedItems } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
 const t = strings.item
@@ -54,7 +54,8 @@ export const ItemPage = Html.component({
   message: ItemMessage,
   queries: {
     item: { query: GetItem, args: ({ props }) => ({ id: props.id }) },
-    folders: { query: ListFolders, args: () => ({}) }
+    folders: { query: ListFolders, args: () => ({}) },
+    related: { query: RelatedItems, args: ({ props }) => ({ id: props.id }) }
   }
 }).make({
   init: ($) => $.set({ title: null, note: null, noteTab: "write" as const, tagInput: "" }),
@@ -106,6 +107,7 @@ export const ItemPage = Html.component({
   head: ($) => [Head.title(AsyncResult.isSuccess($.queries.item) ? itemTitle($.queries.item.value) : t.loading)],
   view: (h, model) => {
     const folders = AsyncResult.isSuccess(h.queries.folders) ? h.queries.folders.value : []
+    const related = AsyncResult.isSuccess(h.queries.related) ? h.queries.related.value : []
     return h.article.class("item-page").children(
       AsyncResult.match(h.queries.item, {
         onInitial: () => h.p.class("muted", "pad").attr("aria-busy", "true").children(strings.loading),
@@ -114,13 +116,13 @@ export const ItemPage = Html.component({
             h.h1(Option.exists(AsyncResult.error(failure), (error) => error.notFound) ? t.notFound : strings.errors.generic),
             h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back)
           ),
-        onSuccess: ({ value }) => itemView(h, value, model, folders, h.props.edit)
+        onSuccess: ({ value }) => itemView(h, value, model, folders, related, h.props.edit)
       })
     )
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetItem.layer, ListFolders.layer, UpdateItem.layer, TrashItems.layer, RestoreItems.layer).pipe(
+    Layer.mergeAll(GetItem.layer, ListFolders.layer, RelatedItems.layer, UpdateItem.layer, TrashItems.layer, RestoreItems.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )
@@ -129,7 +131,7 @@ export const ItemPage = Html.component({
 
 type H = Html.H<ItemMessage>
 
-const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<Folder>, editing: boolean) => {
+const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<Folder>, related: ReadonlyArray<Item>, editing: boolean) => {
   return h.div.class("item-layout").children(
     h.nav.class("item-nav").children(
       h.a.class("button", "quiet", "small").attr("href", AppRoute.Library.href()).children(icon(h, "arrowLeft"), strings.library.everything)
@@ -170,9 +172,17 @@ const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<F
     noteSection(h, item, model, editing),
     item.type === "link" && item.content !== null && item.content !== "" && h.section.class("reader").attr("aria-label", t.reader).children(
       markdownView(h, item.content)
-    )
+    ),
+    relatedSection(h, related)
   )
 }
+
+/** Other items about the same thing, as library rows. Hidden when there are none. */
+const relatedSection = (h: H, items: ReadonlyArray<Item>) =>
+  items.length > 0 && h.section.class("related").attr("aria-labelledby", "related-heading").children(
+    h.h2.id("related-heading").children(t.related),
+    h.ul.class("item-list").children(items.map((item) => h.li.key(item.id).class("item").children(itemRow(h, item))))
+  )
 
 const actions = (h: H, item: ItemDetail, folders: ReadonlyArray<Folder>) =>
   h.div.class("item-actions").attrs({ role: "toolbar", "aria-label": t.actions }).children(

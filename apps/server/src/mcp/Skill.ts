@@ -21,6 +21,7 @@ reason you give, and they can undo any of it.
   site:example.com before:2026-06 after:2026-01 is:archived\`. With no query it
   lists the newest items.
 - \`get_item\` returns one item's note and the clean text of the saved page or PDF.
+- \`related_items\` finds items about the same thing as one item.
 - \`context_pack\` returns a whole folder or search as one markdown document cut
   to a token budget. Use it to read many items at once.
 

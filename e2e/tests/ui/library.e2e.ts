@@ -240,6 +240,21 @@ describe("the library", () => {
     await expect(browser.locator(".toast").filter({ hasText: "Saved" })).toBeVisible()
   })
 
+  signedIn("an item lists others about the same thing", web, async ({ app, screen, browser, me }) => {
+    const save = (title: string, tags: Array<string>) =>
+      me.json<{ item: { id: string } }>("/api/v1/items/notes", { method: "POST", body: { title, note: title, tags } })
+    const { body: { item } } = await save("Coracle rides", ["trips", "rivers"])
+    await save("Hogenakkal falls", ["trips", "rivers"])
+    await save("Packing list", ["trips"])
+    await save("Tax forms", ["money"])
+    await app.open(`/items/${item.id}`)
+    await expect(screen.getByRole("region", { name: "Related" })).toBeVisible()
+    await expect(browser.locator(".related h3")).toHaveText(["Hogenakkal falls", "Packing list"])
+    await screen.getByRole("region", { name: "Related" }).getByRole("link", { name: "Hogenakkal falls" }).click()
+    await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Hogenakkal falls")
+    await expect(browser.locator(".related h3").first()).toHaveText("Coracle rides")
+  })
+
   signedIn("a page that doesn't exist says so and leads home", web, async ({ app, screen, browser }) => {
     await app.open("/nowhere")
     await expect(screen.getByRole("heading", { name: "Page not found" })).toBeVisible()

@@ -91,7 +91,7 @@ describe("agents", () => {
     expect((await mcp.initialize()).status).toBe(200)
     const { result: { tools } } = await mcp.listTools()
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(expect.arrayContaining([
-      "search", "get_item", "save_link", "save_note", "update_item", "update_items", "trash_item", "restore_item",
+      "search", "get_item", "related_items", "save_link", "save_note", "update_item", "update_items", "trash_item", "restore_item",
       "list_folders", "list_tags", "create_folder", "update_folder", "delete_folder", "rename_tag", "delete_tag",
       "undo", "context_pack"
     ]))
@@ -105,6 +105,8 @@ describe("agents", () => {
     const moved = await mcp.call("update_items", { ids, folder_id: "Agent finds", add_tags: ["from-agent"], reason: "Filing test notes" })
     const filed = await agent.json("/api/v1/items?q=tag:from-agent", { headers: bearer })
     expect(filed.body.items.map((item: { folderId: string }) => item.folderId)).toEqual(ids.map(() => folder.structuredContent.folder.id))
+    const related = await mcp.call("related_items", { id: saved.body.item.id })
+    expect(related.structuredContent.items.map((item: { id: string }) => item.id)).toEqual([second.body.item.id])
 
     const renamed = await mcp.call("rename_tag", { from: "from-agent", to: "agent-notes" })
     await mcp.call("undo", { activity_id: renamed.structuredContent.activity_id })

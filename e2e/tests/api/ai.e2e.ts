@@ -62,6 +62,14 @@ describe("AI", () => {
     expect(await services.ai.sentDimensions()).toBe(false)
     expect((await search("tomatoes")).items[0].id).toBe(before.body.item.id)
 
+    // Related items come by meaning: another note on cats, not the one on gardening.
+    const { body: { item: kitten } } = await admin.json("/api/v1/items/notes", { method: "POST", body: { note: "A kitten eats little and often." } })
+    const related = await eventually(async () => {
+      const list = (await admin.json(`/api/v1/items/${id}/related`)).body
+      return list.length > 0 ? list : undefined
+    })
+    expect(related.map((other: { id: string }) => other.id)).toEqual([kitten.id])
+
     const overview = (await admin.json("/api/v1/admin/ai")).body
     expect(overview.usage.find((row: { kind: string }) => row.kind === "summary")?.requests).toBeGreaterThanOrEqual(2)
 

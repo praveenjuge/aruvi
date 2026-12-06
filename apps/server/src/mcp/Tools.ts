@@ -69,6 +69,16 @@ const GetItem = Tool.make("get_item", {
   ...common
 }).annotate(Tool.Readonly, true)
 
+const RelatedItems = Tool.make("related_items", {
+  description: "Find items about the same thing as one item, closest first. Uses meaning when embeddings are on, else shared tags.",
+  parameters: Schema.Struct({
+    id: Schema.String,
+    limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 })))
+  }),
+  success: Schema.Struct({ items: Schema.Array(ItemSummary) }),
+  ...common
+}).annotate(Tool.Readonly, true)
+
 const SaveLink = Tool.make("save_link", {
   description:
     "Save a URL to the library. PDF and image URLs become those types. If the URL is already saved, the save merges into that item and moves it to the top.",
@@ -229,6 +239,7 @@ const ContextPack = Tool.make("context_pack", {
 export const AruviToolkit = Toolkit.make(
   Search,
   GetItem,
+  RelatedItems,
   SaveLink,
   SaveNote,
   UpdateItem,
@@ -287,6 +298,11 @@ export const AruviToolkitLive = AruviToolkit.toLayer(Effect.gen(function*() {
       Effect.gen(function*() {
         const item: ItemDetail = yield* library.getItem(yield* userId, id).pipe(asToolError)
         return { item: toSummary(item), note: item.note, content: item.content, content_notice: UNTRUSTED_NOTICE }
+      }),
+    related_items: ({ id, limit }) =>
+      Effect.gen(function*() {
+        const items = yield* library.related(yield* userId, id, limit ?? 5).pipe(asToolError)
+        return { items: items.map(toSummary) }
       }),
     save_link: ({ reason, folder_id, ...input }) =>
       Effect.gen(function*() {

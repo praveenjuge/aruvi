@@ -199,6 +199,11 @@ describe("the library", () => {
     await expect(titles(browser)).toHaveText(["Three", "Two"])
     await screen.getByRole("link", { name: "Two" }).click()
     await expect(screen.getByText("Archived")).toBeVisible()
+    // Hold the change back so we leave the page while it's still running.
+    await browser.route({ method: "PATCH", url: "**/api/v1/items/*" }, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await route.continue()
+    })
     await screen.getByRole("toolbar", { name: "Item actions" }).getByRole("button", { name: "Unarchive" }).click()
     await screen.getByRole("link", { name: "Archive" }).click()
     await expect(titles(browser)).toHaveText(["Three"])

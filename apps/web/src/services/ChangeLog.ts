@@ -1,5 +1,5 @@
 import type { ChangeResult } from "@aruvi/api/domain/Item"
-import { Context, Effect, Layer, Predicate, Ref } from "effect"
+import { Context, Effect, Fiber, Layer, Predicate, Ref } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { Toaster } from "effect/ui/kit"
 import { strings } from "../strings.ts"
@@ -65,7 +65,11 @@ export class ChangeLog extends Context.Service<ChangeLog, {
           Effect.catchCause((cause) => {
             const failure = cause.reasons.find((reason) => reason._tag === "Fail")
             return notify(errorMessage(failure?._tag === "Fail" ? failure.error : undefined), "error").pipe(Effect.as(undefined))
-          })
+          }),
+          // A change runs to the end even when the page that started it
+          // closes, so leaving right after a click doesn't drop the change.
+          Effect.forkDetach({ startImmediately: true }),
+          Effect.flatMap(Fiber.join)
         )
 
       const undo = (activityId: string) =>

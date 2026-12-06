@@ -7,6 +7,7 @@ import { deleteLibrary } from "@aruvi/core/account/DeleteLibrary"
 import { type AgentUrls, AppConfig } from "@aruvi/core/AppConfig"
 import { FileStorage } from "@aruvi/core/files/FileStorage"
 import { Secrets } from "@aruvi/core/Secrets"
+import { SecurityLog } from "@aruvi/core/account/SecurityLog"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { betterAuth } from "better-auth"
 import { APIError, createAuthMiddleware } from "better-auth/api"
@@ -33,7 +34,13 @@ interface MakeAuthOptions {
   readonly ensureAdmin: () => Promise<void>
   /** Erases a person's library before their account is deleted. */
   readonly deleteLibrary: (userId: string) => Promise<void>
+  /** Notes a sign-in, or a wrong password, in the person's activity log. */
+  readonly signedIn: (userId: string, userAgent: string | null) => Promise<void>
+  readonly failedSignIn: (email: string, userAgent: string | null) => Promise<void>
 }
+
+/** The ways a person starts a browser session. */
+const signInPaths = new Set(["/sign-in/email", "/sign-up/email", "/passkey/verify-authentication"])
 
 const agentScopes = ["openid", "profile", "email", "offline_access"]
 
@@ -79,8 +86,9 @@ const makeAuth = (options: MakeAuthOptions) => {
       // The library goes first, so a deleted account never leaves data behind.
       deleteUser: { enabled: true, beforeDelete: (user) => options.deleteLibrary(user.id) }
     },
+    // Two weeks, renewed each day the person uses Aruvi, so only an unused session runs out.
     session: {
-      expiresIn: 60 * 60 * 24 * 30,
+      expiresIn: 60 * 60 * 24 * 14,
       updateAge: 60 * 60 * 24
     },
     rateLimit: {
@@ -89,7 +97,18 @@ const makeAuth = (options: MakeAuthOptions) => {
       max: 100,
       customRules: {
         "/sign-in/email": { window: 60, max: 10 },
-        "/sign-up/email": { window: 60, max: 5 }
+        "/sign-up/email": { window: 60, max: 5 },
+        "/change-password": { window: 60, max: 5 },
+        "/delete-user": { window: 60, max: 5 },
+        "/passkey/generate-authenticate-options": { window: 60, max: 20 },
+        "/passkey/verify-authentication": { window: 60, max: 10 },
+        // Agents poll for the device code every 5 seconds while the person approves it.
+        "/device/code": { window: 60, max: 10 },
+        "/device/token": { window: 60, max: 30 },
+        "/device/approve": { window: 60, max: 10 },
+        "/device/deny": { window: 60, max: 10 },
+        "/oauth2/consent": { window: 60, max: 10 },
+        "/oauth2/token": { window: 60, max: 30 }
       }
     },
     advanced: {
@@ -120,9 +139,17 @@ const makeAuth = (options: MakeAuthOptions) => {
         const body: Record<string, unknown> = ctx.body ?? {}
         return { context: { body: { ...body, name: typeof body.email === "string" ? body.email : "" } } }
       }),
-      // The first account on an install becomes its admin.
+      // The first account on an install becomes its admin, and every sign-in shows in the activity log.
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path === "/sign-up/email") await options.ensureAdmin()
+        const created = ctx.context.newSession
+        if (created != null && signInPaths.has(ctx.path)) {
+          await options.signedIn(created.user.id, created.session.userAgent ?? null)
+        }
+        const body: Record<string, unknown> = ctx.body ?? {}
+        if (ctx.path === "/sign-in/email" && ctx.context.returned instanceof APIError && typeof body.email === "string") {
+          await options.failedSignIn(body.email, ctx.headers?.get("user-agent") ?? null)
+        }
       })
     }
   })
@@ -176,6 +203,8 @@ const seedCliClient = async (auth: BetterAuth, { mcpResource, apiResource }: Age
 }
 
 export interface SessionUser {
+  /** The browser session this cookie belongs to. */
+  readonly sessionId: string
   readonly id: string
   readonly email: string
   readonly role: "admin" | "member"
@@ -196,6 +225,7 @@ export class Auth extends Context.Service<Auth, {
       const settings = yield* InstanceSettings
       const sql = yield* SqlClient.SqlClient
       const secrets = yield* Secrets
+      const log = yield* SecurityLog
       const services = yield* Effect.context<SqlClient.SqlClient | FileStorage>()
       const run = Effect.runPromiseWith(services)
       const auth = makeAuth({
@@ -211,7 +241,9 @@ export class Auth extends Context.Service<Auth, {
               AND NOT EXISTS (SELECT 1 FROM user WHERE role = 'admin')
           `.pipe(Effect.asVoid, Effect.orDie)),
         deleteLibrary: (userId) =>
-          run(deleteLibrary(userId).pipe(Effect.orDie))
+          run(deleteLibrary(userId).pipe(Effect.orDie)),
+        signedIn: (userId, userAgent) => run(log.signedIn(userId, userAgent)),
+        failedSignIn: (email, userAgent) => run(log.failedSignIn(email, userAgent))
       })
       yield* Effect.tryPromise({
         try: async () => {
@@ -232,6 +264,7 @@ export class Auth extends Context.Service<Auth, {
             session === null
               ? undefined
               : {
+                sessionId: session.session.id,
                 id: session.user.id,
                 email: session.user.email,
                 role: session.user.role === "admin" ? "admin" : "member"

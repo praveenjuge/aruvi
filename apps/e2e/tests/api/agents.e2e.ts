@@ -125,8 +125,14 @@ describe("agents", () => {
     expect(missing.result).toMatchObject({ isError: true })
     expect(JSON.stringify(missing.result)).toContain("That item doesn't exist.")
 
+    // Agents can't see or end the person's browser sessions.
+    expect((await agent.json("/api/v1/me/sessions", { headers: bearer })).status).toBe(403)
+
     const log = await person.json("/api/v1/activity")
     expect(log.body.entries[0]).toMatchObject({ actorKind: "agent", clientName: "Aruvi CLI", reason: "No longer needed" })
+    expect(log.body.entries.filter((entry: { action: string }) => entry.action === "connect-agent")).toMatchObject([
+      { actorKind: "agent", clientName: "Aruvi CLI", summary: "Connected Aruvi CLI" }
+    ])
 
     expect((await person.json("/api/v1/me/agents")).body).toEqual([expect.objectContaining({ clientId: "aruvi-cli", name: "Aruvi CLI" })])
     expect((await person.json("/api/v1/me/agents/aruvi-cli", { method: "DELETE" })).status).toBe(204)

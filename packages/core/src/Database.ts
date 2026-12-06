@@ -38,7 +38,7 @@ const ClientLayer = Layer.unwrap(Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   if (config.databasePath !== ":memory:") {
-    yield* fs.makeDirectory(path.dirname(config.databasePath), { recursive: true })
+    yield* fs.makeDirectory(path.dirname(config.databasePath), { recursive: true, mode: 0o700 })
   }
   return SqliteLive(config.databasePath)
 }))

@@ -4,6 +4,7 @@ import { Command } from "effect/cli"
 import { HttpClient } from "effect/http"
 import { accountCommands } from "./Account.ts"
 import { activityCommands } from "./Activity.ts"
+import { doctor } from "./Doctor.ts"
 import { folders } from "./Folders.ts"
 import { itemCommands } from "./Items.ts"
 import { aruvi, fail, print } from "./Root.ts"
@@ -40,7 +41,7 @@ const health = Command.make(
   )
 
 export const cli = aruvi.pipe(
-  Command.withSubcommands([serve, health, ...accountCommands, ...itemCommands, folders, tags, ...activityCommands]),
+  Command.withSubcommands([serve, health, doctor, ...accountCommands, ...itemCommands, folders, tags, ...activityCommands]),
   Command.provide(Aruvi.layer.pipe(Layer.provideMerge(Session.layer)))
 )
 

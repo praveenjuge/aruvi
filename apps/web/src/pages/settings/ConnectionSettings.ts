@@ -12,6 +12,7 @@ import { ChangeLog } from "../../services/ChangeLog.ts"
 import { ListAgents } from "../../services/Library.ts"
 import { ListPasskeys } from "../../services/Passkeys.ts"
 import { strings } from "../../strings.ts"
+import { SessionsSection } from "./SessionsSection.ts"
 
 const t = strings.settings
 
@@ -66,7 +67,7 @@ class DisconnectAgent extends Command.Service<DisconnectAgent>()("aruvi/Disconne
   }))
 }
 
-/** The agents that can use the library, and the passkeys that sign in to it. */
+/** The agents that can use the library, the passkeys that sign in to it, and where you're signed in. */
 export const ConnectionSettings = Html.component({
   name: "ConnectionSettings",
   model: Schema.Struct({ passkeyName: Schema.String, passkeyError: Schema.NullOr(Schema.String) }),
@@ -141,7 +142,8 @@ export const ConnectionSettings = Html.component({
           h.button.class("button").attr("type", "submit").disabled(busy).children(icon(h, "plus"), t.addPasskey)
         ),
         model.passkeyError !== null && h.p.class("notice", "error").attr("role", "alert").children(model.passkeyError)
-      )
+      ),
+      SessionsSection(h, {})
     )
   }
 }).pipe(

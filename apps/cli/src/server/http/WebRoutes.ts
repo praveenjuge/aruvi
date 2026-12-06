@@ -6,12 +6,6 @@ import { fileURLToPath } from "node:url"
 
 const devRoot = NodePath.resolve(NodePath.dirname(fileURLToPath(import.meta.url)), "../../../../web/dist")
 
-const securityHeaders = {
-  "x-content-type-options": "nosniff",
-  "referrer-policy": "strict-origin-when-cross-origin",
-  "x-frame-options": "DENY"
-}
-
 /** Hashed bundle files never change, so browsers may keep them forever. The page and its manifest keep fixed names. */
 const cacheControl = (path: string) =>
   path.endsWith(".html") || path.endsWith(".webmanifest") ? "no-cache" : "public, max-age=31536000, immutable"
@@ -66,8 +60,7 @@ const webRoute = (lookup: Lookup) =>
             "content-type": Option.getOrElse(Mime.getType(servedAs), () => "application/octet-stream"),
             "cache-control": cacheControl(servedAs),
             ...(encoded === undefined ? {} : { "content-encoding": encoded.name }),
-            ...(hasEncoded ? { vary: "accept-encoding" } : {}),
-            ...securityHeaders
+            ...(hasEncoded ? { vary: "accept-encoding" } : {})
           }
         }).pipe(Effect.orDie)
         // Embedded files all have the same modified time, so an ETag made from

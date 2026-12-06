@@ -39,7 +39,7 @@ export class Secrets extends Context.Service<Secrets, {
       const secret = (yield* fs.exists(file))
         ? (yield* fs.readFileString(file)).trim()
         : yield* Effect.gen(function*() {
-          yield* fs.makeDirectory(config.dataDir, { recursive: true })
+          yield* fs.makeDirectory(config.dataDir, { recursive: true, mode: 0o700 })
           const created = Base64Url.encode(yield* random.randomBytes(48))
           yield* fs.writeFileString(file, created, { mode: 0o600 })
           return created

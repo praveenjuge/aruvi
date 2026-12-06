@@ -16,11 +16,13 @@ import { LibraryEvents } from "@aruvi/core/library/Events"
 import { Library } from "@aruvi/core/library/Library"
 import { PlatformLive } from "@aruvi/core/Platform"
 import { Secrets } from "@aruvi/core/Secrets"
+import { SecurityLog } from "@aruvi/core/account/SecurityLog"
 import { UserSettings } from "@aruvi/core/UserSettings"
 import { Layer } from "effect"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
 import { AgentTokens } from "./AgentTokens.ts"
 import { ConnectedAgents } from "./ConnectedAgents.ts"
+import { Sessions } from "./Sessions.ts"
 import { Auth } from "./Auth.ts"
 import { AdminHandlers } from "./http/AdminHandlers.ts"
 import { AuthorizationLive } from "./http/AuthorizationLive.ts"
@@ -32,7 +34,7 @@ import { HealthRoute } from "./http/HealthRoute.ts"
 import { LibraryHandlers } from "./http/LibraryHandlers.ts"
 import { MeHandlers } from "./http/MeHandlers.ts"
 import { ProxyHeaders } from "./http/ProxyHeaders.ts"
-import { ApiEtags, Compression } from "./http/ResponseMiddleware.ts"
+import { ApiEtags, Compression, SecurityHeaders } from "./http/ResponseMiddleware.ts"
 import { SessionHandlers } from "./http/SessionHandlers.ts"
 import { WebRoutes } from "./http/WebRoutes.ts"
 import { McpRoutes } from "./mcp/Mcp.ts"
@@ -45,7 +47,7 @@ const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/v1/openapi.json
 const DocsRoute = HttpApiScalar.layer(Api, { path: "/api/v1/docs" })
 
 /** Every HTTP route Aruvi serves. */
-export const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, FilesRoute, HealthRoute, McpRoutes, WebRoutes, ProxyHeaders, ApiEtags, Compression)
+export const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, FilesRoute, HealthRoute, McpRoutes, WebRoutes, ProxyHeaders, ApiEtags, Compression, SecurityHeaders)
 
 /** The library and everything it leans on. */
 const LibraryLive = Library.layer.pipe(
@@ -53,12 +55,12 @@ const LibraryLive = Library.layer.pipe(
 )
 
 /** The services behind the routes, given an `AppConfig`. */
-export const Services = Layer.mergeAll(ConnectedAgents.layer, WorkerLive, Exporter.layer, Importer.layer, AiAdmin.layer, Storage.layer).pipe(
+export const Services = Layer.mergeAll(ConnectedAgents.layer, Sessions.layer, WorkerLive, Exporter.layer, Importer.layer, AiAdmin.layer, Storage.layer).pipe(
   Layer.provideMerge(AgentTokens.layer),
   Layer.provideMerge(Auth.layer),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),
-  Layer.provideMerge(InstanceSettings.layer),
+  Layer.provideMerge(Layer.mergeAll(InstanceSettings.layer, SecurityLog.layer)),
   Layer.provideMerge(JobQueueLive),
   Layer.provideMerge(DatabaseLive),
   Layer.provideMerge(Secrets.layer),

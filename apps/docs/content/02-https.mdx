@@ -64,3 +64,5 @@ volumes:
 ## Check it
 
 `https://aruvi.example.com/.well-known/oauth-protected-resource/mcp` should show your address in `resource`, not `localhost`.
+
+On the server, `aruvi doctor` checks the rest: HTTPS, that the public address reaches Aruvi with its security headers intact, whether sign-ups are open, and who can read the data folder. Run it with the same environment as `aruvi serve`.

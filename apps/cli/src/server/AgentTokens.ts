@@ -1,4 +1,5 @@
 import { AppConfig } from "@aruvi/core/AppConfig"
+import { SecurityLog } from "@aruvi/core/account/SecurityLog"
 import { decodeRows } from "@aruvi/core/Database"
 import type { Actor, User } from "@aruvi/api/domain/User"
 import { Clock, Context, Effect, Layer, Ref, Schema } from "effect"
@@ -31,6 +32,7 @@ const decodeTokenUsers = decodeRows(Schema.Struct({
   email: Schema.String,
   role: Schema.NullOr(Schema.String),
   revoked_at: Schema.NullOr(Schema.Finite),
+  last_used_at: Schema.NullOr(Schema.Finite),
   client_name: Schema.NullOr(Schema.String)
 }))
 
@@ -51,6 +53,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
       const config = yield* AppConfig
       const { auth } = yield* Auth
       const sql = yield* SqlClient.SqlClient
+      const log = yield* SecurityLog
       const issuer = `${config.publicUrl}/api/auth`
       const { mcpResource, apiResource } = config.agents
       const metadataUrl = `${config.publicUrl}/.well-known/oauth-protected-resource/mcp`
@@ -95,7 +98,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
           const clientId = verified.claims.azp
           const issuedAt = verified.registeredClaims.iat! * 1000
           const [row] = yield* sql`
-            SELECT u.id, u.email, u.role, a.revoked_at,
+            SELECT u.id, u.email, u.role, a.revoked_at, a.last_used_at,
               (SELECT c.name FROM ${sql(clientTable)} c WHERE c.clientId = ${clientId}) AS client_name
             FROM user u LEFT JOIN agent_access a ON a.user_id = u.id AND a.client_id = ${clientId}
             WHERE u.id = ${userId}
@@ -112,6 +115,10 @@ export class AgentTokens extends Context.Service<AgentTokens, {
               INSERT INTO agent_access (user_id, client_id, last_used_at) VALUES (${userId}, ${clientId}, ${now})
               ON CONFLICT (user_id, client_id) DO UPDATE SET last_used_at = excluded.last_used_at
             `.pipe(Effect.orDie)
+            // Its first use since it was connected, or reconnected after a disconnect.
+            if (row.last_used_at === null || (row.revoked_at !== null && row.last_used_at <= row.revoked_at)) {
+              yield* log.agentConnected(userId, clientId, row.client_name ?? clientId)
+            }
           }
           return {
             user: { id: row.id, email: row.email, role: row.role === "admin" ? "admin" : "member" },

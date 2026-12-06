@@ -1,3 +1,4 @@
+import { AppConfig } from "@aruvi/core/AppConfig"
 import { Effect } from "effect"
 import { HttpMiddleware, HttpPlatform, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 
@@ -63,5 +64,30 @@ export const ApiEtags = HttpRouter.middleware(
         ? HttpServerResponse.empty({ status: 304, headers })
         : HttpServerResponse.setHeaders(response, headers)
     }),
+  { global: true }
+)
+
+/**
+ * Headers every response carries unless its route set its own, such as the
+ * stricter policy on uploaded files. Over HTTPS, browsers are also told to
+ * never use plain HTTP for this site again.
+ */
+export const SecurityHeaders = HttpRouter.middleware(
+  Effect.gen(function*() {
+    const config = yield* AppConfig
+    const headers: Record<string, string> = {
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
+      "x-frame-options": "DENY",
+      "cross-origin-opener-policy": "same-origin",
+      "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()",
+      ...(config.publicUrl.startsWith("https://") ? { "strict-transport-security": "max-age=31536000" } : {})
+    }
+    return (app) =>
+      Effect.map(app, (response) => {
+        const missing = Object.entries(headers).filter(([name]) => response.headers[name] === undefined)
+        return missing.length === 0 ? response : HttpServerResponse.setHeaders(response, Object.fromEntries(missing))
+      })
+  }),
   { global: true }
 )

@@ -58,6 +58,37 @@ const writeManifest = (outdir: string) =>
     yield* fs.writeFileString(page, html.replace("</head>", `<link rel="manifest" href="/manifest.webmanifest" /></head>`))
   })
 
+/**
+ * Adds a Content-Security-Policy to the page: scripts only from Aruvi itself
+ * plus the one inline theme script, by its hash; no plugins, frames or
+ * foreign forms. Images may come from anywhere, since saved pages show their
+ * own favicons and previews. Development builds also reach the devtools server.
+ */
+const writeCsp = (outdir: string, dev: boolean) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const digest = yield* Digest.Digest
+    const page = path.join(outdir, "index.html")
+    const html = yield* fs.readFileString(page)
+    const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]!)
+    const hashes = yield* Effect.forEach(inline, (code) =>
+      Effect.map(digest.digest(Digest.sha256, new TextEncoder().encode(code)), (bytes) => `'sha256-${Buffer.from(bytes).toString("base64")}'`))
+    const devtools = dev ? " http://127.0.0.1:4774 ws://127.0.0.1:4774" : ""
+    const policy = [
+      "default-src 'self'",
+      `script-src 'self' ${hashes.join(" ")}`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https: http:",
+      `connect-src 'self'${devtools}`,
+      `frame-src ${dev ? "'self' blob: data:" : "'none'"}`,
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'self'"
+    ].join("; ")
+    yield* fs.writeFileString(page, html.replace("<head>", `<head><meta http-equiv="Content-Security-Policy" content="${policy}" />`))
+  })
+
 /** Text files worth sending compressed. Source maps only reach devtools, so they're left as they are. */
 const compressible = [".html", ".js", ".css", ".svg", ".webmanifest"]
 
@@ -122,6 +153,7 @@ const build = (outdir: string, dev: boolean) =>
     yield* fs.remove(outdir, { recursive: true, force: true })
     const files = yield* bundle(outdir, dev)
     yield* writeManifest(outdir)
+    yield* writeCsp(outdir, dev)
     if (!dev) yield* precompress(outdir)
     yield* Console.log(`web: built ${files} files`)
   })

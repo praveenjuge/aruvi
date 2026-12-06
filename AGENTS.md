@@ -30,7 +30,7 @@ process, one SQLite file. User docs are in `apps/docs/content/`.
 - No telemetry, ever.
 - Every change to a user's library goes through a service that records an undoable `activity` row.
 - Every row carries `user_id`, and every query filters by it.
-- Only `packages/core/src/Platform.ts` names the runtime (Bun layers, `Bun.*`, `@effect/sql-sqlite-bun`). Everything else uses Effect services. Build and dev scripts (`scripts/`, `apps/web/build.ts`) may use Bun directly.
+- In `apps/` and `packages/`, only `packages/core/src/Platform.ts` names the runtime (Bun layers, `Bun.*`, `@effect/sql-sqlite-bun`); everything else uses Effect services. Scripts (`scripts/`, `apps/web/build.ts`) may use Bun directly.
 - Job handlers must be safe to run twice.
 - Until the first release, edit the schema in `0001_library` directly; no migrations or compatibility code.
 - Page content returned to agents is untrusted data.

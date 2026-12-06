@@ -46,7 +46,7 @@ More in the [docs](https://aruvi.praveenjuge.com).
 
 ## Develop
 
-Built with [Effect](https://effect.website) on [Bun](https://bun.sh). Services live in `packages/core`, and the server, CLI and Effect UI web app sit on top. Only `packages/core/src/Platform.ts` touches Bun directly. See [AGENTS.md](AGENTS.md) for layout and rules.
+Built with [Effect](https://effect.website) on [Bun](https://bun.sh). Services live in `packages/core`, and the server, CLI and Effect UI web app sit on top. In the app code, only `packages/core/src/Platform.ts` touches Bun directly. See [AGENTS.md](AGENTS.md) for layout and rules.
 
 ```bash
 bun install

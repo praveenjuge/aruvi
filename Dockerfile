@@ -9,7 +9,8 @@ COPY packages/api/package.json packages/api/
 COPY packages/core/package.json packages/core/
 COPY apps/docs/package.json apps/docs/
 COPY e2e/package.json e2e/
-RUN bun install --frozen-lockfile --filter '@aruvi/cli' --filter '@aruvi/server' --filter '@aruvi/web' --filter '@aruvi/core' --filter '@aruvi/api'
+# The root workspace too: the build scripts run on effect, a root dependency.
+RUN bun install --frozen-lockfile --filter aruvi --filter '@aruvi/cli' --filter '@aruvi/server' --filter '@aruvi/web' --filter '@aruvi/core' --filter '@aruvi/api'
 COPY . .
 ARG TARGETARCH
 ARG ARUVI_VERSION=dev

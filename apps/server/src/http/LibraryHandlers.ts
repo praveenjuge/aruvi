@@ -5,7 +5,7 @@ import { Files } from "@aruvi/core/files/Files"
 import { Importer } from "@aruvi/core/import/Import"
 import type { Caller } from "@aruvi/core/library/Changes"
 import { Library } from "@aruvi/core/library/Library"
-import { Effect, Layer } from "effect"
+import { Effect, FileSystem, Layer } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 /** The library's owner and who is acting for them, with the reason an agent gave. */
@@ -18,6 +18,7 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
   const library = yield* Library
   const files = yield* Files
   const importer = yield* Importer
+  const fs = yield* FileSystem.FileSystem
   return handlers
     .handle("search", ({ query }) =>
       Effect.flatMap(userId, (id) =>
@@ -33,7 +34,7 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
     .handle("upload", ({ payload: { reason, file, tags, folderId, ...input } }) =>
       Effect.gen(function*() {
         const c = yield* caller(reason)
-        const bytes = yield* Effect.promise(() => Bun.file(file.path).bytes())
+        const bytes = yield* Effect.orDie(fs.readFile(file.path))
         return yield* files.save(c, {
           ...input,
           bytes,
@@ -45,7 +46,7 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
     .handle("import", ({ payload: { reason, file } }) =>
       Effect.gen(function*() {
         const c = yield* caller(reason)
-        const text = yield* Effect.promise(() => Bun.file(file.path).text())
+        const text = yield* Effect.orDie(fs.readFileString(file.path))
         return yield* importer.importFile(c, text)
       }))
     .handle("contextPack", ({ query }) =>

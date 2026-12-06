@@ -1,77 +1,77 @@
-import { Effect } from "effect"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { type Client, makeTestApp, run } from "./harness.ts"
+import { expect, layer } from "@effect/vitest"
+import { Deferred, Effect, Fiber, Option, Stream } from "effect"
+import { TestClock } from "effect/testing"
+import { client, signedUp, TestApp } from "./harness.ts"
 
-describe("library API", () => {
-  let app: ReturnType<typeof makeTestApp>
-  let me: Client
-  beforeEach(async () => {
-    app = makeTestApp()
-    me = app.client()
-    await me.signUp("me@aruvi.test")
-  })
-  afterEach(() => app.close())
+layer(TestApp.layer(), { buildPerTest: true })("library API", (it) => {
+  it.effect("saves, finds, edits, trashes and undoes", () =>
+    Effect.gen(function*() {
+      const me = yield* signedUp("me@aruvi.test")
+      const saved = yield* me.api.items.saveLink({ payload: { url: "http://127.0.0.1:9/recipes/dosa", note: "crispy", tags: ["Food"] } })
+      expect(saved.item).toMatchObject({ type: "link", note: "crispy", tags: [{ name: "food", addedBy: "person" }] })
+      const id = saved.item.id
 
-  it("saves, finds, edits, trashes and undoes", async () => {
-    const saved = await run(me.api.items.saveLink({ payload: { url: "http://127.0.0.1:9/recipes/dosa", note: "crispy", tags: ["Food"] } }))
-    expect(saved.item).toMatchObject({ type: "link", note: "crispy", tags: [{ name: "food", addedBy: "person" }] })
-    const id = saved.item.id
+      const again = yield* me.api.items.saveLink({ payload: { url: "127.0.0.1:9/recipes/dosa/" } })
+      expect(again).toMatchObject({ merged: true, item: { id } })
 
-    const again = await run(me.api.items.saveLink({ payload: { url: "127.0.0.1:9/recipes/dosa/" } }))
-    expect(again).toMatchObject({ merged: true, item: { id } })
+      const search = (query: { q?: string; folder?: string; state?: "trashed" }) => me.api.items.search({ query })
+      expect((yield* search({ q: "tag:food" })).total).toBe(1)
+      expect((yield* search({ q: "crispy" })).items[0]?.id).toBe(id)
 
-    const search = (query: { q?: string; folder?: string; state?: "trashed" }) => run(me.api.items.search({ query }))
-    expect((await search({ q: "tag:food" })).total).toBe(1)
-    expect((await search({ q: "crispy" })).items[0]?.id).toBe(id)
+      const { folder } = yield* me.api.folders.create({ payload: { name: "Kitchen" } })
+      const moved = yield* me.api.items.bulk({ payload: { ids: [id], folderId: folder.id } })
+      expect(moved.summary).toContain("Kitchen")
+      expect((yield* search({ folder: folder.id })).total).toBe(1)
 
-    const { folder } = await run(me.api.folders.create({ payload: { name: "Kitchen" } }))
-    const moved = await run(me.api.items.bulk({ payload: { ids: [id], folderId: folder.id } }))
-    expect(moved.summary).toContain("Kitchen")
-    expect((await search({ folder: folder.id })).total).toBe(1)
+      const trashed = yield* me.api.items.trash({ payload: { ids: [id] } })
+      expect((yield* search({})).total).toBe(0)
+      expect((yield* search({ state: "trashed" })).total).toBe(1)
+      yield* me.api.activity.undo({ params: { id: trashed.activityId! } })
+      expect((yield* me.api.items.get({ params: { id } })).state).toBe("active")
 
-    const trashed = await run(me.api.items.trash({ payload: { ids: [id] } }))
-    expect((await search({})).total).toBe(0)
-    expect((await search({ state: "trashed" })).total).toBe(1)
-    await run(me.api.activity.undo({ params: { id: trashed.activityId! } }))
-    expect((await run(me.api.items.get({ params: { id } }))).state).toBe("active")
+      const log = yield* me.api.activity.list({ query: {} })
+      expect(log.entries.map((e) => e.action)).toEqual(["undo", "trash", "update", "create-folder", "merge", "save"])
+    }))
 
-    const log = await run(me.api.activity.list({ query: {} }))
-    expect(log.entries.map((e) => e.action)).toEqual(["undo", "trash", "update", "create-folder", "merge", "save"])
-  })
+  it.effect("explains bad input", () =>
+    Effect.gen(function*() {
+      const me = yield* signedUp("me@aruvi.test")
+      const bad = yield* Effect.flip(me.api.items.saveLink({ payload: { url: "not a url" } }))
+      expect(bad).toMatchObject({ _tag: "BadRequest", message: "That doesn't look like a web address." })
+      expect((yield* Effect.flip(me.api.items.get({ params: { id: "missing" } })))._tag).toBe("NotFound")
+      // A body the typed client can't send: the server still answers with a 400.
+      expect((yield* me.json("/api/v1/items/links", { method: "POST", body: {} })).status).toBe(400)
+    }))
 
-  it("explains bad input", async () => {
-    const bad = await run(Effect.flip(me.api.items.saveLink({ payload: { url: "not a url" } })))
-    expect(bad).toMatchObject({ _tag: "BadRequest", message: "That doesn't look like a web address." })
-    expect((await run(Effect.flip(me.api.items.get({ params: { id: "missing" } }))))._tag).toBe("NotFound")
-    // A body the typed client can't send: the server still answers with a 400.
-    expect((await me.json("/api/v1/items/links", { method: "POST", body: {} })).status).toBe(400)
-  })
+  it.effect("streams changes to the owner's open tabs", () =>
+    Effect.gen(function*() {
+      const me = yield* signedUp("me@aruvi.test")
+      const response = yield* me.fetch("/api/v1/events")
+      expect(response.headers["content-type"]).toContain("text/event-stream")
+      const connected = yield* Deferred.make<void>()
+      const received = yield* response.stream.pipe(
+        Stream.decodeText(),
+        Stream.scan(() => "", (all: string, text: string) => all + text),
+        Stream.tap((all) => all.includes(": connected") ? Deferred.succeed(connected, undefined) : Effect.void),
+        Stream.takeUntil((all) => all.includes("event: change")),
+        Stream.runLast,
+        Effect.timeoutOption("2 seconds"),
+        Effect.map((last) => Option.getOrElse(Option.flatten(last), () => "")),
+        TestClock.withLive,
+        Effect.forkScoped
+      )
+      yield* Deferred.await(connected)
+      yield* me.json("/api/v1/items/notes", { method: "POST", body: { note: "hello" } })
+      expect(yield* Fiber.join(received)).toContain('"kind":"items"')
+    }))
 
-  it("streams changes to the owner's open tabs", async () => {
-    const response = await me.fetch("/api/v1/events")
-    expect(response.headers.get("content-type")).toContain("text/event-stream")
-    const reader = response.body!.getReader()
-    const decoder = new TextDecoder()
-    let received = ""
-    const read = (async () => {
-      while (!received.includes("event: change")) {
-        const { value, done } = await reader.read()
-        if (done) break
-        received += decoder.decode(value)
-      }
-    })()
-    await me.json("/api/v1/items/notes", { method: "POST", body: { note: "hello" } })
-    await Promise.race([read, new Promise((resolve) => setTimeout(resolve, 2000))])
-    await reader.cancel()
-    expect(received).toContain('"kind":"items"')
-  })
-
-  it("keeps libraries apart", async () => {
-    const { item } = await run(me.api.items.saveNote({ payload: { note: "mine" } }))
-    const other = app.client()
-    await other.signUp("other@aruvi.test")
-    expect((await run(Effect.flip(other.api.items.get({ params: { id: item.id } }))))._tag).toBe("NotFound")
-    expect((await run(other.api.items.search({ query: {} }))).total).toBe(0)
-    expect((await app.client().fetch("/api/v1/events")).status).toBe(401)
-  })
+  it.effect("keeps libraries apart", () =>
+    Effect.gen(function*() {
+      const me = yield* signedUp("me@aruvi.test")
+      const { item } = yield* me.api.items.saveNote({ payload: { note: "mine" } })
+      const other = yield* signedUp("other@aruvi.test")
+      expect((yield* Effect.flip(other.api.items.get({ params: { id: item.id } })))._tag).toBe("NotFound")
+      expect((yield* other.api.items.search({ query: {} })).total).toBe(0)
+      expect((yield* (yield* client).fetch("/api/v1/events")).status).toBe(401)
+    }))
 })

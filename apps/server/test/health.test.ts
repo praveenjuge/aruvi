@@ -1,27 +1,23 @@
-import { BunHttpServer } from "@effect/platform-bun"
-import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest"
+import { HttpServicesLive } from "@aruvi/core/Platform"
+import { describe, expect, it, layer } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { SqlClient, SqlError, Statement } from "effect/sql"
 import { HealthRoute } from "../src/http/HealthRoute.ts"
-import { makeTestApp, origin } from "./harness.ts"
+import { client, origin, TestApp } from "./harness.ts"
 
-describe("/health", () => {
-  let app: ReturnType<typeof makeTestApp>
-  beforeEach(() => {
-    app = makeTestApp()
-  })
-  afterEach(() => app.close())
-
+layer(TestApp.layer(), { buildPerTest: true })("/health", (it) => {
   it.effect("answers without a sign-in, ahead of the web app", () =>
     Effect.gen(function*() {
-      const response = yield* Effect.promise(() => app.client().fetch("/health"))
+      const response = yield* (yield* client).fetch("/health")
       expect(response.status).toBe(200)
-      expect(response.headers.get("cache-control")).toBe("no-store")
-      expect(yield* Effect.promise(() => response.json())).toEqual({ status: "ok" })
+      expect(response.headers["cache-control"]).toBe("no-store")
+      expect(yield* response.json).toEqual({ status: "ok" })
     }))
+})
 
+describe("/health without a database", () => {
   it.effect("answers 503 when the database doesn't", () =>
     Effect.gen(function*() {
       const unreachable = Layer.effect(
@@ -34,7 +30,7 @@ describe("/health", () => {
         })
       ).pipe(Layer.provide(Reactivity.layer))
       const { dispose, handler } = HttpRouter.toWebHandler(
-        HealthRoute.pipe(Layer.provideMerge(unreachable), Layer.provide(BunHttpServer.layerHttpServices)),
+        HealthRoute.pipe(Layer.provideMerge(unreachable), Layer.provide(HttpServicesLive)),
         { disableLogger: true }
       )
       yield* Effect.addFinalizer(() => Effect.promise(dispose))

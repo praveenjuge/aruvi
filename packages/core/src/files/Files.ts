@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Layer, Schema } from "effect"
+import { Clock, Context, Effect, Layer, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
 import { decodeRows, newId } from "../Database.ts"
@@ -8,7 +8,7 @@ import type { Caller } from "../library/Changes.ts"
 import { Library } from "../library/Library.ts"
 import { cleanTag } from "../library/Tags.ts"
 import { selectItems } from "../library/Rows.ts"
-import { FileStorage, StorageBackend } from "./FileStorage.ts"
+import { FileStorage, StorageBackend, type StorageError } from "./FileStorage.ts"
 import { extensionFor, MAX_FILE_SIZE, sniffFile, titleFromName } from "./FileTypes.ts"
 
 export interface SaveFileInput {
@@ -21,7 +21,8 @@ export interface SaveFileInput {
 }
 
 export interface StoredFile {
-  readonly blob: Blob
+  /** The file's bytes, read as the stream is consumed. */
+  readonly stream: Stream.Stream<Uint8Array, StorageError>
   readonly mimeType: string
   readonly name: string | null
   readonly size: number
@@ -155,18 +156,19 @@ export class Files extends Context.Service<Files, {
       const read = Effect.fn("Files.read")(function*(userId: string, fileId: string) {
         const row = yield* fileRow(userId, { fileId })
         if (row === undefined) return yield* new NotFound({ message: "That file isn't in your library." })
-        const blob = yield* storage.get(row.storage_key, row.backend).pipe(
+        const stream = yield* storage.get(row.storage_key, row.backend).pipe(
           Effect.mapError(() => new NotFound({ message: "That file is missing from storage." }))
         )
-        return { blob, mimeType: row.mime_type, name: row.name, size: row.size }
+        return { stream, mimeType: row.mime_type, name: row.name, size: row.size }
       })
 
       const bytesOfItem = Effect.fn("Files.bytesOfItem")(function*(userId: string, itemId: string) {
         const row = yield* fileRow(userId, { itemId })
         if (row === undefined) return undefined
-        const blob = yield* storage.get(row.storage_key, row.backend).pipe(Effect.option)
-        if (blob._tag === "None") return undefined
-        const bytes = new Uint8Array(yield* Effect.promise(() => blob.value.arrayBuffer()))
+        const stream = yield* storage.get(row.storage_key, row.backend).pipe(Effect.option)
+        if (stream._tag === "None") return undefined
+        // A file that is there but can't be read is a fault, not a missing file.
+        const bytes = yield* Effect.orDie(Stream.mkUint8Array(stream.value))
         return { bytes, mimeType: row.mime_type }
       })
 

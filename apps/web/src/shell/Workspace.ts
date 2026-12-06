@@ -1,22 +1,21 @@
 import { looksLikeUrl } from "@aruvi/api/urls"
-import { Layer, Schema, Stream } from "effect"
+import type { Item } from "@aruvi/api/domain/Item"
+import { Layer, type Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { Toaster, ToasterRelay, ToastProvider, TooltipProvider } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
 import { icon } from "../components/Icons.ts"
-import { AddPage } from "../pages/AddPage.ts"
 import { filingFolder } from "../components/Folders.ts"
 import { ItemPage } from "../pages/ItemPage.ts"
 import { LibraryPage, PaletteMode } from "../pages/LibraryPage.ts"
-import { SettingsPage } from "../pages/SettingsPage.ts"
-import { SharePage } from "../pages/SharePage.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog, undoToastPrefix } from "../services/ChangeLog.ts"
 import { SaveLink, UndoChange, UndoLast, UpdateSettings, UploadFiles } from "../services/Commands.ts"
-import { GetSettings, ListFolders } from "../services/Library.ts"
+import { GetItem, GetSettings, ListFolders, RelatedItems } from "../services/Library.ts"
+import { ItemPreview } from "../services/ItemPreview.ts"
 import { SidebarOpen } from "../services/Layout.ts"
 import { LiveUpdates } from "../services/LiveUpdates.ts"
 import { strings } from "../strings.ts"
@@ -24,6 +23,7 @@ import { CommandPalette } from "./CommandPalette.ts"
 import { logo } from "../components/Logo.ts"
 import { modKey } from "../components/Shortcuts.ts"
 import { IconButton } from "../components/Tooltip.ts"
+import { awaitPage, lazyFallback } from "./LazyPages.ts"
 import { Sidebar } from "./Sidebar.ts"
 
 const UserSchema = Schema.Struct({
@@ -52,11 +52,27 @@ const BodyMessage = UiSchema.TaggedEnum({
   ToggledSidebar: {},
   PressedTheme: {},
   PressedGo: { to: Schema.Literals(["library", "later", "archive", "trash", "settings", "keyboard", "add"]) },
-  RequestedSignOut: {}
+  RequestedSignOut: {},
+  LoadedPage: { name: Schema.String }
 })
 type BodyMessage = typeof BodyMessage.Type
 
 const AppNavigation = Router.navigable(AppRoute)
+const none = () => []
+
+// Pages a visit to the library doesn't need load from chunks of their own.
+const AddPage = Component.lazy("AddPage", () => import("../pages/AddPage.ts").then((m) => m.AddPage))
+const SettingsPage = Component.lazy("SettingsPage", () => import("../pages/SettingsPage.ts").then((m) => m.SettingsPage))
+const SharePage = Component.lazy("SharePage", () => import("../pages/SharePage.ts").then((m) => m.SharePage))
+
+const lazyPageOf = (route: AppRoute) =>
+  route._tag === "Add"
+    ? { name: "add", lazy: AddPage }
+    : route._tag === "Settings" || route._tag === "SettingsPage"
+    ? { name: "settings", lazy: SettingsPage }
+    : route._tag === "Share"
+    ? { name: "share", lazy: SharePage }
+    : undefined
 
 const go = (to: typeof BodyMessage.cases.PressedGo.Type["to"]) => BodyMessage.PressedGo({ to })
 
@@ -101,14 +117,16 @@ const WorkspaceBody = Html.component({
   model: Schema.Struct({
     palette: Schema.Struct({ open: Schema.Boolean, mode: PaletteMode }),
     menuOpen: Schema.Boolean,
-    selection: Schema.Struct({ route: Schema.String, ids: Schema.Array(Schema.String) })
+    selection: Schema.Struct({ route: Schema.String, ids: Schema.Array(Schema.String) }),
+    /** Pages loaded on demand whose code has arrived. */
+    loadedPages: Schema.Array(Schema.String)
   }),
   message: BodyMessage,
   events: WorkspaceEvents,
   queries: { folders: { query: ListFolders, args: () => ({}) }, settings: { query: GetSettings, args: () => ({}) } },
-  reads: { sidebarOpen: SidebarOpen }
+  reads: { sidebarOpen: SidebarOpen, preview: ItemPreview }
 }).make({
-  init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, selection: { route: "", ids: [] } }),
+  init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, selection: { route: "", ids: [] }, loadedPages: [] }),
   update: ($, message) => {
     // Pasting on a smart folder's page saves to no folder, since nothing can be filed in one.
     const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
@@ -150,13 +168,33 @@ const WorkspaceBody = Html.component({
             ? AppNavigation.SettingsPage.push({ params: { section: "keyboard" } })
             : AppNavigation.Settings.push()
         ).pipe(Command.asNoop)),
-      RequestedSignOut: () => $.emit(WorkspaceEvents.RequestedSignOut())
+      RequestedSignOut: () => $.emit(WorkspaceEvents.RequestedSignOut()),
+      LoadedPage: ({ name }) => $.evolve({ loadedPages: (pages) => [...pages, name] })
     })
   },
-  subscriptions: ({ model }) => [
+  subscriptions: ({ model, props }) => [
+    ...awaitPage(lazyPageOf(props.route), model.loadedPages, (name) => BodyMessage.LoadedPage({ name })),
     // Captured, so a sequence such as g then t runs before a page's own t.
     HtmlSubscription.keySequences(shortcutsFor(model.menuOpen), { capture: true }),
-    pastedLinks
+    pastedLinks,
+    // Pointing at or focusing an item's link starts loading it, so it's usually here by the click.
+    Router.prefetch(AppRoute, {
+      Library: none,
+      Folder: none,
+      Later: none,
+      Archive: none,
+      Trash: none,
+      Item: (route) => [Router.page(ItemPage, { id: route.params.id, edit: route.search.edit === "note" })],
+      Add: none,
+      Settings: none,
+      SettingsPage: none,
+      SignIn: none,
+      SignUp: none,
+      Consent: none,
+      Device: none,
+      Share: none,
+      NotFound: none
+    })
   ],
   view: (h, model) => {
     const route = h.props.route
@@ -202,7 +240,7 @@ const WorkspaceBody = Html.component({
         })
       ),
       model.menuOpen && h.div.class("scrim").attr("aria-hidden", "true").on("click", BodyMessage.ClosedMenu()),
-      h.main.class("main").id("main").attr("tabindex", "-1").children(page(h, route, h.props.user)),
+      h.main.class("main").id("main").attr("tabindex", "-1").children(page(h, route, h.props.user, h.reads.preview)),
       CommandPalette(h, {
         props: { open: model.palette.open, mode: model.palette.mode, route, targets },
         onEmit: {
@@ -213,10 +251,15 @@ const WorkspaceBody = Html.component({
     ) })
   }
 }).pipe(
-  Component.provide(Layer.mergeAll(UndoLast.layer, SaveLink.layer, UploadFiles.layer, ListFolders.layer, GetSettings.layer, UpdateSettings.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))
+  Component.provide(Layer.mergeAll(UndoLast.layer, SaveLink.layer, UploadFiles.layer, ListFolders.layer, GetSettings.layer, UpdateSettings.layer, GetItem.layer, RelatedItems.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))
 )
 
-const page = (h: Html.H<BodyMessage>, route: AppRoute, user: typeof UserSchema.Type) => {
+const page = (
+  h: Html.H<BodyMessage>,
+  route: AppRoute,
+  user: typeof UserSchema.Type,
+  preview: Option.Option<Item>
+) => {
   switch (route._tag) {
     case "Library":
     case "Folder":
@@ -236,17 +279,18 @@ const page = (h: Html.H<BodyMessage>, route: AppRoute, user: typeof UserSchema.T
       })
     }
     case "Item":
-      return ItemPage(h, { key: route.params.id, props: { id: route.params.id, edit: route.search.edit === "note" } })
+      return ItemPage(h, { key: route.params.id, props: { id: route.params.id, edit: route.search.edit === "note", preview } })
     case "Add":
-      return AddPage(h, {})
+      return AddPage(h, { fallback: lazyFallback(h, false) })
     case "Settings":
     case "SettingsPage":
       return SettingsPage(h, {
         props: { email: user.email, isAdmin: user.role === "admin", section: route._tag === "Settings" ? null : route.params.section },
-        onEmit: { RequestedSignOut: () => BodyMessage.RequestedSignOut() }
+        onEmit: { RequestedSignOut: () => BodyMessage.RequestedSignOut() },
+        fallback: lazyFallback(h, false)
       })
     case "Share":
-      return SharePage(h, { key: AppRoute.printPath(route), props: route.search })
+      return SharePage(h, { key: AppRoute.printPath(route), props: route.search, fallback: lazyFallback(h, false) })
     case "Consent":
     case "Device":
     case "NotFound":

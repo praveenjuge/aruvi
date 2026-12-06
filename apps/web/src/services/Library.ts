@@ -12,7 +12,9 @@ const pageSize = 60
 /** The library, newest first, or matches for a search, a page at a time. */
 export class SearchItems extends Query.InfiniteService<SearchItems>()("aruvi/SearchItems", {
   args: { q: Schema.String, folder: Schema.NullOr(Schema.String), state: ItemState },
-  page: ItemPage,
+  // Each page says which search it answers, so the library can tell a page
+  // for older words from one for what's typed now.
+  page: Schema.Struct({ ...ItemPage.fields, q: Schema.String }),
   items: (page) => page.items,
   key: (item) => item.id,
   cursor: Schema.Finite,
@@ -30,7 +32,7 @@ export class SearchItems extends Query.InfiniteService<SearchItems>()("aruvi/Sea
         limit: pageSize,
         ...(folder === null ? {} : { folder })
       }
-    }).pipe(Effect.orDie)
+    }).pipe(Effect.map((page) => ({ ...page, q })), Effect.orDie)
   }))
 }
 

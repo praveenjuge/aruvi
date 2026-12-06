@@ -48,8 +48,9 @@ const library = Effect.gen(function*() {
     )
   `
   yield* sql`CREATE UNIQUE INDEX items_user_url ON items(user_id, url_key) WHERE url_key IS NOT NULL`
-  yield* sql`CREATE INDEX items_user_state_saved ON items(user_id, state, saved_at DESC)`
-  yield* sql`CREATE INDEX items_user_folder ON items(user_id, folder_id)`
+  // Both match the library's order, newest first, so a page reads straight from the index.
+  yield* sql`CREATE INDEX items_user_state_saved ON items(user_id, state, saved_at DESC, seq DESC)`
+  yield* sql`CREATE INDEX items_user_folder ON items(user_id, folder_id, state, saved_at DESC, seq DESC)`
   yield* sql`CREATE INDEX items_trashed ON items(state, trashed_at)`
   yield* sql`CREATE INDEX items_user_read_later ON items(user_id, read_later_at) WHERE read_later_at IS NOT NULL`
 

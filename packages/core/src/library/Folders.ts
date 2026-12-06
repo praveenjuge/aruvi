@@ -58,7 +58,7 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
   const folderRows = Effect.fnUntraced(function*(userId: string) {
     const rows = yield* orDie(sql`
       SELECT f.id, f.name, f.parent_id, f.query, f.created_at,
-        (SELECT COUNT(*) FROM items i WHERE i.folder_id = f.id AND i.state = 'active') AS item_count
+        (SELECT COUNT(*) FROM items i WHERE i.user_id = f.user_id AND i.folder_id = f.id AND i.state = 'active') AS item_count
       FROM folders f WHERE f.user_id = ${userId} ORDER BY f.name COLLATE NOCASE
     `).pipe(Effect.flatMap(decodeFolderRows))
     return rows.map((row): Folder => ({

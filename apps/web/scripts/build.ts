@@ -2,6 +2,7 @@ import { Console, Effect, FileSystem, Layer, Path, Schema, Stream } from "effect
 import { Command, Flag } from "effect/cli"
 import { Digest } from "effect/crypto"
 import { BunRuntime, BunServices } from "@effect/platform-bun"
+import * as NodeZlib from "node:zlib"
 import { strings } from "../src/strings.ts"
 
 /**
@@ -57,6 +58,36 @@ const writeManifest = (outdir: string) =>
     yield* fs.writeFileString(page, html.replace("</head>", `<link rel="manifest" href="/manifest.webmanifest" /></head>`))
   })
 
+/** Text files worth sending compressed. Source maps only reach devtools, so they're left as they are. */
+const compressible = [".html", ".js", ".css", ".svg", ".webmanifest"]
+
+/**
+ * Writes a Brotli and a gzip copy beside each text file, at the highest
+ * levels, so the server sends them as they are and never compresses while
+ * serving. Small files aren't worth it.
+ */
+const precompress = (outdir: string) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const files = (yield* fs.readDirectory(outdir, { recursive: true }))
+      .filter((file) => compressible.includes(path.extname(file)))
+    yield* Effect.forEach(files, (file) =>
+      Effect.gen(function*() {
+        const full = path.join(outdir, file)
+        const bytes = yield* fs.readFile(full)
+        if (bytes.length < 1024) return
+        const brotli = NodeZlib.brotliCompressSync(bytes, {
+          params: {
+            [NodeZlib.constants.BROTLI_PARAM_QUALITY]: NodeZlib.constants.BROTLI_MAX_QUALITY,
+            [NodeZlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length
+          }
+        })
+        yield* fs.writeFile(`${full}.br`, brotli)
+        yield* fs.writeFile(`${full}.gz`, NodeZlib.gzipSync(bytes, { level: 9 }))
+      }), { concurrency: 4, discard: true })
+  })
+
 /** Bundles the app with Bun's bundler, which resolves `index.html` and everything it links to. */
 const bundle = (outdir: string, dev: boolean) =>
   Effect.gen(function*() {
@@ -66,6 +97,8 @@ const bundle = (outdir: string, dev: boolean) =>
         entrypoints: [path.join(root, "src/index.html")],
         outdir,
         publicPath: "/",
+        // Pages loaded with `Component.lazy` go in chunks of their own.
+        splitting: true,
         minify: !dev,
         sourcemap: "linked",
         naming: { entry: "[name].[ext]", chunk: "assets/[name]-[hash].[ext]", asset: "assets/[name]-[hash].[ext]" },
@@ -89,6 +122,7 @@ const build = (outdir: string, dev: boolean) =>
     yield* fs.remove(outdir, { recursive: true, force: true })
     const files = yield* bundle(outdir, dev)
     yield* writeManifest(outdir)
+    if (!dev) yield* precompress(outdir)
     yield* Console.log(`web: built ${files} files`)
   })
 

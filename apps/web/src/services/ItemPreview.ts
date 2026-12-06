@@ -1,0 +1,14 @@
+import { Item } from "@aruvi/api/domain/Item"
+import { Option, Schema } from "effect"
+import { Atom } from "effect/reactivity"
+import { UiAtom } from "effect/ui"
+
+/**
+ * The library card last pointed at or focused, so its page can show what the
+ * card already knew while the full item loads. One slot, kept between the
+ * library unmounting and the item page mounting.
+ */
+export const ItemPreview = UiAtom.share(
+  Atom.make<Option.Option<Item>>(Option.none()).pipe(Atom.keepAlive),
+  { name: "ItemPreview", schema: Schema.Option(Item) }
+)

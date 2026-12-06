@@ -1,6 +1,6 @@
 import type { Folder, Item } from "@aruvi/api/domain/Item"
 import { parseSearch, removeFilter, setFilter } from "@aruvi/api/domain/SearchQuery"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema, type View } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
@@ -24,6 +24,7 @@ import {
   UpdateItems,
   UpdateSettings
 } from "../services/Commands.ts"
+import { ItemPreview } from "../services/ItemPreview.ts"
 import { GetSettings, ListFolders, SearchItems } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
@@ -53,6 +54,7 @@ const LibraryMessage = UiSchema.TaggedEnum({
   ClickedItem: { id: Schema.String, shift: Schema.Boolean, toggle: Schema.Boolean },
   ToggledItem: { id: Schema.String },
   FocusedItem: { id: Schema.String },
+  PressedItem: { id: Schema.String },
   PressedMove: { by: Schema.Finite },
   PressedOpen: {},
   PressedEdit: {},
@@ -107,6 +109,32 @@ const scopeOf = (route: LibraryRoute) =>
 
 const queryOf = (route: LibraryRoute) => route.search.q ?? ""
 
+/** What the server is asked: Read later is the library filtered to the queue, so search and filters work there too. */
+const searchOf = (route: LibraryRoute) => {
+  const q = queryOf(route)
+  return route._tag === "Later" ? `is:later ${q}`.trim() : q
+}
+
+/**
+ * Narrows the items on screen to what's typed while the server search runs,
+ * by the words, types and tags it can check here. The server's answer, which
+ * also reads page text and stems words, replaces it a moment later.
+ */
+const matchesLocally = (q: string) => {
+  const filters = parseSearch(q)
+  const words = filters.words.map((word) => word.replaceAll('"', "").toLowerCase()).filter((word) => word !== "")
+  return (item: Item) => {
+    if (filters.types.length > 0 && !filters.types.includes(item.type)) return false
+    if (filters.tags.some((tag) => !item.tags.some((t) => t.name === tag))) return false
+    if (filters.later && item.readLaterAt === null) return false
+    if (words.length === 0) return true
+    const text = [item.title, item.note, item.summary ?? "", item.url ?? "", item.siteName ?? "", ...item.tags.map((t) => t.name)]
+      .join(" ")
+      .toLowerCase()
+    return words.every((word) => text.includes(word))
+  }
+}
+
 export const LibraryPage = Html.component({
   name: "LibraryPage",
   props: Schema.Struct({ route: LibraryRoute }),
@@ -127,9 +155,7 @@ export const LibraryPage = Html.component({
       debounce: "200 millis",
       args: ({ props }) => {
         const { folder, state } = scopeOf(props.route)
-        // Read later is the library filtered to the queue, so search and filters work there too.
-        const q = queryOf(props.route)
-        return { q: props.route._tag === "Later" ? `is:later ${q}`.trim() : q, folder, state }
+        return { q: searchOf(props.route), folder, state }
       }
     },
     folders: { query: ListFolders, args: () => ({}) },
@@ -145,6 +171,8 @@ export const LibraryPage = Html.component({
     // Actions apply to the selection, or to the focused item when nothing is selected.
     const targets = $.model.selected.length > 0 ? $.model.selected : $.model.focused === null ? [] : [$.model.focused]
     const trashView = $.props.route._tag === "Trash"
+    /** Hands the card to the item page, so opening it shows the card at once. */
+    const preview = (id: string) => ItemPreview.set(Option.fromNullishOr(items.find((item) => item.id === id)))
     /** Runs a bulk action on `ids`, clearing the selection when that's what it acted on. */
     const bulk = (action: typeof BulkAction.Type, ids: ReadonlyArray<string>, onSelection: boolean) => {
       const start = onSelection
@@ -207,7 +235,9 @@ export const LibraryPage = Html.component({
         const has = $.model.selected.includes(id)
         return select(has ? $.model.selected.filter((x) => x !== id) : [...$.model.selected, id])
       },
-      FocusedItem: ({ id }) => $.model.focused === id ? $.model : $.evolve({ focused: id, anchor: $.model.anchor ?? id }),
+      FocusedItem: ({ id }) =>
+        $.model.focused === id ? $.model : $.evolve({ focused: id, anchor: $.model.anchor ?? id }).run(preview(id)),
+      PressedItem: ({ id }) => $.run(preview(id)),
       PressedMove: ({ by }) => {
         if (ids.length === 0) return $.model
         const current = $.model.focused === null ? -1 : ids.indexOf($.model.focused)
@@ -320,10 +350,15 @@ export const LibraryPage = Html.component({
       AsyncResult.match(h.queries.items, {
         onInitial: () => h.p.class("muted", "pad").attr("aria-busy", "true").children(strings.loading),
         onFailure: () => h.p.class("notice", "error").attr("role", "alert").children(strings.errors.generic),
-        onSuccess: ({ value, waiting }) =>
-          value.items.length === 0
+        onSuccess: ({ value, waiting }) => {
+          // Results for older words: show the ones that fit what's typed now, unless none do.
+          const stale = waiting && value.pages[0] !== undefined && value.pages[0].q !== searchOf(route)
+          const narrowed = stale ? value.items.filter(matchesLocally(searchOf(route))) : value.items
+          const items = narrowed.length === 0 && stale ? value.items : narrowed
+          return items.length === 0
             ? emptyView(h, route, q, smart !== undefined)
-            : itemMenu(h, route, value.items, model, (area) => results(h, value.items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}`, area))
+            : itemMenu(h, route, items, model, (area) => results(h, items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}`, area))
+        }
       }),
       // After the list, so it sticks to the bottom of the screen while you scroll.
       model.selected.length > 0 && bulkBar(h, route, model.selected.length)
@@ -547,6 +582,7 @@ const results = (
               "data-focused": `${item.id === model.focused}`
             })
               .on("focus", LibraryMessage.FocusedItem({ id: item.id }))
+              .on("pointerdown", LibraryMessage.PressedItem({ id: item.id }))
               .on("click", ({ shift, meta, ctrl }) =>
                 shift || meta || ctrl ? LibraryMessage.ClickedItem({ id: item.id, shift, toggle: meta || ctrl }) : undefined, { preventDefault: true }),
             index

@@ -1,4 +1,4 @@
-import { type Item, type ItemDetail, readingMinutes } from "@aruvi/api/domain/Item"
+import { Item, type ItemDetail, readingMinutes } from "@aruvi/api/domain/Item"
 import { Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
@@ -54,13 +54,14 @@ type Model = typeof ItemModel.Type
 
 export const ItemPage = Html.component({
   name: "ItemPage",
-  props: Schema.Struct({ id: Schema.String, edit: Schema.Boolean }),
+  // `preview` is the library card it was opened from, shown while the item loads.
+  props: Schema.Struct({ id: Schema.String, edit: Schema.Boolean, preview: Schema.optionalKey(Schema.Option(Item)) }),
   model: ItemModel,
   message: ItemMessage,
   queries: {
     item: { query: GetItem, args: ({ props }) => ({ id: props.id }) },
     related: { query: RelatedItems, args: ({ props }) => ({ id: props.id }) }
-  }
+  },
 }).make({
   init: ($) => $.set({ title: null, note: null, noteTab: "write" as const, tagInput: "" }),
   // The navigation settles once the item is here, so the router announces its
@@ -128,10 +129,18 @@ export const ItemPage = Html.component({
     const back = [{ href: AppRoute.Library.href(), label: strings.library.everything }]
     return h.article.class("screen").children(
       AsyncResult.match(h.queries.item, {
-        onInitial: () => [
-          appBar(h, { title: t.loading, heading: false, crumbs: back }),
-          h.p.class("muted", "pad").attr("aria-busy", "true").children(strings.loading)
-        ],
+        // Opened from the library: show what its card knew until the rest arrives.
+        onInitial: () =>
+          Option.match(previewOf(h.props.preview ?? Option.none(), h.props.id), {
+            onNone: () => [
+              appBar(h, { title: t.loading, heading: false, crumbs: back }),
+              h.p.class("muted", "pad").attr("aria-busy", "true").children(strings.loading)
+            ],
+            onSome: (card) => [
+              appBar(h, { title: itemTitle(card), heading: false, crumbs: back }),
+              h.div.attr("aria-busy", "true").children(itemView(h, { ...card, folderPath: null, content: null }, model, [], false))
+            ]
+          }),
         onFailure: (failure) => [
           appBar(h, { title: Option.exists(AsyncResult.error(failure), (error) => error.notFound) ? t.notFound : strings.errors.generic, crumbs: back }),
           h.div.class("pad").children(h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back))
@@ -153,6 +162,9 @@ export const ItemPage = Html.component({
 )
 
 type H = Html.H<ItemMessage>
+
+/** The library's card for this item, when the last one handed over is it. */
+const previewOf = (preview: Option.Option<Item>, id: string) => Option.filter(preview, (card) => card.id === id)
 
 const itemView = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<Item>, editing: boolean) => {
   const minutes = item.type === "link" ? readingMinutes(item.wordCount) : null
@@ -193,7 +205,7 @@ const sourceLine = (h: H, item: ItemDetail) => {
   const site = siteOf(item)
   return h.p.class("item-source").children(
     item.faviconUrl !== null
-      ? h.img.class("favicon").attrs({ src: item.faviconUrl, alt: "", loading: "lazy" })
+      ? h.img.class("favicon").attrs({ src: item.faviconUrl, alt: "", width: "16", height: "16", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" })
       : icon(h, item.type === "link" ? "link" : item.type === "note" ? "pencil" : item.type === "pdf" ? "file" : "image"),
     item.url !== null && site !== null
       ? h.a.attrs({ href: item.url, target: "_blank", rel: "noopener noreferrer" }).children(site)

@@ -408,6 +408,7 @@ export const strings = {
   },
   errors: {
     generic: "Something went wrong. Please try again.",
+    pageLoad: "This page didn't load. Reload to try again.",
     copy: "Couldn't copy that. Please try again."
   },
   changes: {

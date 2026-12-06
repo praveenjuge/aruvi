@@ -28,6 +28,13 @@ export interface KeywordHit {
   readonly rank: number
 }
 
+/**
+ * Keyword matches joined to their items. `CROSS JOIN` makes SQLite read the
+ * full-text matches first: left to choose, it can walk every item and run
+ * the match once per row, which is many times slower on a large library.
+ */
+const matchJoin = "items_fts CROSS JOIN items i ON i.seq = items_fts.rowid"
+
 /** Each word matches as a prefix; quoted phrases match exactly. Safe for FTS5 syntax. */
 export const toFtsQuery = (words: ReadonlyArray<string>) =>
   words
@@ -103,7 +110,7 @@ export const keywordHits = Effect.fnUntraced(function*(
   const fts = toFtsQuery(searchWords(filters, input))
   if (fts === "") return [] as Array<KeywordHit>
   const rows = yield* sql<{ id: string }>`
-    SELECT i.id FROM items_fts JOIN items i ON i.seq = items_fts.rowid
+    SELECT i.id FROM ${sql.literal(matchJoin)}
     WHERE items_fts MATCH ${fts} AND ${sql.and(filterConditions(sql, userId, filters, input))}
     ORDER BY bm25(items_fts, 10.0, 4.0, 4.0, 1.0, 6.0), i.saved_at DESC
     LIMIT ${limit}
@@ -188,13 +195,13 @@ export const searchItems = Effect.fnUntraced(function*(userId: string, input: Se
     ])
     : yield* Effect.all([
       sql`
-        SELECT ${sql.literal(itemColumnsSql)} FROM items_fts JOIN items i ON i.seq = items_fts.rowid
+        SELECT ${sql.literal(itemColumnsSql)} FROM ${sql.literal(matchJoin)}
         ${sql.literal(itemJoinsSql)}
         WHERE items_fts MATCH ${fts} AND ${conditions}
         ORDER BY bm25(items_fts, 10.0, 4.0, 4.0, 1.0, 6.0), i.saved_at DESC LIMIT ${limit} OFFSET ${offset}
       `.pipe(Effect.flatMap(decodeItemRows)),
       sql<{ n: number }>`
-        SELECT COUNT(*) AS n FROM items_fts JOIN items i ON i.seq = items_fts.rowid
+        SELECT COUNT(*) AS n FROM ${sql.literal(matchJoin)}
         WHERE items_fts MATCH ${fts} AND ${conditions}
       `
     ])
@@ -216,7 +223,7 @@ export const countItems = Effect.fnUntraced(function*(userId: string, input: Sea
   const [row] = fts === ""
     ? yield* sql<{ n: number }>`SELECT COUNT(*) AS n FROM items i WHERE ${conditions}`
     : yield* sql<{ n: number }>`
-      SELECT COUNT(*) AS n FROM items_fts JOIN items i ON i.seq = items_fts.rowid
+      SELECT COUNT(*) AS n FROM ${sql.literal(matchJoin)}
       WHERE items_fts MATCH ${fts} AND ${conditions}
     `
   return row?.n ?? 0

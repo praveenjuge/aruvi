@@ -1,4 +1,4 @@
-import { Clock, Effect, Layer, Schedule, Schema } from "effect"
+import { Clock, Effect, Layer, RcMap, Schedule, Schema, Semaphore } from "effect"
 import { runAiJob, runBackfill, sha256 } from "../ai/AiWork.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { SqlClient } from "effect/sql"
@@ -125,6 +125,10 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
 })
 
 const fetchAttempts = 3
+/** Links fetched at once, across every site. */
+const fetchWorkers = 8
+/** Links fetched at once from one site, so an import doesn't hammer it. */
+const fetchesPerHost = 2
 const aiAttempts = 8
 /** A short pause between AI requests keeps a backfill under provider rate limits. */
 const aiPause = "400 millis"
@@ -135,8 +139,36 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   const library = yield* Library
   const files = yield* Files
 
+  // A permit count per site, dropped a minute after its last fetch.
+  const sql = yield* SqlClient.SqlClient
+  const hosts = yield* RcMap.make<string, Semaphore.Semaphore, never, never>({
+    lookup: () => Semaphore.make(fetchesPerHost),
+    idleTimeToLive: "1 minute"
+  })
+  const hostOf = (job: FetchLinkJob) =>
+    sql<{ url: string | null }>`SELECT url FROM items WHERE id = ${job.itemId} AND user_id = ${job.userId}`.pipe(
+      Effect.map(([row]) => {
+        try {
+          return row?.url == null ? undefined : new URL(row.url).host
+        } catch {
+          return undefined
+        }
+      }),
+      Effect.orElseSucceed(() => undefined)
+    )
+  const fetchLimited = (job: FetchLinkJob, attempts: number) =>
+    hostOf(job).pipe(
+      Effect.flatMap((host) =>
+        host === undefined
+          ? fetchLink(job, attempts, fetchAttempts)
+          : Effect.scoped(
+            Effect.flatMap(RcMap.get(hosts, host), (permits) => Semaphore.withPermits(permits, 1)(fetchLink(job, attempts, fetchAttempts)))
+          )
+      )
+    )
+
   const fetchWorker = queues.fetchLink.take((job, { attempts }) =>
-    fetchLink(job, attempts, fetchAttempts).pipe(
+    fetchLimited(job, attempts).pipe(
       Effect.catchDefect((defect) => Effect.logError("A link fetch crashed", defect).pipe(Effect.andThen(Effect.die(defect))))
     )
   ).pipe(
@@ -163,8 +195,7 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
     Effect.forever
   )
 
-  yield* Effect.forkScoped(fetchWorker)
-  yield* Effect.forkScoped(fetchWorker)
+  for (let n = 0; n < fetchWorkers; n++) yield* Effect.forkScoped(fetchWorker)
   yield* Effect.forkScoped(aiWorker)
   yield* Effect.forkScoped(backfillWorker)
   yield* Effect.forkScoped(extractWorker)

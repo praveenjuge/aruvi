@@ -4,6 +4,11 @@
   "type": "module",
   "scripts": {
     "build": "bun run build.ts",
-    "seed": "bun run seed.ts"
+    "seed": "bun run seed.ts",
+    "bench": "bun run bench.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "4.2.0",
+    "effect": "4.2.0"
   }
 }

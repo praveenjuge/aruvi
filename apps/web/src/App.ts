@@ -1,34 +1,40 @@
 import type { SessionInfo } from "@aruvi/api/SessionApi"
 import { Effect, Layer, Schema } from "effect"
+import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlHead } from "effect/ui/html"
-import { AuthPage } from "./pages/AuthPage.ts"
-import { ConsentPage } from "./pages/ConsentPage.ts"
-import { DevicePage } from "./pages/DevicePage.ts"
 import { AppRoute } from "./routes.ts"
 import { ApiClient, Keys } from "./services/ApiClient.ts"
-import { AuthClient } from "./services/AuthClient.ts"
 import { applyTheme } from "./services/Commands.ts"
 import { GetSession } from "./services/Session.ts"
+import { awaitPage, lazyFallback } from "./shell/LazyPages.ts"
 import { Workspace } from "./shell/Workspace.ts"
 import { strings } from "./strings.ts"
 
 const AppNavigation = Router.navigable(AppRoute)
 
+// Pages most visits never show load from chunks of their own, along with the
+// Better Auth client only they use.
+const AuthPage = Component.lazy("AuthPage", () => import("./pages/AuthPage.ts").then((m) => m.AuthPage))
+const ConsentPage = Component.lazy("ConsentPage", () => import("./pages/ConsentPage.ts").then((m) => m.ConsentPage))
+const DevicePage = Component.lazy("DevicePage", () => import("./pages/DevicePage.ts").then((m) => m.DevicePage))
+
 const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   RequestedSignOut: {},
   SignedOut: {},
-  Authenticated: {}
+  Authenticated: {},
+  LoadedPage: { name: Schema.String }
 })
 
 class SignOut extends Command.Service<SignOut>()("aruvi/SignOut", { success: AppMessage }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
-    const auth = yield* AuthClient
+    // A plain request, so signing out doesn't need the Better Auth client.
+    const client = yield* HttpClient.HttpClient
     const reactivity = yield* Reactivity.Reactivity
     return () =>
-      auth.signOut.pipe(
+      client.execute(HttpClientRequest.post(`${globalThis.location.origin}/api/auth/sign-out`)).pipe(
         Effect.ignore,
         Effect.andThen(Effect.sync(() => applyTheme("system"))),
         Effect.andThen(reactivity.invalidate([Keys.session])),
@@ -39,22 +45,36 @@ class SignOut extends Command.Service<SignOut>()("aruvi/SignOut", { success: App
 
 const isAuthRoute = (route: AppRoute) => route._tag === "SignIn" || route._tag === "SignUp"
 
+/** The page loaded on demand that the route shows, once the session says who's here. */
+const lazyPageOf = (route: AppRoute, session: AsyncResult.AsyncResult<SessionInfo, unknown>) =>
+  !AsyncResult.isSuccess(session)
+    ? undefined
+    : session.value.user === null
+    ? { name: "auth", lazy: AuthPage }
+    : route._tag === "Consent"
+    ? { name: "consent", lazy: ConsentPage }
+    : route._tag === "Device"
+    ? { name: "device", lazy: DevicePage }
+    : undefined
+
 export const App = Html.component({
   name: "App",
   props: Schema.Struct({ route: AppRoute }),
-  model: Schema.Struct({ route: AppRoute }),
+  model: Schema.Struct({ route: AppRoute, loadedPages: Schema.Array(Schema.String) }),
   message: AppMessage,
   queries: { session: { query: GetSession, args: () => ({}) } }
 }).make({
-  init: ($) => ({ route: $.props.route }),
+  init: ($) => ({ route: $.props.route, loadedPages: [] }),
   update: {
     ChangedRoute: ($, { route }) => $.evolve({ route }),
     RequestedSignOut: ($) => $.run(SignOut.make()),
     SignedOut: ($) => $.run(AppNavigation.SignIn.replace().pipe(Command.asNoop)),
     Authenticated: ($) =>
-      isAuthRoute($.model.route) ? $.run(AppNavigation.Library.replace({ search: {} }).pipe(Command.asNoop)) : $.model
+      isAuthRoute($.model.route) ? $.run(AppNavigation.Library.replace({ search: {} }).pipe(Command.asNoop)) : $.model,
+    LoadedPage: ($, { name }) => $.evolve({ loadedPages: (pages) => [...pages, name] })
   },
-  subscriptions: ({ model }) => [
+  subscriptions: ({ model, queries }) => [
+    ...awaitPage(lazyPageOf(model.route, queries.session), model.loadedPages, (name) => AppMessage.LoadedPage({ name })),
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route }))
   ],
   head: () => [
@@ -69,7 +89,7 @@ export const App = Html.component({
     })
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetSession.layer, SignOut.layer).pipe(Layer.provide(Layer.mergeAll(ApiClient.layer, AuthClient.layer)))
+    Layer.mergeAll(GetSession.layer, SignOut.layer).pipe(Layer.provide(ApiClient.layer))
   )
 )
 
@@ -80,15 +100,16 @@ const signedOut = (h: H, route: AppRoute, session: SessionInfo) => {
   return AuthPage(h, {
     key: mode,
     props: { mode, firstRun: session.firstRun, signupOpen: session.signupOpen },
-    onEmit: { Authenticated: () => AppMessage.Authenticated() }
+    onEmit: { Authenticated: () => AppMessage.Authenticated() },
+    fallback: lazyFallback(h, true)
   })
 }
 
 const signedIn = (h: H, route: AppRoute, user: NonNullable<SessionInfo["user"]>) =>
   route._tag === "Consent"
-    ? ConsentPage(h, { props: { email: user.email } })
+    ? ConsentPage(h, { props: { email: user.email }, fallback: lazyFallback(h, true) })
     : route._tag === "Device"
-    ? DevicePage(h, { props: { userCode: route.search.user_code ?? null } })
+    ? DevicePage(h, { props: { userCode: route.search.user_code ?? null }, fallback: lazyFallback(h, true) })
     : Workspace(h, {
     key: user.id,
     props: { route, user },

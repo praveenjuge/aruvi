@@ -1,6 +1,6 @@
 import { Defuddle } from "defuddle/node"
 import { Effect } from "effect"
-import { hostOf } from "@aruvi/api/urls"
+import { hostOf, siteKey } from "@aruvi/api/urls"
 import { parseHTML } from "linkedom"
 
 export interface ExtractedPage {
@@ -71,15 +71,33 @@ const meta = (document: Document, selectors: ReadonlyArray<string>) => {
   return undefined
 }
 
+/** Whether a link is one YouTube video, whose captions can be read. */
+export const isYoutubeVideo = (url: string) => {
+  try {
+    const parsed = new URL(url)
+    if (siteKey(parsed.hostname) !== "youtube.com") return false
+    if (parsed.hostname.toLowerCase() === "youtu.be") return parsed.pathname.length > 1
+    return (parsed.pathname === "/watch" && parsed.searchParams.has("v")) || parsed.pathname.startsWith("/shorts/")
+  } catch {
+    return false
+  }
+}
+
 /**
  * Reduces a page to clean markdown and the details a card needs. Images in the
- * text stay as links to the original site. Defuddle never fetches anything
- * itself here.
+ * text stay as links to the original site. Defuddle fetches nothing itself,
+ * except a YouTube video's captions through `videoFetch` when one is given, so
+ * the transcript is saved as the video's text.
  */
-export const extractPage = (html: string, url: string) =>
+export const extractPage = (html: string, url: string, options?: { readonly videoFetch?: typeof globalThis.fetch }) =>
   Effect.tryPromise(async (): Promise<ExtractedPage> => {
     const { document } = parseHTML(html)
-    const result = await Defuddle(document as unknown as Document, url, { markdown: true, useAsync: false })
+    const videoFetch = isYoutubeVideo(url) ? options?.videoFetch : undefined
+    const result = await Defuddle(document as unknown as Document, url, {
+      markdown: true,
+      useAsync: videoFetch !== undefined,
+      ...(videoFetch === undefined ? {} : { fetch: videoFetch })
+    })
     const doc = document as unknown as Document
     const markdown = tidyMarkdown(result.content ?? "")
     const icon = doc.querySelector('link[rel~="icon"], link[rel="apple-touch-icon"]')?.getAttribute("href")

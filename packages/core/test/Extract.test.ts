@@ -1,8 +1,8 @@
 import { describe, expect, it, layer } from "@effect/vitest"
 import { Effect } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
-import { tidyMarkdown } from "../src/extract/Extract.ts"
-import { isPrivateAddress } from "../src/extract/SafeFetch.ts"
+import { extractPage, isYoutubeVideo, tidyMarkdown } from "../src/extract/Extract.ts"
+import { isPrivateAddress, SafeFetch } from "../src/extract/SafeFetch.ts"
 import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { fetchLink } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
@@ -81,4 +81,92 @@ describe("tidying markdown", () => {
       const out = tidyMarkdown("Intro\n\n<table><tbody><tr><th colspan=\"2\">Climate</th></tr><tr><th>Month</th><th>Rain | mm</th></tr><tr><td>Jan</td><td>20</td></tr></tbody></table>\n\nEnd <span>x</span>")
       expect(out).toBe("Intro\n\n| Climate |  |\n| --- | --- |\n| Month | Rain \\| mm |\n| Jan | 20 |\n\nEnd x")
     }))
+})
+
+const videoId = "abc123XYZ_0"
+const videoPage = `<!doctype html><html><head>
+  <title>Building a waterfall garden - YouTube</title>
+  <meta property="og:url" content="https://www.youtube.com/watch?v=${videoId}">
+  <script type="application/ld+json">${JSON.stringify({
+    "@type": "VideoObject",
+    "@id": `https://www.youtube.com/watch?v=${videoId}`,
+    name: "Building a waterfall garden",
+    description: "A weekend project with river stones.",
+    thumbnailUrl: ["https://i.ytimg.com/vi/abc/maxresdefault.jpg"]
+  })}</script>
+</head><body><div id="player"></div></body></html>`
+
+const captions = `<?xml version="1.0" encoding="utf-8" ?><transcript>
+  <text start="0.5" dur="2">Today we stack river stones.</text>
+  <text start="3" dur="2">The pump hides under the basin &amp; stays quiet.</text>
+</transcript>`
+
+/** Answers the way YouTube's player API and caption files do, and records each call. */
+const fakeYoutube = () => {
+  const calls: Array<string> = []
+  const fetch = (async (input: string | URL | Request) => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    calls.push(url.pathname)
+    if (url.pathname === "/youtubei/v1/player") {
+      return Response.json({
+        videoDetails: { videoId },
+        captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ baseUrl: `https://www.youtube.com/api/timedtext?v=${videoId}&lang=en`, languageCode: "en" }] } }
+      })
+    }
+    if (url.pathname === "/api/timedtext") return new Response(captions, { headers: { "content-type": "text/xml" } })
+    return new Response("", { status: 404 })
+  }) as typeof globalThis.fetch
+  return { calls, fetch }
+}
+
+describe("video transcripts", () => {
+  it.effect("knows which links are single YouTube videos", () =>
+    Effect.sync(() => {
+      expect(isYoutubeVideo(`https://www.youtube.com/watch?v=${videoId}`)).toBe(true)
+      expect(isYoutubeVideo(`https://m.youtube.com/watch?v=${videoId}&t=4`)).toBe(true)
+      expect(isYoutubeVideo(`https://youtu.be/${videoId}`)).toBe(true)
+      expect(isYoutubeVideo(`https://www.youtube.com/shorts/${videoId}`)).toBe(true)
+      expect(isYoutubeVideo("https://www.youtube.com/@channel")).toBe(false)
+      expect(isYoutubeVideo("https://youtu.be/")).toBe(false)
+      expect(isYoutubeVideo(`https://example.com/watch?v=${videoId}`)).toBe(false)
+    }))
+
+  it.effect("saves a video's captions as its text", () =>
+    Effect.gen(function*() {
+      const youtube = fakeYoutube()
+      const page = yield* extractPage(videoPage, `https://www.youtube.com/watch?v=${videoId}`, { videoFetch: youtube.fetch })
+      expect(page.title).toBe("Building a waterfall garden")
+      expect(page.markdown).toContain("river stones")
+      expect(page.markdown).toContain("Transcript")
+      expect(page.markdown).toContain("Today we stack river stones.")
+      expect(page.markdown).toContain("The pump hides under the basin & stays quiet.")
+      expect(youtube.calls).toContain("/api/timedtext")
+    }))
+
+  it.effect("keeps the description when captions can't be fetched", () =>
+    Effect.gen(function*() {
+      const failing = (() => Promise.reject(new TypeError("offline"))) as unknown as typeof globalThis.fetch
+      const page = yield* extractPage(videoPage, `https://www.youtube.com/watch?v=${videoId}`, { videoFetch: failing })
+      expect(page.title).toBe("Building a waterfall garden")
+      expect(page.markdown).toContain("A weekend project with river stones.")
+      expect(page.markdown).not.toContain("Transcript")
+    }))
+
+  it.effect("never fetches anything for other pages", () =>
+    Effect.gen(function*() {
+      const youtube = fakeYoutube()
+      yield* extractPage(article, "https://example.com/falls", { videoFetch: youtube.fetch })
+      expect(youtube.calls).toEqual([])
+    }))
+
+  layer(TestLibrary)((it) => {
+    it.effect("only lets the transcript fetch reach YouTube", () =>
+      Effect.gen(function*() {
+        const { videoFetch } = yield* SafeFetch
+        const refused = yield* Effect.promise(() => videoFetch("http://127.0.0.1/").then(() => false, () => true))
+        const plainHttp = yield* Effect.promise(() => videoFetch("http://www.youtube.com/").then(() => false, () => true))
+        const lookalike = yield* Effect.promise(() => videoFetch("https://youtube.com.example.org/").then(() => false, () => true))
+        expect([refused, plainHttp, lookalike]).toEqual([true, true, true])
+      }))
+  })
 })

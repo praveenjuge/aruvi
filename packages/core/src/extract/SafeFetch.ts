@@ -16,6 +16,12 @@ export interface FetchedPage {
   readonly body: Uint8Array
 }
 
+/** YouTube's own hosts, over https: the only places `videoFetch` goes. */
+export const isVideoApi = (url: URL) =>
+  url.protocol === "https:" && (url.hostname === "youtube.com" || url.hostname.endsWith(".youtube.com"))
+const videoMaxBytes = 5 * 1024 * 1024
+const nullBodyStatuses = new Set([101, 204, 205, 304])
+
 const userAgent = "Mozilla/5.0 (compatible; Aruvi/1.0; +https://github.com/praveenjuge/aruvi)"
 const maxRedirects = 5
 
@@ -84,11 +90,17 @@ const checkHost = Effect.fnUntraced(function*(dns: Dns.Dns["Service"], url: URL,
  */
 export class SafeFetch extends Context.Service<SafeFetch, {
   readonly get: (url: string, options?: { readonly maxBytes?: number; readonly accept?: string }) => Effect.Effect<FetchedPage, FetchFailed>
+  /**
+   * A `fetch` that reaches only YouTube, for reading a video's captions.
+   * Redirects are handed back, not followed, so it never leaves YouTube.
+   */
+  readonly videoFetch: typeof globalThis.fetch
 }>()("aruvi/SafeFetch") {
   static readonly layer = Layer.effect(
     SafeFetch,
     Effect.gen(function*() {
-      const client = (yield* HttpClient.HttpClient).pipe(
+      const base = yield* HttpClient.HttpClient
+      const client = base.pipe(
         HttpClient.mapRequest(HttpClientRequest.setHeaders({ "user-agent": userAgent, "accept-language": "en;q=0.9, *;q=0.5" }))
       )
       const settings = yield* InstanceSettings
@@ -145,7 +157,36 @@ export class SafeFetch extends Context.Service<SafeFetch, {
         return yield* new FetchFailed({ message: "The page redirected too many times.", retryable: false })
       })
 
-      return SafeFetch.of({ get })
+      const services = yield* Effect.context<never>()
+      const run = Effect.runPromiseWith(services)
+      const videoFetch = (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : input)
+        if (!isVideoApi(url)) return Promise.reject(new TypeError("Only YouTube can be reached here."))
+        const headers = new Headers(init?.headers)
+        const method = init?.method?.toUpperCase() === "POST" ? "POST" : "GET"
+        let request = HttpClientRequest.make(method)(url, { headers: Object.fromEntries(headers) })
+        if (typeof init?.body === "string") {
+          request = HttpClientRequest.bodyText(request, init.body, headers.get("content-type") ?? undefined)
+        }
+        return run(
+          base.execute(request).pipe(
+            Effect.flatMap((response) =>
+              readBody(response.stream, videoMaxBytes).pipe(
+                Effect.map((body) =>
+                  new Response(nullBodyStatuses.has(response.status) ? null : body, {
+                    status: response.status,
+                    headers: Object.entries(response.headers).filter(([name]) => name !== "content-encoding" && name !== "content-length")
+                  })
+                )
+              )
+            ),
+            Effect.timeout("20 seconds")
+          ),
+          { signal: init?.signal ?? undefined }
+        )
+      }
+
+      return SafeFetch.of({ get, videoFetch: videoFetch as typeof globalThis.fetch })
     })
   ).pipe(
     Layer.provide(FetchHttpClient.layer),

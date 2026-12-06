@@ -48,7 +48,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
     if (!/html|xml/i.test(page.contentType) && page.contentType !== "") {
       return yield* new FetchFailed({ message: "That address isn't a web page Aruvi can read.", retryable: false })
     }
-    return { page, extracted: yield* extractPage(decodeHtml(page.body, page.contentType), page.url).pipe(
+    return { page, extracted: yield* extractPage(decodeHtml(page.body, page.contentType), page.url, { videoFetch: fetcher.videoFetch }).pipe(
       Effect.mapError(() => new FetchFailed({ message: "The page couldn't be read.", retryable: false }))
     ) }
   }).pipe(Effect.result)

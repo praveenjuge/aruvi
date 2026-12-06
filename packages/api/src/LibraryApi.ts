@@ -78,6 +78,7 @@ export const ImportResult = Schema.Struct({
 
 export const SavedItem = Schema.Struct({ item: Item, change: ChangeResult })
 export const SavedLink = Schema.Struct({ item: Item, merged: Schema.Boolean, change: ChangeResult })
+export const FoundLink = Schema.Struct({ item: Schema.NullOr(Item) })
 export const SavedFolder = Schema.Struct({ folder: Folder, change: ChangeResult })
 export const ActivityPage = Schema.Struct({ entries: Schema.Array(ActivityEntry), nextOffset: Schema.NullOr(Schema.Finite) })
 
@@ -96,6 +97,11 @@ export class ItemsApi extends HttpApiGroup.make("items")
     }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it."),
     HttpApiEndpoint.post("saveLink", "/links", { payload: SaveLinkPayload, success: SavedLink, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Save a URL. A URL already in the library merges into that item and moves it to the top."),
+    HttpApiEndpoint.get("findLink", "/links", { query: { url: Schema.String }, success: FoundLink, error: BadRequest })
+      .annotate(
+        OpenApi.Description,
+        "Check whether a URL is already saved, before saving it. Tracking parameters, `www.`, the scheme and a trailing slash don't count, so two forms of the same page find the same item. `item` is `null` when it isn't saved."
+      ),
     HttpApiEndpoint.post("saveNote", "/notes", { payload: SaveNotePayload, success: SavedItem, error: [BadRequest, NotFound] }),
     HttpApiEndpoint.post("upload", "/files", { payload: UploadPayload, success: SavedItem, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Upload an image or a PDF, up to 50 MB, as multipart form data with a `file` field."),

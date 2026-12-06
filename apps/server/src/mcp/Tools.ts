@@ -73,6 +73,14 @@ const GetItem = Tool.make("get_item", {
   ...common
 }).annotate(Tool.Readonly, true)
 
+const FindLink = Tool.make("find_link", {
+  description:
+    "Check whether a URL is already in the library before saving it. Tracking parameters, www., the scheme and a trailing slash don't count. Returns the saved item, or null.",
+  parameters: Schema.Struct({ url: Schema.String }),
+  success: Schema.Struct({ item: Schema.NullOr(ItemSummary) }),
+  ...common
+}).annotate(Tool.Readonly, true)
+
 const SaveLink = Tool.make("save_link", {
   description:
     "Save a URL to the library. PDF and image URLs become those types. If the URL is already saved, the save merges into that item and moves it to the top.",
@@ -235,6 +243,7 @@ const ContextPack = Tool.make("context_pack", {
 export const AruviToolkit = Toolkit.make(
   Search,
   GetItem,
+  FindLink,
   SaveLink,
   SaveNote,
   UpdateItem,
@@ -293,6 +302,11 @@ export const AruviToolkitLive = AruviToolkit.toLayer(Effect.gen(function*() {
       Effect.gen(function*() {
         const item: ItemDetail = yield* library.getItem(yield* userId, id).pipe(asToolError)
         return { item: toSummary(item), note: item.note, content: item.content, content_notice: UNTRUSTED_NOTICE }
+      }),
+    find_link: ({ url }) =>
+      Effect.gen(function*() {
+        const item = yield* library.findLink(yield* userId, url).pipe(asToolError)
+        return { item: item === null ? null : toSummary(item) }
       }),
     save_link: ({ reason, folder_id, ...input }) =>
       Effect.gen(function*() {

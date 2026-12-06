@@ -1,16 +1,35 @@
 const trackingParams = new Set([
   "fbclid",
   "gclid",
+  "gclsrc",
+  "gbraid",
+  "wbraid",
   "dclid",
   "msclkid",
+  "ttclid",
+  "twclid",
+  "li_fat_id",
   "mc_cid",
   "mc_eid",
+  "mkt_tok",
   "igshid",
   "ref_src",
+  "ref_url",
   "_hsenc",
   "_hsmi",
-  "yclid"
+  "_ga",
+  "_gl",
+  "yclid",
+  "srsltid",
+  "oly_anon_id",
+  "oly_enc_id",
+  "vero_id",
+  "rb_clickid",
+  "s_cid"
 ])
+
+/** Sites whose share links add an `si` parameter that only tracks who shared it. */
+const shareTrackingHosts = /(^|\.)(youtube\.com|youtu\.be|spotify\.com)$/
 
 export interface NormalizedUrl {
   /** The URL to store and open. */
@@ -22,6 +41,10 @@ export interface NormalizedUrl {
 /**
  * Cleans a URL someone saved: adds `https://` when it's missing, drops the
  * fragment and tracking parameters, and keeps only http and https.
+ *
+ * The key ignores what doesn't change the page: the scheme, `www.`, `m.` and
+ * `mobile.`, a trailing slash and the order of query parameters. A
+ * `youtu.be` link shares its key with the `youtube.com/watch` page.
  */
 export const normalizeUrl = (input: string): NormalizedUrl | undefined => {
   const trimmed = input.trim()
@@ -38,14 +61,31 @@ export const normalizeUrl = (input: string): NormalizedUrl | undefined => {
   url.hash = ""
   url.username = ""
   url.password = ""
+  const shareTracked = shareTrackingHosts.test(url.hostname)
   for (const name of Array.from(url.searchParams.keys())) {
-    if (name.toLowerCase().startsWith("utm_") || trackingParams.has(name.toLowerCase())) url.searchParams.delete(name)
+    const lower = name.toLowerCase()
+    if (lower.startsWith("utm_") || trackingParams.has(lower) || (shareTracked && lower === "si")) url.searchParams.delete(name)
   }
-  const host = url.hostname.toLowerCase().replace(/^www\./, "")
+  const host = siteKey(url.hostname)
+  let path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : ""
+  const params = new URLSearchParams(url.searchParams)
+  if (/^(www\.)?(m\.|mobile\.)?youtu\.be$/i.test(url.hostname) && /^\/[\w-]+$/.test(path)) {
+    params.set("v", path.slice(1))
+    path = "/watch"
+  }
+  params.sort()
   const port = url.port === "" ? "" : `:${url.port}`
-  const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : ""
-  const search = url.searchParams.size > 0 ? `?${url.searchParams.toString()}` : ""
+  const search = params.size > 0 ? `?${params.toString()}` : ""
   return { url: url.toString(), key: `${host}${port}${path}${search}` }
+}
+
+/**
+ * A site as URL keys spell it, so `site:` filters match them: lowercase,
+ * without `www.`, `m.` or `mobile.`, and `youtu.be` as `youtube.com`.
+ */
+export const siteKey = (hostname: string) => {
+  const host = hostname.toLowerCase().replace(/^(www\.)?(m\.|mobile\.)?/, "")
+  return host === "youtu.be" ? "youtube.com" : host
 }
 
 /** Whether a hostname, as `URL.hostname` gives it, is this machine. */

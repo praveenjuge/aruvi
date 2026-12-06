@@ -62,11 +62,3 @@ export const InstanceAi = Schema.Struct({
   pending: Schema.Finite
 })
 export type InstanceAi = typeof InstanceAi.Type
-
-/** A person's own AI, or the instance default they use. */
-export const MyAi = Schema.Struct({
-  own: Schema.NullOr(AiSetup),
-  usesDefault: Schema.Boolean,
-  defaultAvailable: Schema.Boolean
-})
-export type MyAi = typeof MyAi.Type

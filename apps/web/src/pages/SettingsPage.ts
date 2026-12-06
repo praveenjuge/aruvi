@@ -3,7 +3,6 @@ import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { NavigationLinks } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
-import { AiSection } from "../components/AiSetup.ts"
 import { icon, type IconName } from "../components/Icons.ts"
 import { AppRoute, SettingsSection } from "../routes.ts"
 import { strings } from "../strings.ts"
@@ -23,7 +22,6 @@ type Page = { readonly section: SettingsSection | null; readonly label: string; 
 
 const pages = (isAdmin: boolean): ReadonlyArray<Page> => [
   { section: null, label: t.sections.general, icon: "user" },
-  { section: "ai", label: t.sections.ai, icon: "sparkles" },
   { section: "connections", label: t.sections.connections, icon: "plug" },
   { section: "data", label: t.sections.data, icon: "drive" },
   { section: "activity", label: t.sections.activity, icon: "activity" },
@@ -79,8 +77,6 @@ const sectionView = (h: Html.H<typeof SettingsMessage.Type>, section: SettingsSe
   switch (section) {
     case null:
       return GeneralSettings(h, { props: { email }, onEmit: { RequestedSignOut: () => SettingsMessage.RequestedSignOut() } })
-    case "ai":
-      return AiSection(h, { props: { scope: "me" } })
     case "connections":
       return ConnectionSettings(h, {})
     case "data":

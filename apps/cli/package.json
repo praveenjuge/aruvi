@@ -5,7 +5,13 @@
   "dependencies": {
     "@aruvi/api": "workspace:*",
     "@aruvi/core": "workspace:*",
-    "@aruvi/server": "workspace:*",
-    "effect": "4.2.0"
+    "@better-auth/cimd": "1.7.29",
+    "@better-auth/mcp": "1.7.29",
+    "@better-auth/oauth-provider": "1.7.29",
+    "@better-auth/passkey": "1.7.29",
+    "better-auth": "1.7.29",
+    "effect": "4.2.0",
+    "kysely": "0.29.9",
+    "reflect-metadata": "0.2.2"
   }
 }

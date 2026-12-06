@@ -119,7 +119,7 @@ export const AdminSettings = Html.component({
             )
           )
       }),
-      AiSection(h, { props: { scope: "instance" } }),
+      AiSection(h, {}),
       h.section.class("card-section").attr("aria-labelledby", "users-title").children(
         h.div.class("section-intro").children(h.h2.id("users-title").children(t.users), h.p.class("setting-hint").children(t.usersHint)),
         AsyncResult.match(h.queries.users, {

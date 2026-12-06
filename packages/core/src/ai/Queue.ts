@@ -8,7 +8,7 @@ import { AiSettings } from "./AiSettings.ts"
  * an image, else a summary, tags and embeddings. Does nothing without AI.
  */
 export const queueAi = Effect.fn("AiWork.queue")(function*(userId: string, itemId: string, type: string, kinds?: ReadonlyArray<AiJob["kind"]>) {
-  const ai = yield* (yield* AiSettings).effective(userId)
+  const ai = yield* (yield* AiSettings).resolved
   if (ai === undefined) return
   const jobs = yield* Jobs
   const wanted = kinds ?? (type === "image" ? ["caption"] : ["enrich", "embed"])

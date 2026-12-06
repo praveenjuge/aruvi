@@ -63,7 +63,7 @@ const writeEntry = (target: Target, version: string) =>
     const entries = webFiles.map((file, i) => `  [${JSON.stringify("/" + path.relative(webDist, file))}, web${i}]`)
     // @peculiar/x509 (used for passkeys) needs this polyfill to run before
     // tsyringe, and bundling can reorder them, so it loads first.
-    const reflect = createRequire(path.join(root, "apps/server/package.json")).resolve("reflect-metadata")
+    const reflect = createRequire(path.join(root, "apps/cli/package.json")).resolve("reflect-metadata")
     const source = [
       `import ${JSON.stringify(reflect)}`,
       `import { embedded } from ${JSON.stringify(path.join(root, "packages/core/src/Embedded.ts"))}`,

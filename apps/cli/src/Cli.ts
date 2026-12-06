@@ -15,7 +15,7 @@ const serve = Command.make(
   {},
   Effect.fn("aruvi.serve")(function*() {
     // Loaded only here, so client commands start without the server's code.
-    const server = yield* Effect.promise(() => import("@aruvi/server/Serve"))
+    const server = yield* Effect.promise(() => import("./server/Serve.ts"))
     return yield* server.serve
   })
 ).pipe(

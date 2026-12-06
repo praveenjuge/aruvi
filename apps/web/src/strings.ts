@@ -202,7 +202,6 @@ export const strings = {
     title: "Settings",
     sections: {
       general: "General",
-      ai: "AI",
       connections: "Agents & passkeys",
       data: "Storage & data",
       activity: "Activity",
@@ -314,11 +313,8 @@ export const strings = {
     deleted: (email: string) => `Deleted ${email} and their library.`
   },
   ai: {
-    instanceTitle: "AI",
-    myTitle: "Your AI",
-    instanceHint: "Used by everyone without their own.",
-    myHint: "Summaries, tags and search by meaning.",
-    usingDefault: "Using this Aruvi's AI",
+    title: "AI",
+    hint: "Summaries, tags and search by meaning, for everyone here.",
     setUp: "Set up AI",
     change: "Change",
     remove: "Remove",

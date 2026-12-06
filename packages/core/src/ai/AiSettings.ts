@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import {
   AiJobs,
@@ -30,7 +30,6 @@ type StoredSetup = typeof StoredSetup.Type
 
 /** A setup ready to use, with plain keys. Never leaves the server. */
 export interface ResolvedAi {
-  readonly source: "user" | "instance"
   readonly provider: StoredSetup["provider"]
   readonly baseUrl: string | null
   readonly chatModel: string
@@ -59,9 +58,6 @@ export interface PlainSetup {
   } | null
 }
 
-/** Where a setup applies: one person's own library, or the instance default. */
-export type AiScope = { readonly userId: string } | "instance"
-
 const decodeStored = Schema.decodeUnknownOption(Schema.fromJsonString(StoredSetup))
 const decodeJobs = Schema.decodeUnknownOption(Schema.fromJsonString(AiJobs))
 
@@ -71,18 +67,16 @@ const clean = (value: string | null | undefined) => {
 }
 
 export class AiSettings extends Context.Service<AiSettings, {
-  readonly instance: Effect.Effect<AiSetup | null>
-  readonly user: (userId: string) => Effect.Effect<AiSetup | null>
+  /** The install's AI setup as people see it, keys hidden. */
+  readonly setup: Effect.Effect<AiSetup | null>
   readonly jobs: Effect.Effect<AiJobs>
   readonly setJobs: (jobs: Partial<AiJobs>) => Effect.Effect<AiJobs>
   /** Merges an input with the stored keys, so a form needn't resend them. */
-  readonly plan: (scope: AiScope, input: AiSetupInput) => Effect.Effect<PlainSetup>
-  readonly save: (scope: AiScope, setup: PlainSetup, dimensions: number | null) => Effect.Effect<void>
-  readonly clear: (scope: AiScope) => Effect.Effect<void>
-  /** The setup a library's AI work uses: the person's own, else the instance default. */
-  readonly effective: (userId: string) => Effect.Effect<ResolvedAi | undefined>
-  /** Users whose AI comes from the instance default, for a backfill after it changes. */
-  readonly usersOnDefault: Effect.Effect<ReadonlyArray<string>>
+  readonly plan: (input: AiSetupInput) => Effect.Effect<PlainSetup>
+  readonly save: (setup: PlainSetup, dimensions: number | null) => Effect.Effect<void>
+  readonly clear: Effect.Effect<void>
+  /** The setup AI work uses, with plain keys, or nothing when AI isn't set up. */
+  readonly resolved: Effect.Effect<ResolvedAi | undefined>
 }>()("aruvi/AiSettings") {
   static readonly layer = Layer.effect(
     AiSettings,
@@ -93,12 +87,8 @@ export class AiSettings extends Context.Service<AiSettings, {
       const open = (value: string | null) =>
         value === null ? Effect.succeed(null) : Effect.map(secrets.open(value), (opened) => opened ?? null)
 
-      const readStored = (scope: AiScope) =>
-        (scope === "instance"
-          ? sql<{ value: string }>`SELECT value FROM instance_settings WHERE key = 'ai'`
-          : sql<{ value: string | null }>`SELECT ai AS value FROM user_settings WHERE user_id = ${scope.userId}`
-        ).pipe(
-          Effect.map(([row]) => row?.value == null ? undefined : decodeStored(row.value)),
+      const readStored = sql<{ value: string }>`SELECT value FROM instance_settings WHERE key = 'ai'`.pipe(
+          Effect.map(([row]) => row === undefined ? undefined : decodeStored(row.value)),
           Effect.map((option) => option === undefined || option._tag === "None" ? null : option.value),
           Effect.orDie
         )
@@ -140,9 +130,9 @@ export class AiSettings extends Context.Service<AiSettings, {
           return next
         })
 
-      const plan = (scope: AiScope, input: AiSetupInput) =>
+      const plan = (input: AiSetupInput) =>
         Effect.gen(function*() {
-          const stored = yield* readStored(scope)
+          const stored = yield* readStored
           const keep = (given: string | undefined, sealed: string | null | undefined) =>
             given === undefined ? open(sealed ?? null) : Effect.succeed(clean(given))
           const apiKey = yield* keep(input.apiKey, stored?.apiKey)
@@ -166,7 +156,7 @@ export class AiSettings extends Context.Service<AiSettings, {
           } satisfies PlainSetup
         })
 
-      const save = (scope: AiScope, setup: PlainSetup, dimensions: number | null) =>
+      const save = (setup: PlainSetup, dimensions: number | null) =>
         Effect.gen(function*() {
           const stored: StoredSetup = {
             provider: setup.provider,
@@ -177,34 +167,18 @@ export class AiSettings extends Context.Service<AiSettings, {
               ? null
               : { ...setup.embedding, apiKey: yield* seal(setup.embedding.apiKey), dimensions }
           }
-          const json = JSON.stringify(stored)
-          if (scope === "instance") {
-            yield* sql`
-              INSERT INTO instance_settings (key, value) VALUES ('ai', ${json})
-              ON CONFLICT (key) DO UPDATE SET value = excluded.value
-            `
-          } else {
-            const now = yield* Clock.currentTimeMillis
-            yield* sql`
-              INSERT INTO user_settings (user_id, data, ai, updated_at) VALUES (${scope.userId}, '{}', ${json}, ${now})
-              ON CONFLICT (user_id) DO UPDATE SET ai = excluded.ai, updated_at = excluded.updated_at
-            `
-          }
+          yield* sql`
+            INSERT INTO instance_settings (key, value) VALUES ('ai', ${JSON.stringify(stored)})
+            ON CONFLICT (key) DO UPDATE SET value = excluded.value
+          `
         }).pipe(Effect.orDie)
 
-      const clear = (scope: AiScope) =>
-        (scope === "instance"
-          ? sql`DELETE FROM instance_settings WHERE key = 'ai'`
-          : sql`UPDATE user_settings SET ai = NULL WHERE user_id = ${scope.userId}`
-        ).pipe(Effect.asVoid, Effect.orDie)
+      const clear = sql`DELETE FROM instance_settings WHERE key = 'ai'`.pipe(Effect.asVoid, Effect.orDie)
 
-      const effective = (userId: string) =>
-        Effect.gen(function*() {
-          const own = yield* readStored({ userId })
-          const stored = own ?? (yield* readStored("instance"))
+      const resolved = Effect.gen(function*() {
+          const stored = yield* readStored
           if (stored === null) return undefined
           return {
-            source: own === null ? "instance" : "user",
             provider: stored.provider,
             baseUrl: stored.baseUrl,
             chatModel: stored.chatModel,
@@ -214,21 +188,7 @@ export class AiSettings extends Context.Service<AiSettings, {
           } satisfies ResolvedAi
         })
 
-      const usersOnDefault = sql<{ id: string }>`
-        SELECT u.id FROM user u LEFT JOIN user_settings s ON s.user_id = u.id WHERE s.ai IS NULL
-      `.pipe(Effect.map((rows) => rows.map((row) => row.id)), Effect.orDie)
-
-      return AiSettings.of({
-        instance: Effect.map(readStored("instance"), toSetup),
-        user: (userId) => Effect.map(readStored({ userId }), toSetup),
-        jobs,
-        setJobs,
-        plan,
-        save,
-        clear,
-        effective,
-        usersOnDefault
-      })
+      return AiSettings.of({ setup: Effect.map(readStored, toSetup), jobs, setJobs, plan, save, clear, resolved })
     })
   )
 }

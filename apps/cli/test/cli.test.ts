@@ -4,7 +4,7 @@ import { Effect, Fiber, FileSystem, Layer, Path } from "effect"
 import { Command } from "effect/cli"
 import { FetchHttpClient } from "effect/http"
 import { TestClock, TestConsole } from "effect/testing"
-import { client, origin, signedUp, TestApp } from "../../server/test/harness.ts"
+import { client, origin, signedUp, TestApp } from "./harness.ts"
 import { cli } from "../src/Cli.ts"
 import { ConfigFile } from "../src/Session.ts"
 

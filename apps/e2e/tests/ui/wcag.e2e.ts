@@ -52,7 +52,7 @@ describe("accessibility", () => {
       await app.open(`/items/${body.item.id}`)
       await expect(screen.getByRole("heading", { level: 1 })).toBeVisible()
       await check(browser, "item")
-      for (const path of ["/add", "/later", "/archive", "/trash", "/settings", "/settings/ai", "/settings/connections", "/settings/data", "/settings/activity", "/settings/keyboard", "/settings/admin", "/device", "/nowhere"]) {
+      for (const path of ["/add", "/later", "/archive", "/trash", "/settings", "/settings/connections", "/settings/data", "/settings/activity", "/settings/keyboard", "/settings/admin", "/device", "/nowhere"]) {
         await app.open(path)
         await expect(screen.getByRole("heading", { level: 1 })).toBeVisible()
         await check(browser, path)

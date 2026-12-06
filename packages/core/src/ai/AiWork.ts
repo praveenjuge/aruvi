@@ -130,8 +130,7 @@ const embed = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Conte
  * fail the job so the queue retries it later; other errors are logged.
  */
 export const runAiJob = Effect.fn("AiWork.run")(function*(job: AiJob, attempt: number, maxAttempts: number) {
-  const settings = yield* AiSettings
-  const ai = yield* settings.effective(job.userId)
+  const ai = yield* (yield* AiSettings).resolved
   if (ai === undefined) return
   const row = yield* loadRow(job.userId, job.itemId)
   if (row === undefined || row.state === "trashed") return

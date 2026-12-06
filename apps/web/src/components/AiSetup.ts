@@ -1,4 +1,4 @@
-import { AiSetup as AiSetupSchema, AiSetupInput, InstanceAi, MyAi } from "@aruvi/api/domain/AiSettings"
+import { AiSetup as AiSetupSchema, AiSetupInput, InstanceAi } from "@aruvi/api/domain/AiSettings"
 import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Query, UiSchema, Validation } from "effect/ui"
@@ -12,8 +12,6 @@ import { icon } from "./Icons.ts"
 
 const t = strings.ai
 
-const Scope = Schema.Literals(["instance", "me"])
-type Scope = typeof Scope.Type
 const Provider = Schema.Literals(["openai", "anthropic", "openai-compatible"])
 const EmbeddingProvider = Schema.Literals(["openai", "openai-compatible"])
 const JobName = Schema.Literals(["summaries", "tags", "captions", "embeddings"])
@@ -32,17 +30,6 @@ class GetInstanceAi extends Query.Service<GetInstanceAi>()("aruvi/GetInstanceAi"
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
     return () => api.admin.ai().pipe(Effect.orDie)
-  }))
-}
-
-class GetMyAi extends Query.Service<GetMyAi>()("aruvi/GetMyAi", {
-  success: MyAi,
-  staleTime: "1 minute",
-  reactivityKeys: () => ["ai"]
-}) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const api = yield* ApiClient
-    return () => api.me.ai().pipe(Effect.orDie)
   }))
 }
 
@@ -67,13 +54,13 @@ const AiMessage = UiSchema.TaggedEnum({
  * stay redacted until they're added to the request.
  */
 class SaveAi extends Command.Service<SaveAi>()("aruvi/SaveAi", {
-  args: { scope: Scope, input: AiSetupInput, apiKey: Schema.optional(Secret), embeddingApiKey: Schema.optional(Secret) },
+  args: { input: AiSetupInput, apiKey: Schema.optional(Secret), embeddingApiKey: Schema.optional(Secret) },
   success: AiMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
     const reactivity = yield* Reactivity.Reactivity
-    return ({ scope, input, apiKey, embeddingApiKey }) => {
+    return ({ input, apiKey, embeddingApiKey }) => {
       const payload: AiSetupInput = {
         ...input,
         ...(apiKey === undefined ? {} : { apiKey: Redacted.value(apiKey) }),
@@ -81,8 +68,7 @@ class SaveAi extends Command.Service<SaveAi>()("aruvi/SaveAi", {
           ? input.embedding
           : { ...input.embedding, apiKey: Redacted.value(embeddingApiKey) }
       }
-      const call: Effect.Effect<unknown, Error> = scope === "instance" ? api.admin.setAi({ payload }) : api.me.setAi({ payload })
-      return call.pipe(
+      return api.admin.setAi({ payload }).pipe(
         Effect.andThen(reactivity.invalidate(["ai"])),
         Effect.match({ onSuccess: () => AiMessage.Finished({ error: null }), onFailure: (error) => AiMessage.Finished({ error: failureMessage(error) }) })
       )
@@ -93,7 +79,6 @@ class SaveAi extends Command.Service<SaveAi>()("aruvi/SaveAi", {
 class ChangeAi extends Command.Service<ChangeAi>()("aruvi/ChangeAi", {
   args: {
     action: Schema.Literals(["remove", "jobs", "backfill"]),
-    scope: Scope,
     jobs: Schema.optional(Schema.Record(Schema.String, Schema.Boolean))
   },
   success: AiMessage
@@ -101,9 +86,9 @@ class ChangeAi extends Command.Service<ChangeAi>()("aruvi/ChangeAi", {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
     const reactivity = yield* Reactivity.Reactivity
-    return ({ action, scope, jobs }) => {
+    return ({ action, jobs }) => {
       const call: Effect.Effect<unknown, Error> = action === "remove"
-        ? scope === "instance" ? api.admin.clearAi() : api.me.clearAi()
+        ? api.admin.clearAi()
         : action === "jobs"
         ? api.admin.setAiJobs({ payload: jobs ?? {} })
         : api.admin.backfillAi()
@@ -158,11 +143,10 @@ const formFrom = (setup: AiSetupSchema | null) =>
 /** A blank key keeps the stored one, so a form never needs to show or resend it. */
 const keyOf = (key: Redacted.Redacted<string>) => Redacted.value(key).trim() === "" ? undefined : key
 
-const saveArgs = (scope: Scope, form: Values) => {
+const saveArgs = (form: Values) => {
   const apiKey = keyOf(form.apiKey)
   const embeddingApiKey = form.embedding ? keyOf(form.embeddingApiKey) : undefined
   return {
-    scope,
     input: {
       provider: form.provider,
       baseUrl: form.provider === "openai-compatible" ? form.baseUrl : null,
@@ -182,18 +166,14 @@ const saveArgs = (scope: Scope, form: Values) => {
 
 
 /**
- * The AI provider for this Aruvi (admins) or for one person's library. The
+ * The AI provider for this Aruvi, set up by an admin for everyone. The
  * server checks a setup with the provider before saving it.
  */
 export const AiSection = Html.component({
   name: "AiSection",
-  props: Schema.Struct({ scope: Scope }),
   model: Schema.Struct({ form: Schema.NullOr(AiForm.State), saving: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
   message: AiMessage,
-  queries: {
-    instance: { query: GetInstanceAi, args: ({ props }) => props.scope === "instance" ? {} : undefined },
-    mine: { query: GetMyAi, args: ({ props }) => props.scope === "me" ? {} : undefined }
-  }
+  queries: { instance: { query: GetInstanceAi, args: () => ({}) } }
 }).make({
   init: () => ({ form: null, saving: false, error: null }),
   update: ($, message) => {
@@ -220,12 +200,12 @@ export const AiSection = Html.component({
         return Option.match(AiForm.validate(submitted).value, {
           onNone: () => $.evolve({ form: submitted }),
           onSome: (values) =>
-            $.evolve({ form: submitted, saving: true, error: null }).run(SaveAi.make(saveArgs($.props.scope, values)))
+            $.evolve({ form: submitted, saving: true, error: null }).run(SaveAi.make(saveArgs(values)))
         })
       },
-      ClickedRemove: () => $.run(ChangeAi.make({ action: "remove", scope: $.props.scope })),
-      ToggledJob: ({ job, on }) => $.run(ChangeAi.make({ action: "jobs", scope: "instance", jobs: { [job]: on } })),
-      ClickedBackfill: () => $.run(ChangeAi.make({ action: "backfill", scope: "instance" })),
+      ClickedRemove: () => $.run(ChangeAi.make({ action: "remove" })),
+      ToggledJob: ({ job, on }) => $.run(ChangeAi.make({ action: "jobs", jobs: { [job]: on } })),
+      ClickedBackfill: () => $.run(ChangeAi.make({ action: "backfill" })),
       Finished: ({ error }) =>
         error === null ? $.evolve({ form: null, saving: false, error: null }) : $.evolve({ saving: false, error })
     })
@@ -233,35 +213,26 @@ export const AiSection = Html.component({
   view: (h, model) => {
     const busy = model.saving || h.isRunning(ChangeAi)
     const body = (setup: AiSetupSchema | null) => [
-      model.form === null ? summaryView(h, setup, busy) : formView(h, model.form, h.props.scope, busy),
+      model.form === null ? summaryView(h, setup, busy) : formView(h, model.form, busy),
       model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error)
     ]
     const loading = () => h.p.class("muted").children(strings.loading)
     const failed = () => h.p.class("notice", "error").children(strings.errors.generic)
-    return h.section.class("card-section").attr("aria-labelledby", `ai-${h.props.scope}-title`).children(
+    return h.section.class("card-section").attr("aria-labelledby", "ai-title").children(
       h.div.class("section-intro").children(
-        h.h2.id(`ai-${h.props.scope}-title`).children(h.props.scope === "instance" ? t.instanceTitle : t.myTitle),
-        h.p.class("setting-hint").children(h.props.scope === "instance" ? t.instanceHint : t.myHint)
+        h.h2.id("ai-title").children(t.title),
+        h.p.class("setting-hint").children(t.hint)
       ),
-      h.props.scope === "instance"
-        ? AsyncResult.match(h.queries.instance, {
-          onInitial: loading,
-          onFailure: failed,
-          onSuccess: ({ value }) => [...body(value.setup), value.setup !== null && instanceExtras(h, value, busy)]
-        })
-        : AsyncResult.match(h.queries.mine, {
-          onInitial: loading,
-          onFailure: failed,
-          onSuccess: ({ value }) => [
-            value.usesDefault && model.form === null && h.p.class("muted").children(t.usingDefault),
-            ...body(value.own)
-          ]
-        })
+      AsyncResult.match(h.queries.instance, {
+        onInitial: loading,
+        onFailure: failed,
+        onSuccess: ({ value }) => [...body(value.setup), value.setup !== null && instanceExtras(h, value, busy)]
+      })
     )
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetInstanceAi.layer, GetMyAi.layer, SaveAi.layer, ChangeAi.layer).pipe(Layer.provide(ApiClient.layer))
+    Layer.mergeAll(GetInstanceAi.layer, SaveAi.layer, ChangeAi.layer).pipe(Layer.provide(ApiClient.layer))
   )
 )
 
@@ -291,7 +262,7 @@ const summaryView = (h: View, setup: AiSetupSchema | null, busy: boolean) =>
       )
     )
 
-const formView = (h: View, state: typeof AiForm.State.Type, scope: Scope, busy: boolean) => {
+const formView = (h: View, state: typeof AiForm.State.Type, busy: boolean) => {
   const { fields } = AiForm.validate(state)
   const form = state.values
   const plain = (key: string, label: string, field: "baseUrl" | "chatModel" | "embeddingBaseUrl" | "embeddingModel", placeholder?: string) =>

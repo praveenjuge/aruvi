@@ -4,7 +4,7 @@ import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { SqlClient, SqlError, Statement } from "effect/sql"
-import { HealthRoute } from "../src/http/HealthRoute.ts"
+import { HealthRoute } from "../src/server/http/HealthRoute.ts"
 import { origin } from "./harness.ts"
 
 // A healthy /health is checked end to end in apps/e2e/tests/api; a database that fails needs a fake.

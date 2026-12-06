@@ -55,7 +55,6 @@ layer(WorkerLive.pipe(Layer.provideMerge(TestLibraryOnTestClock)), { buildPerTes
       const provider = yield* rateLimitedProvider
       const library = yield* Library
       yield* (yield* AiSettings).save(
-        "instance",
         { provider: "openai-compatible", baseUrl: provider.url, chatModel: "fake-chat", apiKey: "key", embedding: null },
         null
       )

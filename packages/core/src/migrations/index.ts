@@ -155,7 +155,6 @@ const library = Effect.gen(function*() {
     CREATE TABLE user_settings (
       user_id TEXT PRIMARY KEY,
       data TEXT NOT NULL DEFAULT '{}',
-      ai TEXT,
       updated_at INTEGER NOT NULL
     )
   `

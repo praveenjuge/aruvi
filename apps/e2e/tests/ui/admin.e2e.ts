@@ -11,11 +11,19 @@ describe("admin", () => {
     await ai.getByRole("button", { name: "Set up AI" }).click()
     await ai.getByRole("combobox", { name: "Provider" }).click()
     await screen.getByRole("option", { name: "OpenAI-compatible" }).click()
+    await ai.getByLabel("Server address").first().fill("not an address")
+    await ai.getByRole("button", { name: "Check and save" }).click()
+    await expect(ai.getByText("Start the address with http:// or https://")).toBeVisible()
+
     await ai.getByLabel("Server address").first().fill(services.ai.url)
     await ai.getByLabel("Model", { exact: true }).fill("fake-chat")
-    await ai.getByLabel("API key", { exact: true }).fill(aiKey)
+    await ai.getByLabel("API key", { exact: true }).fill("wrong-key")
     await ai.getByLabel("Server address").nth(1).fill(services.ai.url)
     await ai.getByLabel("Embedding model").fill("fake-embed")
+    await ai.getByRole("button", { name: "Check and save" }).click()
+    await expect(ai.getByRole("alert")).toContainText("API key")
+
+    await ai.getByLabel("API key", { exact: true }).fill(aiKey)
     await ai.getByRole("button", { name: "Check and save" }).click()
     await expect(ai.getByText("fake-chat")).toBeVisible()
     await expect(ai.getByRole("heading", { name: "Jobs" })).toBeVisible()
@@ -27,6 +35,9 @@ describe("admin", () => {
     await inBrowser(browser, member)
     await app.open(`${fresh.origin}/items/${body.item.id}`)
     await expect(screen.getByRole("region", { name: "Summary" })).toContainText(catSummary, { timeout: 15_000 })
+    // Tags only AI added can be kept as the person's own.
+    await screen.getByRole("button", { name: "Make cats one of your tags" }).click()
+    await expect(screen.getByRole("button", { name: "Remove the tag cats" })).toBeVisible()
 
     await app.open(`${fresh.origin}/`)
     await screen.getByLabel("Search your library").fill("kitten")

@@ -8,8 +8,11 @@ import { Toaster, ToasterRelay, ToastProvider, TooltipProvider } from "effect/ui
 import { appBar } from "../components/AppBar.ts"
 import { icon } from "../components/Icons.ts"
 import { filingFolder } from "../components/Folders.ts"
+import { AddPage } from "../pages/AddPage.ts"
 import { ItemPage } from "../pages/ItemPage.ts"
 import { LibraryPage, PaletteMode } from "../pages/LibraryPage.ts"
+import { SettingsPage } from "../pages/SettingsPage.ts"
+import { SharePage } from "../pages/SharePage.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog, undoToastPrefix } from "../services/ChangeLog.ts"
@@ -23,7 +26,6 @@ import { CommandPalette } from "./CommandPalette.ts"
 import { logo } from "../components/Logo.ts"
 import { modKey } from "../components/Shortcuts.ts"
 import { IconButton } from "../components/Tooltip.ts"
-import { awaitPage, lazyFallback } from "./LazyPages.ts"
 import { Sidebar } from "./Sidebar.ts"
 
 const UserSchema = Schema.Struct({
@@ -52,27 +54,12 @@ const BodyMessage = UiSchema.TaggedEnum({
   ToggledSidebar: {},
   PressedTheme: {},
   PressedGo: { to: Schema.Literals(["library", "later", "archive", "trash", "settings", "keyboard", "add"]) },
-  RequestedSignOut: {},
-  LoadedPage: { name: Schema.String }
+  RequestedSignOut: {}
 })
 type BodyMessage = typeof BodyMessage.Type
 
 const AppNavigation = Router.navigable(AppRoute)
 const none = () => []
-
-// Pages a visit to the library doesn't need load from chunks of their own.
-const AddPage = Component.lazy("AddPage", () => import("../pages/AddPage.ts").then((m) => m.AddPage))
-const SettingsPage = Component.lazy("SettingsPage", () => import("../pages/SettingsPage.ts").then((m) => m.SettingsPage))
-const SharePage = Component.lazy("SharePage", () => import("../pages/SharePage.ts").then((m) => m.SharePage))
-
-const lazyPageOf = (route: AppRoute) =>
-  route._tag === "Add"
-    ? { name: "add", lazy: AddPage }
-    : route._tag === "Settings" || route._tag === "SettingsPage"
-    ? { name: "settings", lazy: SettingsPage }
-    : route._tag === "Share"
-    ? { name: "share", lazy: SharePage }
-    : undefined
 
 const go = (to: typeof BodyMessage.cases.PressedGo.Type["to"]) => BodyMessage.PressedGo({ to })
 
@@ -117,16 +104,14 @@ const WorkspaceBody = Html.component({
   model: Schema.Struct({
     palette: Schema.Struct({ open: Schema.Boolean, mode: PaletteMode }),
     menuOpen: Schema.Boolean,
-    selection: Schema.Struct({ route: Schema.String, ids: Schema.Array(Schema.String) }),
-    /** Pages loaded on demand whose code has arrived. */
-    loadedPages: Schema.Array(Schema.String)
+    selection: Schema.Struct({ route: Schema.String, ids: Schema.Array(Schema.String) })
   }),
   message: BodyMessage,
   events: WorkspaceEvents,
   queries: { folders: { query: ListFolders, args: () => ({}) }, settings: { query: GetSettings, args: () => ({}) } },
   reads: { sidebarOpen: SidebarOpen, preview: ItemPreview }
 }).make({
-  init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, selection: { route: "", ids: [] }, loadedPages: [] }),
+  init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, selection: { route: "", ids: [] } }),
   update: ($, message) => {
     // Pasting on a smart folder's page saves to no folder, since nothing can be filed in one.
     const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
@@ -168,12 +153,10 @@ const WorkspaceBody = Html.component({
             ? AppNavigation.SettingsPage.push({ params: { section: "keyboard" } })
             : AppNavigation.Settings.push()
         ).pipe(Command.asNoop)),
-      RequestedSignOut: () => $.emit(WorkspaceEvents.RequestedSignOut()),
-      LoadedPage: ({ name }) => $.evolve({ loadedPages: (pages) => [...pages, name] })
+      RequestedSignOut: () => $.emit(WorkspaceEvents.RequestedSignOut())
     })
   },
-  subscriptions: ({ model, props }) => [
-    ...awaitPage(lazyPageOf(props.route), model.loadedPages, (name) => BodyMessage.LoadedPage({ name })),
+  subscriptions: ({ model }) => [
     // Captured, so a sequence such as g then t runs before a page's own t.
     HtmlSubscription.keySequences(shortcutsFor(model.menuOpen), { capture: true }),
     pastedLinks,
@@ -281,16 +264,15 @@ const page = (
     case "Item":
       return ItemPage(h, { key: route.params.id, props: { id: route.params.id, edit: route.search.edit === "note", preview } })
     case "Add":
-      return AddPage(h, { fallback: lazyFallback(h, false) })
+      return AddPage(h, {})
     case "Settings":
     case "SettingsPage":
       return SettingsPage(h, {
         props: { email: user.email, isAdmin: user.role === "admin", section: route._tag === "Settings" ? null : route.params.section },
-        onEmit: { RequestedSignOut: () => BodyMessage.RequestedSignOut() },
-        fallback: lazyFallback(h, false)
+        onEmit: { RequestedSignOut: () => BodyMessage.RequestedSignOut() }
       })
     case "Share":
-      return SharePage(h, { key: AppRoute.printPath(route), props: route.search, fallback: lazyFallback(h, false) })
+      return SharePage(h, { key: AppRoute.printPath(route), props: route.search })
     case "Consent":
     case "Device":
     case "NotFound":

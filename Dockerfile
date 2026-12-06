@@ -3,7 +3,6 @@ FROM oven/bun:1.4.5 AS build
 WORKDIR /src
 COPY package.json bun.lock ./
 COPY apps/cli/package.json apps/cli/
-COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/api/package.json packages/api/
 COPY packages/core/package.json packages/core/
@@ -11,7 +10,7 @@ COPY apps/docs/package.json apps/docs/
 COPY apps/e2e/package.json apps/e2e/
 COPY tooling/scripts/package.json tooling/scripts/
 # The root workspace too: the build scripts run on effect, a root dependency.
-RUN bun install --frozen-lockfile --filter aruvi --filter '@aruvi/cli' --filter '@aruvi/server' --filter '@aruvi/web' --filter '@aruvi/core' --filter '@aruvi/api'
+RUN bun install --frozen-lockfile --filter aruvi --filter '@aruvi/cli' --filter '@aruvi/web' --filter '@aruvi/core' --filter '@aruvi/api'
 COPY . .
 ARG TARGETARCH
 ARG ARUVI_VERSION=dev

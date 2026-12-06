@@ -4,7 +4,7 @@ import { HttpPlatform, HttpRouter, HttpServerRequest, HttpServerResponse, Mime }
 import * as NodePath from "node:path"
 import { fileURLToPath } from "node:url"
 
-const devRoot = NodePath.resolve(NodePath.dirname(fileURLToPath(import.meta.url)), "../../../web/dist")
+const devRoot = NodePath.resolve(NodePath.dirname(fileURLToPath(import.meta.url)), "../../../../web/dist")
 
 const securityHeaders = {
   "x-content-type-options": "nosniff",

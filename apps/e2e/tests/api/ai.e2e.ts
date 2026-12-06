@@ -76,21 +76,18 @@ describe("AI", () => {
     // Every member uses it, without seeing how it's set up.
     const member = await signUp(fresh.origin)
     expect((await member.json("/api/v1/admin/ai")).status).toBe(403)
-    expect((await member.json("/api/v1/me/ai")).body).toMatchObject({ own: null, usesDefault: true, defaultAvailable: true })
   })
 
-  test("a member brings their own AI, and keeps its key when changing it", api, async ({ services, person: member }) => {
-    expect((await member.json("/api/v1/admin/ai")).status).toBe(403)
-    expect((await member.json("/api/v1/me/ai")).body).toEqual({ own: null, usesDefault: false, defaultAvailable: false })
-
-    const mine = await member.json("/api/v1/me/ai", { method: "PUT", body: { ...setup(services.ai.url, aiKey), embedding: null } })
-    expect(mine.body.own).toMatchObject({ chatModel: "fake-chat", embedding: null })
+  test("the admin changes the AI and keeps its key, then switches it off", api, async ({ services, fresh }) => {
+    const admin = await signUp(fresh.origin, adminEmail)
+    const saved = await admin.json("/api/v1/admin/ai", { method: "PUT", body: { ...setup(services.ai.url, aiKey), embedding: null } })
+    expect(saved.body.setup).toMatchObject({ chatModel: "fake-chat", embedding: null })
 
     // A form can leave the key out to keep the stored one.
     const { apiKey: _, ...withoutKey } = setup(services.ai.url, aiKey)
-    const kept = await member.json("/api/v1/me/ai", { method: "PUT", body: { ...withoutKey, chatModel: "fake-chat-2", embedding: null } })
-    expect(kept.body.own).toMatchObject({ chatModel: "fake-chat-2", hasApiKey: true })
+    const kept = await admin.json("/api/v1/admin/ai", { method: "PUT", body: { ...withoutKey, chatModel: "fake-chat-2", embedding: null } })
+    expect(kept.body.setup).toMatchObject({ chatModel: "fake-chat-2", hasApiKey: true })
 
-    expect((await member.json("/api/v1/me/ai", { method: "DELETE" })).body.own).toBeNull()
+    expect((await admin.json("/api/v1/admin/ai", { method: "DELETE" })).body.setup).toBeNull()
   })
 })

@@ -2,7 +2,7 @@ import { AppConfig } from "@aruvi/core/AppConfig"
 import { HttpServicesLive, PlatformLive } from "@aruvi/core/Platform"
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
 import { HttpClientRequest, HttpClientResponse, HttpRouter } from "effect/http"
-import { Routes, Services } from "../src/App.ts"
+import { Routes, Services } from "../src/server/App.ts"
 
 export const origin = "http://localhost:4100"
 

@@ -134,7 +134,7 @@ export class Library extends Context.Service<Library, {
       Effect.gen(function*() {
         const words = parseSearch(query).words
         if (toFtsQuery(words) === "") return undefined
-        const resolved = yield* aiSettings.effective(userId)
+        const resolved = yield* aiSettings.resolved
         if (resolved === undefined || resolved.embedding === null || !resolved.jobs.embeddings) return undefined
         const text = words.join(" ").replace(/"/g, "")
         const key = `${resolved.embedding.provider}|${resolved.embedding.baseUrl}|${resolved.embedding.model}|${text}`

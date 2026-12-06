@@ -130,6 +130,8 @@ export const strings = {
     newNote: "New note",
     newNoteTitled: (title: string) => `New note “${title}”`,
     save: (url: string) => `Save ${url}`,
+    alreadySaved: (title: string) => `Already saved: ${title}`,
+    saveAgain: "Save again and move to the top",
     searchFor: (text: string) => `Search for “${text}”`,
     newFolderAndMove: (name: string) => `Create “${name}” and move there`,
     addTag: (name: string) => `Add the tag “${name}”`,

@@ -91,7 +91,7 @@ describe("agents", () => {
     expect((await mcp.initialize()).status).toBe(200)
     const { result: { tools } } = await mcp.listTools()
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(expect.arrayContaining([
-      "search", "get_item", "save_link", "save_note", "update_item", "update_items", "trash_item", "restore_item",
+      "search", "get_item", "find_link", "save_link", "save_note", "update_item", "update_items", "trash_item", "restore_item",
       "list_folders", "list_tags", "create_folder", "update_folder", "delete_folder", "rename_tag", "delete_tag",
       "undo", "context_pack"
     ]))

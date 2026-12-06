@@ -1,4 +1,4 @@
-import type { Folder, TagSummary } from "@aruvi/api/domain/Item"
+import type { Folder, Item, TagSummary } from "@aruvi/api/domain/Item"
 import { looksLikeUrl } from "@aruvi/api/urls"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -21,7 +21,7 @@ import {
   UpdateItems,
   UpdateSettings
 } from "../services/Commands.ts"
-import { ListFolders, ListTags, QuickSearch } from "../services/Library.ts"
+import { FindLink, ListFolders, ListTags, QuickSearch } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
 const t = strings.palette
@@ -73,6 +73,11 @@ export const CommandPalette = Html.component({
         props.open && props.mode === "all" && model.text.trim().length > 1 && !looksLikeUrl(model.text)
           ? { q: model.text.trim() }
           : undefined
+    },
+    existing: {
+      query: FindLink,
+      debounce: "150 millis",
+      args: ({ props, model }) => props.open && props.mode === "all" && looksLikeUrl(model.text) ? { url: model.text.trim() } : undefined
     }
   }
 }).make({
@@ -152,8 +157,9 @@ export const CommandPalette = Html.component({
     const folders = AsyncResult.isSuccess(h.queries.folders) ? h.queries.folders.value : []
     const tags = AsyncResult.isSuccess(h.queries.tags) ? h.queries.tags.value : []
     const matches = AsyncResult.isSuccess(h.queries.matches) ? h.queries.matches.value.items : []
+    const existing = AsyncResult.isSuccess(h.queries.existing) ? h.queries.existing.value : null
     const options = optionsFor(h.props.mode, model.text, h.props.targets, folders, tags,
-      matches.map((item) => ({ value: `open:${item.id}`, label: itemTitle(item), group: t.groups.items })))
+      matches.map((item) => ({ value: `open:${item.id}`, label: itemTitle(item), group: t.groups.items })), existing)
     const placeholder = h.props.mode === "move" ? t.movePlaceholder : h.props.mode === "tag" ? t.tagPlaceholder : t.placeholder
     return Dialog(h, {
       props: { open: h.props.open, finalFocus: !model.navigating },
@@ -218,6 +224,7 @@ export const CommandPalette = Html.component({
       ListFolders.layer,
       ListTags.layer,
       QuickSearch.layer,
+      FindLink.layer,
       SaveLink.layer,
       SaveNote.layer,
       UpdateItems.layer,
@@ -240,7 +247,9 @@ const optionsFor = (
   targets: ReadonlyArray<string>,
   folders: ReadonlyArray<Folder>,
   tags: ReadonlyArray<TagSummary>,
-  matches: ReadonlyArray<Option>
+  matches: ReadonlyArray<Option>,
+  /** The item a pasted link is already saved as. */
+  existing: Item | null
 ): ReadonlyArray<Option> => {
   const trimmed = text.trim()
   const filter = matchesText(trimmed)
@@ -266,7 +275,10 @@ const optionsFor = (
     ]
   }
   const actions: Array<Option> = []
-  if (looksLikeUrl(trimmed)) actions.push({ value: `save:${trimmed}`, label: t.save(trimmed), group: t.groups.actions })
+  if (looksLikeUrl(trimmed)) {
+    if (existing !== null) actions.push({ value: `open:${existing.id}`, label: t.alreadySaved(itemTitle(existing)), group: t.groups.actions })
+    actions.push({ value: `save:${trimmed}`, label: existing === null ? t.save(trimmed) : t.saveAgain, group: t.groups.actions })
+  }
   actions.push({ value: `note:${looksLikeUrl(trimmed) ? "" : trimmed}`, label: trimmed !== "" && !looksLikeUrl(trimmed) ? t.newNoteTitled(trimmed) : t.newNote, group: t.groups.actions })
   if (trimmed !== "" && !looksLikeUrl(trimmed)) actions.push({ value: `search:${trimmed}`, label: t.searchFor(trimmed), group: t.groups.actions })
   const itemActions: Array<Option> = targets.length === 0 ? [] : [

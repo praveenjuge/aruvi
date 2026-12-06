@@ -22,6 +22,7 @@ const AddMessage = UiSchema.TaggedEnum({
   Submitted: {},
   PickedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
   PastedLink: { url: Schema.String },
+  SavedPastedLink: { id: Schema.NullOr(Schema.String) },
   RejectedFiles: { reason: Schema.String },
   SavedText: { id: Schema.NullOr(Schema.String) },
   SavedFiles: { ids: Schema.Array(Schema.String) }
@@ -143,9 +144,11 @@ export const AddPage = Html.component({
     PastedLink: ($, { url }) =>
       $.run(
         SaveLink.make({ url, folderId: $.model.folderId, tags: parseTags($.model.tags) }).pipe(
-          Command.map((id) => AddMessage.SavedFiles({ ids: id === null ? [] : [id] }))
+          Command.map((id) => AddMessage.SavedPastedLink({ id }))
         )
       ),
+    SavedPastedLink: ($, { id }) =>
+      id === null ? $.model : $.evolve({ saved: (saved) => [id, ...saved.filter((x) => x !== id)] }),
     SavedText: ($, { id }) => {
       const pending = Math.max($.model.pending - 1, 0)
       const failed = $.model.failed || id === null

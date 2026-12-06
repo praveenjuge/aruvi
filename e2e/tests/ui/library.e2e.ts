@@ -1,0 +1,254 @@
+import type { Browser } from "@e2e-dev/web"
+import type { Screen } from "e2e"
+import { describe, expect, signedIn, test, web } from "../../support/test.ts"
+
+/** Opens the command palette and types into it. */
+const palette = async (browser: Browser, screen: Screen, text: string) => {
+  // The shortcut works once the app has drawn its sidebar, not when the page has merely loaded.
+  await expect(screen.getByRole("button", { name: "Commands" })).toBeVisible()
+  await browser.keyboard.press("ControlOrMeta+k")
+  const input = screen.getByRole("dialog", { name: "Commands" }).getByRole("combobox")
+  await expect(input).toBeFocused()
+  await input.fill(text)
+}
+
+/** Takes focus off any field, so the library's one-key shortcuts work. */
+const focusLibrary = (browser: Browser) => browser.locator("main").click({ position: { x: 5, y: 5 } })
+
+const titles = (browser: Browser) => browser.locator(".item h3")
+
+describe("the library", () => {
+  signedIn("a note is saved from the palette, edited, tagged, searched and found", web, async ({ app, screen, browser }) => {
+    await app.open("/")
+    await palette(browser, screen, "Waterfall trip")
+    await screen.getByRole("option", { name: "New note “Waterfall trip”" }).click()
+    await expect(browser).toHaveURL(/\/items\/.+\?edit=note/)
+    const editor = browser.locator("#note-editor")
+    await expect(editor).toBeFocused()
+    await editor.fill("Take the **coracle** at Hogenakkal")
+    await expect(browser.locator(".note-preview strong")).toHaveText("coracle")
+    await editor.press("ControlOrMeta+Enter")
+    await expect(browser.locator(".toast").filter({ hasText: "Edited the note" })).toBeVisible()
+
+    await screen.getByLabel("Add a tag").fill("Trips")
+    await screen.getByLabel("Add a tag").press("Enter")
+    await expect(browser.locator(".tag-person").filter({ hasText: "trips" })).toBeVisible()
+
+    await screen.getByRole("link", { name: "Everything" }).first().click()
+    const search = screen.getByLabel("Search your library")
+    await search.fill("coracle")
+    await expect(titles(browser)).toHaveText(["Waterfall trip"])
+    await search.fill("tag:trips")
+    await expect(screen.getByRole("list", { name: "Filters" })).toContainText("tag: trips")
+    await expect(titles(browser)).toHaveText(["Waterfall trip"])
+    await screen.getByRole("button", { name: "Remove tag trips" }).click()
+    await expect(search).toHaveValue("")
+    await search.fill("tag:nothing")
+    await expect(screen.getByText("No matches")).toBeVisible()
+
+    // The sidebar lists the tag, and its link filters by it.
+    await screen.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "trips" }).click()
+    await expect(titles(browser)).toHaveText(["Waterfall trip"])
+  })
+
+  test("an empty library invites a first save, and links are kept by type", web, async ({ app, screen, browser, me }) => {
+    await app.open("/")
+    await expect(screen.getByRole("heading", { name: "Nothing saved yet" })).toBeVisible()
+    await me.json("/api/v1/items/links", { method: "POST", body: { url: "http://127.0.0.1:9/a-link" } })
+    await me.json("/api/v1/items/notes", { method: "POST", body: { title: "A note", note: "Text" } })
+    await expect(titles(browser)).toHaveCount(2)
+
+    const show = screen.getByRole("group", { name: "Show" })
+    await show.getByRole("button", { name: "Notes", exact: true }).click()
+    await expect(titles(browser)).toHaveText(["A note"])
+    await show.getByRole("button", { name: "Links", exact: true }).click()
+    await expect(titles(browser)).toHaveCount(1)
+    await expect(titles(browser)).not.toHaveText(["A note"])
+    await show.getByRole("button", { name: "All", exact: true }).click()
+    await expect(titles(browser)).toHaveCount(2)
+
+    // The list view sticks after a reload.
+    const list = screen.getByRole("group", { name: "View" }).getByRole("button", { name: "List" })
+    await list.click()
+    await expect(browser.locator(".item-list")).toBeVisible()
+    await browser.reload()
+    await expect(browser.locator(".item-list")).toBeVisible()
+    await expect(list).toHaveAttribute("aria-pressed", "true")
+  })
+
+  test("folders are made, filled with the keyboard, renamed and deleted", web, async ({ app, screen, browser, me }) => {
+    for (const note of ["First", "Second"]) await me.json("/api/v1/items/notes", { method: "POST", body: { note } })
+    await app.open("/")
+    await screen.getByRole("button", { name: "New folder" }).click()
+    await browser.locator("#folder-name").fill("Plans")
+    await browser.locator("#folder-name").press("Enter")
+    await expect(browser).toHaveURL(/\/folders\//)
+    await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Plans")
+    await expect(screen.getByText("Empty folder")).toBeVisible()
+
+    await screen.getByRole("link", { name: "Everything" }).first().click()
+    await expect(titles(browser)).toHaveText(["Second", "First"])
+    await focusLibrary(browser)
+    await browser.keyboard.press("j")
+    await expect(browser.locator(".item[data-focused='true'] h3")).toHaveText("Second")
+    await browser.keyboard.press("m")
+    await screen.getByRole("dialog", { name: "Commands" }).getByRole("combobox").fill("pla")
+    await browser.keyboard.press("Enter")
+    await expect(browser.locator(".toast").filter({ hasText: "Moved" })).toBeVisible()
+
+    const sidebar = screen.getByRole("navigation", { name: "Library" })
+    await sidebar.getByRole("link", { name: "Plans" }).click()
+    await expect(titles(browser)).toHaveText(["Second"])
+
+    await sidebar.getByRole("button", { name: "Actions for Plans" }).click()
+    await screen.getByRole("menuitem", { name: "Rename" }).click()
+    await browser.locator("#folder-name").fill("Trips")
+    await browser.locator("#folder-name").press("Enter")
+    await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Trips")
+
+    await sidebar.getByRole("button", { name: "Actions for Trips" }).click()
+    await screen.getByRole("menuitem", { name: "New folder inside" }).click()
+    await browser.locator("#folder-name").fill("Hills")
+    await browser.locator("#folder-name").press("Enter")
+    await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Hills")
+    await expect(sidebar.getByRole("link", { name: "Hills" })).toBeVisible()
+
+    // Deleting a folder moves what was in it up a level, and undo puts it back.
+    await sidebar.getByRole("button", { name: "Actions for Trips" }).click()
+    await screen.getByRole("menuitem", { name: "Delete folder" }).click()
+    await expect(sidebar.getByRole("link", { name: "Trips" })).toHaveCount(0)
+    await expect(sidebar.getByRole("link", { name: "Hills" })).toBeVisible()
+    await focusLibrary(browser)
+    await browser.keyboard.press("ControlOrMeta+z")
+    await expect(sidebar.getByRole("link", { name: "Trips" })).toBeVisible()
+  })
+
+  test("trash with #, undo with ⌘Z, then restore and delete from the trash", web, async ({ app, screen, browser, me }) => {
+    for (const note of ["Keep", "Lose", "Toss"]) await me.json("/api/v1/items/notes", { method: "POST", body: { note } })
+    await app.open("/")
+    await expect(titles(browser)).toHaveText(["Toss", "Lose", "Keep"])
+    await focusLibrary(browser)
+    await browser.keyboard.press("j")
+    await browser.keyboard.press("#")
+    await expect(titles(browser)).toHaveText(["Lose", "Keep"])
+    await browser.keyboard.press("ControlOrMeta+z")
+    await expect(titles(browser)).toHaveText(["Toss", "Lose", "Keep"])
+
+    await screen.getByRole("button", { name: "Select Toss" }).click()
+    await screen.getByRole("button", { name: "Select Lose" }).click()
+    await expect(screen.getByRole("toolbar", { name: "2 selected" })).toBeVisible()
+    await screen.getByRole("button", { name: "Trash", exact: true }).click()
+    await expect(titles(browser)).toHaveText(["Keep"])
+
+    await screen.getByRole("link", { name: "Trash" }).click()
+    await expect(titles(browser)).toHaveText(["Toss", "Lose"])
+    await screen.getByRole("button", { name: "Select Toss" }).click()
+    await screen.getByRole("button", { name: "Restore" }).click()
+    await expect(titles(browser)).toHaveText(["Lose"])
+    await screen.getByRole("button", { name: "Select Lose" }).click()
+    await screen.getByRole("button", { name: "Delete forever" }).click()
+    await expect(screen.getByText("Trash is empty")).toBeVisible()
+
+    await screen.getByRole("link", { name: "Everything" }).first().click()
+    await expect(titles(browser)).toHaveText(["Toss", "Keep"])
+  })
+
+  test("archive with the bulk bar, and unarchive from the item", web, async ({ app, screen, browser, me }) => {
+    for (const note of ["One", "Two", "Three"]) await me.json("/api/v1/items/notes", { method: "POST", body: { note } })
+    await app.open("/")
+    await focusLibrary(browser)
+    for (const key of ["j", "x", "j", "x"]) await browser.keyboard.press(key)
+    await expect(screen.getByRole("toolbar", { name: "2 selected" })).toBeVisible()
+    await screen.getByRole("button", { name: "Archive", exact: true }).click()
+    await expect(titles(browser)).toHaveText(["One"])
+
+    await screen.getByRole("link", { name: "Archive" }).click()
+    await expect(titles(browser)).toHaveText(["Three", "Two"])
+    await screen.getByRole("link", { name: "Two" }).click()
+    await expect(screen.getByText("Archived")).toBeVisible()
+    await screen.getByRole("toolbar", { name: "Item actions" }).getByRole("button", { name: "Unarchive" }).click()
+    await screen.getByRole("link", { name: "Archive" }).click()
+    await expect(titles(browser)).toHaveText(["Three"])
+  })
+
+  test("an item is renamed, filed, untagged, trashed and restored on its page", web, async ({ app, screen, browser, me }) => {
+    const { body: { folder } } = await me.json("/api/v1/folders", { method: "POST", body: { name: "Reading" } })
+    const { body } = await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Some words", tags: ["later"] } })
+    await app.open(`/items/${body.item.id}`)
+    await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Some words")
+
+    await screen.getByRole("button", { name: "Rename" }).click()
+    await browser.locator("#item-title").fill("Better title")
+    await browser.locator("#item-title").press("Enter")
+    await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Better title")
+
+    const actions = screen.getByRole("toolbar", { name: "Item actions" })
+    await actions.getByLabel("Folder").selectOption({ label: "Reading" })
+    await expect.poll(async () => (await me.json(`/api/v1/items/${body.item.id}`)).body.folderId).toBe(folder.id)
+
+    await screen.getByRole("button", { name: "Remove the tag later" }).click()
+    await expect(browser.locator(".tag-person").filter({ hasText: "later" })).toHaveCount(0)
+
+    await actions.getByRole("button", { name: "Trash" }).click()
+    await expect(screen.getByText(/^In the trash since/)).toBeVisible()
+    await actions.getByRole("button", { name: "Restore" }).click()
+    await expect(screen.getByText(/^In the trash since/)).toHaveCount(0)
+
+    await screen.getByRole("link", { name: "Activity" }).click()
+    await expect(browser.locator(".activity-summary").first()).toContainText("Better title")
+  })
+
+  test("the activity log undoes one change and marks it undone", web, async ({ app, screen, browser, me }) => {
+    await app.open("/activity")
+    await expect(screen.getByText("Nothing yet")).toBeVisible()
+    await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Undo me", reason: "Testing" } })
+    await browser.reload()
+    await expect(browser.locator(".activity:first-child .activity-summary")).toContainText("Undo me")
+    await expect(browser.locator(".activity:first-child .reason")).toHaveText("Reason given: “Testing”")
+    await browser.locator(".activity:first-child").getByRole("button", { name: "Undo" }).click()
+    await expect(browser.locator(".activity:first-child .activity-summary")).toContainText("Undid")
+    await screen.getByRole("link", { name: "Everything" }).first().click()
+    await expect(screen.getByRole("heading", { name: "Nothing saved yet" })).toBeVisible()
+  })
+
+  signedIn("pasting a link anywhere saves it", web, async ({ app, browser }) => {
+    await app.open("/")
+    await focusLibrary(browser)
+    await browser.evaluate(() => {
+      const data = new DataTransfer()
+      data.setData("text/plain", "http://127.0.0.1:9/pasted-page")
+      document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true }))
+      return null
+    })
+    await expect(browser.locator(".item")).toHaveCount(1)
+    await expect(browser.locator(".toast").filter({ hasText: "Saved" })).toBeVisible()
+  })
+
+  signedIn("the palette goes places, switches the theme and saves links", web, async ({ app, screen, browser }) => {
+    await app.open("/")
+    await palette(browser, screen, "dark theme")
+    await screen.getByRole("option", { name: "Switch to the dark theme" }).click()
+    await expect.poll(() => browser.evaluate(() => document.documentElement.dataset.theme ?? null)).toBe("dark")
+
+    await palette(browser, screen, "settings")
+    await screen.getByRole("option", { name: "Go to Settings" }).click()
+    await expect(browser).toHaveURL(/\/settings$/)
+    await expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked()
+
+    await palette(browser, screen, "http://127.0.0.1:9/from-palette")
+    await screen.getByRole("option", { name: "Save http://127.0.0.1:9/from-palette" }).click()
+    await expect(browser.locator(".toast").filter({ hasText: "Saved" })).toBeVisible()
+  })
+
+  signedIn("a page that doesn't exist says so and leads home", web, async ({ app, screen, browser }) => {
+    await app.open("/nowhere")
+    await expect(screen.getByRole("heading", { name: "Page not found" })).toBeVisible()
+    await screen.getByRole("link", { name: "Back to your library" }).click()
+    await expect(browser).toHaveURL(/\/$/)
+    await app.open("/items/missing")
+    await expect(screen.getByText("This item isn't in your library")).toBeVisible()
+    // The consent page only makes sense mid sign-in for an agent.
+    await app.open("/consent")
+    await expect(screen.getByRole("alert")).toHaveText("This page needs a sign-in request from an agent.")
+  })
+})

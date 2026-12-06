@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
   "extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
-  "ignorePatterns": ["**/dist", "apps/docs/.blume", "test-results", "playwright-report"],
+  "ignorePatterns": ["**/dist", "apps/docs/.blume", "test-results", "e2e/.e2e"],
   "rules": {
     "effecttsgo/unstable-api-usage": "off",
     "effecttsgo/schema-class-missing-brand": "off",

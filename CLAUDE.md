@@ -11,7 +11,7 @@ process, one SQLite file. The build plan lives in `apps/docs/content/` and the R
 - `apps/docs`: Blume docs site.
 - `packages/api`: the HttpApi definition, domain schemas and URL helpers. Browser-safe, no Bun or Node.
 - `packages/core`: services that write SQL directly, extraction, search, AI, jobs.
-- `e2e`: Playwright tests and their config, as their own workspace.
+- `e2e`: end-to-end tests on [e2e.com](https://e2e.com), as their own workspace. `tests/ui` drives Chromium; `tests/api` and `tests/cli` use REST, MCP and the `aruvi` command with no browser.
 
 REST, MCP and the CLI are thin adapters over the services in `packages/core`. Write a feature once there.
 
@@ -21,7 +21,7 @@ REST, MCP and the CLI are thin adapters over the services in `packages/core`. Wr
 - `bun run dev`: server with the web app on http://localhost:4100, plus the Effect UI devtools MCP server on http://127.0.0.1:4774/mcp (the `inspecting-web-ui` skill)
 - `bun run test`: Vitest under Bun (`bun --bun vitest run`), so tests use `bun:sqlite`. `--project core` or `--project server` runs one.
 - `bun run aruvi <command>`: the CLI from source, such as `bun run aruvi login localhost:4100`
-- `bun run test:e2e`: Playwright against a built server (runs in `e2e/`). Where the machine's Chromium isn't the build the pinned Playwright wants, as in a cloud sandbox, set `ARUVI_E2E_CHROMIUM` to its path (`/opt/pw-browsers/chromium` there).
+- `bun run test:e2e`: the e2e.com suite against Aruvi from source, one server per target shared by the workers (runs in `e2e/`). `ARUVI_E2E_BINARY=dist/aruvi-linux-x64` tests a built binary instead. `bunx e2e-web install chromium` fetches its browser. The script turns e2e's telemetry off; when calling `e2e` directly, set `E2E_TELEMETRY_DISABLED=1`.
 - `bun run typecheck`: the fast tsrs checker. CI runs `bun run typecheck:tsc` with the official compiler.
 - `bun run lint`: Oxlint with Effect's rules. Effect diagnostics come from here, not from `typecheck`.
 - `bun run build`: web bundle plus the compiled server binary in `dist/`

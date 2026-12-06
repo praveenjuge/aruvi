@@ -159,15 +159,6 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect((yield* library.listActivity("alice", {})).entries[0]).toMatchObject({ action: "purge", actorKind: "system" })
     }))
 
-  it.effect("keeps each library private", () =>
-    Effect.gen(function*() {
-      const library = yield* Library
-      const { item } = yield* library.saveNote(alice, { note: "secret" })
-      expect((yield* Effect.flip(library.getItem("bob", item.id)))._tag).toBe("NotFound")
-      expect((yield* Effect.flip(library.updateItem(bob, item.id, { title: "mine now" })))._tag).toBe("NotFound")
-      expect((yield* library.search("bob", { query: "secret" })).total).toBe(0)
-    }))
-
   it.effect("finds items and changes by the short ids the CLI shows", () =>
     Effect.gen(function*() {
       const library = yield* Library

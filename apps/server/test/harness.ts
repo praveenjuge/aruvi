@@ -1,9 +1,7 @@
 import { BunHttpServer } from "@effect/platform-bun"
-import { Api } from "@aruvi/api/Api"
 import { AppConfig } from "@aruvi/core/AppConfig"
-import { Effect, Layer } from "effect"
-import { FetchHttpClient, HttpClient, HttpClientRequest, HttpRouter } from "effect/http"
-import { HttpApiClient } from "effect/http-api"
+import { Layer } from "effect"
+import { HttpRouter } from "effect/http"
 import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
@@ -11,22 +9,16 @@ import { Routes, Services } from "../src/App.ts"
 
 export const origin = "http://localhost:4100"
 
-/** A signed-in (or anonymous) browser talking to an in-process Aruvi. */
+/** A signed-in (or anonymous) browser talking to an in-process Aruvi, for the CLI's unit test. */
 export interface Client {
   readonly fetch: (path: string, init?: RequestInit) => Promise<Response>
   readonly json: <T = any>(path: string, init?: Omit<RequestInit, "body"> & { body?: unknown }) => Promise<{ status: number; body: T }>
   readonly signUp: (email: string, password?: string, name?: string) => Promise<Response>
-  readonly signIn: (email: string, password?: string) => Promise<Response>
-  /** The typed REST client the web app uses, sending this browser's cookies. Run its calls with `run`. */
-  readonly api: HttpApiClient.ForApi<typeof Api>
   /** A `fetch` for full URLs on the app, such as one to give `FetchHttpClient`. */
   readonly webFetch: typeof globalThis.fetch
 }
 
-/** Runs a typed client call. Wrap it in `Effect.flip` to check the error a call fails with. */
-export const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
-
-export const testPassword = "test-password-123"
+const testPassword = "test-password-123"
 
 export const makeTestApp = (overrides: Partial<AppConfig["Service"]> = {}) => {
   const dataDir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-test-"))
@@ -74,15 +66,7 @@ export const makeTestApp = (overrides: Partial<AppConfig["Service"]> = {}) => {
       const url = new URL(input instanceof Request ? input.url : input)
       return doFetch(url.pathname + url.search, init)
     }) as typeof globalThis.fetch
-    const api = Effect.runSync(HttpApiClient.make(Api, {
-      transformClient: (client) =>
-        client.pipe(
-          HttpClient.mapRequest(HttpClientRequest.prependUrl(origin)),
-          HttpClient.transformResponse(Effect.provideService(FetchHttpClient.Fetch, fetchAsBrowser))
-        )
-    }).pipe(Effect.provide(FetchHttpClient.layer)))
     return {
-      api,
       webFetch: fetchAsBrowser,
       fetch: doFetch,
       json,
@@ -91,12 +75,6 @@ export const makeTestApp = (overrides: Partial<AppConfig["Service"]> = {}) => {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ email, password, name })
-        }),
-      signIn: (email, password = testPassword) =>
-        doFetch("/api/auth/sign-in/email", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ email, password })
         })
     }
   }

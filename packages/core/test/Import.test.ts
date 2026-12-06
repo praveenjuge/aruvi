@@ -144,6 +144,9 @@ layer(ImportLibrary, { buildPerTest: true })("Importer", (it) => {
       expect(folders.map((f) => f.name).toSorted()).toEqual(["Bookmarks bar", "Bookmarks bar (imported)", "Work-Projects"])
       const page = yield* library.search("alice", { query: "" })
       expect(page.items.some((item) => item.folderId === smart.id)).toBe(false)
+      // A second import reuses that folder.
+      yield* importer.importFile(alice, chromeBookmarks.replace("https://example.com/a", "https://example.com/z"))
+      expect((yield* library.listFolders("alice")).filter((f) => f.name === "Bookmarks bar (imported)")).toHaveLength(1)
     }))
 
   it("refuses files it can't read or that hold no links", () =>

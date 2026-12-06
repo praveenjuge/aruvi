@@ -103,7 +103,9 @@ export class Importer extends Context.Service<Importer, {
               let parentId: string | null = null
               const path: Array<string> = []
               for (const raw of names) {
-                const name = folderName(raw)
+                const plain = folderName(raw)
+                // A smart folder's path goes to a regular folder beside it, made once and reused after.
+                const name = smartPaths.has(pathKey([...path, plain])) ? `${plain} (imported)` : plain
                 path.push(name)
                 const known = folderIds.get(pathKey(path))
                 if (known !== undefined) {
@@ -111,7 +113,7 @@ export class Importer extends Context.Service<Importer, {
                   continue
                 }
                 const id = newId()
-                yield* rec.insertFolder({ id, name: smartPaths.has(pathKey(path)) ? `${name} (imported)` : name, parentId })
+                yield* rec.insertFolder({ id, name, parentId })
                 folderIds.set(pathKey(path), id)
                 parentId = id
               }

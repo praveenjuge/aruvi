@@ -27,8 +27,8 @@ For an OpenAI-compatible server, the address is the one ending in `/v1`, such as
 ## Keep costs down
 
 - Each job can be switched off on the admin page.
-- Aruvi remembers what it has already done. An item is only sent again when its content, or the model, changes.
-- When AI is set up or changed, older items are caught up one at a time, with a pause between requests. Rate limits are retried later with a growing delay.
-- The admin page shows requests and tokens for the last 30 days, and how many items are waiting.
+- An item is only sent again when its content or the model changes.
+- Older items are caught up slowly, and rate limits are retried with backoff.
+- The admin page shows requests and tokens for the last 30 days.
 
 Search by meaning sends your search words to the embedding provider. If the provider is slow or down, search falls back to matching words.

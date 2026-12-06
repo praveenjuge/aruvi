@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Prepares a fresh Amp orb: the pinned Bun, workspace dependencies, and
-# Playwright's Chromium for the e2e suite. Safe to rerun on a warm snapshot.
+# Prepares a fresh Amp orb: the pinned Bun, dependencies and a headless
+# Chromium. Safe to rerun.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -12,8 +12,7 @@ step() {
   echo "    $name took $((SECONDS - start))s"
 }
 
-# Bun, at the version pinned in package.json's packageManager field. It goes in
-# ~/.local/bin, which is on PATH ahead of the orb's /usr/local/bin/bun.
+# The Bun pinned in package.json, in ~/.local/bin ahead of the orb's own.
 bun_version=$(sed -n 's/.*"packageManager": *"bun@\([^"]*\)".*/\1/p' package.json)
 install_bun() {
   if [ "$("$HOME/.local/bin/bun" --version 2>/dev/null)" = "$bun_version" ]; then
@@ -39,10 +38,8 @@ export PATH="$HOME/.local/bin:$PATH"
 
 step "bun install" bun install --frozen-lockfile
 
-# Chromium for `bun run test:e2e`. Both commands are no-ops once installed;
-# install-deps only runs apt when Chromium's shared libraries are missing.
-# The e2e suite and scripts/ only launch headless, so the headless shell is
-# enough; the full Chrome would add about 200 MB to download and 400 MB to keep.
+# Playwright's headless Chromium, for scripts/. install-deps runs apt only when
+# its shared libraries are missing.
 install_chromium() {
   (cd e2e && bunx playwright install --only-shell chromium)
   local chrome

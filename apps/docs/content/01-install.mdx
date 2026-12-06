@@ -14,9 +14,7 @@ sudo mv aruvi /usr/local/bin/
 ARUVI_DATA_DIR=/var/lib/aruvi aruvi serve
 ```
 
-The binary includes the web app and everything else it needs. The same binary is also the [CLI](/cli).
-
-To keep it running, use your system's service manager. A systemd unit:
+The binary includes the web app and is also the [CLI](/cli). A systemd unit to keep it running:
 
 ```ini /etc/systemd/system/aruvi.service
 [Unit]
@@ -58,23 +56,21 @@ volumes:
 docker compose up -d
 ```
 
-The image has a health check, so `docker ps` shows when Aruvi is healthy. Proxies and orchestrators can ask `GET /health` themselves: it needs no sign-in and answers `200` while Aruvi and its database work, and `503` when the database doesn't.
+The image has a health check. Proxies can call `GET /health` too: no sign-in, `200` when healthy, `503` when the database isn't.
 
 ## First run
 
-Open Aruvi in your browser. The first account you create becomes the admin, who can turn sign-ups off, set up AI and manage accounts. The admin can't see anyone else's library.
+Open Aruvi and sign up. The first account is the admin, who manages sign-ups, AI and accounts but can't see anyone else's library.
 
 ## Back up
 
-Everything lives in the data directory: `aruvi.db`, the `files` folder, and `auth-secret`, which signs sign-ins and encrypts stored API keys. Copying the directory is a full backup. For a copy while Aruvi runs, use SQLite's backup so the database is consistent:
+Everything lives in the data directory: `aruvi.db`, `files/`, and `auth-secret` (signs sessions and encrypts API keys). Copying it is a full backup. While Aruvi runs, use SQLite's backup for a consistent database:
 
 ```bash
 sqlite3 /var/lib/aruvi/aruvi.db ".backup /backups/aruvi.db"
 ```
 
-Then copy `files` and `auth-secret` next to it. Keep `auth-secret` private: anyone with it can sign sessions for your instance.
-
-If you store files in S3 (see [Configuration](/configuration)), back up the bucket too.
+Then copy `files` and `auth-secret` beside it, and keep `auth-secret` private. If you use S3, back up the bucket too.
 
 ## Update
 

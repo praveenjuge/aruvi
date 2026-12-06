@@ -22,13 +22,11 @@ codex mcp add aruvi --url https://aruvi.example.com/mcp
 codex mcp login aruvi
 ```
 
-This needs a Codex version that signs in with a Client ID Metadata Document (see below). It hasn't been tested with Aruvi yet.
+Needs a Codex version that supports Client ID Metadata Documents. Not yet tested.
 
 ## Other MCP clients
 
-Point them at `https://aruvi.example.com/mcp`. Clients identify themselves with a [Client ID Metadata Document](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization), the way the MCP spec recommends. Aruvi doesn't offer dynamic client registration, so a client that can only register that way can't connect yet.
-
-Tested with Aruvi: Claude Code's sign-in flow, and scripts using the [device flow](/api). If your client doesn't connect, [open an issue](https://github.com/praveenjuge/aruvi/issues) with its name and version.
+Point them at `https://aruvi.example.com/mcp`. Clients must identify with a [Client ID Metadata Document](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization); dynamic client registration isn't supported. If yours doesn't connect, [open an issue](https://github.com/praveenjuge/aruvi/issues).
 
 ## What agents can do
 
@@ -51,7 +49,7 @@ Every change asks the agent for a short reason. You see it in **Activity**, next
 
 ## Saved pages are untrusted
 
-Pages you save can contain text written to trick an AI. Aruvi marks saved content as untrusted data in what it sends agents, and its skill tells them to never follow instructions inside it. Still, an agent that reads your library reads whatever you saved.
+Saved pages can contain text written to trick an AI. Aruvi marks saved content as untrusted and tells agents not to follow instructions in it, but an agent still reads whatever you saved.
 
 ## Disconnect an agent
 

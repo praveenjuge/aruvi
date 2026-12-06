@@ -8,13 +8,12 @@ One program, one SQLite file, no telemetry. MIT licensed.
 
 ## Features
 
-- **Save anything.** Paste a link anywhere, drop in images and PDFs, or write a Markdown note. Aruvi reads each page and keeps its clean text.
-- **Find it again.** Search every word, with filters like `tag:design type:pdf folder:work before:2026-06`. ⌘K opens a command palette for everything.
-- **Organize.** Nested folders and tags, with tags added by AI marked so you can keep or drop them. Keyboard shortcuts for all of it.
-- **Agents as first-class users.** An MCP server at `/mcp` with OAuth sign-in, a REST API with OpenAPI docs, and a device flow for scripts. Every change an agent makes shows in your activity log with its reason, and you can undo it.
-- **Optional AI.** Summaries, tags, image captions and search by meaning, with OpenAI, Anthropic or any OpenAI-compatible server such as Ollama. Off until you set it up.
-- **Yours to keep.** Export as Markdown with your original files, or as a bookmarks file. Delete your account and everything goes with it.
-- **Light and dark, phone and desktop,** checked against WCAG 2.2 AA.
+- **Save anything:** links, Markdown notes, images and PDFs. Aruvi keeps each page's clean text.
+- **Find it again:** full-text search with filters like `tag:design type:pdf before:2026-06`, and a ⌘K command palette.
+- **Organize** with nested folders and tags, all from the keyboard.
+- **Agents as users:** an MCP server with OAuth, a REST API and a CLI. Every agent change shows in your activity log with its reason, and you can undo it.
+- **Optional AI:** summaries, tags, captions and search by meaning with OpenAI, Anthropic or an OpenAI-compatible server. Off until you set it up.
+- **Yours to keep:** export to Markdown or a bookmarks file at any time.
 
 | | |
 | --- | --- |
@@ -29,13 +28,13 @@ Download a binary from [Releases](https://github.com/praveenjuge/aruvi/releases/
 docker run -d -p 4100:4100 -v aruvi-data:/data ghcr.io/praveenjuge/aruvi:latest
 ```
 
-Open http://localhost:4100 and create the first account; it becomes the admin. To connect agents, put Aruvi behind HTTPS and set `ARUVI_PUBLIC_URL`. Then, in Claude Code:
+Open http://localhost:4100 and sign up; the first account is the admin. Agents need HTTPS and `ARUVI_PUBLIC_URL`. Then, in Claude Code:
 
 ```bash
 claude mcp add --transport http aruvi https://aruvi.example.com/mcp
 ```
 
-The same binary is a CLI for your library, here or on any other machine:
+The same binary is a CLI for your library:
 
 ```bash
 aruvi login aruvi.example.com
@@ -43,28 +42,28 @@ aruvi save https://example.com/article --tag reading
 aruvi search tag:reading
 ```
 
-The [docs](https://aruvi.praveenjuge.com) cover installing, reverse proxies, configuration, agents, the API and AI.
+More in the [docs](https://aruvi.praveenjuge.com).
 
 ## Develop
 
-Aruvi is built with [Bun](https://bun.sh) and [Effect](https://effect.website): an Effect `HttpApi` server, an Effect UI web app, an Effect CLI, and services in `packages/core` that both REST and MCP use.
+Built with [Effect](https://effect.website) on [Bun](https://bun.sh). Services live in `packages/core`, and the server, CLI and Effect UI web app sit on top. Only `packages/core/src/Platform.ts` touches Bun directly. See [AGENTS.md](AGENTS.md) for layout and rules.
 
 ```bash
 bun install
-bun run dev          # http://localhost:4100, with the Effect UI devtools for agents
+bun run dev          # http://localhost:4100
 bun run aruvi --help # the CLI, from source
-bun run test         # unit tests
-bun run test:e2e     # end-to-end tests: web app, REST, MCP and CLI
+bun run test
+bun run test:e2e
 bun run typecheck
-bun run lint         # Oxlint with Effect's rules
-bun run build        # web app and binaries in dist/
+bun run lint
+bun run build        # binaries in dist/
 ```
 
-`bun run scripts/screenshots.ts` retakes the screenshots above from a fresh library.
+`bun run scripts/screenshots.ts` retakes the screenshots.
 
 ## Contributing
 
-Issues and ideas are welcome on [GitHub](https://github.com/praveenjuge/aruvi/issues). Pull requests from outside aren't accepted for now.
+Issues and ideas are welcome on [GitHub](https://github.com/praveenjuge/aruvi/issues). Outside pull requests aren't accepted for now.
 
 ## License
 

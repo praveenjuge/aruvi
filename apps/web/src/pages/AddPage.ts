@@ -209,7 +209,7 @@ export const AddPage = Html.component({
       }),
       h.p.class("field-hint").id("add-text-hint").children(t.textHint),
       model.saved.length > 0 && h.section.class("stack").attr("aria-labelledby", "add-saved").children(
-        h.h2.id("add-saved").children(t.saved),
+        h.h2.class("subhead").id("add-saved").children(t.saved),
         h.ul.class("item-list").children(model.saved.map((id) => SavedRow(h, { key: id, props: { id } })))
       )
     ))

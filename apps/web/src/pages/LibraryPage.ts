@@ -8,7 +8,7 @@ import { VirtualList } from "effect/ui/kit"
 import { segmented } from "../components/Controls.ts"
 import { appBar } from "../components/AppBar.ts"
 import { emptyState } from "../components/EmptyState.ts"
-import { icon } from "../components/Icons.ts"
+import { icon, type IconName } from "../components/Icons.ts"
 import { itemCard, itemRow } from "../components/ItemViews.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
@@ -278,11 +278,9 @@ export const LibraryPage = Html.component({
         viewToggle(h, mode)
       ]
     }), h.section.class("library").attr("aria-labelledby", "library-title").children(
-      searchBox(h, q),
-      smart !== undefined && h.p.class("muted", "smart-query").children(icon(h, "folderSearch"), t.smartQuery(smart)),
-      typeFilters(h, q),
+      h.div.class("library-tools").children(searchBox(h, q), typeFilters(h, q)),
+      smart !== undefined && h.p.class("smart-query").children(icon(h, "folderSearch"), t.smartQuery(smart)),
       filterChips(h, q, route._tag === "Library"),
-      model.selected.length > 0 && bulkBar(h, route, model.selected.length),
       AsyncResult.match(h.queries.items, {
         onInitial: () => h.p.class("muted", "pad").attr("aria-busy", "true").children(strings.loading),
         onFailure: () => h.p.class("notice", "error").attr("role", "alert").children(strings.errors.generic),
@@ -290,7 +288,9 @@ export const LibraryPage = Html.component({
           value.items.length === 0
             ? emptyView(h, route, q, smart !== undefined)
             : results(h, value.items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}`)
-      })
+      }),
+      // After the list, so it sticks to the bottom of the screen while you scroll.
+      model.selected.length > 0 && bulkBar(h, route, model.selected.length)
     ))
   }
 }).pipe(
@@ -338,7 +338,8 @@ const searchBox = (h: H, q: string) =>
       placeholder: t.searchPlaceholder,
       autocomplete: "off",
       spellcheck: "false"
-    }).value(q).on("input", ({ value }) => LibraryMessage.UpdatedSearch({ text: value }))
+    }).value(q).on("input", ({ value }) => LibraryMessage.UpdatedSearch({ text: value })),
+    h.kbd.class("keycap", "search-key").attr("aria-hidden", "true").children("/")
   )
 
 // Pressing the view that is already on keeps it.
@@ -391,10 +392,11 @@ const filterChips = (h: H, q: string, canSave: boolean) => {
   if (after !== undefined) chips.push(["after", after])
   if (filters.state !== undefined) chips.push(["is", filters.state])
   if (chips.length === 0) return save || null
-  return h.ul.class("tag-list").attr("aria-label", "Filters").children(
+  return h.ul.class("filter-chips").attr("aria-label", "Filters").children(
     chips.map(([key, value]) =>
-      h.li.key(`${key}:${value}`).class("tag").children(
-        h.span(`${key}: ${value}`),
+      h.li.key(`${key}:${value}`).class("filter-chip").children(
+        h.span.class("filter-key").children(`${key}:`),
+        h.span(` ${value}`),
         h.button.class("tag-remove").attrs({ type: "button", "aria-label": `Remove ${key} ${value}` })
           .on("click", LibraryMessage.ClickedRemoveFilter({ key, value })).children(icon(h, "x"))
       )
@@ -403,12 +405,26 @@ const filterChips = (h: H, q: string, canSave: boolean) => {
   )
 }
 
+const bulkIcon: Record<typeof BulkAction.Type, IconName> = {
+  move: "folder",
+  tag: "tag",
+  readLater: "later",
+  markRead: "bookCheck",
+  archive: "archive",
+  unarchive: "archiveRestore",
+  trash: "trash",
+  restore: "restore",
+  deleteForever: "trash"
+}
+
+/** What you can do with the selected items, floating at the bottom of the screen. */
 const bulkBar = (h: H, route: LibraryRoute, count: number) => {
   const button = (action: typeof BulkAction.Type, label: string, extra?: string) =>
-    h.button.class("button", "small", ...(extra === undefined ? [] : [extra])).attr("type", "button")
-      .on("click", LibraryMessage.ClickedBulk({ action })).children(label)
+    h.button.class("bulk-button", ...(extra === undefined ? [] : [extra])).attr("type", "button")
+      .on("click", LibraryMessage.ClickedBulk({ action })).children(icon(h, bulkIcon[action]), label)
   return h.div.class("bulk-bar").attrs({ role: "toolbar", "aria-label": t.selected(count) }).children(
     h.span.class("bulk-count").attr("aria-live", "polite").children(t.selected(count)),
+    h.span.class("bulk-sep").attr("aria-hidden", "true"),
     route._tag === "Trash"
       ? [button("restore", t.restore), button("deleteForever", t.deleteForever, "danger")]
       : [
@@ -418,8 +434,9 @@ const bulkBar = (h: H, route: LibraryRoute, count: number) => {
         route._tag === "Archive" ? button("unarchive", t.unarchive) : button("archive", t.archiveAction),
         button("trash", t.trashAction, "danger")
       ],
-    h.button.class("button", "quiet", "small").attr("type", "button").on("click", LibraryMessage.ClickedClearSelection())
-      .children(t.clearSelection)
+    h.span.class("bulk-sep").attr("aria-hidden", "true"),
+    h.button.class("icon-button", "small").attrs({ type: "button", "aria-label": t.clearSelection, title: `${t.clearSelection} (Esc)` })
+      .on("click", LibraryMessage.ClickedClearSelection()).children(icon(h, "x"))
   )
 }
 

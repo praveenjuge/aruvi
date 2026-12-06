@@ -69,8 +69,11 @@ export const settingSwitch = <M>(h: Html.H<M>, options: {
     onToggle: ({ checked }) => options.onToggle(checked),
     view: (parts) =>
       h.label.class("switch-row").children(
-        parts.root(h.button.class("switch")).children(parts.thumb(h.span.class("switch-thumb"))),
-        h.span(options.label, options.hint !== undefined && h.span.class("muted").children(` · ${options.hint}`))
+        h.span.class("setting-text").children(
+          h.span.class("setting-title").children(options.label),
+          options.hint !== undefined && h.span.class("setting-hint").children(options.hint)
+        ),
+        parts.root(h.button.class("switch").attr("aria-label", options.label)).children(parts.thumb(h.span.class("switch-thumb")))
       )
   })
 

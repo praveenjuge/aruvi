@@ -15,8 +15,8 @@ import { SharePage } from "../pages/SharePage.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog, undoToastPrefix } from "../services/ChangeLog.ts"
-import { SaveLink, UndoChange, UndoLast, UploadFiles } from "../services/Commands.ts"
-import { ListFolders } from "../services/Library.ts"
+import { SaveLink, UndoChange, UndoLast, UpdateSettings, UploadFiles } from "../services/Commands.ts"
+import { GetSettings, ListFolders } from "../services/Library.ts"
 import { SidebarOpen } from "../services/Layout.ts"
 import { LiveUpdates } from "../services/LiveUpdates.ts"
 import { strings } from "../strings.ts"
@@ -48,6 +48,7 @@ const BodyMessage = UiSchema.TaggedEnum({
   ClickedMenu: {},
   ClosedMenu: {},
   ToggledSidebar: {},
+  PressedTheme: {},
   PressedGo: { to: Schema.Literals(["library", "later", "archive", "trash", "settings", "keyboard", "add"]) },
   RequestedSignOut: {}
 })
@@ -63,6 +64,8 @@ const shortcutsFor = (menuOpen: boolean): Array<HtmlKeyboard.Shortcut<BodyMessag
   { key: "z", mod: true, message: BodyMessage.PressedUndo() },
   { key: "\\", mod: true, message: BodyMessage.ToggledSidebar(), whileTyping: true },
   { key: ",", mod: true, message: go("settings"), whileTyping: true },
+  { key: "[", message: BodyMessage.ToggledSidebar() },
+  { key: "T", shift: true, message: BodyMessage.PressedTheme() },
   { key: "?", message: go("keyboard") },
   { key: "n", message: go("add") },
   { keys: ["g", "e"], message: go("library") },
@@ -101,7 +104,7 @@ const WorkspaceBody = Html.component({
   }),
   message: BodyMessage,
   events: WorkspaceEvents,
-  queries: { folders: { query: ListFolders, args: () => ({}) } },
+  queries: { folders: { query: ListFolders, args: () => ({}) }, settings: { query: GetSettings, args: () => ({}) } },
   reads: { sidebarOpen: SidebarOpen }
 }).make({
   init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, selection: { route: "", ids: [] } }),
@@ -124,6 +127,12 @@ const WorkspaceBody = Html.component({
       ClickedMenu: () => $.evolve({ menuOpen: (open) => !open }),
       ClosedMenu: () => $.evolve({ menuOpen: false }),
       ToggledSidebar: () => $.run(SidebarOpen.set(!$.reads.sidebarOpen)),
+      // System, then light, then dark, and round again.
+      PressedTheme: () => {
+        const theme = AsyncResult.isSuccess($.queries.settings) ? $.queries.settings.value.theme : "system"
+        const next = theme === "system" ? "light" : theme === "light" ? "dark" : "system"
+        return $.run(UpdateSettings.make({ patch: { theme: next } }))
+      },
       PressedGo: ({ to }) =>
         $.run((
           to === "library"
@@ -193,7 +202,7 @@ const WorkspaceBody = Html.component({
     )
   }
 }).pipe(
-  Component.provide(Layer.mergeAll(UndoLast.layer, SaveLink.layer, UploadFiles.layer, ListFolders.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))
+  Component.provide(Layer.mergeAll(UndoLast.layer, SaveLink.layer, UploadFiles.layer, ListFolders.layer, GetSettings.layer, UpdateSettings.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))
 )
 
 const page = (h: Html.H<BodyMessage>, route: AppRoute, user: typeof UserSchema.Type) => {

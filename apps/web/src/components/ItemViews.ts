@@ -121,8 +121,7 @@ export const itemCard = <M>(h: Html.H<M>, item: Item) => {
           status(h, item)
         ),
         laterMark(h, item)
-      ),
-      tagList(h, item, 3)
+      )
     )
   )
 }

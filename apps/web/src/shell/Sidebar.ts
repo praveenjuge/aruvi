@@ -131,7 +131,8 @@ export const Sidebar = Html.component({
             link(AppRoute.Library.href(), "inbox", t.everything, route._tag === "Library" && q === ""),
             link(AppRoute.Later.href(), "later", t.later, route._tag === "Later"),
             link(AppRoute.Archive.href(), "archive", t.archive, route._tag === "Archive"),
-            link(AppRoute.Trash.href(), "trash", t.trash, route._tag === "Trash")
+            link(AppRoute.Trash.href(), "trash", t.trash, route._tag === "Trash"),
+            link(AppRoute.Settings.href(), "settings", t.settings, route._tag === "Settings" || route._tag === "SettingsPage")
           ),
           h.div.class("nav-section").attrs({ role: "group", "aria-labelledby": "nav-folders" }).children(
             h.div.class("nav-heading").children(
@@ -148,9 +149,6 @@ export const Sidebar = Html.component({
                 link(AppRoute.Library.href({ search: { q: `tag:${tag.name}` } }), tag.personCount > 0 ? "hash" : "sparkles", tag.name, q === `tag:${tag.name}`)
               )
             )
-          ),
-          nav.list(h.ul.class("nav-list", "nav-footer")).children(
-            link(AppRoute.Settings.href(), "settings", t.settings, route._tag === "Settings" || route._tag === "SettingsPage")
           ),
           folderDialog(h, model.editing)
         )

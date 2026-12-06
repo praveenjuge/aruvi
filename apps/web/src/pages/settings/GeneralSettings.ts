@@ -71,7 +71,8 @@ export const GeneralSettings = Html.component({
                 group.radio({ element: h.button.class("theme-option"), value }).children(
                   h.span.class("theme-preview", `theme-preview-${value}`).attr("aria-hidden", "true").children(
                     h.span.class("tp-side"),
-                    h.span.class("tp-body").children(h.span.class("tp-line"), h.span.class("tp-line", "short"))
+                    h.span.class("tp-body").children(h.span.class("tp-line"), h.span.class("tp-line", "short")),
+                    h.span.class("theme-check").children(icon(h, "check"))
                   ),
                   h.span.class("theme-label").children(icon(h, name), t.themes[value])
                 )

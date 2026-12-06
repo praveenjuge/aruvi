@@ -8,8 +8,8 @@ export const KeyboardSettings = <M>(h: Html.H<M>) =>
       h.section.key(group.title).class("card-section", "shortcut-group").attr("aria-labelledby", `keys-${index}`).children(
         h.h2.id(`keys-${index}`).children(group.title),
         h.dl.class("shortcut-list").children(
-          group.rows.map((row) =>
-            h.div.key(row.label).class("shortcut").children(h.dt(row.label), h.dd(keycaps(h, row)))
+          group.rows.map((row, at) =>
+            h.div.key(`${at}`).class("shortcut").children(h.dt(row.label), h.dd(keycaps(h, row)))
           )
         )
       )

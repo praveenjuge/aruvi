@@ -106,7 +106,7 @@ describe("settings", () => {
     await expect(screen.getByRole("alert")).toHaveText("That code isn't valid. Check it and try again.")
 
     await app.open("/settings/connections")
-    const agents = screen.getByRole("region", { name: "Connected agents" })
+    const agents = screen.getByRole("region", { name: "Agents" })
     await expect(agents).toContainText("Aruvi CLI")
     await agents.getByRole("button", { name: "Disconnect Aruvi CLI" }).click()
     await expect(agents).toContainText("No agents connected")
@@ -118,7 +118,7 @@ describe("settings", () => {
     await screen.getByRole("button", { name: "Cancel" }).click()
     await expect(screen.getByRole("heading", { name: "Cancelled" })).toBeVisible()
     await app.open("/settings/connections")
-    await expect(screen.getByRole("region", { name: "Connected agents" })).toContainText("No agents connected")
+    await expect(screen.getByRole("region", { name: "Agents" })).toContainText("No agents connected")
   })
 
   test("a member brings their own AI, and new notes get summaries and tags", web, async ({ app, screen, services, me }) => {

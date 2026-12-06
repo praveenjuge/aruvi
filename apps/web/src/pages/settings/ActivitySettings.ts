@@ -41,10 +41,12 @@ export const ActivitySettings = Html.component({
         onSuccess: ({ value }) =>
           value.items.length === 0
             ? emptyState(h, { icon: "activity", title: t.empty, hint: t.emptyHint })
-            : h.div(
+            : h.div.class("card-section", "flush").children(
               h.ol.class("activity-list").children(value.items.map((entry) => entryView(h, entry))),
               value.more._tag === "Available" &&
-                h.button.class("button").attr("type", "button").on("click", ActivityMessage.ClickedLoadMore()).children(strings.library.loadMore)
+                h.div.class("load-more").children(
+                  h.button.class("button", "small").attr("type", "button").on("click", ActivityMessage.ClickedLoadMore()).children(strings.library.loadMore)
+                )
             )
       })
     )
@@ -62,10 +64,9 @@ const entryView = (h: Html.H<ActivityMessage>, entry: ActivityEntry) =>
     h.div.class("activity-main").children(
       h.p.class("activity-summary").children(entry.summary),
       h.p.class("meta").children(
-        entry.actorKind === "agent" ? entry.clientName ?? t.agent : entry.actorKind === "system" ? t.system : t.you,
-        " · ",
-        timeView(h, entry.createdAt),
-        entry.undoneAt !== null && ` · ${t.undone}`
+        h.span(entry.actorKind === "agent" ? entry.clientName ?? t.agent : entry.actorKind === "system" ? t.system : t.you),
+        h.span.class("reading-time").children(timeView(h, entry.createdAt)),
+        entry.undoneAt !== null && h.span.class("status").children(t.undone)
       ),
       entry.reason !== null && h.p.class("reason").children(h.span.class("visually-hidden").children(t.reason), `“${entry.reason}”`)
     ),

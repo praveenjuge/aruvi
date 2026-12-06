@@ -133,7 +133,7 @@ describe("the library", () => {
     await screen.getByRole("button", { name: "Save as smart folder" }).click()
     await expect(browser).toHaveURL(/\/folders\//)
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("tag:type")
-    await expect(screen.getByText("Everything matching tag:type")).toBeVisible()
+    await expect(screen.getByText("Shows tag:type")).toBeVisible()
     await expect(titles(browser)).toHaveText(["Kerning"])
 
     // New matches show up on their own.
@@ -248,9 +248,9 @@ describe("the library", () => {
     await expect(browser.locator(".tag-person").filter({ hasText: "later" })).toHaveCount(0)
 
     await actions.getByRole("button", { name: "Trash" }).click()
-    await expect(screen.getByText(/^In the trash since/)).toBeVisible()
+    await expect(screen.getByText(/^Trashed /)).toBeVisible()
     await actions.getByRole("button", { name: "Restore" }).click()
-    await expect(screen.getByText(/^In the trash since/)).toHaveCount(0)
+    await expect(screen.getByText(/^Trashed /)).toHaveCount(0)
 
     await app.open("/settings/activity")
     await expect(browser.locator(".activity-summary").first()).toContainText("Better title")
@@ -286,7 +286,7 @@ describe("the library", () => {
   signedIn("the palette goes places, switches the theme and saves links", web, async ({ app, screen, browser }) => {
     await app.open("/")
     await palette(browser, screen, "dark theme")
-    await screen.getByRole("option", { name: "Switch to the dark theme" }).click()
+    await screen.getByRole("option", { name: "Dark theme" }).click()
     await expect.poll(() => browser.evaluate(() => document.documentElement.dataset.theme ?? null)).toBe("dark")
 
     await palette(browser, screen, "settings")
@@ -300,7 +300,7 @@ describe("the library", () => {
 
     // The same page again, with tracking, says it's already saved and opens it.
     await palette(browser, screen, "http://127.0.0.1:9/from-palette/?utm_source=feed")
-    await expect(screen.getByRole("option", { name: "Save again and move to the top" })).toBeVisible()
+    await expect(screen.getByRole("option", { name: "Save again" })).toBeVisible()
     await screen.getByRole("option", { name: /^Already saved:/ }).click()
     await expect(browser).toHaveURL(/\/items\//)
   })

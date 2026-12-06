@@ -89,7 +89,7 @@ export const ConnectionSettings = Html.component({
     const busy = h.isRunning(AddPasskey) || h.isRunning(DeletePasskey)
     return h.div.class("stack").children(
       h.section.class("card-section").attr("aria-labelledby", "agents-title").children(
-        h.h2.id("agents-title").children(t.agents),
+        h.div.class("section-intro").children(h.h2.id("agents-title").children(t.agents), h.p.class("setting-hint").children(t.agentsHint)),
         AsyncResult.match(h.queries.agents, {
           onInitial: () => h.p.class("muted").children(strings.loading),
           onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
@@ -98,9 +98,11 @@ export const ConnectionSettings = Html.component({
               ? emptyState(h, { icon: "bot", title: t.noAgents, hint: t.noAgentsHint })
               : h.ul.class("plain-list").children(value.map((agent) =>
                 h.li.key(agent.clientId).class("plain-row").children(
-                  icon(h, "bot"),
-                  h.strong.class("grow").attr("title", agent.host ?? "").children(agent.name),
-                  agent.lastUsedAt !== null && h.span.class("muted").children(timeView(h, agent.lastUsedAt)),
+                  h.span.class("row-icon").children(icon(h, "bot")),
+                  h.span.class("setting-text").attr("title", agent.host ?? "").children(
+                    h.span.class("setting-title").children(agent.name),
+                    agent.lastUsedAt !== null && h.span.class("setting-hint").children(t.lastUsed, " ", timeView(h, agent.lastUsedAt))
+                  ),
                   h.button.class("button", "small", "danger").attrs({ type: "button", "aria-label": t.disconnectAgent(agent.name) })
                     .on("click", ConnectionMessage.ClickedDisconnect({ clientId: agent.clientId })).children(t.disconnect)
                 )
@@ -108,10 +110,10 @@ export const ConnectionSettings = Html.component({
         }),
         // The command carries the MCP address, so it shows how to connect any agent.
         h.pre.class("code-block").children(h.code(`claude mcp add --transport http aruvi ${location.origin}/mcp`)),
-        h.p(h.a.attr("href", "/api/v1/docs").children(t.apiDocs))
+        h.p.class("setting-hint").children(h.a.attr("href", "/api/v1/docs").children(t.apiDocs))
       ),
       h.section.class("card-section").attr("aria-labelledby", "passkeys-title").children(
-        h.h2.id("passkeys-title").children(t.passkeys),
+        h.div.class("section-intro").children(h.h2.id("passkeys-title").children(t.passkeys), h.p.class("setting-hint").children(t.passkeysHint)),
         AsyncResult.match(h.queries.passkeys, {
           onInitial: () => h.p.class("muted").children(strings.loading),
           onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
@@ -120,8 +122,8 @@ export const ConnectionSettings = Html.component({
               ? emptyState(h, { icon: "key", title: t.noPasskeys, hint: t.noPasskeysHint })
               : h.ul.class("plain-list").children(value.map((key) =>
                 h.li.key(key.id).class("plain-row").children(
-                  icon(h, "key"),
-                  h.span.class("grow").children(key.name ?? t.defaultPasskeyName),
+                  h.span.class("row-icon").children(icon(h, "key")),
+                  h.span.class("setting-text").children(h.span.class("setting-title").children(key.name ?? t.defaultPasskeyName)),
                   h.button.class("button", "small", "danger").attrs({ type: "button", "aria-label": t.removePasskey(key.name ?? t.defaultPasskeyName) })
                     .disabled(busy).on("click", ConnectionMessage.ClickedDeletePasskey({ id: key.id })).children(t.remove)
                 )

@@ -238,7 +238,10 @@ export const AiSection = Html.component({
     const loading = () => h.p.class("muted").children(strings.loading)
     const failed = () => h.p.class("notice", "error").children(strings.errors.generic)
     return h.section.class("card-section").attr("aria-labelledby", `ai-${h.props.scope}-title`).children(
-      h.h2.id(`ai-${h.props.scope}-title`).children(h.props.scope === "instance" ? t.instanceTitle : t.myTitle),
+      h.div.class("section-intro").children(
+        h.h2.id(`ai-${h.props.scope}-title`).children(h.props.scope === "instance" ? t.instanceTitle : t.myTitle),
+        h.p.class("setting-hint").children(h.props.scope === "instance" ? t.instanceHint : t.myHint)
+      ),
       h.props.scope === "instance"
         ? AsyncResult.match(h.queries.instance, {
           onInitial: loading,
@@ -353,7 +356,7 @@ const formView = (h: View, state: typeof AiForm.State.Type, scope: Scope, busy: 
 
 const instanceExtras = (h: View, value: InstanceAi, busy: boolean) =>
   h.div.class("stack").children(
-    h.h3(t.jobsTitle),
+    h.h3.class("subhead").children(t.jobsTitle),
     (["summaries", "tags", "captions", "embeddings"] as const).map((job) =>
       settingSwitch(h, {
         label: t.jobs[job],
@@ -362,7 +365,7 @@ const instanceExtras = (h: View, value: InstanceAi, busy: boolean) =>
         onToggle: (on) => AiMessage.ToggledJob({ job, on })
       }).key(job)
     ),
-    h.h3(t.usageTitle),
+    h.h3.class("subhead").children(t.usageTitle),
     value.usage.length === 0
       ? h.p.class("muted").children(t.noUsage)
       : h.table.class("table").children(

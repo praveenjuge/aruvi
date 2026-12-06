@@ -100,7 +100,8 @@ export const AdminSettings = Html.component({
         onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
         onSuccess: ({ value }) =>
           h.section.class("card-section").attr("aria-labelledby", "instance-title").children(
-            h.h2.id("instance-title").children(t.instance),
+            h.div.class("section-intro").children(h.h2.id("instance-title").children(t.instance), h.p.class("setting-hint").children(t.instanceHint)),
+            h.div.class("setting-rows").children(
             // When the environment forces sign-ups off, the switch is locked and says why.
             settingSwitch(h, {
               label: t.signups,
@@ -115,16 +116,17 @@ export const AdminSettings = Html.component({
               checked: value.allowPrivateNetworkFetch,
               onToggle: (on) => AdminMessage.ToggledPrivateFetch({ on })
             })
+            )
           )
       }),
       AiSection(h, { props: { scope: "instance" } }),
       h.section.class("card-section").attr("aria-labelledby", "users-title").children(
-        h.h2.id("users-title").children(t.users),
+        h.div.class("section-intro").children(h.h2.id("users-title").children(t.users), h.p.class("setting-hint").children(t.usersHint)),
         AsyncResult.match(h.queries.users, {
           onInitial: () => h.p.class("muted").children(strings.loading),
           onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
           onSuccess: ({ value }) =>
-            h.table.class("table").children(
+            h.div.class("table-wrap").children(h.table.class("table").children(
               h.thead(h.tr(
                 h.th.attr("scope", "col").children(strings.auth.email),
                 h.th.attr("scope", "col").children(t.role),
@@ -157,7 +159,7 @@ export const AdminSettings = Html.component({
                   )
                 )
               ))
-            )
+            ))
         })
       )
     )

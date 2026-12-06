@@ -201,6 +201,27 @@ describe("the library", () => {
     await expect(titles(browser)).toHaveText(["Three"])
   })
 
+  test("queue items to read later with the bulk bar and the item page, then mark them read", web, async ({ app, screen, browser, me }) => {
+    for (const note of ["One", "Two", "Three"]) await me.json("/api/v1/items/notes", { method: "POST", body: { note } })
+    await app.open("/")
+    await focusLibrary(browser)
+    for (const key of ["j", "x", "j", "x"]) await browser.keyboard.press(key)
+    await screen.getByRole("toolbar", { name: "2 selected" }).getByRole("button", { name: "Read later" }).click()
+    await expect(screen.getByRole("toolbar", { name: "2 selected" })).toBeHidden()
+
+    await screen.getByRole("link", { name: "Two" }).click()
+    await screen.getByRole("toolbar", { name: "Item actions" }).getByRole("button", { name: "Mark read" }).click()
+    await expect(screen.getByRole("toolbar", { name: "Item actions" }).getByRole("button", { name: "Read later" })).toBeVisible()
+
+    await screen.getByRole("link", { name: "Read later" }).click()
+    await expect(browser).toHaveURL(/\/later$/)
+    await expect(titles(browser)).toHaveText(["Three"])
+    await focusLibrary(browser)
+    for (const key of ["j", "x"]) await browser.keyboard.press(key)
+    await screen.getByRole("button", { name: "Mark read" }).click()
+    await expect(screen.getByText("Nothing to read. Add items with Read later.")).toBeVisible()
+  })
+
   test("an item is renamed, filed, untagged, trashed and restored on its page", web, async ({ app, screen, browser, me }) => {
     const { body: { folder } } = await me.json("/api/v1/folders", { method: "POST", body: { name: "Reading" } })
     const { body } = await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Some words", tags: ["later"] } })

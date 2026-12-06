@@ -38,6 +38,8 @@ export const UpdateItemPayload = Schema.Struct({
   ...folderId,
   ...tagChanges,
   archived: Schema.optional(Schema.Boolean),
+  /** `true` puts items in the read later queue; `false` marks them read. */
+  readLater: Schema.optional(Schema.Boolean),
   ...reason
 })
 
@@ -46,6 +48,8 @@ export const BulkPayload = Schema.Struct({
   ...folderId,
   ...tagChanges,
   archived: Schema.optional(Schema.Boolean),
+  /** `true` puts items in the read later queue; `false` marks them read. */
+  readLater: Schema.optional(Schema.Boolean),
   ...reason
 })
 
@@ -91,7 +95,7 @@ export class ItemsApi extends HttpApiGroup.make("items")
       },
       success: ItemPage,
       error: NotFound
-    }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it. For a smart folder it shows everything its search matches, narrowed by `q`."),
+    }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it. For a smart folder it shows everything its search matches, narrowed by `q`."),
     HttpApiEndpoint.post("saveLink", "/links", { payload: SaveLinkPayload, success: SavedLink, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Save a URL. A URL already in the library merges into that item and moves it to the top."),
     HttpApiEndpoint.post("saveNote", "/notes", { payload: SaveNotePayload, success: SavedItem, error: [BadRequest, NotFound] }),
@@ -119,7 +123,7 @@ export class ItemsApi extends HttpApiGroup.make("items")
       error: [BadRequest, NotFound]
     }),
     HttpApiEndpoint.post("bulk", "/bulk", { payload: BulkPayload, success: ChangeResult, error: [BadRequest, NotFound] })
-      .annotate(OpenApi.Description, "Move, tag, untag, archive or unarchive many items in one change."),
+      .annotate(OpenApi.Description, "Move, tag, untag, archive or unarchive many items in one change, or add them to Read later (`readLater: true`) and mark them read (`readLater: false`)."),
     HttpApiEndpoint.post("trash", "/trash", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Move items to the trash. They can be restored for 30 days."),
     HttpApiEndpoint.post("restore", "/restore", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] }),

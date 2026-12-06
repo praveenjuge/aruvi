@@ -72,9 +72,10 @@ export const filterConditions = (
   return conditions
 }
 
-/** Type, tag, site and date conditions for one set of filters. */
+/** Read later, type, tag, site and date conditions for one set of filters. */
 const itemFilters = (sql: SqlClient.SqlClient, filters: SearchFilters): Array<Statement.Fragment> => {
   const conditions: Array<Statement.Fragment> = []
+  if (filters.later) conditions.push(sql`i.read_later_at IS NOT NULL`)
   if (filters.types.length > 0) conditions.push(sql.in("i.type", filters.types))
   for (const tag of filters.tags) {
     conditions.push(sql`EXISTS (

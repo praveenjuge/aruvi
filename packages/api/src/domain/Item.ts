@@ -39,6 +39,8 @@ export const Item = Schema.Struct({
   siteName: Schema.NullOr(Schema.String),
   state: ItemState,
   trashedAt: Schema.NullOr(Schema.Finite),
+  /** When it went into the read later queue, or `null` when it isn't there. */
+  readLaterAt: Schema.NullOr(Schema.Finite),
   folderId: Schema.NullOr(Schema.String),
   source: ItemSource,
   createdAt: Schema.Finite,
@@ -51,6 +53,10 @@ export const Item = Schema.Struct({
   file: Schema.NullOr(ItemFile)
 })
 export type Item = typeof Item.Type
+
+/** Minutes to read a page of this many words, at about 230 words a minute. */
+export const readingMinutes = (wordCount: number | null): number | null =>
+  wordCount === null || wordCount <= 0 ? null : Math.max(1, Math.round(wordCount / 230))
 
 /** One item with its extracted text, for the reader view and agents. */
 export const ItemDetail = Schema.Struct({

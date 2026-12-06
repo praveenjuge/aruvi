@@ -17,6 +17,7 @@ const ExportRow = Schema.Struct({
   summary: NullableString,
   note: Schema.String,
   state: ItemState,
+  read_later_at: Schema.NullOr(Schema.Finite),
   folder_id: NullableString,
   created_at: Schema.Finite,
   updated_at: Schema.Finite,
@@ -74,6 +75,7 @@ const frontmatter = (row: ExportRow, folder: string | null, file: string | null)
     row.ai_tags !== null && `ai_tags: ${yamlList(row.ai_tags.split("\u001f"))}`,
     row.summary !== null && `summary: ${yamlString(row.summary)}`,
     row.state === "archived" && "archived: true",
+    row.read_later_at !== null && "read_later: true",
     file !== null && `file: ${yamlString(file)}`,
     `saved: ${iso(row.saved_at)}`,
     `updated: ${iso(row.updated_at)}`,
@@ -140,7 +142,7 @@ export class Exporter extends Context.Service<Exporter, {
 
       const page = (userId: string, afterSeq: number) =>
         sql`
-          SELECT i.seq, i.id, i.type, i.url, i.title, i.summary, i.note, i.state, i.folder_id, i.created_at, i.updated_at, i.saved_at,
+          SELECT i.seq, i.id, i.type, i.url, i.title, i.summary, i.note, i.state, i.read_later_at, i.folder_id, i.created_at, i.updated_at, i.saved_at,
             c.markdown,
             (SELECT group_concat(t.name, char(31)) FROM item_tags it JOIN tags t ON t.id = it.tag_id
               WHERE it.item_id = i.id AND it.added_by = 'person') AS tags,

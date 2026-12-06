@@ -2,7 +2,7 @@ import { DateTime } from "effect"
 
 /**
  * Search accepts plain words or filters such as
- * `tag:design type:pdf folder:work before:2026-06 is:archived site:example.com`.
+ * `tag:design type:pdf folder:work before:2026-06 is:archived is:later site:example.com`.
  * This parser is shared by the server and the web app's filter chips.
  */
 export interface SearchFilters {
@@ -16,6 +16,8 @@ export interface SearchFilters {
   /** Saved at or after this time, in ms. */
   readonly after: number | undefined
   readonly state: "active" | "archived" | "trashed" | undefined
+  /** `is:later`: only items in the read later queue. */
+  readonly later: boolean
 }
 
 const types = new Set(["link", "note", "image", "pdf"])
@@ -48,6 +50,7 @@ export const parseSearch = (query: string): SearchFilters => {
   let before: number | undefined
   let after: number | undefined
   let state: SearchFilters["state"]
+  let later = false
 
   for (const token of tokenize(query)) {
     const colon = token.indexOf(":")
@@ -60,12 +63,13 @@ export const parseSearch = (query: string): SearchFilters => {
     else if (key === "before" && parseDatePeriod(value)) before = parseDatePeriod(value)!.start
     else if (key === "after" && parseDatePeriod(value)) after = parseDatePeriod(value)!.start
     else if ((key === "is" || key === "in") && states.has(value.toLowerCase())) state = value.toLowerCase() as never
+    else if ((key === "is" || key === "in") && value.toLowerCase() === "later") later = true
     else {
       const word = unquote(token).trim()
       if (word !== "") words.push(token.startsWith('"') ? `"${word}"` : word)
     }
   }
-  return { words, tags, types: found, folders, sites, before, after, state }
+  return { words, tags, types: found, folders, sites, before, after, state, later }
 }
 
 /** Adds or replaces one filter in a query string, for filter chips. */

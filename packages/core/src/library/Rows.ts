@@ -19,6 +19,7 @@ export const ItemRow = Schema.Struct({
   site_name: NullableString,
   state: ItemState,
   trashed_at: NullableNumber,
+  read_later_at: NullableNumber,
   folder_id: NullableString,
   source: ItemSource,
   created_at: Schema.Finite,
@@ -41,7 +42,7 @@ const decodeTagRows = decodeRows(Schema.Struct({ item_id: Schema.String, name: S
 /** The columns `toItem` reads. Use as `SELECT ${itemColumns} FROM items i ...`. */
 export const itemColumnsSql = `
   i.id, i.type, i.url, i.title, i.summary, i.note, i.preview_image_url, i.favicon_url, i.site_name,
-  i.state, i.trashed_at, i.folder_id, i.source, i.created_at, i.updated_at, i.saved_at,
+  i.state, i.trashed_at, i.read_later_at, i.folder_id, i.source, i.created_at, i.updated_at, i.saved_at,
   c.fetch_status, c.fetch_error, c.word_count,
   f.id AS file_id, f.mime_type AS file_mime, f.size AS file_size, f.name AS file_name
 `
@@ -63,6 +64,7 @@ const toItem = (row: ItemRow, tags: ReadonlyArray<ItemTag>): Item => ({
   siteName: row.site_name,
   state: row.state,
   trashedAt: row.trashed_at,
+  readLaterAt: row.read_later_at,
   folderId: row.folder_id,
   source: row.source,
   createdAt: row.created_at,

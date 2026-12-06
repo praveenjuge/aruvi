@@ -125,7 +125,8 @@ const search = Command.make(
   Command.withDescription("Search your library, or list your newest items"),
   Command.withExamples([
     { command: "aruvi search", description: "Your 20 newest items" },
-    { command: "aruvi search effect schema tag:typescript", description: "Search with words and a tag filter" }
+    { command: "aruvi search effect schema tag:typescript", description: "Search with words and a tag filter" },
+    { command: "aruvi search is:later", description: "Your Read later queue" }
   ])
 )
 
@@ -148,6 +149,7 @@ const edit = Command.make(
     untag: repeated("untag", "Remove a tag. Repeat it for more."),
     folder: folder("Move to this folder, or / for none"),
     archive: Flag.Boolean("archive").pipe(Flag.withDescription("Archive, or --no-archive to bring back"), Flag.optional),
+    later: Flag.Boolean("later").pipe(Flag.withDescription("Add to Read later, or --no-later to mark as read"), Flag.optional),
     reason
   },
   Effect.fn("aruvi.edit")(function*(input) {
@@ -155,6 +157,7 @@ const edit = Command.make(
     const patch = {
       ...inFolder(input.folder),
       archived: Option.getOrUndefined(input.archive),
+      readLater: Option.getOrUndefined(input.later),
       addTags: input.tag.length > 0 ? input.tag : undefined,
       removeTags: input.untag.length > 0 ? input.untag : undefined,
       reason: Option.getOrUndefined(input.reason)
@@ -168,18 +171,19 @@ const edit = Command.make(
         }))
       return yield* print(saved, (s) => s.change.summary)
     }
-    if (Option.isNone(input.folder) && patch.archived === undefined && patch.addTags === undefined && patch.removeTags === undefined) {
+    if (Option.isNone(input.folder) && patch.archived === undefined && patch.readLater === undefined && patch.addTags === undefined && patch.removeTags === undefined) {
       return yield* fail("Nothing to change. See `aruvi edit --help`.")
     }
     const change = yield* aruvi.call((client) => client.items.bulk({ payload: { ...patch, ids: input.ids } }))
     yield* print(change, (c) => c.summary)
   })
 ).pipe(
-  Command.withDescription("Change the title, note, tags or folder of items, or archive them"),
+  Command.withDescription("Change the title, note, tags or folder of items, archive them, or add them to Read later"),
   Command.withExamples([
     { command: "aruvi edit 3f9c0a12 --tag reading --untag later", description: "Change an item's tags" },
     { command: "aruvi edit 3f9c0a12 7b1e44d0 --folder work/design", description: "Move two items" },
-    { command: "aruvi edit 3f9c0a12 --archive", description: "Archive an item" }
+    { command: "aruvi edit 3f9c0a12 --archive", description: "Archive an item" },
+    { command: "aruvi edit 3f9c0a12 --later", description: "Add an item to Read later" }
   ])
 )
 

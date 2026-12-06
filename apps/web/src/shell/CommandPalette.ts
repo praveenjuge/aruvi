@@ -110,7 +110,9 @@ export const CommandPalette = Html.component({
             return leave.run(AppNavigation.Item.push({ params: { id: arg }, search: {} }).pipe(Command.asNoop))
           case "go":
             return leave.run(
-              (arg === "archive"
+              (arg === "later"
+                ? AppNavigation.Later.push({ search: {} })
+                : arg === "archive"
                 ? AppNavigation.Archive.push({ search: {} })
                 : arg === "trash"
                 ? AppNavigation.Trash.push({ search: {} })
@@ -132,6 +134,8 @@ export const CommandPalette = Html.component({
             return close.run(UpdateItems.make({ ids: targets, patch: { addTags: [arg] } }).pipe(Command.asNoop))
           case "archive":
             return close.run(UpdateItems.make({ ids: targets, patch: { archived: true } }).pipe(Command.asNoop))
+          case "later":
+            return close.run(UpdateItems.make({ ids: targets, patch: { readLater: true } }).pipe(Command.asNoop))
           case "trash":
             return close.run(TrashItems.make({ ids: targets }).pipe(Command.asNoop))
           case "theme":
@@ -268,11 +272,13 @@ const optionsFor = (
   const itemActions: Array<Option> = targets.length === 0 ? [] : [
     { value: "mode:move", label: t.moveTo(targets.length), group: t.groups.selection },
     { value: "mode:tag", label: t.tagWith(targets.length), group: t.groups.selection },
+    { value: "later:", label: t.readLater(targets.length), group: t.groups.selection },
     { value: "archive:", label: t.archive(targets.length), group: t.groups.selection },
     { value: "trash:", label: t.trash(targets.length), group: t.groups.selection }
   ]
   const places: Array<Option> = [
     { value: "go:all", label: t.goTo(strings.library.everything), group: t.groups.go },
+    { value: "go:later", label: t.goTo(strings.library.later), group: t.groups.go },
     { value: "go:archive", label: t.goTo(strings.library.archive), group: t.groups.go },
     { value: "go:trash", label: t.goTo(strings.library.trash), group: t.groups.go },
     { value: "go:activity", label: t.goTo(strings.library.activity), group: t.groups.go },

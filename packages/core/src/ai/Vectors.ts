@@ -37,6 +37,30 @@ export const replaceChunks = Effect.fnUntraced(function*(input: {
   }
 })
 
+const decodeItemVectorRows = decodeRows(Schema.Struct({ model: Schema.String, embedding: Schema.Uint8Array }))
+
+/**
+ * One vector for a whole item: the mean of its passage vectors, so items
+ * nearest it share its subject overall. Nothing when it has no embeddings.
+ */
+export const itemVector = Effect.fnUntraced(function*(userId: string, itemId: string) {
+  const sql = yield* SqlClient.SqlClient
+  const rows = yield* sql`
+    SELECT model, embedding FROM chunks WHERE user_id = ${userId} AND item_id = ${itemId} ORDER BY id
+  `.pipe(Effect.flatMap(decodeItemVectorRows))
+  const model = rows[0]?.model
+  if (model === undefined) return undefined
+  let mean: Array<number> | undefined
+  for (const row of rows) {
+    if (row.model !== model) continue
+    const vector = fromBlob(row.embedding)
+    mean ??= Array.from({ length: vector.length }, () => 0)
+    if (vector.length !== mean.length) continue
+    for (let i = 0; i < vector.length; i++) mean[i] = mean[i]! + vector[i]!
+  }
+  return mean === undefined ? undefined : { model, vector: mean }
+})
+
 /**
  * The items nearest a query vector, best first, with each item scored by its
  * closest passage. Compares against every passage that passes `conditions`,

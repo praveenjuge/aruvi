@@ -120,6 +120,12 @@ export class ItemsApi extends HttpApiGroup.make("items")
       error: NotFound
     }).annotate(OpenApi.Description, "A folder or search as one markdown document, each item a section, cut to a token budget. Saved content is marked as untrusted."),
     HttpApiEndpoint.get("get", "/:id", { params: { id: Schema.String }, success: ItemDetail, error: NotFound }),
+    HttpApiEndpoint.get("related", "/:id/related", {
+      params: { id: Schema.String },
+      query: { limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 }))) },
+      success: Schema.Array(Item),
+      error: NotFound
+    }).annotate(OpenApi.Description, "Active items about the same thing as this one, closest first. Uses meaning when AI embeddings are on, else shared tags."),
     HttpApiEndpoint.patch("update", "/:id", {
       params: { id: Schema.String },
       payload: UpdateItemPayload,

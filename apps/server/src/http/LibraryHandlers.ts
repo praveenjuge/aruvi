@@ -54,6 +54,7 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
       Effect.flatMap(userId, (id) =>
         buildContextPack(library, id, { query: query.q ?? "", folderId: query.folder ?? null, maxTokens: query.maxTokens ?? 8000 })))
     .handle("get", ({ params }) => Effect.flatMap(userId, (id) => library.getItem(id, params.id)))
+    .handle("related", ({ params, query }) => Effect.flatMap(userId, (id) => library.related(id, params.id, query.limit)))
     .handle("update", ({ params, payload: { reason, ...patch } }) =>
       Effect.flatMap(caller(reason), (c) => library.updateItem(c, params.id, patch)))
     .handle("bulk", ({ payload: { reason, ids, ...patch } }) => Effect.flatMap(caller(reason), (c) => library.updateItems(c, ids, patch)))

@@ -59,6 +59,9 @@ describe("the aruvi command", () => {
       await shell.ok("edit", short, "--tag", "more")
       expect((await shell.json("get", short)).folderId).toBe(saved.item.folderId)
 
+      const sibling = await shell.json("save", "https://example.com/b", "--tag", "keep")
+      expect(await shell.ok("related", short)).toContain(sibling.item.id.slice(-8))
+
       const bookmarks = NodePath.join(shell.config, "bookmarks.html")
       expect(await shell.ok("export", "bookmarks", "-o", bookmarks)).toBe(`Saved your library to ${bookmarks}`)
       expect(NodeFs.readFileSync(bookmarks, "utf8")).toContain("<DT><H3>design</H3>")

@@ -10,6 +10,7 @@ import { Jobs } from "../jobs/Jobs.ts"
 import { applyPlan, type Caller, type ItemFields, itemLabel, makeChangeRunner, orDie, plural, quote, type Recorder, UndoPlan } from "./Changes.ts"
 import { LibraryEvents } from "./Events.ts"
 import { folderFilterRoots, makeFolders } from "./Folders.ts"
+import { relatedItems } from "./Related.ts"
 import { selectItems } from "./Rows.ts"
 import { parseSearch } from "@aruvi/api/domain/SearchQuery"
 import { type QueryVector, type SearchInput, searchItems, toFtsQuery } from "./Search.ts"
@@ -67,6 +68,8 @@ export class Library extends Context.Service<Library, {
   readonly getItem: (userId: string, id: string) => Effect.Effect<ItemDetail, NotFound>
   readonly getItems: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<Item>>
   readonly search: (userId: string, input: SearchInput) => Effect.Effect<ItemPage, NotFound>
+  /** Up to `limit` active items about the same thing as this one, closest first. */
+  readonly related: (userId: string, id: string, limit?: number) => Effect.Effect<ReadonlyArray<Item>, NotFound>
   readonly updateItem: (caller: Caller, id: string, patch: ItemPatch) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
   readonly updateItems: (caller: Caller, ids: ReadonlyArray<string>, patch: BulkPatch) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly trashItems: (caller: Caller, ids: ReadonlyArray<string>) => Effect.Effect<ChangeResult, BadRequest | NotFound>
@@ -467,6 +470,11 @@ export class Library extends Context.Service<Library, {
       return yield* searchItems(userId, { ...input, folderId, folderRoots }, semantic).pipe(Effect.orDie)
     })
 
+    const related = Effect.fn("Library.related")(function*(userId: string, id: string, limit = 5) {
+      const item = yield* loadOne(userId, id)
+      return yield* orDie(relatedItems(userId, item.id, Math.min(Math.max(limit, 1), 20)))
+    })
+
     const itemsChanged = (userId: string, ids: ReadonlyArray<string>) =>
       reindexItems(ids).pipe(Effect.andThen(events.publish(userId, { kind: "items", ids })), orDie)
 
@@ -482,6 +490,7 @@ export class Library extends Context.Service<Library, {
       getItem: p(getItem),
       getItems: p((userId: string, ids: ReadonlyArray<string>) => orDie(selectItems(userId, ids))),
       search: p(search),
+      related: p(related),
       updateItem: p(updateItem),
       updateItems: p(updateItems),
       trashItems: p(setState("trash", (what) => `Moved ${what} to the trash`, "trashed")),

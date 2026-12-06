@@ -51,6 +51,19 @@ export class GetItem extends Query.Service<GetItem>()("aruvi/GetItem", {
   }))
 }
 
+/** A few items about the same thing as one item. */
+export class RelatedItems extends Query.Service<RelatedItems>()("aruvi/RelatedItems", {
+  args: { id: Schema.String },
+  success: Schema.Array(Item),
+  staleTime: "5 minutes",
+  reactivityKeys: ({ id }) => [Keys.items, `item:${id}`]
+}) {
+  static readonly layer = this.toLayer(Effect.fnUntraced(function*({ id }) {
+    const api = yield* ApiClient
+    return yield* api.items.related({ params: { id }, query: {} }).pipe(Effect.orElseSucceed(() => []))
+  }))
+}
+
 export class ListFolders extends Query.Service<ListFolders>()("aruvi/ListFolders", {
   success: Schema.Array(Folder),
   staleTime: "5 minutes",

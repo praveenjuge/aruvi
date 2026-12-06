@@ -19,9 +19,11 @@ reason you give, and they can undo any of it.
 
 - \`search\` takes plain words or filters: \`tag:design type:pdf folder:work
   site:example.com before:2026-06 after:2026-01 is:archived\` in \`q\`. With no \`q\` it
-  lists the newest items. \`is:later\` lists the person's Read later queue.
+  lists the newest items. \`is:later\` lists the person's Read later queue, and
+  \`is:pinned\` the items they pinned as favourites.
 - \`update_item\` and \`update_items\` take \`readLater: true\` to queue items
-  and \`readLater: false\` to mark them read.
+  and \`readLater: false\` to mark them read, and \`pinned: true\` or
+  \`pinned: false\` to pin and unpin.
 - \`get_item\` returns one item's note and the clean text of the saved page or PDF.
 - \`related_items\` finds items about the same thing as one item.
 - \`context_pack\` returns a whole folder or search as one markdown document cut

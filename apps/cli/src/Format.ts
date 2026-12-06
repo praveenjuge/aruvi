@@ -27,6 +27,7 @@ export const itemDetail = (item: ItemDetail) => {
     `saved ${day(item.savedAt)}`,
     item.folderPath === null ? undefined : `in ${item.folderPath}`,
     item.state === "active" ? undefined : item.state,
+    item.pinnedAt === null ? undefined : "pinned",
     item.readLaterAt === null ? undefined : "read later",
     readingMinutes(item.wordCount) === null ? undefined : `${readingMinutes(item.wordCount)} min read`
   ].filter((fact) => fact !== undefined)

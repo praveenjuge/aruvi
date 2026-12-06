@@ -116,7 +116,9 @@ export const CommandPalette = Html.component({
             return leave.run(AppNavigation.Item.push({ params: { id: arg }, search: {} }).pipe(Command.asNoop))
           case "go":
             return leave.run(
-              (arg === "later"
+              (arg === "pinned"
+                ? AppNavigation.Pinned.push({ search: {} })
+                : arg === "later"
                 ? AppNavigation.Later.push({ search: {} })
                 : arg === "archive"
                 ? AppNavigation.Archive.push({ search: {} })
@@ -144,6 +146,8 @@ export const CommandPalette = Html.component({
             return close.run(UpdateItems.make({ ids: targets, patch: { archived: true } }).pipe(Command.asNoop))
           case "later":
             return close.run(UpdateItems.make({ ids: targets, patch: { readLater: true } }).pipe(Command.asNoop))
+          case "pin":
+            return close.run(UpdateItems.make({ ids: targets, patch: { pinned: true } }).pipe(Command.asNoop))
           case "trash":
             return close.run(TrashItems.make({ ids: targets }).pipe(Command.asNoop))
           case "theme":
@@ -260,6 +264,7 @@ const iconOf = (value: string): IconName => {
     case "open": return "fileText"
     case "mode": return arg === "tag" ? "tag" : "folder"
     case "later": return "later"
+    case "pin": return "pin"
     case "archive": return "archive"
     case "trash": return "trash"
     case "move": case "folder": return "folder"
@@ -268,7 +273,7 @@ const iconOf = (value: string): IconName => {
     case "undo": return "undo"
     case "theme": return arg === "light" ? "sun" : arg === "dark" ? "moon" : "monitor"
     case "go":
-      return arg === "add" ? "plus" : arg === "all" ? "inbox" : arg === "later" ? "later" : arg === "archive" ? "archive"
+      return arg === "add" ? "plus" : arg === "all" ? "inbox" : arg === "pinned" ? "pin" : arg === "later" ? "later" : arg === "archive" ? "archive"
         : arg === "trash" ? "trash" : arg === "activity" ? "activity" : "settings"
     default: return "command"
   }
@@ -279,6 +284,7 @@ const shortcutOf = (value: string): Pick<ShortcutRow, "keys" | "sequence"> | und
   switch (value) {
     case "go:add": return { keys: ["N"] }
     case "go:all": return { keys: ["G", "E"], sequence: true }
+    case "go:pinned": return { keys: ["G", "P"], sequence: true }
     case "go:later": return { keys: ["G", "L"], sequence: true }
     case "go:archive": return { keys: ["G", "A"], sequence: true }
     case "go:trash": return { keys: ["G", "T"], sequence: true }
@@ -336,6 +342,7 @@ const optionsFor = (
   const itemActions: Array<Option> = targets.length === 0 ? [] : [
     { value: "mode:move", label: t.moveTo(targets.length), group: t.groups.selection },
     { value: "mode:tag", label: t.tagWith(targets.length), group: t.groups.selection },
+    { value: "pin:", label: t.pin(targets.length), group: t.groups.selection },
     { value: "later:", label: t.readLater(targets.length), group: t.groups.selection },
     { value: "archive:", label: t.archive(targets.length), group: t.groups.selection },
     { value: "trash:", label: t.trash(targets.length), group: t.groups.selection }
@@ -343,6 +350,7 @@ const optionsFor = (
   const places: Array<Option> = [
     { value: "go:add", label: t.goTo(strings.library.add), group: t.groups.go },
     { value: "go:all", label: t.goTo(strings.library.everything), group: t.groups.go },
+    { value: "go:pinned", label: t.goTo(strings.library.pinned), group: t.groups.go },
     { value: "go:later", label: t.goTo(strings.library.later), group: t.groups.go },
     { value: "go:archive", label: t.goTo(strings.library.archive), group: t.groups.go },
     { value: "go:trash", label: t.goTo(strings.library.trash), group: t.groups.go },

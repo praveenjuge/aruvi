@@ -37,6 +37,7 @@ const ItemMessage = UiSchema.TaggedEnum({
   ChangedFolder: { folderId: Schema.NullOr(Schema.String) },
   ClickedArchive: { archived: Schema.Boolean },
   ClickedReadLater: { readLater: Schema.Boolean },
+  ClickedPin: { pinned: Schema.Boolean },
   ClickedTrash: {},
   ClickedRestore: {},
   SavedNote: { ok: Schema.Boolean }
@@ -74,6 +75,7 @@ export const ItemPage = Html.component({
         { key: "r", message: ItemMessage.ClickedRename() },
         ...(item.state === "active" ? [{ key: "l", message: ItemMessage.ClickedReadLater({ readLater: item.readLaterAt === null }) }] : []),
         ...(item.state === "trashed" ? [] : [
+          { key: "p", message: ItemMessage.ClickedPin({ pinned: item.pinnedAt === null }) },
           { key: "a", message: ItemMessage.ClickedArchive({ archived: item.state === "active" }) },
           { key: "#", message: ItemMessage.ClickedTrash() }
         ])
@@ -119,6 +121,7 @@ export const ItemPage = Html.component({
       ChangedFolder: ({ folderId }) => $.run(save({ folderId })),
       ClickedArchive: ({ archived }) => $.run(save({ archived })),
       ClickedReadLater: ({ readLater }) => $.run(save({ readLater })),
+      ClickedPin: ({ pinned }) => $.run(save({ pinned })),
       ClickedTrash: () => $.run(TrashItems.make({ ids: [id] }).pipe(Command.asNoop)),
       ClickedRestore: () => $.run(RestoreItems.make({ ids: [id] }).pipe(Command.asNoop))
     })
@@ -287,6 +290,14 @@ const iconButton = (h: H, key: string, label: string, name: IconName, keys: Read
 /** The item's state changes as quiet icon buttons, then download and open as labelled ones. */
 const actions = (h: H, item: ItemDetail) =>
   h.div.class("item-actions").attrs({ role: "toolbar", "aria-label": t.actions }).children(
+    item.state !== "trashed" && iconButton(
+      h,
+      "pin",
+      item.pinnedAt === null ? strings.library.pin : strings.library.unpin,
+      item.pinnedAt === null ? "pin" : "pinOff",
+      ["P"],
+      ItemMessage.ClickedPin({ pinned: item.pinnedAt === null })
+    ),
     item.state === "active" && iconButton(
       h,
       "later",

@@ -53,7 +53,7 @@ const BodyMessage = UiSchema.TaggedEnum({
   ClosedMenu: {},
   ToggledSidebar: {},
   PressedTheme: {},
-  PressedGo: { to: Schema.Literals(["library", "later", "archive", "trash", "settings", "keyboard", "add"]) },
+  PressedGo: { to: Schema.Literals(["library", "pinned", "later", "archive", "trash", "settings", "keyboard", "add"]) },
   RequestedSignOut: {}
 })
 type BodyMessage = typeof BodyMessage.Type
@@ -73,6 +73,7 @@ const shortcutsFor = (menuOpen: boolean): Array<HtmlKeyboard.Shortcut<BodyMessag
   { key: "?", message: go("keyboard") },
   { key: "n", message: go("add") },
   { keys: ["g", "e"], message: go("library") },
+  { keys: ["g", "p"], message: go("pinned") },
   { keys: ["g", "l"], message: go("later") },
   { keys: ["g", "a"], message: go("archive") },
   { keys: ["g", "t"], message: go("trash") },
@@ -141,6 +142,8 @@ const WorkspaceBody = Html.component({
         $.run((
           to === "library"
             ? AppNavigation.Library.push({ search: {} })
+            : to === "pinned"
+            ? AppNavigation.Pinned.push({ search: {} })
             : to === "later"
             ? AppNavigation.Later.push({ search: {} })
             : to === "archive"
@@ -164,6 +167,7 @@ const WorkspaceBody = Html.component({
     Router.prefetch(AppRoute, {
       Library: none,
       Folder: none,
+      Pinned: none,
       Later: none,
       Archive: none,
       Trash: none,
@@ -246,6 +250,7 @@ const page = (
   switch (route._tag) {
     case "Library":
     case "Folder":
+    case "Pinned":
     case "Later":
     case "Archive":
     case "Trash":

@@ -117,6 +117,7 @@ export const Sidebar = Html.component({
         return nav.root(h.nav.class("sidebar-nav").attr("aria-label", s.label)).children(
           nav.list(h.ul.class("nav-list")).children(
             link(AppRoute.Library.href(), "inbox", t.everything, route._tag === "Library" && q === ""),
+            link(AppRoute.Pinned.href(), "pin", t.pinned, route._tag === "Pinned"),
             link(AppRoute.Later.href(), "later", t.later, route._tag === "Later"),
             link(AppRoute.Archive.href(), "archive", t.archive, route._tag === "Archive"),
             link(AppRoute.Trash.href(), "trash", t.trash, route._tag === "Trash"),

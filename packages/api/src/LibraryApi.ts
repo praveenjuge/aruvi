@@ -44,6 +44,8 @@ export const UpdateItemPayload = Schema.Struct({
   archived: Schema.optional(Schema.Boolean),
   /** `true` puts items in the read later queue; `false` marks them read. */
   readLater: Schema.optional(Schema.Boolean),
+  /** `true` pins items so they're easy to find with `is:pinned`; `false` unpins them. */
+  pinned: Schema.optional(Schema.Boolean),
   ...reason
 })
 
@@ -54,6 +56,8 @@ export const BulkPayload = Schema.Struct({
   archived: Schema.optional(Schema.Boolean),
   /** `true` puts items in the read later queue; `false` marks them read. */
   readLater: Schema.optional(Schema.Boolean),
+  /** `true` pins items so they're easy to find with `is:pinned`; `false` unpins them. */
+  pinned: Schema.optional(Schema.Boolean),
   ...reason
 })
 
@@ -100,7 +104,7 @@ export class ItemsApi extends HttpApiGroup.make("items")
       },
       success: ItemPage,
       error: NotFound
-    }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it. For a smart folder it shows everything its search matches, narrowed by `q`."),
+    }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later is:pinned site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it. For a smart folder it shows everything its search matches, narrowed by `q`."),
     HttpApiEndpoint.post("saveLink", "/links", { payload: SaveLinkPayload, success: SavedLink, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Save a URL. A URL already in the library merges into that item and moves it to the top."),
     HttpApiEndpoint.get("findLink", "/links", { query: { url: Schema.String }, success: FoundLink, error: BadRequest })
@@ -141,10 +145,10 @@ export class ItemsApi extends HttpApiGroup.make("items")
       error: [BadRequest, NotFound]
     }).annotate(
       OpenApi.Description,
-      "Change an item's title, note, folder, tags, archive state or Read later state. Adding a tag AI added makes it one of your own. `folderId: null` takes it out of its folder."
+      "Change an item's title, note, folder, tags, archive state, Read later state or pin. Adding a tag AI added makes it one of your own. `folderId: null` takes it out of its folder."
     ),
     HttpApiEndpoint.post("bulk", "/bulk", { payload: BulkPayload, success: ChangeResult, error: [BadRequest, NotFound] })
-      .annotate(OpenApi.Description, "Move, tag, untag, archive or unarchive many items in one change, or add them to Read later (`readLater: true`) and mark them read (`readLater: false`)."),
+      .annotate(OpenApi.Description, "Move, tag, untag, archive or unarchive many items in one change, or add them to Read later (`readLater: true`) and mark them read (`readLater: false`), or pin them (`pinned: true`) and unpin them (`pinned: false`)."),
     HttpApiEndpoint.post("trash", "/trash", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Move items to the trash. They can be restored for 30 days."),
     HttpApiEndpoint.post("restore", "/restore", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })

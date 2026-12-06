@@ -27,6 +27,7 @@ export const shortcutGroups: ReadonlyArray<{ readonly title: string; readonly ro
     rows: [
       { keys: ["N"], label: t.add },
       { keys: ["G", "E"], sequence: true, label: t.everything },
+      { keys: ["G", "P"], sequence: true, label: t.pinned },
       { keys: ["G", "L"], sequence: true, label: t.later },
       { keys: ["G", "A"], sequence: true, label: t.archive },
       { keys: ["G", "T"], sequence: true, label: t.trash },
@@ -51,6 +52,7 @@ export const shortcutGroups: ReadonlyArray<{ readonly title: string; readonly ro
     title: t.groups.item,
     rows: [
       { keys: ["R"], label: t.rename },
+      { keys: ["P"], label: t.pin },
       { keys: ["L"], label: t.readLater },
       { keys: ["A"], label: t.archiveIt },
       { keys: ["#"], label: t.trashIt },

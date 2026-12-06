@@ -41,6 +41,8 @@ export const Item = Schema.Struct({
   trashedAt: Schema.NullOr(Schema.Finite),
   /** When it went into the read later queue, or `null` when it isn't there. */
   readLaterAt: Schema.NullOr(Schema.Finite),
+  /** When it was pinned, or `null` when it isn't. */
+  pinnedAt: Schema.NullOr(Schema.Finite),
   folderId: Schema.NullOr(Schema.String),
   source: ItemSource,
   createdAt: Schema.Finite,

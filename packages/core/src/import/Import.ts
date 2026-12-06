@@ -145,7 +145,12 @@ export class Importer extends Context.Service<Importer, {
                 source: caller.actor.source,
                 savedAt: entry.savedAt === undefined ? nextSavedAt++ : Math.min(entry.savedAt, recorder.now)
               })
-              if (entry.archived) yield* recorder.updateItem(id, { state: "archived" })
+              if (entry.archived || entry.pinned) {
+                yield* recorder.updateItem(id, {
+                  ...(entry.archived ? { state: "archived" } : {}),
+                  ...(entry.pinned ? { pinned_at: recorder.now } : {})
+                })
+              }
               for (const tag of tags) yield* recorder.setTag(id, tag, "person")
               created.push(id)
             }

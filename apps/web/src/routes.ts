@@ -11,6 +11,7 @@ export const AppRoute = Route.union(
   {
     Library: Route.make("/", { search }),
     Folder: Route.make("/folders/:id", { params: { id: Schema.String }, search }),
+    Pinned: Route.make("/pinned", { search }),
     Later: Route.make("/later", { search }),
     Archive: Route.make("/archive", { search }),
     Trash: Route.make("/trash", { search }),

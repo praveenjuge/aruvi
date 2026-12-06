@@ -3,7 +3,7 @@ import { siteKey } from "../urls.ts"
 
 /**
  * Search accepts plain words or filters such as
- * `tag:design type:pdf folder:work before:2026-06 is:archived is:later site:example.com`.
+ * `tag:design type:pdf folder:work before:2026-06 is:archived is:later is:pinned site:example.com`.
  * This parser is shared by the server and the web app's filter chips.
  */
 export interface SearchFilters {
@@ -19,6 +19,8 @@ export interface SearchFilters {
   readonly state: "active" | "archived" | "trashed" | undefined
   /** `is:later`: only items in the read later queue. */
   readonly later: boolean
+  /** `is:pinned`: only pinned items. */
+  readonly pinned: boolean
 }
 
 const types = new Set(["link", "note", "image", "pdf"])
@@ -52,6 +54,7 @@ export const parseSearch = (query: string): SearchFilters => {
   let after: number | undefined
   let state: SearchFilters["state"]
   let later = false
+  let pinned = false
 
   for (const token of tokenize(query)) {
     const colon = token.indexOf(":")
@@ -65,12 +68,13 @@ export const parseSearch = (query: string): SearchFilters => {
     else if (key === "after" && parseDatePeriod(value)) after = parseDatePeriod(value)!.start
     else if ((key === "is" || key === "in") && states.has(value.toLowerCase())) state = value.toLowerCase() as never
     else if ((key === "is" || key === "in") && value.toLowerCase() === "later") later = true
+    else if ((key === "is" || key === "in") && value.toLowerCase() === "pinned") pinned = true
     else {
       const word = unquote(token).trim()
       if (word !== "") words.push(token.startsWith('"') ? `"${word}"` : word)
     }
   }
-  return { words, tags, types: found, folders, sites, before, after, state, later }
+  return { words, tags, types: found, folders, sites, before, after, state, later, pinned }
 }
 
 /** Adds or replaces one filter in a query string, for filter chips. */

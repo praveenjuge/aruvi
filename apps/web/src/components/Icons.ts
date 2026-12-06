@@ -57,6 +57,8 @@ import Trash from "vadivam/icons/trash"
 import Paperclip from "vadivam/icons/paperclip"
 import Redo from "vadivam/icons/redo-2"
 import Undo from "vadivam/icons/undo-2"
+import Pin from "vadivam/icons/pin"
+import PinOff from "vadivam/icons/pin-off"
 import Upload from "vadivam/icons/upload"
 import Users from "vadivam/icons/users"
 import X from "vadivam/icons/x"
@@ -71,6 +73,8 @@ const icons = {
   arrowRight: ArrowRight,
   bookCheck: BookCheck,
   later: BookOpen,
+  pin: Pin,
+  pinOff: PinOff,
   bot: Bot,
   check: Check,
   chevronDown: ChevronDown,

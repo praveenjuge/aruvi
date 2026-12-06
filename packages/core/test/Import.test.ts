@@ -39,7 +39,8 @@ describe("parsing imports", () => {
         tags: ["Design", "reading"],
         folder: ["Bookmarks bar"],
         savedAt: 1_700_000_100_000,
-        archived: false
+        archived: false,
+        pinned: false
       },
       expect.objectContaining({ url: "https://example.com/b", folder: ["Bookmarks bar", "Work/Projects"], savedAt: undefined }),
       expect.objectContaining({ url: "javascript:alert(1)", folder: ["Bookmarks bar"] }),
@@ -52,15 +53,15 @@ describe("parsing imports", () => {
       "\"Hello, world\",https://example.com/p,1700000000,a|b,archive\n" +
       "Unread one,https://example.com/q,1700000001,,unread\n"
     expect(parseCsv(csv)).toEqual([
-      { url: "https://example.com/p", title: "Hello, world", note: "", tags: ["a", "b"], folder: [], savedAt: 1_700_000_000_000, archived: true },
-      { url: "https://example.com/q", title: "Unread one", note: "", tags: [], folder: [], savedAt: 1_700_000_001_000, archived: false }
+      { url: "https://example.com/p", title: "Hello, world", note: "", tags: ["a", "b"], folder: [], savedAt: 1_700_000_000_000, archived: true, pinned: false },
+      { url: "https://example.com/q", title: "Unread one", note: "", tags: [], folder: [], savedAt: 1_700_000_001_000, archived: false, pinned: false }
     ])
   })
 
   it("reads Instapaper's and Raindrop's CSV columns", () => {
     const instapaper = "URL,Title,Selection,Folder,Timestamp,Tags\nhttps://example.com/i,Insta,\"Quote with \"\"quotes\"\"\",Archive,1700000000,\"[\"\"x\"\"]\"\n"
     expect(parseCsv(instapaper)).toEqual([
-      { url: "https://example.com/i", title: "Insta", note: "Quote with \"quotes\"", tags: ["x"], folder: [], savedAt: 1_700_000_000_000, archived: true }
+      { url: "https://example.com/i", title: "Insta", note: "Quote with \"quotes\"", tags: ["x"], folder: [], savedAt: 1_700_000_000_000, archived: true, pinned: false }
     ])
     const raindrop = "id,title,note,excerpt,url,folder,tags,created\n1,Rain,,An excerpt,https://example.com/r,Design/Type,\"fonts, type\",2024-03-01T10:00:00.000Z\n"
     expect(parseCsv(raindrop)).toEqual([
@@ -71,9 +72,17 @@ describe("parsing imports", () => {
         tags: ["fonts", "type"],
         folder: ["Design", "Type"],
         savedAt: Date.parse("2024-03-01T10:00:00.000Z"),
-        archived: false
+        archived: false,
+        pinned: false
       }
     ])
+  })
+
+  it("pins favourites and starred links", () => {
+    const raindrop = "title,url,folder,favorite\nFav,https://example.com/f,Design,true\nPlain,https://example.com/g,Design,false\n"
+    expect(parseCsv(raindrop)?.map((entry) => entry.pinned)).toEqual([true, false])
+    const instapaper = "URL,Title,Folder\nhttps://example.com/s,Star,Starred\n"
+    expect(parseCsv(instapaper)).toEqual([expect.objectContaining({ folder: [], pinned: true })])
   })
 
   it("recognizes neither a CSV without a url column nor plain text", () => {

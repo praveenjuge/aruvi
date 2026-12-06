@@ -236,6 +236,36 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect(yield* later("is:archived is:later")).toEqual([])
     }))
 
+  it.effect("pins items, finds them with is:pinned, keeps the pin through archiving, and undoes", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const a = (yield* library.saveLink(alice, { url: "https://a.example.com" })).item
+      const b = (yield* library.saveNote(alice, { title: "Pinned note", note: "words" })).item
+      expect(a.pinnedAt).toBeNull()
+      const pinned = yield* library.updateItems(alice, [a.id, b.id], { pinned: true })
+      expect(pinned.summary).toBe("Pinned 2 items")
+      const ids = (query: string) => library.search("alice", { query }).pipe(Effect.map((page) => page.items.map((i) => i.id).toSorted()))
+      expect(yield* ids("is:pinned")).toEqual([a.id, b.id].toSorted())
+      expect(yield* ids("is:pinned note")).toEqual([b.id])
+      expect((yield* library.search("bob", { query: "is:pinned" })).total).toBe(0)
+
+      // Pinning again keeps the first pin's time.
+      const first = (yield* library.getItem("alice", a.id)).pinnedAt
+      expect((yield* library.updateItem(alice, a.id, { pinned: true })).item.pinnedAt).toBe(first)
+
+      const unpinned = yield* library.updateItem(alice, a.id, { pinned: false })
+      expect(unpinned.change.summary).toBe("Unpinned “https://a.example.com/”")
+      expect(yield* ids("is:pinned")).toEqual([b.id])
+      yield* library.undo(alice, unpinned.change.activityId!)
+      expect(yield* ids("is:pinned")).toEqual([a.id, b.id].toSorted())
+
+      // Archived items keep their pin, and smart folders can use it.
+      yield* library.updateItem(alice, b.id, { archived: true })
+      expect(yield* ids("is:archived is:pinned")).toEqual([b.id])
+      const folder = (yield* library.createFolder(alice, { name: "Favourites", query: "is:pinned" })).folder
+      expect(yield* library.search("alice", { query: "", folderId: folder.id }).pipe(Effect.map((page) => page.items.map((i) => i.id)))).toEqual([a.id])
+    }))
+
   it.effect("keeps Tags by AI apart and promotes them", () =>
     Effect.gen(function*() {
       const library = yield* Library

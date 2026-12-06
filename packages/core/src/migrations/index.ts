@@ -40,6 +40,7 @@ const library = Effect.gen(function*() {
       state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'archived', 'trashed')),
       trashed_at INTEGER,
       read_later_at INTEGER,
+      pinned_at INTEGER,
       folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL,
       source TEXT NOT NULL CHECK (source IN ('web', 'rest', 'mcp')),
       created_at INTEGER NOT NULL,
@@ -53,6 +54,7 @@ const library = Effect.gen(function*() {
   yield* sql`CREATE INDEX items_user_folder ON items(user_id, folder_id, state, saved_at DESC, seq DESC)`
   yield* sql`CREATE INDEX items_trashed ON items(state, trashed_at)`
   yield* sql`CREATE INDEX items_user_read_later ON items(user_id, read_later_at) WHERE read_later_at IS NOT NULL`
+  yield* sql`CREATE INDEX items_user_pinned ON items(user_id, pinned_at) WHERE pinned_at IS NOT NULL`
 
   yield* sql`
     CREATE TABLE item_content (

@@ -424,6 +424,7 @@
   .status { color: var(--text-muted); }
   .status-failed { color: var(--danger); }
   .later-mark { display: inline-grid; place-items: center; flex: none; color: var(--accent); }
+  .pin-mark { display: inline-grid; place-items: center; flex: none; color: var(--text-muted); }
   .tag-list {
     display: flex;
     flex-wrap: wrap;

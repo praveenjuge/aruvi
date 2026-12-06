@@ -32,6 +32,7 @@ Any of them take `--title`, `--note`, `--tag` (repeatable) and `--folder work/de
 aruvi search effect tag:typescript    # same filters as the app
 aruvi search --folder work --state archived --limit 50
 aruvi search is:later                 # your Read later queue
+aruvi search is:pinned                # your pinned items
 aruvi get 3f9c0a12                    # short or full id
 aruvi related 3f9c0a12                # items about the same thing
 aruvi context --folder research --max-tokens 20000 | pbcopy
@@ -43,6 +44,7 @@ aruvi context --folder research --max-tokens 20000 | pbcopy
 aruvi edit 3f9c0a12 --title "Better title" --tag reading --untag later --folder work
 aruvi edit 3f9c0a12 --archive         # --no-archive brings it back
 aruvi edit 3f9c0a12 --later           # --no-later marks it read
+aruvi edit 3f9c0a12 --pin             # --no-pin unpins it
 aruvi trash 3f9c0a12 && aruvi restore 3f9c0a12
 aruvi delete 3f9c0a12                 # for good, asks first; also empty-trash
 

@@ -90,6 +90,11 @@ const laterMark = <M>(h: Html.H<M>, item: Item) =>
   item.readLaterAt !== null && item.state === "active" &&
   h.span.class("later-mark").attrs({ title: strings.library.later, "aria-label": strings.library.later, role: "img" }).children(icon(h, "later"))
 
+/** A small mark for pinned items. */
+const pinMark = <M>(h: Html.H<M>, item: Item) =>
+  item.pinnedAt !== null &&
+  h.span.class("pin-mark").attrs({ title: strings.library.pinned, "aria-label": strings.library.pinned, role: "img" }).children(icon(h, "pin"))
+
 const titleLink = <M>(h: Html.H<M>, item: Item, className: string) =>
   h.h3.class(className).children(h.a.attr("href", AppRoute.Item.href({ params: { id: item.id } })).children(itemTitle(item)))
 
@@ -128,6 +133,7 @@ export const itemCard = <M>(h: Html.H<M>, item: Item) => {
           readingTime(h, item),
           status(h, item)
         ),
+        pinMark(h, item),
         laterMark(h, item)
       )
     )

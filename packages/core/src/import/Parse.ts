@@ -10,6 +10,8 @@ export interface ImportEntry {
   /** When it was first saved, in milliseconds, if the file says. */
   readonly savedAt: number | undefined
   readonly archived: boolean
+  /** Marked as a favourite or starred in the other app. */
+  readonly pinned: boolean
 }
 
 const namedEntities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " }
@@ -115,7 +117,8 @@ export const parseBookmarks = (html: string): Array<ImportEntry> => {
             tags: splitTags(link.get("tags")),
             folder: folders.filter((name): name is string => name !== null),
             savedAt: parseTime(link.get("add_date") ?? link.get("time_added")),
-            archived: false
+            archived: false,
+            pinned: false
           })
         }
         mode = "none"
@@ -172,11 +175,12 @@ const csvColumns = {
   tags: ["tags", "tag", "labels"],
   folder: ["folder", "collection", "list", "category"],
   time: ["created", "created_at", "time_added", "timestamp", "date_added", "added", "saved", "date"],
-  status: ["status", "state"]
+  status: ["status", "state"],
+  favorite: ["favorite", "favourite", "starred", "important"]
 } as const
 
 /** Folders that only mean read or unread in Pocket, Instapaper and Raindrop. */
-const inboxFolders = new Set(["unread", "archive", "unsorted"])
+const inboxFolders = new Set(["unread", "archive", "unsorted", "starred"])
 
 /**
  * Reads a CSV with a header row and a URL column, as Pocket, Instapaper and
@@ -196,7 +200,8 @@ export const parseCsv = (text: string): Array<ImportEntry> | undefined => {
     tags: indexes(csvColumns.tags),
     folder: indexes(csvColumns.folder),
     time: indexes(csvColumns.time),
-    status: indexes(csvColumns.status)
+    status: indexes(csvColumns.status),
+    favorite: indexes(csvColumns.favorite)
   }
   const pick = (row: ReadonlyArray<string>, at: ReadonlyArray<number>) =>
     at.map((index) => row[index]?.trim() ?? "").find((value) => value !== "")
@@ -212,7 +217,8 @@ export const parseCsv = (text: string): Array<ImportEntry> | undefined => {
       tags: splitTags(pick(row, columns.tags)),
       folder: inboxFolders.has(folder.toLowerCase()) ? [] : folder.split("/").map((name) => name.trim()).filter((name) => name !== ""),
       savedAt: parseTime(pick(row, columns.time)),
-      archived: ["archive", "archived", "read"].includes(status) || folder.toLowerCase() === "archive"
+      archived: ["archive", "archived", "read"].includes(status) || folder.toLowerCase() === "archive",
+      pinned: ["true", "yes", "1"].includes((pick(row, columns.favorite) ?? "").toLowerCase()) || folder.toLowerCase() === "starred"
     }]
   })
 }

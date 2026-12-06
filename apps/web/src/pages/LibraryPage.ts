@@ -30,7 +30,7 @@ import { strings } from "../strings.ts"
 
 const t = strings.library
 
-export const LibraryRoute = AppRoute.subset(["Library", "Folder", "Later", "Archive", "Trash"])
+export const LibraryRoute = AppRoute.subset(["Library", "Folder", "Pinned", "Later", "Archive", "Trash"])
 export type LibraryRoute = typeof LibraryRoute.Type
 
 const AppNavigation = Router.navigable(AppRoute)
@@ -43,7 +43,7 @@ const LibraryEvents = UiSchema.TaggedEnum({
   RequestedPalette: { mode: PaletteMode }
 })
 
-const BulkAction = Schema.Literals(["readLater", "markRead", "archive", "unarchive", "trash", "restore", "deleteForever", "move", "tag"])
+const BulkAction = Schema.Literals(["pin", "unpin", "readLater", "markRead", "archive", "unarchive", "trash", "restore", "deleteForever", "move", "tag"])
 
 const LibraryMessage = UiSchema.TaggedEnum({
   UpdatedSearch: { text: Schema.String },
@@ -99,6 +99,8 @@ class FocusSearch extends Command.Service<FocusSearch>()("aruvi/FocusSearch", {}
 const scopeOf = (route: LibraryRoute) =>
   route._tag === "Folder"
     ? { folder: route.params.id, state: "active" as const, viewKey: route.params.id }
+    : route._tag === "Pinned"
+    ? { folder: null, state: "active" as const, viewKey: "pinned" }
     : route._tag === "Later"
     ? { folder: null, state: "active" as const, viewKey: "later" }
     : route._tag === "Archive"
@@ -109,10 +111,10 @@ const scopeOf = (route: LibraryRoute) =>
 
 const queryOf = (route: LibraryRoute) => route.search.q ?? ""
 
-/** What the server is asked: Read later is the library filtered to the queue, so search and filters work there too. */
+/** What the server is asked: Pinned and Read later are the library filtered, so search and filters work there too. */
 const searchOf = (route: LibraryRoute) => {
   const q = queryOf(route)
-  return route._tag === "Later" ? `is:later ${q}`.trim() : q
+  return route._tag === "Later" ? `is:later ${q}`.trim() : route._tag === "Pinned" ? `is:pinned ${q}`.trim() : q
 }
 
 /**
@@ -127,6 +129,7 @@ const matchesLocally = (q: string) => {
     if (filters.types.length > 0 && !filters.types.includes(item.type)) return false
     if (filters.tags.some((tag) => !item.tags.some((t) => t.name === tag))) return false
     if (filters.later && item.readLaterAt === null) return false
+    if (filters.pinned && item.pinnedAt === null) return false
     if (words.length === 0) return true
     const text = [item.title, item.note, item.summary ?? "", item.url ?? "", item.siteName ?? "", ...item.tags.map((t) => t.name)]
       .join(" ")
@@ -179,6 +182,9 @@ export const LibraryPage = Html.component({
         ? $.evolve({ menuOpen: false, selected: [] }).emit(LibraryEvents.SelectionChanged({ ids: [] }))
         : $.evolve({ menuOpen: false })
       switch (action) {
+        case "pin":
+        case "unpin":
+          return start.run(UpdateItems.make({ ids, patch: { pinned: action === "pin" } }).pipe(Command.asNoop))
         case "readLater":
         case "markRead":
           return start.run(UpdateItems.make({ ids, patch: { readLater: action === "readLater" } }).pipe(Command.asNoop))
@@ -393,6 +399,8 @@ const smartFolderOf = (route: LibraryRoute, folders: ReadonlyArray<Folder>) =>
 const titleOf = (route: LibraryRoute, folders: ReadonlyArray<{ id: string; name: string }>) =>
   route._tag === "Folder"
     ? folders.find((f) => f.id === route.params.id)?.name ?? t.folders
+    : route._tag === "Pinned"
+    ? t.pinned
     : route._tag === "Later"
     ? t.later
     : route._tag === "Archive"
@@ -478,6 +486,8 @@ const filterChips = (h: H, q: string) => {
 const bulkIcon: Record<typeof BulkAction.Type, IconName> = {
   move: "folder",
   tag: "tag",
+  pin: "pin",
+  unpin: "pinOff",
   readLater: "later",
   markRead: "bookCheck",
   archive: "archive",
@@ -495,6 +505,7 @@ const bulkBar = (h: H, route: LibraryRoute, count: number) => {
     : [
       ["move", t.move, false],
       ["tag", t.tag, false],
+      route._tag === "Pinned" ? ["unpin", t.unpin, false] : ["pin", t.pin, false],
       ...(route._tag === "Later"
         ? [["markRead", t.markRead, false] as const]
         : route._tag === "Archive"
@@ -534,6 +545,8 @@ const emptyView = (h: H, route: LibraryRoute, q: string, smart: boolean) => {
   switch (route._tag) {
     case "Folder":
       return emptyState(h, { icon: "folder", title: t.emptyFolder })
+    case "Pinned":
+      return emptyState(h, { icon: "pin", title: t.emptyPinned, hint: t.emptyPinnedHint })
     case "Later":
       return emptyState(h, { icon: "later", title: t.emptyLater, hint: t.emptyLaterHint })
     case "Archive":
@@ -620,10 +633,12 @@ const menuGroups = (route: LibraryRoute, items: ReadonlyArray<Item>, ids: Readon
     return [open, [{ value: "restore", label: t.restore, icon: "restore" }, { value: "deleteForever", label: t.deleteForever, icon: "trash", danger: true }]]
   }
   const later = one !== undefined ? one.readLaterAt !== null : route._tag === "Later"
+  const pinned = one !== undefined ? one.pinnedAt !== null : route._tag === "Pinned"
   const archived = one !== undefined ? one.state === "archived" : route._tag === "Archive"
   return [
     open,
     [
+      pinned ? { value: "unpin", label: t.unpin, icon: "pinOff" } : { value: "pin", label: t.pin, icon: "pin" },
       later ? { value: "markRead", label: t.markRead, icon: "bookCheck" } : { value: "readLater", label: t.readLater, icon: "later" },
       { value: "move", label: t.moveToFolder, icon: "folder" },
       { value: "tag", label: t.addTags, icon: "tag" },

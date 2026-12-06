@@ -74,13 +74,22 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
     Effect.gen(function*() {
       const library = yield* Library
       const { item, change } = yield* library.saveLink(agent("alice", "Useful for the report"), { url: "https://example.com/a" })
-      const undo = yield* library.undo(alice, change.activityId!)
+      yield* library.undo(alice, change.activityId!)
       expect((yield* library.getItem("alice", item.id)).state).toBe("trashed")
-      yield* library.undo(alice, undo.activityId!)
+      const undone = (yield* library.listActivity("alice", {})).entries
+      expect(undone).toHaveLength(1)
+      expect(undone[0]).toMatchObject({ action: "save", canUndo: false, canRedo: true })
+      yield* Effect.flip(library.undo(alice, change.activityId!))
+      yield* library.redo(alice, change.activityId!)
       expect((yield* library.getItem("alice", item.id)).state).toBe("active")
       const { entries } = yield* library.listActivity("alice", {})
-      expect(entries.map((e) => e.action)).toEqual(["undo", "undo", "save"])
-      expect(entries[2]).toMatchObject({ actorKind: "agent", clientName: "Claude Code", reason: "Useful for the report", canUndo: false })
+      expect(entries).toHaveLength(1)
+      expect(entries[0]).toMatchObject({
+        actorKind: "agent", clientName: "Claude Code", reason: "Useful for the report", canUndo: true, canRedo: false, undoneAt: null
+      })
+      // Undo and redo toggle the one entry, as many times as you like.
+      yield* library.undo(alice, change.activityId!)
+      expect((yield* library.getItem("alice", item.id)).state).toBe("trashed")
     }))
 
   it.effect("undo restores only what the change touched", () =>

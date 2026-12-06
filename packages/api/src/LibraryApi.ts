@@ -200,7 +200,9 @@ export class ActivityApi extends HttpApiGroup.make("activity")
       success: ActivityPage
     }),
     HttpApiEndpoint.post("undo", "/:id/undo", { params: { id: Schema.String }, success: ChangeResult, error: [BadRequest, NotFound] })
-      .annotate(OpenApi.Description, "Undo any change in the activity log. The undo is itself a change you can undo.")
+      .annotate(OpenApi.Description, "Undo a change in the activity log. The entry is marked undone; redo it to bring the change back."),
+    HttpApiEndpoint.post("redo", "/:id/redo", { params: { id: Schema.String }, success: ChangeResult, error: [BadRequest, NotFound] })
+      .annotate(OpenApi.Description, "Redo a change you undid.")
   )
   .middleware(Authorization)
   .prefix("/api/v1/activity")

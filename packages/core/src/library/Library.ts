@@ -7,7 +7,7 @@ import { Ai } from "../ai/Ai.ts"
 import { AiSettings } from "../ai/AiSettings.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { Jobs } from "../jobs/Jobs.ts"
-import { applyPlan, type Caller, type ItemFields, itemLabel, makeChangeRunner, orDie, plural, quote, type Recorder, UndoPlan } from "./Changes.ts"
+import { type Caller, type ItemFields, itemLabel, makeChangeRunner, orDie, plural, quote, type Recorder, UndoPlan } from "./Changes.ts"
 import { LibraryEvents } from "./Events.ts"
 import { folderFilterRoots, makeFolders } from "./Folders.ts"
 import { relatedItems } from "./Related.ts"
@@ -102,6 +102,7 @@ export class Library extends Context.Service<Library, {
   readonly addAiTags: (userId: string, itemId: string, tags: ReadonlyArray<string>) => Effect.Effect<void>
   readonly listActivity: (userId: string, input: { offset?: number | undefined; limit?: number | undefined }) => Effect.Effect<{ entries: ReadonlyArray<ActivityEntry>; nextOffset: number | null }>
   readonly undo: (caller: Caller, activityId: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
+  readonly redo: (caller: Caller, activityId: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   /**
    * Runs a change through the activity log with its undo plan, for services
    * built on the library such as file uploads.
@@ -444,6 +445,7 @@ export class Library extends Context.Service<Library, {
           reason: row.reason,
           itemIds: row.item_ids,
           canUndo: row.undo !== null && row.undone_at === null,
+          canRedo: row.undo !== null && row.undone_at !== null,
           undoneAt: row.undone_at,
           createdAt: row.created_at
         })),
@@ -451,23 +453,23 @@ export class Library extends Context.Service<Library, {
       }
     })
 
-    const undo = Effect.fn("Library.undo")(function*(caller: Caller, shortOrFullId: string) {
-      const activityId = yield* fullId("activity", caller.userId, shortOrFullId)
-      const [row] = yield* orDie(sql<{ summary: string; undo: string | null; undone_at: number | null }>`
-        SELECT summary, undo, undone_at FROM activity WHERE id = ${activityId} AND user_id = ${caller.userId}
-      `)
-      if (row === undefined) return yield* new NotFound({ message: "That change isn't in your activity log." })
-      if (row.undo === null) return yield* new BadRequest({ message: "That change can't be undone." })
-      if (row.undone_at !== null) return yield* new BadRequest({ message: "That change was already undone." })
-      const plan = yield* Schema.decodeEffect(Schema.fromJsonString(UndoPlan))(row.undo).pipe(Effect.orDie)
-      const { change: result } = yield* change(caller, "undo", (recorder) =>
-        Effect.gen(function*() {
-          yield* applyPlan(recorder, plan)
-          yield* sql`UPDATE activity SET undone_at = ${recorder.now} WHERE id = ${activityId}`
-          return { result: undefined, summary: `Undid: ${row.summary}` }
-        }), { undoOf: activityId })
-      return result
-    })
+    /** Undo and redo flip one activity entry back and forth; neither adds an entry of its own. */
+    const flipChange = (undone: boolean) =>
+      Effect.fn(undone ? "Library.undo" : "Library.redo")(function*(caller: Caller, shortOrFullId: string) {
+        const activityId = yield* fullId("activity", caller.userId, shortOrFullId)
+        const [row] = yield* orDie(sql<{ summary: string; undo: string | null; undone_at: number | null }>`
+          SELECT summary, undo, undone_at FROM activity WHERE id = ${activityId} AND user_id = ${caller.userId}
+        `)
+        if (row === undefined) return yield* new NotFound({ message: "That change isn't in your activity log." })
+        if (row.undo === null) return yield* new BadRequest({ message: "That change can't be undone." })
+        if (undone && row.undone_at !== null) return yield* new BadRequest({ message: "That change was already undone." })
+        if (!undone && row.undone_at === null) return yield* new BadRequest({ message: "That change isn't undone." })
+        const plan = yield* Schema.decodeEffect(Schema.fromJsonString(UndoPlan))(row.undo).pipe(Effect.orDie)
+        yield* runner.flip(caller.userId, activityId, plan, undone)
+        return { activityId: null, summary: `${undone ? "Undid" : "Redid"}: ${row.summary}` }
+      })
+    const undo = flipChange(true)
+    const redo = flipChange(false)
 
     /** A smart folder runs its own search, and any words or filters given narrow it. */
     const search = Effect.fn("Library.search")(function*(userId: string, input: SearchInput) {
@@ -525,6 +527,7 @@ export class Library extends Context.Service<Library, {
       addAiTags: p(tags.addAiTags),
       listActivity: p(listActivity),
       undo: p(undo),
+      redo: p(redo),
       itemsChanged: p(itemsChanged),
       runChange: (caller, action, body) => Effect.provideService(change(caller, action, body), SqlClient.SqlClient, sql)
     })

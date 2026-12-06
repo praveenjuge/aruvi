@@ -44,8 +44,8 @@ export const strings = {
     fetchFailed: "Couldn't fetch",
     types: { link: "Link", note: "Note", image: "Image", pdf: "PDF" },
     typesPlural: { link: "Links", note: "Notes", image: "Images", pdf: "PDFs" },
-    allTypes: "All",
-    filterByType: "Show",
+    allTypes: "All types",
+    filterByType: "Type",
     searchLabel: "Search your library",
     searchPlaceholder: "Search",
     view: "View",
@@ -387,9 +387,10 @@ export const strings = {
     textHint: "One link per line, or a note. Drop images and PDFs too.",
     save: "Save",
     saving: "Saving…",
-    choose: "Choose files",
+    choose: "Add files",
     folder: "Folder",
     tags: "Tags",
+    tagsPlaceholder: "Add tags",
     saved: "Just saved"
   },
   share: {
@@ -403,6 +404,7 @@ export const strings = {
   changes: {
     nothingToUndo: "Nothing to undo.",
     undo: "Undo",
+    redo: "Redo",
     dismiss: "Dismiss"
   },
   notFound: {

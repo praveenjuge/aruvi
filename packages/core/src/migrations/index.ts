@@ -145,7 +145,6 @@ const library = Effect.gen(function*() {
       item_ids TEXT NOT NULL DEFAULT '[]',
       undo TEXT,
       undone_at INTEGER,
-      undo_of TEXT,
       created_at INTEGER NOT NULL
     )
   `

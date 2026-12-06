@@ -107,12 +107,12 @@ describe("importing a bookmarks file", () => {
       // The link already saved keeps its place and its tags.
       expect(page.items.find((item) => item.id === existing.id)?.tags.map((t) => t.name)).toEqual(["mine"])
 
-      const undo = yield* library.undo(alice, result.change.activityId!)
+      yield* library.undo(alice, result.change.activityId!)
       expect((yield* library.search("alice", { query: "" })).items.map((item) => item.id)).toEqual([existing.id])
       expect(yield* library.listFolders("alice")).toEqual([])
 
-      // Undoing the undo brings the links back into their folders.
-      yield* library.undo(alice, undo.activityId!)
+      // Redo brings the links back into their folders.
+      yield* library.redo(alice, result.change.activityId!)
       const restored = yield* library.search("alice", { query: "" })
       expect(restored.total).toBe(3)
       const work = (yield* library.listFolders("alice")).find((f) => f.name === "Work-Projects")

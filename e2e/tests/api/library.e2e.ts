@@ -33,7 +33,10 @@ describe("library API", () => {
     expect((await me.json(`/api/v1/items/${id}`)).body.state).toBe("active")
 
     const log = await me.json("/api/v1/activity")
-    expect(log.body.entries.map((entry: { action: string }) => entry.action)).toEqual(["undo", "trash", "update", "create-folder", "merge", "save"])
+    expect(log.body.entries.map((entry: { action: string }) => entry.action)).toEqual(["trash", "update", "create-folder", "merge", "save"])
+    expect(log.body.entries[0]).toMatchObject({ canUndo: false, canRedo: true })
+    await me.json(`/api/v1/activity/${trashed.body.activityId}/redo`, { method: "POST" })
+    expect((await me.json(`/api/v1/items/${id}`)).body.state).toBe("trashed")
   })
 
   test("explains bad input", api, async ({ person: me }) => {

@@ -25,6 +25,7 @@ export class ChangeLog extends Context.Service<ChangeLog, {
     options: { readonly keys: ReadonlyArray<string>; readonly change: (a: A) => ChangeResult | undefined; readonly quiet?: boolean }
   ) => Effect.Effect<A | undefined>
   readonly undo: (activityId: string) => Effect.Effect<void>
+  readonly redo: (activityId: string) => Effect.Effect<void>
   readonly undoLast: Effect.Effect<void>
   readonly notify: (title: string, type?: "info" | "error") => Effect.Effect<void>
 }>()("aruvi/web/ChangeLog") {
@@ -81,11 +82,17 @@ export class ChangeLog extends Context.Service<ChangeLog, {
           Effect.andThen(toaster.close(`${undoToastPrefix}${activityId}`))
         )
 
+      const redo = (activityId: string) =>
+        run(api.activity.redo({ params: { id: activityId } }), {
+          keys: [Keys.items, Keys.folders, Keys.tags],
+          change: (change) => change
+        }).pipe(Effect.asVoid)
+
       const undoLast = Ref.modify(recent, (ids) => [ids.at(-1), ids.slice(0, -1)]).pipe(
         Effect.flatMap((id) => id === undefined ? notify(strings.changes.nothingToUndo) : undo(id))
       )
 
-      return ChangeLog.of({ run, undo, undoLast, notify })
+      return ChangeLog.of({ run, undo, redo, undoLast, notify })
     })
   )
 }

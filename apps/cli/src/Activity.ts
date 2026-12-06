@@ -35,7 +35,7 @@ const undo = Command.make(
     const change = yield* aruvi.call((client) => client.activity.undo({ params: { id: target } }))
     yield* print(change, (c) => c.summary)
   })
-).pipe(Command.withDescription("Undo a change. The undo is a change you can undo too."))
+).pipe(Command.withDescription("Undo a change. The change stays in the log, marked undone."))
 
 const suggestedName = (headers: { readonly "content-disposition": string }) =>
   /filename="([^"]+)"/.exec(headers["content-disposition"])?.[1]

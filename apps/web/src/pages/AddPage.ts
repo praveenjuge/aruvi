@@ -8,6 +8,7 @@ import { appBar } from "../components/AppBar.ts"
 import { FolderPicker } from "../components/Folders.ts"
 import { icon } from "../components/Icons.ts"
 import { itemRow } from "../components/ItemViews.ts"
+import { keycaps, modKey } from "../components/Shortcuts.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
 import { SaveLink, SaveNote, UploadFiles } from "../services/Commands.ts"
@@ -177,7 +178,7 @@ export const AddPage = Html.component({
   view: (h, model) => {
     const saving = model.pending > 0
     const uploading = model.uploading > 0
-    return h.div.class("screen").children(appBar(h, { title: t.title, titleId: "add-title" }), h.section.class("page").attr("aria-labelledby", "add-title").children(
+    return h.div.class("screen").children(appBar(h, { title: t.title, titleId: "add-title" }), h.section.class("page", "add-page").attr("aria-labelledby", "add-title").children(
       FileDrop(h, {
         props: { accept: ["image/*", "application/pdf"], multiple: true, maxSize: ByteSize.mebibytes(50) },
         onEmit: {
@@ -188,26 +189,32 @@ export const AddPage = Html.component({
           drop.root(h.form.class("composer").attr("aria-busy", `${saving || uploading}`)).on("submit", AddMessage.Submitted()).children(
             h.label.class("visually-hidden").attr("for", "add-text").children(t.textLabel),
             h.textarea.class("composer-text").id("add-text")
-              .attrs({ placeholder: t.textPlaceholder, rows: "5", autofocus: "", "aria-describedby": "add-text-hint" })
+              .attrs({ placeholder: t.textPlaceholder, rows: "6", autofocus: "", "aria-describedby": "add-text-hint" })
               .value(model.text)
               .on("input", ({ value }) => AddMessage.UpdatedText({ text: value }))
               .on("keydown", HtmlKeyboard.shortcuts([{ key: "Enter", mod: true, message: AddMessage.Submitted(), whileTyping: true }])),
             h.div.class("composer-bar").children(
-              drop.trigger(h.button.class("icon-button").attrs({ "aria-label": t.choose, title: t.choose }))
-                .children(icon(h, uploading ? "loader" : "image")),
+              drop.trigger(h.button.class("button", "quiet", "small").attr("type", "button"))
+                .children(icon(h, uploading ? "loader" : "paperclip"), t.choose),
               FolderPicker(h, {
                 props: { value: model.folderId, label: t.folder },
                 onEmit: { Picked: ({ folderId }) => AddMessage.ChangedFolder({ folderId }) }
               }),
-              h.label.class("visually-hidden").attr("for", "add-tags").children(t.tags),
-              h.input.class("input", "small", "grow").id("add-tags").attrs({ type: "text", placeholder: t.tags, autocomplete: "off" })
-                .value(model.tags).on("input", ({ value }) => AddMessage.UpdatedTags({ text: value })),
-              h.button.class("button", "primary", "small").attrs({ type: "submit", "aria-keyshortcuts": "Meta+Enter Control+Enter" })
-                .disabled(saving || parseText(model.text)._tag === "Empty").children(saving ? t.saving : t.save)
+              h.label.class("composer-tags").children(
+                icon(h, "hash"),
+                h.span.class("visually-hidden").children(t.tags),
+                h.input.id("add-tags").attrs({ type: "text", placeholder: t.tagsPlaceholder, autocomplete: "off" })
+                  .value(model.tags).on("input", ({ value }) => AddMessage.UpdatedTags({ text: value }))
+              ),
+              h.span.class("composer-send").children(
+                keycaps(h, { keys: [modKey, "↵"] }),
+                h.button.class("button", "primary", "small").attrs({ type: "submit", "aria-keyshortcuts": "Meta+Enter Control+Enter" })
+                  .disabled(saving || parseText(model.text)._tag === "Empty").children(saving ? t.saving : t.save)
+              )
             )
           )
       }),
-      h.p.class("field-hint").id("add-text-hint").children(t.textHint),
+      h.p.class("composer-hint").id("add-text-hint").children(t.textHint),
       model.saved.length > 0 && h.section.class("stack").attr("aria-labelledby", "add-saved").children(
         h.h2.class("subhead").id("add-saved").children(t.saved),
         h.ul.class("item-list").children(model.saved.map((id) => SavedRow(h, { key: id, props: { id } })))

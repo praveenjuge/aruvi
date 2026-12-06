@@ -179,6 +179,15 @@ export class UndoChange extends Command.Service<UndoChange>()("aruvi/UndoChange"
   }))
 }
 
+export class RedoChange extends Command.Service<RedoChange>()("aruvi/RedoChange", {
+  args: { activityId: Schema.String }
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const changes = yield* ChangeLog
+    return ({ activityId }) => changes.redo(activityId)
+  }))
+}
+
 export class UndoLast extends Command.Service<UndoLast>()("aruvi/UndoLast", {}) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const changes = yield* ChangeLog

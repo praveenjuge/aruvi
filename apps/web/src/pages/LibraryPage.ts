@@ -275,10 +275,11 @@ export const LibraryPage = Html.component({
       actions: [
         route._tag === "Trash" && h.button.class("button", "danger", "small").on("click", LibraryMessage.ClickedEmptyTrash())
           .children(t.emptyTrashButton),
+        typeFilter(h, q),
         viewToggle(h, mode)
       ]
     }), h.section.class("library").attr("aria-labelledby", "library-title").children(
-      h.div.class("library-tools").children(searchBox(h, q), typeFilters(h, q)),
+      searchBox(h, q),
       smart !== undefined && h.p.class("smart-query").children(icon(h, "folderSearch"), t.smartQuery(smart)),
       filterChips(h, q, route._tag === "Library"),
       AsyncResult.match(h.queries.items, {
@@ -353,27 +354,20 @@ const viewToggle = (h: H, mode: "grid" | "list") =>
     onPick: (picked) => picked === null ? undefined : LibraryMessage.ClickedView({ mode: picked })
   })
 
-const typeFilters = (h: H, q: string) => {
+const itemTypes = ["link", "note", "image", "pdf"] as const
+
+const typeFilter = (h: H, q: string) => {
   const current = parseSearch(q).types
-  const only = current.length === 0 ? "all" : current.length === 1 ? current[0]! : null
-  // Pressing the type that is on shows every type again.
-  return segmented(h, {
-    key: "types",
-    label: t.filterByType,
-    className: "type-filters",
-    value: only,
-    options: [
-      { value: "all", label: t.allTypes },
-      { value: "link", label: t.typesPlural.link },
-      { value: "note", label: t.typesPlural.note },
-      { value: "image", label: t.typesPlural.image },
-      { value: "pdf", label: t.typesPlural.pdf }
-    ],
-    onPick: (picked) =>
-      picked === "all" ? LibraryMessage.ClickedTypeFilter({ type: null })
-      : picked === null ? (only === "all" ? undefined : LibraryMessage.ClickedTypeFilter({ type: null }))
-      : LibraryMessage.ClickedTypeFilter({ type: picked })
-  })
+  const only = current.length === 1 ? current[0]! : "all"
+  return h.select.class("select", "type-select").attr("aria-label", t.filterByType).value(only)
+    .on("change", ({ value }) => {
+      const type = itemTypes.find((it) => it === value)
+      return LibraryMessage.ClickedTypeFilter({ type: type ?? null })
+    })
+    .children(
+      h.option.key("all").attr("value", "all").children(t.allTypes),
+      itemTypes.map((type) => h.option.key(type).attr("value", type).children(t.typesPlural[type]))
+    )
 }
 
 const filterChips = (h: H, q: string, canSave: boolean) => {

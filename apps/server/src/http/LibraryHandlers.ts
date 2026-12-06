@@ -88,6 +88,7 @@ const ActivityHandlers = HttpApiBuilder.group(Api, "activity", Effect.fn(functio
   return handlers
     .handle("list", ({ query }) => Effect.flatMap(userId, (id) => library.listActivity(id, query)))
     .handle("undo", ({ params }) => Effect.flatMap(caller(), (c) => library.undo(c, params.id)))
+    .handle("redo", ({ params }) => Effect.flatMap(caller(), (c) => library.redo(c, params.id)))
 }))
 
 export const LibraryHandlers = Layer.mergeAll(ItemsHandlers, FoldersHandlers, TagsHandlers, ActivityHandlers)

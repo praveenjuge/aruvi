@@ -52,6 +52,8 @@ import StickyNote from "vadivam/icons/sticky-note"
 import Sun from "vadivam/icons/sun"
 import Tag from "vadivam/icons/tag"
 import Trash from "vadivam/icons/trash"
+import Paperclip from "vadivam/icons/paperclip"
+import Redo from "vadivam/icons/redo-2"
 import Undo from "vadivam/icons/undo-2"
 import Upload from "vadivam/icons/upload"
 import Users from "vadivam/icons/users"
@@ -114,6 +116,8 @@ const icons = {
   sun: Sun,
   tag: Tag,
   trash: Trash,
+  paperclip: Paperclip,
+  redo: Redo,
   undo: Undo,
   upload: Upload,
   users: Users,

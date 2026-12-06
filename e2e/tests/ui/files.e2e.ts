@@ -4,7 +4,7 @@ import { describe, expect, signedIn, web } from "../../support/test.ts"
 describe("images and PDFs", () => {
   signedIn("uploads a PDF and an image, and finds the PDF by a phrase inside it", web, async ({ app, screen, browser }) => {
     await app.open("/add")
-    await screen.getByRole("button", { name: "Choose files" }).setInputFiles([
+    await screen.getByRole("button", { name: "Add files" }).setInputFiles([
       { name: "delta-notes.pdf", mimeType: "application/pdf", buffer: pdf },
       { name: "dot.png", mimeType: "image/png", buffer: png }
     ])
@@ -23,7 +23,7 @@ describe("images and PDFs", () => {
 
   signedIn("refuses files that aren't images or PDFs", web, async ({ app, screen, browser }) => {
     await app.open("/add")
-    await screen.getByRole("button", { name: "Choose files" }).setInputFiles([{ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") }])
+    await screen.getByRole("button", { name: "Add files" }).setInputFiles([{ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") }])
     await expect(browser.locator(".toast").filter({ hasText: "Only images and PDFs" })).toBeVisible()
     await expect(screen.getByRole("region", { name: "Just saved" })).toHaveCount(0)
   })

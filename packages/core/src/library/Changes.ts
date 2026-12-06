@@ -327,7 +327,7 @@ export const makeChangeRunner = (sql: SqlClient.SqlClient, events: LibraryEvents
     caller: Caller,
     action: string,
     body: (recorder: Recorder) => Effect.Effect<{ result: A; summary: string; itemIds?: ReadonlyArray<string> }, E, R>,
-    options: { undoable?: boolean; undoOf?: string } = {}
+    options: { undoable?: boolean } = {}
   ) =>
     Effect.gen(function*() {
       const recorder = yield* makeRecorder(caller.userId)
@@ -347,7 +347,6 @@ export const makeChangeRunner = (sql: SqlClient.SqlClient, events: LibraryEvents
             reason: caller.reason ?? null,
             item_ids: JSON.stringify(touched.slice(0, 1000)),
             undo: options.undoable === false ? null : JSON.stringify(plan),
-            undo_of: options.undoOf ?? null,
             created_at: recorder.now
           })
         }`
@@ -362,7 +361,29 @@ export const makeChangeRunner = (sql: SqlClient.SqlClient, events: LibraryEvents
       orDie
     )
 
-  return { change, notify }
+  /**
+   * Undoes or redoes a logged change in place. The row's `undo` then holds the
+   * plan that goes back the other way, so undo and redo toggle one entry
+   * instead of piling new ones on top.
+   */
+  const flip = (userId: string, activityId: string, plan: UndoPlan, undone: boolean) =>
+    Effect.gen(function*() {
+      const recorder = yield* makeRecorder(userId)
+      yield* applyPlan(recorder, plan)
+      yield* sql`
+        UPDATE activity SET undo = ${JSON.stringify(recorder.plan())}, undone_at = ${undone ? recorder.now : null}
+        WHERE id = ${activityId} AND user_id = ${userId}
+      `
+      yield* reindexItems(recorder.changedItems())
+      return recorder
+    }).pipe(
+      sql.withTransaction,
+      Effect.tap((recorder) => notify(userId, recorder)),
+      Effect.asVoid,
+      orDie
+    )
+
+  return { change, notify, flip }
 }
 
 export type ChangeRunner = ReturnType<typeof makeChangeRunner>

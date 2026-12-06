@@ -16,7 +16,6 @@ export const shortcutGroups: ReadonlyArray<{ readonly title: string; readonly ro
     rows: [
       { keys: [modKey, "K"], label: t.palette },
       { keys: [modKey, "Z"], label: t.undo },
-      { keys: [modKey, "\\"], label: t.sidebar },
       { keys: ["["], label: t.sidebar },
       { keys: ["⇧", "T"], label: t.theme },
       { keys: [modKey, ","], label: t.settings },

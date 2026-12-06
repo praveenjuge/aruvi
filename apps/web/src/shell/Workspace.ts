@@ -62,7 +62,6 @@ const go = (to: typeof BodyMessage.cases.PressedGo.Type["to"]) => BodyMessage.Pr
 const shortcutsFor = (menuOpen: boolean): Array<HtmlKeyboard.Shortcut<BodyMessage> | HtmlKeyboard.Sequence<BodyMessage>> => [
   { key: "k", mod: true, message: BodyMessage.PressedPalette(), whileTyping: true, whileModal: true },
   { key: "z", mod: true, message: BodyMessage.PressedUndo() },
-  { key: "\\", mod: true, message: BodyMessage.ToggledSidebar(), whileTyping: true },
   { key: ",", mod: true, message: go("settings"), whileTyping: true },
   { key: "[", message: BodyMessage.ToggledSidebar() },
   { key: "T", shift: true, message: BodyMessage.PressedTheme() },
@@ -166,7 +165,7 @@ const WorkspaceBody = Html.component({
       : []
     const sidebarOpen = h.reads.sidebarOpen
     const toggle = (label: string) =>
-      h.button.class("icon-button", "sidebar-toggle").attrs({ type: "button", "aria-label": label, title: `${label} (⌘\\)`, "aria-keyshortcuts": "Meta+Backslash Control+Backslash", "aria-controls": "sidebar", "aria-expanded": `${sidebarOpen}` })
+      h.button.class("icon-button", "sidebar-toggle").attrs({ type: "button", "aria-label": label, title: `${label} ([)`, "aria-keyshortcuts": "[", "aria-controls": "sidebar", "aria-expanded": `${sidebarOpen}` })
         .on("click", BodyMessage.ToggledSidebar()).children(icon(h, "panel"))
     return h.div.class("workspace", model.menuOpen && "menu-open", !sidebarOpen && "sidebar-closed").children(
       h.a.class("skip-link").attr("href", "#main").children(strings.skipToContent),
@@ -178,7 +177,7 @@ const WorkspaceBody = Html.component({
           .on("click", BodyMessage.PressedPalette()).children(icon(h, "command"))
       ),
       h.div.class("app-brand").children(
-        h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), sidebarOpen && h.span(strings.appName)),
+        sidebarOpen && h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), h.span(strings.appName)),
         toggle(sidebarOpen ? strings.sidebar.hide : strings.sidebar.show)
       ),
       h.aside.class("sidebar").id("sidebar").children(

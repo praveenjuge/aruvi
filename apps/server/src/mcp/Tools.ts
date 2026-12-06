@@ -240,7 +240,7 @@ const DeleteTag = Tool.make("delete_tag", {
 
 const Undo = Tool.make("undo", {
   description:
-    "Undo a change by the activity_id a tool returned, such as a move you got wrong. The undo is itself a change the person can undo.",
+    "Undo a change by the activity_id a tool returned, such as a move you got wrong. The person can redo it from their activity log.",
   parameters: Schema.Struct({ activity_id: Schema.String, reason }),
   success: Change,
   ...common

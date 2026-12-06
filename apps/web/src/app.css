@@ -53,7 +53,7 @@
   @media (min-width: 861px) {
     .sidebar-closed { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "main"; }
     .sidebar-closed .sidebar { display: none; }
-    .sidebar-closed .app-brand { grid-area: 1 / 1 / 2 / 2; justify-self: start; width: var(--brand-closed); border: 0; background: transparent; }
+    .sidebar-closed .app-brand { grid-area: 1 / 1 / 2 / 2; justify-self: start; justify-content: center; width: var(--brand-closed); padding-inline: var(--space-2) 0; border: 0; background: transparent; }
     .sidebar-closed .app-bar { padding-inline-start: var(--brand-closed); }
   }
   .main { grid-area: main; min-width: 0; overflow-y: auto; outline: none; }
@@ -161,8 +161,6 @@
 
   /* Library */
   .library { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-3); padding: var(--space-5) var(--space-6) var(--space-8); }
-  /* Search and type filters share one row, and wrap on narrow screens. */
-  .library-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
   .search-box {
     position: relative;
     flex: 1;
@@ -172,7 +170,8 @@
     & .search-key { position: absolute; right: var(--space-2); top: 50%; translate: 0 -50%; pointer-events: none; }
     &:focus-within .search-key { display: none; }
   }
-  .type-filters { flex-wrap: wrap; }
+  /* The type filter sits in the header, next to the view toggle. */
+  .type-select { width: auto; min-height: 0; height: 1.875rem; padding-block: 0; border-color: var(--border); font-size: var(--text-sm); }
   .smart-query { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-sm); color: var(--text-muted); --icon-size: var(--icon-sm); }
   .filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); list-style: none; padding: 0; }
   .filter-chip {
@@ -225,31 +224,49 @@
     &.danger, &.danger .icon { color: var(--danger); }
   }
   /* The add page's one box: text on top, its options in a row under it. Files drop anywhere on it. */
+  .add-page { gap: var(--space-2); max-width: 44rem; margin-inline: auto; width: 100%; padding-top: var(--space-8); }
   .composer {
     display: grid;
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
-    &:focus-within { border-color: var(--accent); }
-    &[data-drag-over] { border-color: var(--accent); background: var(--accent-soft); }
+    transition: border-color 120ms;
+    &:hover, &:focus-within { border-color: var(--border-strong); }
+    &[data-drag-over] { border-color: var(--accent); border-style: dashed; background: var(--accent-soft); }
   }
   .composer-text {
-    min-height: 7rem;
-    padding: var(--space-4);
+    min-height: 9rem;
+    padding: var(--space-4) var(--space-4) var(--space-2);
     border: 0;
     background: transparent;
-    resize: vertical;
+    font-size: var(--text-md);
+    line-height: 1.5;
+    resize: none;
+    field-sizing: content;
+    max-height: 60vh;
     outline: none;
   }
   .composer-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
     padding: var(--space-2);
-    border-top: 1px solid var(--border);
-    & .input { width: auto; min-width: 8rem; }
   }
+  .composer-tags {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex: 1;
+    min-width: 7rem;
+    padding-inline: var(--space-2);
+    color: var(--text-muted);
+    --icon-size: var(--icon-sm);
+    & input { flex: 1; min-width: 0; height: 1.75rem; border: 0; background: transparent; outline: none; color: var(--text); font-size: var(--text-sm); }
+  }
+  .composer-send { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; & .keycaps { color: var(--text-muted); } }
+  .composer-hint { padding-inline: var(--space-2); font-size: var(--text-xs); color: var(--text-muted); }
+  .add-page > .stack { margin-top: var(--space-6); }
   /* One quiet empty state for every list: an icon in a soft tile, a title, a hint. */
   .empty-state {
     display: grid;
@@ -851,16 +868,21 @@
   @media (max-width: 640px) { .theme-options { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
   /* Keyboard shortcuts: what each does, and its keys as keycaps. */
-  .shortcut-list { display: grid; margin-inline: calc(var(--space-5) * -1); }
+  .shortcut-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: var(--space-6) var(--space-8);
+    align-items: start;
+  }
+  .shortcut-group { display: grid; gap: var(--space-2); & .subhead { margin: 0; } }
+  .shortcut-list { display: grid; }
   .shortcut {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-4);
-    min-height: 2.25rem;
-    padding: var(--space-1) var(--space-5);
-    border-top: 1px solid var(--border);
-    &:first-child { border-top: 0; }
+    min-height: 1.875rem;
+    & dt { color: var(--text-muted); }
   }
   .keycaps { display: inline-flex; align-items: center; gap: var(--space-1); }
   .keycaps-then { font-size: var(--text-xs); color: var(--text-muted); }

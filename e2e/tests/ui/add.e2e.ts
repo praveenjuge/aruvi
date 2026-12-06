@@ -23,7 +23,7 @@ describe("the add page", () => {
     await screen.getByRole("button", { name: "Save" }).click()
     await expect(saved.getByRole("heading", { level: 3 })).toHaveCount(3)
 
-    await screen.getByRole("button", { name: "Choose files" }).setInputFiles([{ name: "river.png", mimeType: "image/png", buffer: png }])
+    await screen.getByRole("button", { name: "Add files" }).setInputFiles([{ name: "river.png", mimeType: "image/png", buffer: png }])
     await expect(saved.getByRole("heading", { level: 3 }).first()).toHaveText("river")
 
     const { body } = await person.json("/api/v1/items?q=folder:trips%20tag:kaveri")

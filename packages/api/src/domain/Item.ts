@@ -146,6 +146,7 @@ export const ActivityEntry = Schema.Struct({
   reason: Schema.NullOr(Schema.String),
   itemIds: Schema.Array(Schema.String),
   canUndo: Schema.Boolean,
+  canRedo: Schema.Boolean,
   undoneAt: Schema.NullOr(Schema.Finite),
   createdAt: Schema.Finite
 })

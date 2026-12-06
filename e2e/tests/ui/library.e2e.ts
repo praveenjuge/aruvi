@@ -186,6 +186,7 @@ describe("the library", () => {
   test("archive with the bulk bar, and unarchive from the item", web, async ({ app, screen, browser, me }) => {
     for (const note of ["One", "Two", "Three"]) await me.json("/api/v1/items/notes", { method: "POST", body: { note } })
     await app.open("/")
+    await expect(titles(browser)).toHaveText(["Three", "Two", "One"])
     await focusLibrary(browser)
     for (const key of ["j", "x", "j", "x"]) await browser.keyboard.press(key)
     await expect(screen.getByRole("toolbar", { name: "2 selected" })).toBeVisible()
@@ -204,6 +205,7 @@ describe("the library", () => {
   test("queue items to read later with the bulk bar and the item page, then mark them read", web, async ({ app, screen, browser, me }) => {
     for (const note of ["One", "Two", "Three"]) await me.json("/api/v1/items/notes", { method: "POST", body: { note } })
     await app.open("/")
+    await expect(titles(browser)).toHaveText(["Three", "Two", "One"])
     await focusLibrary(browser)
     for (const key of ["j", "x", "j", "x"]) await browser.keyboard.press(key)
     await screen.getByRole("toolbar", { name: "2 selected" }).getByRole("button", { name: "Read later" }).click()
@@ -234,7 +236,8 @@ describe("the library", () => {
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Better title")
 
     const actions = screen.getByRole("toolbar", { name: "Item actions" })
-    await actions.getByLabel("Folder").selectOption({ label: "Reading" })
+    await actions.getByRole("combobox", { name: "Folder" }).click()
+    await screen.getByRole("option", { name: "Reading" }).click()
     await expect.poll(async () => (await me.json(`/api/v1/items/${body.item.id}`)).body.folderId).toBe(folder.id)
 
     await screen.getByRole("button", { name: "Remove the tag later" }).click()

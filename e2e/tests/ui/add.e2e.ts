@@ -10,7 +10,8 @@ describe("the add page", () => {
 
     const text = screen.getByLabel("Link or note")
     await expect(text).toBeFocused()
-    await screen.getByLabel("Folder").selectOption({ label: "Trips" })
+    await screen.getByRole("combobox", { name: "Folder" }).click()
+    await screen.getByRole("option", { name: "Trips" }).click()
     await screen.getByLabel("Tags").fill("Kaveri, falls")
     await text.fill("Hogenakkal plan\n\nTake the coracle early.")
     await text.press("ControlOrMeta+Enter")

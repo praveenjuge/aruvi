@@ -1,11 +1,11 @@
-import type { Folder, TagSummary } from "@aruvi/api/domain/Item"
+import type { Folder } from "@aruvi/api/domain/Item"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Router, UiSchema } from "effect/ui"
+import { Command, Component, Router, UiSchema, type View } from "effect/ui"
 import { Html, HtmlKeyboard } from "effect/ui/html"
-import { Menu } from "effect/ui/kit"
+import { Menu, NavigationLinks } from "effect/ui/kit"
 import { icon, type IconName } from "../components/Icons.ts"
-import { folderOptions } from "../pages/ItemPage.ts"
+import { folderOptions } from "../components/Folders.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
@@ -19,6 +19,7 @@ const AppNavigation = Router.navigable(AppRoute)
 
 const SidebarEvents = UiSchema.TaggedEnum({
   RequestedSignOut: {},
+  RequestedPalette: {},
   Navigated: {}
 })
 
@@ -46,6 +47,7 @@ const SidebarMessage = UiSchema.TaggedEnum({
     action: Schema.String
   },
   ClickedSignOut: {},
+  ClickedPalette: {},
   ClickedLink: {},
   CreatedFolder: { id: Schema.NullOr(Schema.String) }
 })
@@ -100,41 +102,63 @@ export const Sidebar = Html.component({
         return current ? step.run(AppNavigation.Library.push({ search: {} }).pipe(Command.asNoop)) : step
       },
       ClickedSignOut: () => $.emit(SidebarEvents.RequestedSignOut()),
+      ClickedPalette: () => $.emit(SidebarEvents.RequestedPalette()),
       ClickedLink: () => $.emit(SidebarEvents.Navigated())
     }),
   view: (h, model) => {
     const route = h.props.route
     const folders = AsyncResult.isSuccess(h.queries.folders) ? h.queries.folders.value : []
     const tags = AsyncResult.isSuccess(h.queries.tags) ? h.queries.tags.value : []
-    const q = route._tag === "Library" || route._tag === "Folder" || route._tag === "Later" || route._tag === "Archive" || route._tag === "Trash" ? route.search.q ?? "" : ""
-    return h.nav.class("sidebar-nav").attr("aria-label", s.label).children(
-      h.ul.class("nav-list").children(
-        navLink(h, AppRoute.Add.href(), "plus", t.add, route._tag === "Add"),
-        navLink(h, AppRoute.Library.href(), "inbox", t.everything, route._tag === "Library" && q === ""),
-        navLink(h, AppRoute.Later.href(), "later", t.later, route._tag === "Later"),
-        navLink(h, AppRoute.Archive.href(), "archive", t.archive, route._tag === "Archive"),
-        navLink(h, AppRoute.Trash.href(), "trash", t.trash, route._tag === "Trash"),
-        navLink(h, AppRoute.Activity.href(), "activity", t.activity, route._tag === "Activity")
-      ),
-      h.div.class("nav-section").children(
-        h.div.class("nav-heading").children(
-          h.h2(t.folders),
-          h.button.class("icon-button", "small").attrs({ type: "button", "aria-label": t.newFolder, title: t.newFolder })
-            .on("click", SidebarMessage.ClickedNewFolder({ parentId: null })).children(icon(h, "folderPlus"))
-        ),
-        model.editing._tag === "New" && model.editing.parentId === null && folderForm(h, model.editing.name, t.newFolder),
-        folderTree(h, folders, route, model)
-      ),
-      tagSection(h, tags, q),
-      h.ul.class("nav-list", "nav-footer").children(
-        navLink(h, AppRoute.Settings.href(), "settings", t.settings, route._tag === "Settings"),
-        h.props.isAdmin && navLink(h, AppRoute.Admin.href(), "shield", t.admin, route._tag === "Admin"),
-        h.li(
-          h.button.class("nav-link").attr("type", "button").on("click", SidebarMessage.ClickedSignOut())
-            .children(icon(h, "logOut"), h.span(strings.auth.signOut))
+    const q = "search" in route && "q" in route.search ? route.search.q ?? "" : ""
+    return NavigationLinks(h, {
+      props: { orientation: "vertical" },
+      view: (nav) => {
+        const anchor: Anchor = (href, iconName, label, current) =>
+          nav.link({ element: h.a.class("nav-link").attr("href", href), active: current })
+            .on("click", SidebarMessage.ClickedLink()).children(icon(h, iconName), h.span.class("nav-label").children(label))
+        const link: Anchor = (href, iconName, label, current) => nav.item(h.li.key(href)).children(anchor(href, iconName, label, current))
+        return nav.root(h.nav.class("sidebar-nav").attr("aria-label", s.label)).children(
+          nav.list(h.ul.class("nav-list")).children(
+            h.li.key("palette").children(
+              h.button.class("nav-link").attrs({ type: "button", "aria-keyshortcuts": "Meta+K Control+K" })
+                .on("click", SidebarMessage.ClickedPalette())
+                .children(icon(h, "search"), h.span.class("nav-label").children(strings.palette.title), h.kbd.class("muted").attr("aria-hidden", "true").children("⌘K"))
+            ),
+            link(AppRoute.Add.href(), "plus", t.add, route._tag === "Add"),
+            link(AppRoute.Library.href(), "inbox", t.everything, route._tag === "Library" && q === ""),
+            link(AppRoute.Later.href(), "later", t.later, route._tag === "Later"),
+            link(AppRoute.Archive.href(), "archive", t.archive, route._tag === "Archive"),
+            link(AppRoute.Trash.href(), "trash", t.trash, route._tag === "Trash")
+          ),
+          h.div.class("nav-section").attrs({ role: "group", "aria-labelledby": "nav-folders" }).children(
+            h.div.class("nav-heading").children(
+              h.h2.id("nav-folders").children(t.folders),
+              h.button.class("icon-button", "small").attrs({ type: "button", "aria-label": t.newFolder, title: t.newFolder })
+                .on("click", SidebarMessage.ClickedNewFolder({ parentId: null })).children(icon(h, "plus"))
+            ),
+            model.editing._tag === "New" && model.editing.parentId === null && folderForm(h, model.editing.name, t.newFolder),
+            nav.list(h.ul.class("nav-list")).children(folderItems(h, folders, route, model, anchor))
+          ),
+          tags.length > 0 && h.div.class("nav-section").attrs({ role: "group", "aria-labelledby": "nav-tags" }).children(
+            h.div.class("nav-heading").children(h.h2.id("nav-tags").children(t.tags)),
+            nav.list(h.ul.class("nav-list")).children(
+              tags.map((tag) =>
+                link(AppRoute.Library.href({ search: { q: `tag:${tag.name}` } }), tag.personCount > 0 ? "hash" : "sparkles", tag.name, q === `tag:${tag.name}`)
+              )
+            )
+          ),
+          nav.list(h.ul.class("nav-list", "nav-footer")).children(
+            link(AppRoute.Activity.href(), "activity", t.activity, route._tag === "Activity"),
+            link(AppRoute.Settings.href(), "settings", t.settings, route._tag === "Settings"),
+            h.props.isAdmin && link(AppRoute.Admin.href(), "shield", t.admin, route._tag === "Admin"),
+            h.li.key("sign-out").children(
+              h.button.class("nav-link").attr("type", "button").on("click", SidebarMessage.ClickedSignOut())
+                .children(icon(h, "logOut"), h.span.class("nav-label").children(strings.auth.signOut))
+            )
+          )
         )
-      )
-    )
+      }
+    })
   }
 }).pipe(
   Component.provide(
@@ -148,12 +172,6 @@ export const Sidebar = Html.component({
 type H = Html.H<SidebarMessage>
 type Model = typeof SidebarModel.Type
 
-const navLink = (h: H, href: string, iconName: IconName, label: string, current: boolean) =>
-  h.li.key(href).children(
-    h.a.class("nav-link").attrs({ href, ...(current ? { "aria-current": "page" } : {}) })
-      .on("click", SidebarMessage.ClickedLink()).children(icon(h, iconName), h.span(label))
-  )
-
 const folderForm = (h: H, name: string, label: string, placeholder: string = t.folderName) =>
   h.form.class("folder-form").on("submit", SidebarMessage.SubmittedFolder()).children(
     h.label.class("visually-hidden").attr("for", "folder-name").children(label),
@@ -164,31 +182,25 @@ const folderForm = (h: H, name: string, label: string, placeholder: string = t.f
       .on("blur", SidebarMessage.SubmittedFolder())
   )
 
-const folderTree = (h: H, folders: ReadonlyArray<Folder>, route: AppRoute, model: Model) => {
+type Anchor = (href: string, iconName: IconName, label: string, current: boolean) => View.Content<SidebarMessage>
+
+/** Folders as nested rows; the one being renamed or searched shows its form in place. */
+const folderItems = (h: H, folders: ReadonlyArray<Folder>, route: AppRoute, model: Model, anchor: Anchor) => {
   const currentId = route._tag === "Folder" ? route.params.id : null
-  return h.ul.class("folder-list").children(
-    folderOptions(folders).map(({ folder, depth }) => {
-      const current = folder.id === currentId
-      const editing = model.editing
-      return h.li.key(folder.id).class("folder").style({ "--depth": String(depth) }).children(
-        editing._tag === "Rename" && editing.id === folder.id
-          ? folderForm(h, editing.name, s.renameFolder)
-          : editing._tag === "Search" && editing.id === folder.id
-          ? folderForm(h, editing.name, s.smartSearch, t.searchPlaceholder)
-          : h.div.class("folder-row").children(
-            h.a.class("nav-link").attrs({
-              href: AppRoute.Folder.href({ params: { id: folder.id } }),
-              ...(current ? { "aria-current": "page" } : {})
-            }).on("click", SidebarMessage.ClickedLink()).children(
-              icon(h, folder.query === null ? "folder" : "folderSearch"),
-              h.span.class("nav-label").children(folder.name)
-            ),
-            folderMenu(h, folder, current, model.menuFor === folder.id)
-          ),
-        editing._tag === "New" && editing.parentId === folder.id && folderForm(h, editing.name, s.newSubfolder)
-      )
-    })
-  )
+  const editing = model.editing
+  return folderOptions(folders).map(({ folder, depth }) => {
+    const current = folder.id === currentId
+    const form = editing._tag === "Rename" && editing.id === folder.id
+      ? folderForm(h, editing.name, s.renameFolder)
+      : editing._tag === "Search" && editing.id === folder.id
+      ? folderForm(h, editing.name, s.smartSearch, t.searchPlaceholder)
+      : null
+    const row = anchor(AppRoute.Folder.href({ params: { id: folder.id } }), folder.query === null ? "folder" : "folderSearch", folder.name, current)
+    return h.li.key(folder.id).class("folder").style({ "--depth": String(depth) }).children(
+      form ?? h.div.class("folder-row").children(row, folderMenu(h, folder, current, model.menuFor === folder.id)),
+      editing._tag === "New" && editing.parentId === folder.id && folderForm(h, editing.name, s.newSubfolder)
+    )
+  })
 }
 
 const folderActions = [
@@ -234,24 +246,3 @@ const folderMenu = (h: H, folder: Folder, current: boolean, open: boolean) => {
       )
   })
 }
-
-/** Every tag in one list. A tag only AI has added shows a sparkle instead of `#`. */
-const tagSection = (h: H, tags: ReadonlyArray<TagSummary>, q: string) =>
-  tags.length === 0
-    ? null
-    : h.div.class("nav-section").children(
-      h.div.class("nav-heading").children(h.h2(t.tags)),
-      h.ul.class("nav-list").children(
-        tags.map((tag) =>
-          h.li.key(tag.name).children(
-            h.a.class("nav-link").attrs({
-              href: AppRoute.Library.href({ search: { q: `tag:${tag.name}` } }),
-              ...(q === `tag:${tag.name}` ? { "aria-current": "page" } : {})
-            }).on("click", SidebarMessage.ClickedLink()).children(
-              tag.personCount > 0 ? icon(h, "hash") : icon(h, "sparkles"),
-              h.span.class("nav-label").children(tag.name)
-            )
-          )
-        )
-      )
-    )

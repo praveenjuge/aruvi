@@ -1,10 +1,10 @@
 import type { Folder, Item } from "@aruvi/api/domain/Item"
 import { parseSearch, removeFilter, setFilter } from "@aruvi/api/domain/SearchQuery"
-import { ByteSize, Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, Router, UiSchema, type View } from "effect/ui"
+import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
-import { FileDrop, VirtualList } from "effect/ui/kit"
+import { VirtualList } from "effect/ui/kit"
 import { segmented } from "../components/Controls.ts"
 import { icon } from "../components/Icons.ts"
 import { itemCard, itemRow } from "../components/ItemViews.ts"
@@ -18,8 +18,7 @@ import {
   RestoreItems,
   TrashItems,
   UpdateItems,
-  UpdateSettings,
-  UploadFiles
+  UpdateSettings
 } from "../services/Commands.ts"
 import { GetSettings, ListFolders, SearchItems } from "../services/Library.ts"
 import { strings } from "../strings.ts"
@@ -62,9 +61,7 @@ const LibraryMessage = UiSchema.TaggedEnum({
   ClickedClearSelection: {},
   ClickedEmptyTrash: {},
   ClickedSaveSmartFolder: {},
-  CreatedSmartFolder: { id: Schema.NullOr(Schema.String) },
-  PickedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
-  RejectedFiles: { reason: Schema.String }
+  CreatedSmartFolder: { id: Schema.NullOr(Schema.String) }
 })
 type LibraryMessage = typeof LibraryMessage.Type
 
@@ -78,13 +75,6 @@ class FocusItem extends Command.Service<FocusItem>()("aruvi/FocusItem", { args: 
       }))
     )
   )
-}
-
-class Notify extends Command.Service<Notify>()("aruvi/Notify", { args: { message: Schema.String } }) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const changes = yield* ChangeLog
-    return ({ message }) => changes.notify(message, "error")
-  }))
 }
 
 class FocusSearch extends Command.Service<FocusSearch>()("aruvi/FocusSearch", {}) {
@@ -250,10 +240,7 @@ export const LibraryPage = Html.component({
         )
       },
       CreatedSmartFolder: ({ id }) =>
-        id === null ? $.model : $.run(AppNavigation.Folder.push({ params: { id }, search: {} }).pipe(Command.asNoop)),
-      PickedFiles: ({ files }) =>
-        $.run(UploadFiles.make({ files, folderId: scopeOf($.props.route).folder }).pipe(Command.asNoop)),
-      RejectedFiles: ({ reason }) => $.run(Notify.make({ message: strings.upload.rejected[reason] ?? strings.errors.generic }))
+        id === null ? $.model : $.run(AppNavigation.Folder.push({ params: { id }, search: {} }).pipe(Command.asNoop))
     })
   },
   subscriptions: ({ model }) => [
@@ -280,16 +267,8 @@ export const LibraryPage = Html.component({
     const mode = settings?.views[scopeOf(route).viewKey] ?? "grid"
     const q = queryOf(route)
     const smart = smartFolderOf(route, folders)
-    const canUpload = route._tag === "Library" || (route._tag === "Folder" && smart === undefined)
-    return FileDrop(h, {
-      props: { accept: ["image/*", "application/pdf"], multiple: true, maxSize: ByteSize.mebibytes(50), disabled: !canUpload },
-      onEmit: {
-        Picked: ({ files }) => LibraryMessage.PickedFiles({ files }),
-        Rejected: ({ reason }) => LibraryMessage.RejectedFiles({ reason })
-      },
-      view: (drop) => drop.root(h.section.class("library").attr("aria-labelledby", "library-title")).children(
-      h.div.class("drop-hint").attr("aria-hidden", "true").children(icon(h, "upload"), t.dropHere),
-      toolbar(h, route, folders, q, mode, canUpload ? drop.trigger(h.button.class("button", "small")).children(icon(h, "upload"), strings.upload.button) : null),
+    return h.section.class("library").attr("aria-labelledby", "library-title").children(
+      toolbar(h, route, folders, q, mode),
       smart !== undefined && h.p.class("muted", "smart-query").children(icon(h, "folderSearch"), t.smartQuery(smart)),
       typeFilters(h, q),
       filterChips(h, q, route._tag === "Library"),
@@ -303,7 +282,6 @@ export const LibraryPage = Html.component({
             : results(h, value.items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}`)
       })
     )
-    })
   }
 }).pipe(
   Component.provide(
@@ -318,8 +296,6 @@ export const LibraryPage = Html.component({
       DeleteForever.layer,
       EmptyTrash.layer,
       UpdateSettings.layer,
-      UploadFiles.layer,
-      Notify.layer,
       FocusItem.layer,
       FocusSearch.layer
     ).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer))
@@ -343,7 +319,7 @@ const titleOf = (route: LibraryRoute, folders: ReadonlyArray<{ id: string; name:
     ? t.trash
     : t.everything
 
-const toolbar = (h: H, route: LibraryRoute, folders: ReadonlyArray<{ id: string; name: string }>, q: string, mode: "grid" | "list", upload: View.Input<LibraryMessage, never>) =>
+const toolbar = (h: H, route: LibraryRoute, folders: ReadonlyArray<{ id: string; name: string }>, q: string, mode: "grid" | "list") =>
   h.header.class("library-header").children(
     h.h1.id("library-title").children(titleOf(route, folders)),
     h.div.class("toolbar").children(
@@ -357,7 +333,6 @@ const toolbar = (h: H, route: LibraryRoute, folders: ReadonlyArray<{ id: string;
           spellcheck: "false"
         }).value(q).on("input", ({ value }) => LibraryMessage.UpdatedSearch({ text: value }))
       ),
-      upload,
       // Pressing the view that is already on keeps it.
       segmented(h, {
         key: "view",
@@ -456,11 +431,7 @@ const emptyState = (h: H, route: LibraryRoute, q: string, smart: boolean) => {
     case "Trash":
       return h.p.class("empty").children(t.emptyTrash)
     case "Library":
-      // The add page takes links, notes, images and PDFs, so one button covers a first save.
-      return h.div.class("empty").children(
-        h.h2(t.empty.title),
-        h.a.class("button", "primary").attr("href", AppRoute.Add.href()).children(icon(h, "plus"), t.empty.action)
-      )
+      return h.div.class("empty").children(h.h2(t.empty.title), h.p(t.empty.hint))
   }
 }
 

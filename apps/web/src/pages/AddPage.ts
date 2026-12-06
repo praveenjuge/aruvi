@@ -4,20 +4,20 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard } from "effect/ui/html"
 import { FileDrop } from "effect/ui/kit"
+import { FolderPicker } from "../components/Folders.ts"
 import { icon } from "../components/Icons.ts"
 import { itemRow } from "../components/ItemViews.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
 import { SaveLink, SaveNote, UploadFiles } from "../services/Commands.ts"
-import { GetItem, ListFolders } from "../services/Library.ts"
+import { GetItem } from "../services/Library.ts"
 import { strings } from "../strings.ts"
-import { folderOptions } from "./ItemPage.ts"
 
 const t = strings.add
 
 const AddMessage = UiSchema.TaggedEnum({
   UpdatedText: { text: Schema.String },
-  ChangedFolder: { folderId: Schema.String },
+  ChangedFolder: { folderId: Schema.NullOr(Schema.String) },
   UpdatedTags: { text: Schema.String },
   Submitted: {},
   PickedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
@@ -114,13 +114,12 @@ export const AddPage = Html.component({
     /** Items saved here, newest first. */
     saved: Schema.Array(Schema.String)
   }),
-  message: AddMessage,
-  queries: { folders: { query: ListFolders, args: () => ({}) } }
+  message: AddMessage
 }).make({
   init: () => ({ text: "", folderId: null, tags: "", pending: 0, failed: false, submitted: "", uploading: 0, saved: [] }),
   update: {
     UpdatedText: ($, { text }) => $.evolve({ text }),
-    ChangedFolder: ($, { folderId }) => $.evolve({ folderId: folderId === "" ? null : folderId }),
+    ChangedFolder: ($, { folderId }) => $.evolve({ folderId }),
     UpdatedTags: ($, { text }) => $.evolve({ tags: text }),
     Submitted: ($) => {
       if ($.model.pending > 0) return $.model
@@ -175,56 +174,40 @@ export const AddPage = Html.component({
   subscriptions: () => [pasted],
   head: () => [Head.title(t.title)],
   view: (h, model) => {
-    const folders = AsyncResult.isSuccess(h.queries.folders) ? h.queries.folders.value : []
     const saving = model.pending > 0
-    return h.section.class("page", "add-page").attr("aria-labelledby", "add-title").children(
-      h.header.class("page-header").children(h.h1.id("add-title").children(t.title)),
-      h.form.class("stack").on("submit", AddMessage.Submitted()).children(
-        h.div.class("field").children(
-          h.label.attr("for", "add-text").children(t.textLabel),
-          h.textarea.class("textarea", "add-text").id("add-text")
-            .attrs({ placeholder: t.textPlaceholder, rows: "5", autofocus: "", "aria-describedby": "add-text-hint" })
-            .value(model.text)
-            .on("input", ({ value }) => AddMessage.UpdatedText({ text: value }))
-            .on("keydown", HtmlKeyboard.shortcuts([{ key: "Enter", mod: true, message: AddMessage.Submitted(), whileTyping: true }])),
-          h.p.class("field-hint").id("add-text-hint").children(t.textHint)
-        ),
-        FileDrop(h, {
-          props: { accept: ["image/*", "application/pdf"], multiple: true, maxSize: ByteSize.mebibytes(50) },
-          onEmit: {
-            Picked: ({ files }) => AddMessage.PickedFiles({ files }),
-            Rejected: ({ reason }) => AddMessage.RejectedFiles({ reason })
-          },
-          view: (drop) =>
-            drop.root(h.div.class("add-drop").attrs({ role: "group", "aria-label": t.files, "aria-busy": `${model.uploading > 0}` })).children(
-              icon(h, model.uploading > 0 ? "loader" : "upload"),
-              h.span.class("muted").children(t.dropHere),
-              drop.trigger(h.button.class("button", "small")).children(t.choose)
+    const uploading = model.uploading > 0
+    return h.section.class("page").attr("aria-labelledby", "add-title").children(
+      h.h1.id("add-title").children(t.title),
+      FileDrop(h, {
+        props: { accept: ["image/*", "application/pdf"], multiple: true, maxSize: ByteSize.mebibytes(50) },
+        onEmit: {
+          Picked: ({ files }) => AddMessage.PickedFiles({ files }),
+          Rejected: ({ reason }) => AddMessage.RejectedFiles({ reason })
+        },
+        view: (drop) =>
+          drop.root(h.form.class("composer").attr("aria-busy", `${saving || uploading}`)).on("submit", AddMessage.Submitted()).children(
+            h.label.class("visually-hidden").attr("for", "add-text").children(t.textLabel),
+            h.textarea.class("composer-text").id("add-text")
+              .attrs({ placeholder: t.textPlaceholder, rows: "5", autofocus: "", "aria-describedby": "add-text-hint" })
+              .value(model.text)
+              .on("input", ({ value }) => AddMessage.UpdatedText({ text: value }))
+              .on("keydown", HtmlKeyboard.shortcuts([{ key: "Enter", mod: true, message: AddMessage.Submitted(), whileTyping: true }])),
+            h.div.class("composer-bar").children(
+              drop.trigger(h.button.class("icon-button").attrs({ "aria-label": t.choose, title: t.choose }))
+                .children(icon(h, uploading ? "loader" : "image")),
+              FolderPicker(h, {
+                props: { value: model.folderId, label: t.folder },
+                onEmit: { Picked: ({ folderId }) => AddMessage.ChangedFolder({ folderId }) }
+              }),
+              h.label.class("visually-hidden").attr("for", "add-tags").children(t.tags),
+              h.input.class("input", "small", "grow").id("add-tags").attrs({ type: "text", placeholder: t.tags, autocomplete: "off" })
+                .value(model.tags).on("input", ({ value }) => AddMessage.UpdatedTags({ text: value })),
+              h.button.class("button", "primary", "small").attrs({ type: "submit", "aria-keyshortcuts": "Meta+Enter Control+Enter" })
+                .disabled(saving || parseText(model.text)._tag === "Empty").children(saving ? t.saving : t.save)
             )
-        }),
-        h.div.class("inline-form").children(
-          h.div.class("field").children(
-            h.label.attr("for", "add-folder").children(t.folder),
-            h.select.class("select").id("add-folder").value(model.folderId ?? "")
-              .on("change", ({ value }) => AddMessage.ChangedFolder({ folderId: value }))
-              .children(
-                h.option.attr("value", "").children(t.noFolder),
-                folderOptions(folders, { filing: true }).map(({ folder, depth }) =>
-                  h.option.key(folder.id).attr("value", folder.id).children(`${"  ".repeat(depth)}${folder.name}`)
-                )
-              )
-          ),
-          h.div.class("field").children(
-            h.label.attr("for", "add-tags").children(t.tags),
-            h.input.class("input").id("add-tags").attrs({ type: "text", placeholder: t.tagsPlaceholder, autocomplete: "off" })
-              .value(model.tags).on("input", ({ value }) => AddMessage.UpdatedTags({ text: value }))
           )
-        ),
-        h.div.class("row-actions").children(
-          h.button.class("button", "primary").attrs({ type: "submit", "aria-keyshortcuts": "Meta+Enter Control+Enter" })
-            .disabled(saving || parseText(model.text)._tag === "Empty").children(icon(h, "plus"), saving ? t.saving : t.save)
-        )
-      ),
+      }),
+      h.p.class("field-hint").id("add-text-hint").children(t.textHint),
       model.saved.length > 0 && h.section.class("stack").attr("aria-labelledby", "add-saved").children(
         h.h2.id("add-saved").children(t.saved),
         h.ul.class("item-list").children(model.saved.map((id) => SavedRow(h, { key: id, props: { id } })))
@@ -233,7 +216,7 @@ export const AddPage = Html.component({
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(ListFolders.layer, SaveLink.layer, SaveNote.layer, UploadFiles.layer, Notify.layer).pipe(
+    Layer.mergeAll(SaveLink.layer, SaveNote.layer, UploadFiles.layer, Notify.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )

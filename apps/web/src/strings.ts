@@ -52,7 +52,7 @@ export const strings = {
     newFolder: "New folder",
     folderName: "Folder name",
     loadMore: "Load more",
-    empty: { title: "Nothing saved yet", action: "Save something" },
+    empty: { title: "Nothing saved yet", hint: "Pick Add in the sidebar, or paste a link anywhere." },
     noResults: "No matches",
     emptyFolder: "Empty folder",
     smartFolder: "Smart folder",
@@ -79,8 +79,7 @@ export const strings = {
     openOriginal: "Open original",
     menu: "Menu",
     closeMenu: "Close menu",
-    commandPalette: "Commands (⌘K)",
-    dropHere: "Drop to save"
+    commandPalette: "Commands (⌘K)"
   },
   item: {
     loading: "Loading…",
@@ -270,9 +269,6 @@ export const strings = {
     backfill: "Catch up older items"
   },
   upload: {
-    button: "Upload",
-    label: "Upload images or PDFs",
-    dropHere: "Drop images or PDFs to save them",
     failed: (name: string) => `Couldn't upload ${name}.`,
     rejected: {
       "invalid-type": "Only images and PDFs can be saved.",
@@ -311,16 +307,12 @@ export const strings = {
     title: "Add",
     textLabel: "Link or note",
     textPlaceholder: "Paste a link, or write a note",
-    textHint: "One link per line saves each one. Anything else is a note.",
+    textHint: "One link per line saves each one, and anything else is a note. Drop or paste images and PDFs too.",
     save: "Save",
     saving: "Saving…",
-    files: "Images and PDFs",
-    dropHere: "Drop or paste images and PDFs",
     choose: "Choose files",
     folder: "Folder",
-    noFolder: "No folder",
     tags: "Tags",
-    tagsPlaceholder: "design, ideas",
     saved: "Just saved"
   },
   share: {

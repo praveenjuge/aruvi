@@ -1,4 +1,4 @@
-import { type Folder, type Item, type ItemDetail, readingMinutes } from "@aruvi/api/domain/Item"
+import { type Item, type ItemDetail, readingMinutes } from "@aruvi/api/domain/Item"
 import { Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
@@ -6,13 +6,14 @@ import { Html, HtmlKeyboard } from "effect/ui/html"
 import { icon } from "../components/Icons.ts"
 import { fileUrl, itemRow, itemTitle } from "../components/ItemViews.ts"
 import { segmented } from "../components/Controls.ts"
+import { FolderPicker } from "../components/Folders.ts"
 import { markdownView } from "../components/MarkdownView.ts"
 import { exactTime } from "../components/Time.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
 import { RestoreItems, TrashItems, UpdateItem } from "../services/Commands.ts"
-import { GetItem, ListFolders, RelatedItems } from "../services/Library.ts"
+import { GetItem, RelatedItems } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
 const t = strings.item
@@ -30,7 +31,7 @@ const ItemMessage = UiSchema.TaggedEnum({
   SubmittedTag: {},
   ClickedRemoveTag: { name: Schema.String },
   ClickedKeepTag: { name: Schema.String },
-  ChangedFolder: { folderId: Schema.String },
+  ChangedFolder: { folderId: Schema.NullOr(Schema.String) },
   ClickedArchive: { archived: Schema.Boolean },
   ClickedReadLater: { readLater: Schema.Boolean },
   ClickedTrash: {},
@@ -55,7 +56,6 @@ export const ItemPage = Html.component({
   message: ItemMessage,
   queries: {
     item: { query: GetItem, args: ({ props }) => ({ id: props.id }) },
-    folders: { query: ListFolders, args: () => ({}) },
     related: { query: RelatedItems, args: ({ props }) => ({ id: props.id }) }
   }
 }).make({
@@ -99,7 +99,7 @@ export const ItemPage = Html.component({
         $.run(save({ removeTags: [name] })),
       // Adding an AI tag as your own turns it into one of your tags.
       ClickedKeepTag: ({ name }) => $.run(save({ addTags: [name] })),
-      ChangedFolder: ({ folderId }) => $.run(save({ folderId: folderId === "" ? null : folderId })),
+      ChangedFolder: ({ folderId }) => $.run(save({ folderId })),
       ClickedArchive: ({ archived }) => $.run(save({ archived })),
       ClickedReadLater: ({ readLater }) => $.run(save({ readLater })),
       ClickedTrash: () => $.run(TrashItems.make({ ids: [id] }).pipe(Command.asNoop)),
@@ -108,7 +108,6 @@ export const ItemPage = Html.component({
   },
   head: ($) => [Head.title(AsyncResult.isSuccess($.queries.item) ? itemTitle($.queries.item.value) : t.loading)],
   view: (h, model) => {
-    const folders = AsyncResult.isSuccess(h.queries.folders) ? h.queries.folders.value : []
     const related = AsyncResult.isSuccess(h.queries.related) ? h.queries.related.value : []
     return h.article.class("item-page").children(
       AsyncResult.match(h.queries.item, {
@@ -118,13 +117,13 @@ export const ItemPage = Html.component({
             h.h1(Option.exists(AsyncResult.error(failure), (error) => error.notFound) ? t.notFound : strings.errors.generic),
             h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back)
           ),
-        onSuccess: ({ value }) => itemView(h, value, model, folders, related, h.props.edit)
+        onSuccess: ({ value }) => itemView(h, value, model, related, h.props.edit)
       })
     )
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetItem.layer, ListFolders.layer, RelatedItems.layer, UpdateItem.layer, TrashItems.layer, RestoreItems.layer).pipe(
+    Layer.mergeAll(GetItem.layer, RelatedItems.layer, UpdateItem.layer, TrashItems.layer, RestoreItems.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )
@@ -133,7 +132,7 @@ export const ItemPage = Html.component({
 
 type H = Html.H<ItemMessage>
 
-const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<Folder>, related: ReadonlyArray<Item>, editing: boolean) => {
+const itemView = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<Item>, editing: boolean) => {
   const minutes = item.type === "link" ? readingMinutes(item.wordCount) : null
   return h.div.class("item-layout").children(
     h.nav.class("item-nav").children(
@@ -159,7 +158,7 @@ const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<F
         minutes !== null && h.span(t.minutesRead(minutes))
       ),
       item.state === "trashed" && item.trashedAt !== null && h.p.class("meta").children(t.inTrash(exactTime(item.trashedAt))),
-      actions(h, item, folders)
+      actions(h, item)
     ),
     item.fetchStatus === "failed" && h.p.class("notice").attr("role", "status").children(`${t.fetchFailed} ${item.fetchError ?? ""}`),
     item.fetchStatus === "pending" && h.p.class("notice").attr("role", "status").children(t.fetching),
@@ -190,24 +189,17 @@ const relatedSection = (h: H, items: ReadonlyArray<Item>) =>
     h.ul.class("item-list").children(items.map((item) => h.li.key(item.id).class("item").children(itemRow(h, item))))
   )
 
-const actions = (h: H, item: ItemDetail, folders: ReadonlyArray<Folder>) =>
+const actions = (h: H, item: ItemDetail) =>
   h.div.class("item-actions").attrs({ role: "toolbar", "aria-label": t.actions }).children(
     item.url !== null && h.a.class("button", "small").attrs({ href: item.url, target: "_blank", rel: "noopener noreferrer" })
       .children(icon(h, "externalLink"), strings.library.openOriginal),
     item.file !== null && h.a.class("button", "small").attrs({ href: fileUrl(item.file.id), download: item.file.name ?? "" })
       .children(icon(h, "download"), t.download),
-    item.state !== "trashed" && h.label.class("select-wrap").children(
-      icon(h, "folder"),
-      h.span.class("visually-hidden").children(t.folder),
-      h.select.class("select", "small").value(item.folderId ?? "")
-        .on("change", ({ value }) => ItemMessage.ChangedFolder({ folderId: value }))
-        .children(
-          h.option.attr("value", "").children(t.noFolder),
-          folderOptions(folders, { filing: true }).map(({ folder, depth }) =>
-            h.option.key(folder.id).attr("value", folder.id).children(`${"  ".repeat(depth)}${folder.name}`)
-          )
-        )
-    ),
+    item.state !== "trashed" && FolderPicker(h, {
+      key: "folder",
+      props: { value: item.folderId, label: t.folder },
+      onEmit: { Picked: ({ folderId }) => ItemMessage.ChangedFolder({ folderId }) }
+    }),
     item.state === "active" && h.button.class("button", "small").attr("type", "button")
       .on("click", ItemMessage.ClickedReadLater({ readLater: item.readLaterAt === null }))
       .children(icon(h, item.readLaterAt === null ? "later" : "bookCheck"), item.readLaterAt === null ? strings.library.readLater : strings.library.markRead),
@@ -221,28 +213,6 @@ const actions = (h: H, item: ItemDetail, folders: ReadonlyArray<Folder>) =>
       : h.button.class("button", "small", "danger").attr("type", "button").on("click", ItemMessage.ClickedTrash())
         .children(icon(h, "trash"), strings.library.trashAction)
   )
-
-/** Where something saved from a folder's page goes: that folder, or no folder when it's a smart one. */
-export const filingFolder = (folderId: string | null, folders: ReadonlyArray<Folder>) =>
-  folders.some((folder) => folder.id === folderId && folder.query !== null) ? null : folderId
-
-/**
- * Folders in tree order with their depth, for indented pickers. Pickers that
- * file things pass `filing`, which leaves out smart folders: nothing goes in them.
- */
-export const folderOptions = (folders: ReadonlyArray<Folder>, options: { readonly filing?: boolean } = {}) => {
-  const shown = options.filing === true ? folders.filter((folder) => folder.query === null) : folders
-  const children = Map.groupBy(shown, (folder) => folder.parentId ?? "")
-  const out: Array<{ folder: Folder; depth: number }> = []
-  const walk = (parent: string, depth: number) => {
-    for (const folder of children.get(parent) ?? []) {
-      out.push({ folder, depth })
-      walk(folder.id, depth + 1)
-    }
-  }
-  walk("", 0)
-  return out
-}
 
 /** Your tags and AI's in one row. AI's carry a sparkle and can be kept as yours. */
 const tagsSection = (h: H, item: ItemDetail, model: Model) =>

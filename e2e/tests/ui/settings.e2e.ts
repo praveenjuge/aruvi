@@ -71,12 +71,14 @@ describe("settings", () => {
     await expect(screen.getByRole("alert")).toContainText("Invalid email or password")
   })
 
-  signedIn("the theme follows the person's choice", web, async ({ app, screen, browser }) => {
+  signedIn("the theme follows the person's choice", web, async ({ app, screen, browser, person }) => {
     await app.open("/settings")
     const appearance = screen.getByRole("radiogroup", { name: "Appearance" })
     await expect(appearance.getByRole("radio", { name: "System" })).toBeChecked()
     await appearance.getByRole("radio", { name: "Dark" }).click()
     await expect.poll(() => browser.evaluate(() => document.documentElement.dataset.theme ?? null)).toBe("dark")
+    // The page shows the theme at once; reload only once the server has it.
+    await expect.poll(async () => (await person.json("/api/v1/me/settings")).body.theme).toBe("dark")
     await browser.reload()
     await expect(appearance.getByRole("radio", { name: "Dark" })).toBeChecked()
     await expect.poll(() => browser.evaluate(() => document.documentElement.dataset.theme ?? null)).toBe("dark")

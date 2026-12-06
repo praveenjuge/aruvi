@@ -8,7 +8,8 @@ import { icon } from "../components/Icons.ts"
 import { ActivityPage } from "../pages/ActivityPage.ts"
 import { AddPage } from "../pages/AddPage.ts"
 import { AdminPage } from "../pages/AdminPage.ts"
-import { filingFolder, ItemPage } from "../pages/ItemPage.ts"
+import { filingFolder } from "../components/Folders.ts"
+import { ItemPage } from "../pages/ItemPage.ts"
 import { LibraryPage, PaletteMode } from "../pages/LibraryPage.ts"
 import { SettingsPage } from "../pages/SettingsPage.ts"
 import { SharePage } from "../pages/SharePage.ts"
@@ -130,13 +131,15 @@ const WorkspaceBody = Html.component({
       ),
       h.aside.class("sidebar").id("sidebar").children(
         h.div.class("sidebar-top").children(
-          h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), strings.appName),
-          h.button.class("palette-button").attrs({ type: "button", "aria-keyshortcuts": "Meta+K Control+K" })
-            .on("click", BodyMessage.PressedPalette()).children(icon(h, "search"), h.span(strings.palette.title))
+          h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), strings.appName)
         ),
         Sidebar(h, {
           props: { route, isAdmin: h.props.user.role === "admin" },
-          onEmit: { RequestedSignOut: () => BodyMessage.RequestedSignOut(), Navigated: () => BodyMessage.ClosedMenu() }
+          onEmit: {
+            RequestedSignOut: () => BodyMessage.RequestedSignOut(),
+            RequestedPalette: () => BodyMessage.PressedPalette(),
+            Navigated: () => BodyMessage.ClosedMenu()
+          }
         })
       ),
       model.menuOpen && h.div.class("scrim").attr("aria-hidden", "true").on("click", BodyMessage.ClosedMenu()),

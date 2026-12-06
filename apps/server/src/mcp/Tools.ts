@@ -52,7 +52,7 @@ const Search = Tool.make("search", {
     "Search the person's library by words and filters. With no query it lists the newest items. The query also accepts filter syntax: tag:design type:pdf folder:work site:example.com before:2026-06 after:2026-01 is:archived. is:later lists the person's Read later queue.",
   parameters: Schema.Struct({
     query: Schema.optional(Schema.String).annotate({ description: "Words to search for, and any filters" }),
-    folder_id: Schema.optional(Schema.String).annotate({ description: "Only items filed directly in this folder" }),
+    folder_id: Schema.optional(Schema.String).annotate({ description: "Only items filed directly in this folder, or everything a smart folder's search matches" }),
     tag: Schema.optional(Schema.String),
     type: Schema.optional(Schema.Literals(["link", "note", "image", "pdf"])),
     limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })))
@@ -166,16 +166,22 @@ const RestoreItem = Tool.make("restore_item", {
   ...common
 })
 
+const smartQuery = Schema.optional(Schema.String.check(Schema.isMaxLength(500))).annotate({
+  description: "A smart folder's search, in the same syntax as search's query"
+})
+
 const FolderNode = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   parent_id: Schema.NullOr(Schema.String),
   path: Schema.String,
+  /** Set for a smart folder: a saved search it always shows the matches of. Items can't be filed in it. */
+  query: Schema.NullOr(Schema.String),
   item_count: Schema.Finite
 })
 
 const ListFolders = Tool.make("list_folders", {
-  description: "List every folder with its id, its path such as work/design, and how many items it holds. Tools that take a folder_id also take its path.",
+  description: "List every folder with its id, its path such as work/design, and how many items it holds. A folder with a query is a smart folder: it shows what that search matches, and items can't be filed in it. Tools that take a folder_id also take its path.",
   success: Schema.Struct({ folders: Schema.Array(FolderNode) }),
   ...common
 }).annotate(Tool.Readonly, true)
@@ -191,18 +197,20 @@ const ListTags = Tool.make("list_tags", {
 }).annotate(Tool.Readonly, true)
 
 const CreateFolder = Tool.make("create_folder", {
-  description: "Create a folder, optionally inside another folder.",
-  parameters: Schema.Struct({ name: Schema.String, parent_id: Schema.optional(Schema.NullOr(Schema.String)), reason }),
+  description:
+    "Create a folder, optionally inside another folder. Give a query to make a smart folder instead: a saved search, such as tag:design is:archived, that always shows what matches. Make one only when the person asks.",
+  parameters: Schema.Struct({ name: Schema.String, parent_id: Schema.optional(Schema.NullOr(Schema.String)), query: smartQuery, reason }),
   success: Schema.Struct({ folder: FolderNode, change: Change }),
   ...common
 })
 
 const UpdateFolder = Tool.make("update_folder", {
-  description: "Rename a folder, or move it inside another folder (parent_id null moves it to the top level).",
+  description: "Rename a folder, move it inside another folder (parent_id null moves it to the top level), or change a smart folder's query.",
   parameters: Schema.Struct({
     id: Schema.String,
     name: Schema.optional(Schema.String),
     parent_id: Schema.optional(Schema.NullOr(Schema.String)),
+    query: smartQuery,
     reason
   }),
   success: Schema.Struct({ folder: FolderNode, change: Change }),
@@ -279,6 +287,7 @@ const folderNodes = (folders: ReadonlyArray<Folder>) => {
     name: folder.name,
     parent_id: folder.parentId,
     path: paths.get(folder.id)?.join("/") ?? folder.name,
+    query: folder.query,
     item_count: folder.itemCount
   }))
 }
@@ -366,26 +375,26 @@ export const AruviToolkitLive = AruviToolkit.toLayer(Effect.gen(function*() {
           ai_tags: tags.filter((t) => t.aiCount > 0).map((t) => ({ name: t.name, count: t.aiCount }))
         }
       }),
-    create_folder: ({ name, parent_id, reason }) =>
+    create_folder: ({ name, parent_id, query, reason }) =>
       Effect.gen(function*() {
         const c = yield* caller(reason)
-        const result = yield* library.createFolder(c, { name, parentId: parent_id }).pipe(asToolError)
+        const result = yield* library.createFolder(c, { name, parentId: parent_id, query }).pipe(asToolError)
         const node = folderNodes(yield* library.listFolders(c.userId)).find((f) => f.id === result.folder.id)!
         return { folder: node, change: change(result.change) }
       }),
-    update_folder: ({ id, name, parent_id, reason }) =>
+    update_folder: ({ id, name, parent_id, query, reason }) =>
       Effect.gen(function*() {
         const c = yield* caller(reason)
-        const result = yield* library.updateFolder(c, id, { name, parentId: parent_id }).pipe(asToolError)
+        const result = yield* library.updateFolder(c, id, { name, parentId: parent_id, query }).pipe(asToolError)
         const node = folderNodes(yield* library.listFolders(c.userId)).find((f) => f.id === result.folder.id)!
         return { folder: node, change: change(result.change) }
       }),
     delete_folder: ({ id, reason }) =>
       Effect.gen(function*() {
         const c = yield* caller(reason)
-        const folderId = yield* library.resolveFolder(c.userId, id)
-        if (folderId === null || folderId === undefined) return yield* new ToolError({ message: "Choose a folder to delete." })
-        return change(yield* library.deleteFolder(c, folderId))
+        const folder = yield* library.findFolder(c.userId, id)
+        if (folder === null || folder === undefined) return yield* new ToolError({ message: "Choose a folder to delete." })
+        return change(yield* library.deleteFolder(c, folder.id))
       }).pipe(asToolError),
     rename_tag: ({ from, to, reason }) =>
       Effect.flatMap(caller(reason), (c) => library.renameTag(c, from, to)).pipe(asToolError, Effect.map(change)),

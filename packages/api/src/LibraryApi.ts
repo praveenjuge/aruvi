@@ -11,6 +11,8 @@ const tagList = Schema.Array(Schema.String.check(Schema.isMaxLength(50))).check(
 const idList = Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(500))
 /** A folder by id or by path such as `work/design`; `null` is the top level. Leave it out to keep the folder as it is. */
 const folderId = { folderId: Schema.optionalKey(Schema.NullOr(Schema.String)) }
+/** A smart folder's saved search, in the same syntax as `q`. */
+const smartQuery = { query: Schema.optional(Schema.String.check(Schema.isMaxLength(500))) }
 const tagChanges = { addTags: Schema.optional(tagList), removeTags: Schema.optional(tagList) }
 
 export const SaveLinkPayload = Schema.Struct({
@@ -94,7 +96,7 @@ export class ItemsApi extends HttpApiGroup.make("items")
       },
       success: ItemPage,
       error: NotFound
-    }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it."),
+    }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it. For a smart folder it shows everything its search matches, narrowed by `q`."),
     HttpApiEndpoint.post("saveLink", "/links", { payload: SaveLinkPayload, success: SavedLink, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Save a URL. A URL already in the library merges into that item and moves it to the top."),
     HttpApiEndpoint.get("findLink", "/links", { query: { url: Schema.String }, success: FoundLink, error: BadRequest })
@@ -149,20 +151,24 @@ export class FoldersApi extends HttpApiGroup.make("folders")
   .add(
     HttpApiEndpoint.get("list", "/", { success: Schema.Array(Folder) }),
     HttpApiEndpoint.post("create", "/", {
-      payload: Schema.Struct({ name: Schema.String, parentId: Schema.optionalKey(Schema.NullOr(Schema.String)), ...reason }),
+      payload: Schema.Struct({ name: Schema.String, parentId: Schema.optionalKey(Schema.NullOr(Schema.String)), ...smartQuery, ...reason }),
       success: SavedFolder,
       error: [BadRequest, NotFound, Conflict]
-    }).annotate(OpenApi.Description, "Make a folder. A `name` such as `work/design` makes the missing parents too."),
+    }).annotate(
+      OpenApi.Description,
+      "Make a folder. A `name` such as `work/design` makes the missing parents too. With a `query` such as `tag:design is:archived` it's a smart folder: it always shows what that search matches, and nothing can be filed in it."
+    ),
     HttpApiEndpoint.patch("update", "/:id", {
       params: { id: Schema.String },
       payload: Schema.Struct({
         name: Schema.optional(Schema.String),
         parentId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+        ...smartQuery,
         ...reason
       }),
       success: SavedFolder,
       error: [BadRequest, NotFound, Conflict]
-    }).annotate(OpenApi.Description, "Rename a folder, or move it with `parentId` (`null` for the top level)."),
+    }).annotate(OpenApi.Description, "Rename a folder, move it with `parentId` (`null` for the top level), or change a smart folder's `query`."),
     HttpApiEndpoint.delete("delete", "/:id", { params: { id: Schema.String }, success: ChangeResult, error: NotFound })
       .annotate(OpenApi.Description, "Delete a folder. Its items and subfolders move up one level.")
   )

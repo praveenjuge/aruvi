@@ -94,12 +94,19 @@ export class Importer extends Context.Service<Importer, {
             }
 
             // Folders match existing ones by path, ignoring case; missing ones are made as they're needed.
-            const folderIds = new Map([...folderPaths(folders)].map(([id, names]) => [pathKey(names), id]))
+            const paths = [...folderPaths(folders)]
+            const smartIds = new Set(folders.filter((folder) => folder.query !== null).map((folder) => folder.id))
+            // Links can't go in smart folders, so a folder with a smart folder's path gets its own name.
+            const smartPaths = new Set(paths.filter(([id]) => smartIds.has(id)).map(([, names]) => pathKey(names)))
+            const folderIds = new Map(paths.filter(([id]) => !smartIds.has(id)).map(([id, names]) => [pathKey(names), id]))
             const folderFor = Effect.fnUntraced(function*(rec: Recorder, names: ReadonlyArray<string>) {
               let parentId: string | null = null
               const path: Array<string> = []
               for (const raw of names) {
-                const name = folderName(raw)
+                const plain = folderName(raw)
+                // A smart folder's path goes to a regular folder beside it, made once and reused after.
+                let name = plain
+                for (let n = 1; smartPaths.has(pathKey([...path, name])); n++) name = `${plain} (imported${n === 1 ? "" : ` ${n}`})`
                 path.push(name)
                 const known = folderIds.get(pathKey(path))
                 if (known !== undefined) {

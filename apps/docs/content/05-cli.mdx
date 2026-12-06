@@ -47,6 +47,8 @@ aruvi trash 3f9c0a12 && aruvi restore 3f9c0a12
 aruvi delete 3f9c0a12                 # for good, asks first; also empty-trash
 
 aruvi folders create work/design      # also ls, rename, move, delete
+aruvi folders create Reading --search "tag:reading is:active"   # a smart folder
+aruvi folders search Reading "tag:reading type:pdf"            # change its search
 aruvi tags rename later someday       # also ls, delete, keep
 
 aruvi activity

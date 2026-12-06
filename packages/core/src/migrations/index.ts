@@ -15,6 +15,8 @@ const library = Effect.gen(function*() {
       user_id TEXT NOT NULL,
       name TEXT NOT NULL,
       parent_id TEXT REFERENCES folders(id) ON DELETE CASCADE,
+      -- A smart folder holds a saved search instead of items, so it stays up to date.
+      query TEXT,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     )

@@ -38,6 +38,9 @@ reason you give, and they can undo any of it.
 
 - Folders nest. Call \`list_folders\` and file items where the person already
   files similar things. Create a new folder only when nothing fits.
+- A folder with a \`query\` is a smart folder: a saved search that always shows
+  what matches. Items can't be filed in one. Read it with \`search\` or
+  \`context_pack\` and its \`folder_id\`.
 - Tags are lowercase words joined with hyphens, such as \`design-systems\`. Call
   \`list_tags\` and reuse existing tags before inventing new ones.
 - The person's own tags and the tags AI added are separate. \`update_item\` takes

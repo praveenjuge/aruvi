@@ -123,7 +123,8 @@ export class EmptyTrash extends Command.Service<EmptyTrash>()("aruvi/EmptyTrash"
 }
 
 export class CreateFolder extends Command.Service<CreateFolder>()("aruvi/CreateFolder", {
-  args: { name: Schema.String, parentId: Schema.NullOr(Schema.String) },
+  /** With a `query`, it's a smart folder. */
+  args: { name: Schema.String, parentId: Schema.NullOr(Schema.String), query: Schema.optionalKey(Schema.String) },
   success: Schema.NullOr(Schema.String)
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
@@ -137,14 +138,19 @@ export class CreateFolder extends Command.Service<CreateFolder>()("aruvi/CreateF
 }
 
 export class UpdateFolder extends Command.Service<UpdateFolder>()("aruvi/UpdateFolder", {
-  args: { id: Schema.String, name: Schema.optional(Schema.String), parentId: Schema.optionalKey(Schema.NullOr(Schema.String)) },
+  args: {
+    id: Schema.String,
+    name: Schema.optional(Schema.String),
+    parentId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    query: Schema.optionalKey(Schema.String)
+  },
   success: Schema.Boolean
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
     const changes = yield* ChangeLog
     return ({ id, ...payload }) =>
-      changes.run(api.folders.update({ params: { id }, payload }), { keys: [Keys.folders], change: (r) => r.change }).pipe(
+      changes.run(api.folders.update({ params: { id }, payload }), { keys: [Keys.folders, Keys.items], change: (r) => r.change }).pipe(
         Effect.map((r) => r !== undefined)
       )
   }))

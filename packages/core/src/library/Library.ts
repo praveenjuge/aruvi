@@ -78,14 +78,21 @@ export class Library extends Context.Service<Library, {
   readonly emptyTrash: (caller: Caller) => Effect.Effect<ChangeResult>
   readonly purgeExpiredTrash: Effect.Effect<number>
   readonly listFolders: (userId: string) => Effect.Effect<ReadonlyArray<Folder>>
+  /** Any folder, smart ones too, by id or path. An empty path or `/` is the top level, `null`; `undefined` stays as it is. */
+  readonly findFolder: (userId: string, ref: string | null | undefined) => Effect.Effect<Folder | null | undefined, NotFound>
   /**
-   * Turns a folder id or a path such as `work/design` into the folder's id.
+   * Turns a folder id or a path such as `work/design` into the id of a folder
+   * to put things in. Smart folders fill themselves, so they're refused.
    * An empty path or `/` is the top level, `null`; `undefined` stays as it is.
    */
-  readonly resolveFolder: (userId: string, ref: string | null | undefined) => Effect.Effect<string | null | undefined, NotFound>
-  /** Makes a folder. A name such as `work/design` makes the missing parents too. */
-  readonly createFolder: (caller: Caller, input: { name: string; parentId?: string | null | undefined }) => Effect.Effect<{ folder: Folder; change: ChangeResult }, BadRequest | NotFound | Conflict>
-  readonly updateFolder: (caller: Caller, id: string, input: { name?: string | undefined; parentId?: string | null | undefined }) => Effect.Effect<{ folder: Folder; change: ChangeResult }, BadRequest | NotFound | Conflict>
+  readonly resolveFolder: (userId: string, ref: string | null | undefined) => Effect.Effect<string | null | undefined, BadRequest | NotFound>
+  /**
+   * Makes a folder. A name such as `work/design` makes the missing parents too.
+   * With a `query` it's a smart folder, which shows every item that search matches.
+   */
+  readonly createFolder: (caller: Caller, input: { name: string; parentId?: string | null | undefined; query?: string | undefined }) => Effect.Effect<{ folder: Folder; change: ChangeResult }, BadRequest | NotFound | Conflict>
+  /** Renames or moves a folder, or changes a smart folder's search. */
+  readonly updateFolder: (caller: Caller, id: string, input: { name?: string | undefined; parentId?: string | null | undefined; query?: string | undefined }) => Effect.Effect<{ folder: Folder; change: ChangeResult }, BadRequest | NotFound | Conflict>
   readonly deleteFolder: (caller: Caller, id: string) => Effect.Effect<ChangeResult, NotFound>
   readonly listTags: (userId: string) => Effect.Effect<ReadonlyArray<TagSummary>>
   readonly promoteTag: (caller: Caller, name: string) => Effect.Effect<ChangeResult, NotFound>
@@ -143,7 +150,7 @@ export class Library extends Context.Service<Library, {
 
     const runner = makeChangeRunner(sql, events)
     const { change } = runner
-    const { listFolders, resolveFolder, folderName, createFolder, updateFolder, deleteFolder } = makeFolders(sql, change)
+    const { listFolders, folderRows, findFolder, resolveFolder, folderName, createFolder, updateFolder, deleteFolder } = makeFolders(sql, change)
     const tags = makeTags(sql, runner)
 
     /**
@@ -274,7 +281,7 @@ export class Library extends Context.Service<Library, {
     const getItem = Effect.fn("Library.getItem")(function*(userId: string, id: string) {
       const item = yield* loadOne(userId, id)
       const [content] = yield* orDie(sql<{ markdown: string | null }>`SELECT markdown FROM item_content WHERE item_id = ${item.id}`)
-      const folderPath = item.folderId === null ? undefined : folderPaths(yield* listFolders(userId)).get(item.folderId)
+      const folderPath = item.folderId === null ? undefined : folderPaths(yield* folderRows(userId)).get(item.folderId)
       return { ...item, folderPath: folderPath?.join("/") ?? null, content: content?.markdown ?? null } satisfies ItemDetail
     })
 
@@ -462,12 +469,19 @@ export class Library extends Context.Service<Library, {
       return result
     })
 
+    /** A smart folder runs its own search, and any words or filters given narrow it. */
     const search = Effect.fn("Library.search")(function*(userId: string, input: SearchInput) {
-      const folderId = yield* resolveFolder(userId, input.folderId)
-      const filters = parseSearch(input.query).folders
-      const folderRoots = filters.length === 0 ? undefined : folderFilterRoots(yield* listFolders(userId), filters)
-      const semantic = yield* embedQuery(userId, input.query)
-      return yield* searchItems(userId, { ...input, folderId, folderRoots }, semantic).pipe(Effect.orDie)
+      const folder = yield* findFolder(userId, input.folderId)
+      const smart = folder?.query ?? undefined
+      const both = smart === undefined ? input.query : `${smart} ${input.query}`.trim()
+      const folderId = smart === undefined ? folder === undefined ? undefined : folder?.id ?? null : undefined
+      // Each `folder:` filter, the smart folder's or the query's, has to hold. Each is read on its own,
+      // so a stray quote in one can't swallow the other's filters.
+      const folderFilters = [...(smart === undefined ? [] : parseSearch(smart).folders), ...parseSearch(input.query).folders]
+      const folderRoots = folderFilters.length === 0 ? undefined : folderFilterRoots(yield* folderRows(userId), folderFilters)
+      // Matches by meaning can't promise a smart folder's words, so its words keep the search to keywords.
+      const semantic = smart !== undefined && parseSearch(smart).words.length > 0 ? undefined : yield* embedQuery(userId, both)
+      return yield* searchItems(userId, { ...input, scope: smart, folderId, folderRoots }, semantic).pipe(Effect.orDie)
     })
 
     const related = Effect.fn("Library.related")(function*(userId: string, id: string, limit = 5) {
@@ -499,6 +513,7 @@ export class Library extends Context.Service<Library, {
       emptyTrash: p(emptyTrash),
       purgeExpiredTrash: Effect.provideService(purgeExpiredTrash, SqlClient.SqlClient, sql),
       listFolders: p(listFolders),
+      findFolder: p(findFolder),
       resolveFolder: p(resolveFolder),
       createFolder: p(createFolder),
       updateFolder: p(updateFolder),

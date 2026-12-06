@@ -78,6 +78,8 @@ export const Folder = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   parentId: Schema.NullOr(Schema.String),
+  /** A smart folder's saved search, such as `tag:design is:archived`. It shows every item that matches, and nothing can be filed in it. */
+  query: Schema.NullOr(Schema.String),
   itemCount: Schema.Finite,
   createdAt: Schema.Finite
 })

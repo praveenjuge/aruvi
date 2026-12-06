@@ -209,7 +209,7 @@ export const AddPage = Html.component({
               .on("change", ({ value }) => AddMessage.ChangedFolder({ folderId: value }))
               .children(
                 h.option.attr("value", "").children(t.noFolder),
-                folderOptions(folders).map(({ folder, depth }) =>
+                folderOptions(folders, { filing: true }).map(({ folder, depth }) =>
                   h.option.key(folder.id).attr("value", folder.id).children(`${"  ".repeat(depth)}${folder.name}`)
                 )
               )

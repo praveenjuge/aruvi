@@ -1,5 +1,6 @@
 import { looksLikeUrl } from "@aruvi/api/urls"
 import { Layer, Schema, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { Toaster, ToasterRelay, ToastProvider } from "effect/ui/kit"
@@ -7,7 +8,7 @@ import { icon } from "../components/Icons.ts"
 import { ActivityPage } from "../pages/ActivityPage.ts"
 import { AddPage } from "../pages/AddPage.ts"
 import { AdminPage } from "../pages/AdminPage.ts"
-import { ItemPage } from "../pages/ItemPage.ts"
+import { filingFolder, ItemPage } from "../pages/ItemPage.ts"
 import { LibraryPage, PaletteMode } from "../pages/LibraryPage.ts"
 import { SettingsPage } from "../pages/SettingsPage.ts"
 import { SharePage } from "../pages/SharePage.ts"
@@ -15,6 +16,7 @@ import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog, undoToastPrefix } from "../services/ChangeLog.ts"
 import { SaveLink, UndoChange, UndoLast, UploadFiles } from "../services/Commands.ts"
+import { ListFolders } from "../services/Library.ts"
 import { LiveUpdates } from "../services/LiveUpdates.ts"
 import { strings } from "../strings.ts"
 import { CommandPalette } from "./CommandPalette.ts"
@@ -82,18 +84,22 @@ const WorkspaceBody = Html.component({
     selection: Schema.Struct({ route: Schema.String, ids: Schema.Array(Schema.String) })
   }),
   message: BodyMessage,
-  events: WorkspaceEvents
+  events: WorkspaceEvents,
+  queries: { folders: { query: ListFolders, args: () => ({}) } }
 }).make({
   init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, selection: { route: "", ids: [] } }),
-  update: ($, message) =>
-    BodyMessage.match(message, {
+  update: ($, message) => {
+    // Pasting on a smart folder's page saves to no folder, since nothing can be filed in one.
+    const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
+    const folderId = filingFolder($.props.route._tag === "Folder" ? $.props.route.params.id : null, folders)
+    return BodyMessage.match(message, {
       PressedPalette: () => $.evolve({ palette: { open: !$.model.palette.open, mode: "all" } }),
       PressedUndo: () => $.run(UndoLast.make()),
       // The add page saves what's pasted on it itself, with its own folder and tags.
       Pasted: ({ text }) =>
-        $.props.route._tag === "Add" ? $.model : $.run(SaveLink.make({ url: text.trim(), folderId: $.props.route._tag === "Folder" ? $.props.route.params.id : null }).pipe(Command.asNoop)),
+        $.props.route._tag === "Add" ? $.model : $.run(SaveLink.make({ url: text.trim(), folderId }).pipe(Command.asNoop)),
       PastedFiles: ({ files }) =>
-        $.props.route._tag === "Add" ? $.model : $.run(UploadFiles.make({ files, folderId: $.props.route._tag === "Folder" ? $.props.route.params.id : null }).pipe(Command.asNoop)),
+        $.props.route._tag === "Add" ? $.model : $.run(UploadFiles.make({ files, folderId }).pipe(Command.asNoop)),
       ClosedPalette: () => $.evolve({ palette: { open: false, mode: "all" } }),
       ChangedPaletteMode: ({ mode }) => $.evolve({ palette: { open: true, mode } }),
       SelectionChanged: ({ ids }) => $.evolve({ selection: { route: routeKey($.props.route), ids } }),
@@ -101,7 +107,8 @@ const WorkspaceBody = Html.component({
       ClickedMenu: () => $.evolve({ menuOpen: (open) => !open }),
       ClosedMenu: () => $.evolve({ menuOpen: false }),
       RequestedSignOut: () => $.emit(WorkspaceEvents.RequestedSignOut())
-    }),
+    })
+  },
   subscriptions: ({ model }) => [
     HtmlSubscription.shortcuts(shortcutsFor(model.menuOpen)),
     pastedLinks
@@ -145,7 +152,7 @@ const WorkspaceBody = Html.component({
     )
   }
 }).pipe(
-  Component.provide(Layer.mergeAll(UndoLast.layer, SaveLink.layer, UploadFiles.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))
+  Component.provide(Layer.mergeAll(UndoLast.layer, SaveLink.layer, UploadFiles.layer, ListFolders.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))
 )
 
 const page = (h: Html.H<BodyMessage>, route: AppRoute, user: typeof UserSchema.Type) => {

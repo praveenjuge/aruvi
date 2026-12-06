@@ -52,7 +52,8 @@ export const folderTree = (folders: ReadonlyArray<Folder>) => {
   const lines: Array<string> = []
   const walk = (parent: string | null, depth: number) => {
     for (const folder of (children.get(parent) ?? []).toSorted((a, b) => a.name.localeCompare(b.name))) {
-      lines.push(`${"  ".repeat(depth)}${folder.name}  ${folder.itemCount}`)
+      const smart = folder.query === null ? "" : `  (smart: ${folder.query})`
+      lines.push(`${"  ".repeat(depth)}${folder.name}  ${folder.itemCount}${smart}`)
       walk(folder.id, depth + 1)
     }
   }

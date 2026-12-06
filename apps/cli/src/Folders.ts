@@ -1,6 +1,6 @@
 import { findFolderByPath, splitFolderPath } from "@aruvi/api/domain/Item"
 import { Effect, Option } from "effect"
-import { Argument, Command } from "effect/cli"
+import { Argument, Command, Flag } from "effect/cli"
 import { folderTree } from "./Format.ts"
 import { fail, print, reason } from "./Root.ts"
 import { Aruvi } from "./Session.ts"
@@ -27,13 +27,36 @@ const ls = Command.make(
 
 const create = Command.make(
   "create",
-  { path: Argument.String("path").pipe(Argument.withDescription("The new folder, such as work/design. Missing parents are made too.")), reason },
-  Effect.fn("aruvi.folders.create")(function*({ path, reason }) {
+  {
+    path: Argument.String("path").pipe(Argument.withDescription("The new folder, such as work/design. Missing parents are made too.")),
+    search: Flag.String("search").pipe(
+      Flag.withDescription("Make a smart folder that always shows what this search matches, such as \"tag:design is:archived\""),
+      Flag.optional
+    ),
+    reason
+  },
+  Effect.fn("aruvi.folders.create")(function*({ path, search, reason }) {
     const saved = yield* (yield* Aruvi).call((client) =>
-      client.folders.create({ payload: { name: path, reason: Option.getOrUndefined(reason) } }))
+      client.folders.create({ payload: { name: path, query: Option.getOrUndefined(search), reason: Option.getOrUndefined(reason) } }))
     yield* print(saved, (s) => s.change.summary)
   })
-).pipe(Command.withDescription("Make a folder"))
+).pipe(Command.withDescription("Make a folder, or a smart folder with --search"))
+
+const search = Command.make(
+  "search",
+  {
+    folder: folderArg,
+    query: Argument.String("search").pipe(Argument.withDescription("The new search, such as \"tag:design is:archived\"")),
+    reason
+  },
+  Effect.fn("aruvi.folders.search")(function*({ folder, query, reason }) {
+    const id = yield* resolveFolder(folder)
+    if (id === null) return yield* fail("The top level has no search.")
+    const saved = yield* (yield* Aruvi).call((client) =>
+      client.folders.update({ params: { id }, payload: { query, reason: Option.getOrUndefined(reason) } }))
+    yield* print(saved, (s) => s.change.summary)
+  })
+).pipe(Command.withDescription("Change what a smart folder searches for"))
 
 const rename = Command.make(
   "rename",
@@ -72,5 +95,5 @@ const remove = Command.make(
 
 export const folders = Command.make("folders").pipe(
   Command.withDescription("List and organize folders"),
-  Command.withSubcommands([ls, create, rename, move, remove])
+  Command.withSubcommands([ls, create, search, rename, move, remove])
 )

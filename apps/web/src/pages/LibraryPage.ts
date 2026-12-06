@@ -1,4 +1,4 @@
-import type { Item } from "@aruvi/api/domain/Item"
+import type { Folder, Item } from "@aruvi/api/domain/Item"
 import { parseSearch, removeFilter, setFilter } from "@aruvi/api/domain/SearchQuery"
 import { ByteSize, Effect, Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -12,6 +12,7 @@ import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
 import {
+  CreateFolder,
   DeleteForever,
   EmptyTrash,
   RestoreItems,
@@ -60,6 +61,8 @@ const LibraryMessage = UiSchema.TaggedEnum({
   ClickedBulk: { action: BulkAction },
   ClickedClearSelection: {},
   ClickedEmptyTrash: {},
+  ClickedSaveSmartFolder: {},
+  CreatedSmartFolder: { id: Schema.NullOr(Schema.String) },
   PickedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
   RejectedFiles: { reason: Schema.String }
 })
@@ -230,6 +233,24 @@ export const LibraryPage = Html.component({
       },
       ClickedClearSelection: () => select([]),
       ClickedEmptyTrash: () => $.run(EmptyTrash.make().pipe(Command.asNoop)),
+      // The search becomes the smart folder's name too; it can be renamed from the sidebar.
+      ClickedSaveSmartFolder: () => {
+        const query = queryOf($.props.route).trim()
+        if (query === "") return $.model
+        // A name no top-level folder has yet, so saving never runs into one.
+        const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
+        const taken = new Set(folders.filter((f) => f.parentId === null).map((f) => f.name.toLowerCase()))
+        const base = query.replaceAll("/", " ").slice(0, 90)
+        let name = base
+        for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`
+        return $.run(
+          CreateFolder.make({ name, parentId: null, query }).pipe(
+            Command.map((id) => LibraryMessage.CreatedSmartFolder({ id }))
+          )
+        )
+      },
+      CreatedSmartFolder: ({ id }) =>
+        id === null ? $.model : $.run(AppNavigation.Folder.push({ params: { id }, search: {} }).pipe(Command.asNoop)),
       PickedFiles: ({ files }) =>
         $.run(UploadFiles.make({ files, folderId: scopeOf($.props.route).folder }).pipe(Command.asNoop)),
       RejectedFiles: ({ reason }) => $.run(Notify.make({ message: strings.upload.rejected[reason] ?? strings.errors.generic }))
@@ -258,7 +279,8 @@ export const LibraryPage = Html.component({
     const settings = AsyncResult.isSuccess(h.queries.settings) ? h.queries.settings.value : undefined
     const mode = settings?.views[scopeOf(route).viewKey] ?? "grid"
     const q = queryOf(route)
-    const canUpload = route._tag === "Library" || route._tag === "Folder"
+    const smart = smartFolderOf(route, folders)
+    const canUpload = route._tag === "Library" || (route._tag === "Folder" && smart === undefined)
     return FileDrop(h, {
       props: { accept: ["image/*", "application/pdf"], multiple: true, maxSize: ByteSize.mebibytes(50), disabled: !canUpload },
       onEmit: {
@@ -268,15 +290,16 @@ export const LibraryPage = Html.component({
       view: (drop) => drop.root(h.section.class("library").attr("aria-labelledby", "library-title")).children(
       h.div.class("drop-hint").attr("aria-hidden", "true").children(icon(h, "upload"), t.dropHere),
       toolbar(h, route, folders, q, mode, canUpload ? drop.trigger(h.button.class("button", "small")).children(icon(h, "upload"), strings.upload.button) : null),
+      smart !== undefined && h.p.class("muted", "smart-query").children(icon(h, "folderSearch"), t.smartQuery(smart)),
       typeFilters(h, q),
-      filterChips(h, q),
+      filterChips(h, q, route._tag === "Library"),
       model.selected.length > 0 && bulkBar(h, route, model.selected.length),
       AsyncResult.match(h.queries.items, {
         onInitial: () => h.p.class("muted", "pad").attr("aria-busy", "true").children(strings.loading),
         onFailure: () => h.p.class("notice", "error").attr("role", "alert").children(strings.errors.generic),
         onSuccess: ({ value, waiting }) =>
           value.items.length === 0
-            ? emptyState(h, route, q)
+            ? emptyState(h, route, q, smart !== undefined)
             : results(h, value.items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}`)
       })
     )
@@ -287,6 +310,7 @@ export const LibraryPage = Html.component({
     Layer.mergeAll(
       SearchItems.layer,
       ListFolders.layer,
+      CreateFolder.layer,
       GetSettings.layer,
       UpdateItems.layer,
       TrashItems.layer,
@@ -303,6 +327,10 @@ export const LibraryPage = Html.component({
 )
 
 type H = Html.H<LibraryMessage>
+
+/** The search a smart folder shows, when the route is one. */
+const smartFolderOf = (route: LibraryRoute, folders: ReadonlyArray<Folder>) =>
+  route._tag === "Folder" ? folders.find((f) => f.id === route.params.id)?.query ?? undefined : undefined
 
 const titleOf = (route: LibraryRoute, folders: ReadonlyArray<{ id: string; name: string }>) =>
   route._tag === "Folder"
@@ -367,7 +395,10 @@ const typeFilters = (h: H, q: string) => {
   })
 }
 
-const filterChips = (h: H, q: string) => {
+const filterChips = (h: H, q: string, canSave: boolean) => {
+  const save = canSave && q.trim() !== "" &&
+    h.button.class("button", "quiet", "small", "save-search").attr("type", "button").on("click", LibraryMessage.ClickedSaveSmartFolder())
+      .children(icon(h, "folderSearch"), t.saveSmartFolder)
   const filters = parseSearch(q)
   const chips: Array<[string, string]> = [
     ...filters.tags.map((v): [string, string] => ["tag", v]),
@@ -379,7 +410,7 @@ const filterChips = (h: H, q: string) => {
   if (before !== undefined) chips.push(["before", before])
   if (after !== undefined) chips.push(["after", after])
   if (filters.state !== undefined) chips.push(["is", filters.state])
-  if (chips.length === 0) return null
+  if (chips.length === 0) return save || null
   return h.ul.class("tag-list").attr("aria-label", "Filters").children(
     chips.map(([key, value]) =>
       h.li.key(`${key}:${value}`).class("tag").children(
@@ -387,7 +418,8 @@ const filterChips = (h: H, q: string) => {
         h.button.class("tag-remove").attrs({ type: "button", "aria-label": `Remove ${key} ${value}` })
           .on("click", LibraryMessage.ClickedRemoveFilter({ key, value })).children(icon(h, "x"))
       )
-    )
+    ),
+    save && h.li.key("save").children(save)
   )
 }
 
@@ -411,8 +443,9 @@ const bulkBar = (h: H, route: LibraryRoute, count: number) => {
   )
 }
 
-const emptyState = (h: H, route: LibraryRoute, q: string) => {
+const emptyState = (h: H, route: LibraryRoute, q: string, smart: boolean) => {
   if (q !== "") return h.p.class("empty").children(t.noResults)
+  if (smart) return h.p.class("empty").children(t.emptySmartFolder)
   switch (route._tag) {
     case "Folder":
       return h.p.class("empty").children(t.emptyFolder)

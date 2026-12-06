@@ -57,6 +57,10 @@ export const strings = {
     empty: { title: "Nothing saved yet", action: "Save something" },
     noResults: "No matches",
     emptyFolder: "Empty folder",
+    smartFolder: "Smart folder",
+    saveSmartFolder: "Save as smart folder",
+    smartQuery: (query: string) => `Everything matching ${query}`,
+    emptySmartFolder: "Nothing matches yet",
     emptyArchive: "Nothing archived",
     emptyLater: "Nothing to read. Add items with Read later.",
     emptyTrash: "Trash is empty",
@@ -118,6 +122,8 @@ export const strings = {
     renameFolder: "Rename folder",
     newSubfolder: "New folder inside",
     deleteFolder: "Delete folder",
+    editSearch: "Edit search",
+    smartSearch: "Smart folder search",
     folderActions: (name: string) => `Actions for ${name}`
   },
   palette: {

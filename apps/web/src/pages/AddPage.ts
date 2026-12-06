@@ -90,6 +90,8 @@ export const AddPage = Html.component({
     pending: Schema.Finite,
     /** Whether one of them failed, so the text stays for another try. */
     failed: Schema.Boolean,
+    /** The text those saves came from. Edits made since then are kept. */
+    submitted: Schema.String,
     /** Batches of files still uploading. */
     uploading: Schema.Finite,
     /** Items saved here, newest first. */
@@ -98,7 +100,7 @@ export const AddPage = Html.component({
   message: AddMessage,
   queries: { folders: { query: ListFolders, args: () => ({}) } }
 }).make({
-  init: () => ({ text: "", folderId: null, tags: "", pending: 0, failed: false, uploading: 0, saved: [] }),
+  init: () => ({ text: "", folderId: null, tags: "", pending: 0, failed: false, submitted: "", uploading: 0, saved: [] }),
   update: {
     UpdatedText: ($, { text }) => $.evolve({ text }),
     ChangedFolder: ($, { folderId }) => $.evolve({ folderId: folderId === "" ? null : folderId }),
@@ -113,11 +115,11 @@ export const AddPage = Html.component({
         case "Empty":
           return $.model
         case "Note":
-          return $.evolve({ pending: 1, failed: false }).run(
+          return $.evolve({ pending: 1, failed: false, submitted: $.model.text }).run(
             SaveNote.make({ title: "", note: content.note, folderId, tags }).pipe(Command.map(saved))
           )
         case "Links":
-          return $.evolve({ pending: content.urls.length, failed: false }).run(
+          return $.evolve({ pending: content.urls.length, failed: false, submitted: $.model.text }).run(
             ...content.urls.map((url) => SaveLink.make({ url, folderId, tags }).pipe(Command.map(saved)))
           )
       }
@@ -128,7 +130,7 @@ export const AddPage = Html.component({
       return $.evolve({
         pending,
         failed,
-        text: (text) => pending === 0 && !failed ? "" : text,
+        text: (text) => pending === 0 && !failed && text === $.model.submitted ? "" : text,
         saved: (saved) => id === null ? saved : [id, ...saved.filter((x) => x !== id)]
       })
     },

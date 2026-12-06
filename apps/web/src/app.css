@@ -307,6 +307,8 @@
     &:focus-visible, &[data-focused="true"]:focus-within { box-shadow: 0 0 0 2px var(--accent); }
     &.selected { background: var(--bg-selected); }
   }
+  /* A selected card gets a green ring; a selected row keeps its soft tint. */
+  .item-grid .item.selected { background: none; outline: 2px solid var(--accent); outline-offset: 1px; }
   .select-box {
     position: absolute;
     top: var(--space-2);
@@ -673,9 +675,11 @@
   .palette-trigger-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Toasts */
+  /* Bottom center, inverted for contrast. */
   .toasts {
     position: fixed;
-    inset: auto var(--space-4) var(--space-4) auto;
+    inset: auto auto var(--space-5) 50%;
+    translate: -50% 0;
     margin: 0;
     padding: 0;
     border: 0;
@@ -692,16 +696,19 @@
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
+    border-radius: var(--radius-lg);
+    background: var(--inverse-bg);
+    color: var(--inverse-text);
     transition: opacity 140ms var(--ease), translate 140ms var(--ease);
     &[data-starting-style], &[data-ending-style] { opacity: 0; translate: 0 0.5rem; }
-    &[data-type="error"] { border-color: var(--danger); }
+    &[data-type="error"] { background: var(--danger); color: var(--accent-text); }
+    & .button { border-color: transparent; background: transparent; color: inherit; & .icon { color: inherit; } }
+    & .button:hover:not(:disabled), & .icon-button:hover { background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; }
+    & .icon-button { color: inherit; opacity: 0.7; &:hover { opacity: 1; } }
   }
   .toast > * { min-width: 0; }
   .toast-title { flex: 1; font-size: var(--text-sm); overflow-wrap: anywhere; }
-  .toast-description { font-size: var(--text-xs); color: var(--text-muted); }
+  .toast-description { font-size: var(--text-xs); opacity: 0.75; }
   .toast-actions { display: flex; align-items: center; gap: var(--space-1); }
 
   /* Pages */
@@ -809,9 +816,10 @@
   }
   .theme-label { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 500; --icon-size: var(--icon-sm); }
   .theme-preview {
-    --tp-bg: #fbfbfa;
-    --tp-side: #f0f0ee;
-    --tp-line: #dcdcd8;
+    /* Fixed colours on purpose: each preview shows a theme, whatever theme is on. */
+    --tp-bg: #ffffff;
+    --tp-side: #fafafa;
+    --tp-line: #e0e0e0;
     display: flex;
     aspect-ratio: 16 / 10;
     overflow: hidden;
@@ -820,8 +828,8 @@
     background: var(--tp-bg);
     transition: border-color var(--duration) var(--ease);
   }
-  .theme-preview-dark { --tp-bg: #1d1d1c; --tp-side: #111110; --tp-line: #3a3a37; }
-  .theme-preview-system { background: linear-gradient(135deg, #fbfbfa 50%, #1d1d1c 50%); --tp-side: transparent; --tp-line: #8a8a86; }
+  .theme-preview-dark { --tp-bg: #111111; --tp-side: #0a0a0a; --tp-line: #383838; }
+  .theme-preview-system { background: linear-gradient(135deg, #ffffff 50%, #111111 50%); --tp-side: transparent; --tp-line: #8a8a8a; }
   .theme-preview { position: relative; }
   .theme-check {
     position: absolute;

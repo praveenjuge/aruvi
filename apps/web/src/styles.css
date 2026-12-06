@@ -1,5 +1,23 @@
 @layer reset, tokens, base, components, utilities;
 
+/* Geist, bundled so every device sees the same type: Latin and Latin Extended only, to keep the CSS small. */
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* A modern reset: predictable boxes, inherited fonts, no surprise margins. */
 @layer reset {
   *, *::before, *::after { box-sizing: border-box; }
@@ -39,7 +57,7 @@
     &[data-theme="light"] { color-scheme: light; }
     &[data-theme="dark"] { color-scheme: dark; }
 
-    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-sans: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
     /* 13px is the app's size, like a desktop app; reading views set their own. */
@@ -62,7 +80,7 @@
 
     --radius-sm: 6px;
     --radius: 8px;
-    --radius-lg: 12px;
+    --radius-lg: 10px;
     --ease: cubic-bezier(0.2, 0, 0, 1);
     --sidebar-width: 14rem;
     --bar-height: 2.75rem;
@@ -73,20 +91,27 @@
     --icon-md: 0.875rem;
     --icon-sm: 0.75rem;
 
-    --bg: light-dark(#fbfbfa, #151514);
-    --bg-raised: light-dark(#ffffff, #1d1d1c);
-    --bg-sunken: light-dark(#f2f2f0, #111110);
-    --bg-hover: light-dark(#ececea, #262624);
-    --bg-selected: light-dark(#e3eef6, #16324a);
-    --border: light-dark(#e3e3e0, #2d2d2b);
-    --border-strong: light-dark(#c9c9c5, #42423f);
-    --text: light-dark(#1d1d1b, #ececea);
-    --text-muted: light-dark(#5f5f5a, #a8a8a3);
-    --accent: light-dark(#0b6aa8, #5bb2ec);
-    --accent-text: light-dark(#ffffff, #08263b);
-    --accent-soft: light-dark(#e4f0f8, #13324a);
-    --danger: light-dark(#b3261e, #f2877e);
-    --danger-soft: light-dark(#fbe9e7, #3a1714);
+    /*
+     * White and true-neutral greys, with meadow green for primary actions,
+     * selection, focus and links. Text pairs meet WCAG AA in both themes.
+     */
+    --bg: light-dark(#ffffff, #0a0a0a);
+    --bg-raised: light-dark(#ffffff, #111111);
+    --bg-sunken: light-dark(#fafafa, #0e0e0e);
+    --bg-hover: light-dark(#f4f4f4, #1a1a1a);
+    --bg-selected: light-dark(#ecf6ee, #13261a);
+    --border: light-dark(#e8e8e8, #232323);
+    --border-strong: light-dark(#d4d4d4, #383838);
+    --text: light-dark(#0a0a0a, #ededed);
+    --text-muted: light-dark(#525252, #a3a3a3);
+    --accent: light-dark(#2b7a3b, #5fbf72);
+    --accent-text: light-dark(#ffffff, #04210d);
+    --accent-soft: light-dark(#ecf6ee, #13261a);
+    --danger: light-dark(#c42b1c, #f38b7f);
+    --danger-soft: light-dark(#fdecea, #3a1714);
+    /* Toasts are inverted for contrast: dark on light pages, light on dark ones. */
+    --inverse-bg: light-dark(#0a0a0a, #ededed);
+    --inverse-text: light-dark(#ffffff, #0a0a0a);
     --overlay: light-dark(rgb(20 20 18 / 0.4), rgb(0 0 0 / 0.6));
   }
 }
@@ -98,8 +123,8 @@
     font-family: var(--font-sans);
     font-size: var(--text-md);
   }
-  h1 { font-size: var(--text-xl); font-weight: 650; letter-spacing: -0.01em; }
-  h2 { font-size: var(--text-lg); font-weight: 600; }
+  h1 { font-size: var(--text-xl); font-weight: 600; letter-spacing: -0.015em; }
+  h2 { font-size: var(--text-lg); font-weight: 600; letter-spacing: -0.01em; }
   h3 { font-size: var(--text-md); font-weight: 600; }
   a { color: var(--accent); text-underline-offset: 0.2em; }
   code, kbd, pre { font-family: var(--font-mono); font-size: 0.9em; }
@@ -129,7 +154,7 @@
     gap: var(--space-2);
     min-height: var(--control-height);
     padding: 0 var(--space-3);
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     background: var(--bg-raised);
     font-size: var(--text-md);
@@ -138,18 +163,18 @@
     text-decoration: none;
     color: var(--text);
     cursor: default;
-    transition: background var(--duration) var(--ease);
-    &:hover:not(:disabled, [data-disabled]) { background: var(--bg-hover); }
+    transition: background var(--duration) var(--ease), border-color var(--duration) var(--ease);
+    &:hover:not(:disabled, [data-disabled]) { background: var(--bg-hover); border-color: var(--border-strong); }
     /* The kit's Button keeps a busy button focusable, marked with data-disabled. */
     &:disabled, &[data-disabled] { opacity: 0.55; }
     &.primary {
       background: var(--accent);
       border-color: var(--accent);
       color: var(--accent-text);
-      &:hover:not(:disabled, [data-disabled]) { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+      &:hover:not(:disabled, [data-disabled]) { background: color-mix(in srgb, var(--accent) 88%, var(--text)); border-color: transparent; }
     }
     &.danger { color: var(--danger); }
-    &.quiet { border-color: transparent; background: transparent; }
+    &.quiet { border-color: transparent; background: transparent; &:hover:not(:disabled, [data-disabled]) { border-color: transparent; } }
     &.small { min-height: var(--control-height-sm); padding: 0 var(--space-2); }
     &.block { width: 100%; }
     --icon-size: var(--icon-md);
@@ -180,6 +205,8 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
     background: var(--bg-raised);
+    transition: border-color var(--duration) var(--ease);
+    &:hover { border-color: color-mix(in srgb, var(--border-strong) 60%, var(--text)); }
     &:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
     &[data-invalid] { border-color: var(--danger); }
   }
@@ -194,7 +221,7 @@
     gap: var(--space-1);
     padding: 1px var(--space-2);
     border-radius: 999px;
-    background: var(--bg-sunken);
+    background: var(--bg-hover);
     color: var(--text-muted);
     font-size: var(--text-xs);
     line-height: 1.6;

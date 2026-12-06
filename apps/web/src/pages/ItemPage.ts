@@ -1,4 +1,4 @@
-import type { Folder, Item, ItemDetail } from "@aruvi/api/domain/Item"
+import { type Folder, type Item, type ItemDetail, readingMinutes } from "@aruvi/api/domain/Item"
 import { Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
@@ -32,6 +32,7 @@ const ItemMessage = UiSchema.TaggedEnum({
   ClickedKeepTag: { name: Schema.String },
   ChangedFolder: { folderId: Schema.String },
   ClickedArchive: { archived: Schema.Boolean },
+  ClickedReadLater: { readLater: Schema.Boolean },
   ClickedTrash: {},
   ClickedRestore: {},
   SavedNote: { ok: Schema.Boolean }
@@ -100,6 +101,7 @@ export const ItemPage = Html.component({
       ClickedKeepTag: ({ name }) => $.run(save({ addTags: [name] })),
       ChangedFolder: ({ folderId }) => $.run(save({ folderId: folderId === "" ? null : folderId })),
       ClickedArchive: ({ archived }) => $.run(save({ archived })),
+      ClickedReadLater: ({ readLater }) => $.run(save({ readLater })),
       ClickedTrash: () => $.run(TrashItems.make({ ids: [id] }).pipe(Command.asNoop)),
       ClickedRestore: () => $.run(RestoreItems.make({ ids: [id] }).pipe(Command.asNoop))
     })
@@ -132,6 +134,7 @@ export const ItemPage = Html.component({
 type H = Html.H<ItemMessage>
 
 const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<Folder>, related: ReadonlyArray<Item>, editing: boolean) => {
+  const minutes = item.type === "link" ? readingMinutes(item.wordCount) : null
   return h.div.class("item-layout").children(
     h.nav.class("item-nav").children(
       h.a.class("button", "quiet", "small").attr("href", AppRoute.Library.href()).children(icon(h, "arrowLeft"), strings.library.everything)
@@ -151,7 +154,10 @@ const itemView = (h: H, item: ItemDetail, model: Model, folders: ReadonlyArray<F
           h.button.class("button", "primary", "small").attr("type", "submit").children(t.save),
           h.button.class("button", "quiet", "small").attr("type", "button").on("click", ItemMessage.CancelledTitle()).children(t.cancel)
         ),
-      item.state === "archived" && h.p.class("meta").children(t.archived),
+      (item.state === "archived" || minutes !== null) && h.p.class("meta").children(
+        item.state === "archived" && h.span(t.archived),
+        minutes !== null && h.span(t.minutesRead(minutes))
+      ),
       item.state === "trashed" && item.trashedAt !== null && h.p.class("meta").children(t.inTrash(exactTime(item.trashedAt))),
       actions(h, item, folders)
     ),
@@ -202,6 +208,9 @@ const actions = (h: H, item: ItemDetail, folders: ReadonlyArray<Folder>) =>
           )
         )
     ),
+    item.state === "active" && h.button.class("button", "small").attr("type", "button")
+      .on("click", ItemMessage.ClickedReadLater({ readLater: item.readLaterAt === null }))
+      .children(icon(h, item.readLaterAt === null ? "later" : "bookCheck"), item.readLaterAt === null ? strings.library.readLater : strings.library.markRead),
     item.state === "active" && h.button.class("button", "small").attr("type", "button")
       .on("click", ItemMessage.ClickedArchive({ archived: true })).children(icon(h, "archive"), strings.library.archiveAction),
     item.state === "archived" && h.button.class("button", "small").attr("type", "button")

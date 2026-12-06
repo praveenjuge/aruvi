@@ -48,6 +48,7 @@ export const filterConditions = (
   if (input.folderId !== undefined) {
     conditions.push(input.folderId === null ? sql`i.folder_id IS NULL` : sql`i.folder_id = ${input.folderId}`)
   }
+  if (filters.later) conditions.push(sql`i.read_later_at IS NOT NULL`)
   if (filters.types.length > 0) conditions.push(sql.in("i.type", filters.types))
   for (const tag of filters.tags) {
     conditions.push(sql`EXISTS (

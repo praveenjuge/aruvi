@@ -277,6 +277,7 @@
   .site { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; }
   .favicon { width: 1rem; height: 1rem; border-radius: 3px; flex: none; }
   .favicon-fallback { display: inline-grid; place-items: center; color: var(--text-muted); & svg { width: 0.875rem; height: 0.875rem; } }
+  .reading-time { flex: none; white-space: nowrap; }
   .status { color: var(--text-muted); }
   .status-failed { color: var(--danger); }
   .tag-list {

@@ -1,6 +1,6 @@
 import { CurrentUser } from "@aruvi/api/Authorization"
 import { buildContextPack, UNTRUSTED_NOTICE } from "@aruvi/core/agents/ContextPack"
-import { type Folder, folderPaths, type Item, type ItemDetail } from "@aruvi/api/domain/Item"
+import { type Folder, folderPaths, type Item, type ItemDetail, readingMinutes } from "@aruvi/api/domain/Item"
 import type { Caller } from "@aruvi/core/library/Changes"
 import { Library } from "@aruvi/core/library/Library"
 import { DateTime, Effect, Schema } from "effect"
@@ -23,6 +23,8 @@ const ItemSummary = Schema.Struct({
   ai_tags: Schema.Array(Schema.String),
   folder_id: Schema.NullOr(Schema.String),
   state: Schema.String,
+  read_later: Schema.Boolean,
+  reading_minutes: Schema.NullOr(Schema.Finite),
   saved_at: Schema.String
 })
 
@@ -36,6 +38,8 @@ const toSummary = (item: Item): typeof ItemSummary.Type => ({
   ai_tags: item.tags.filter((tag) => tag.addedBy === "ai").map((tag) => tag.name),
   folder_id: item.folderId,
   state: item.state,
+  read_later: item.readLaterAt !== null,
+  reading_minutes: readingMinutes(item.wordCount),
   saved_at: DateTime.formatIso(DateTime.makeUnsafe(item.savedAt))
 })
 
@@ -45,7 +49,7 @@ const common = { dependencies: [CurrentUser], failure: ToolError, failureMode: "
 
 const Search = Tool.make("search", {
   description:
-    "Search the person's library by words and filters. With no query it lists the newest items. The query also accepts filter syntax: tag:design type:pdf folder:work site:example.com before:2026-06 after:2026-01 is:archived.",
+    "Search the person's library by words and filters. With no query it lists the newest items. The query also accepts filter syntax: tag:design type:pdf folder:work site:example.com before:2026-06 after:2026-01 is:archived. is:later lists the person's Read later queue.",
   parameters: Schema.Struct({
     query: Schema.optional(Schema.String).annotate({ description: "Words to search for, and any filters" }),
     folder_id: Schema.optional(Schema.String).annotate({ description: "Only items filed directly in this folder" }),
@@ -108,7 +112,7 @@ const SaveNote = Tool.make("save_note", {
 
 const UpdateItem = Tool.make("update_item", {
   description:
-    "Change an item's title, note, folder, tags or archive state. Adding a tag that AI added makes it one of the person's own. Use folder_id null to take it out of its folder.",
+    "Change an item's title, note, folder, tags, archive state or Read later state. Adding a tag that AI added makes it one of the person's own. Use folder_id null to take it out of its folder.",
   parameters: Schema.Struct({
     id: Schema.String,
     title: Schema.optional(Schema.String),
@@ -117,6 +121,7 @@ const UpdateItem = Tool.make("update_item", {
     add_tags: Schema.optional(Schema.Array(Schema.String)),
     remove_tags: Schema.optional(Schema.Array(Schema.String)),
     archived: Schema.optional(Schema.Boolean),
+    read_later: Schema.optional(Schema.Boolean).annotate({ description: "true adds to Read later, false marks as read" }),
     reason
   }),
   success: Schema.Struct({ item: ItemSummary, change: Change }),
@@ -125,13 +130,14 @@ const UpdateItem = Tool.make("update_item", {
 
 const UpdateItems = Tool.make("update_items", {
   description:
-    "Move, tag, untag, archive or unarchive many items at once, as one change the person can undo in one step. Use folder_id null to take them out of their folders.",
+    "Move, tag, untag, archive or unarchive many items at once, or add them to Read later or mark them read, as one change the person can undo in one step. Use folder_id null to take them out of their folders.",
   parameters: Schema.Struct({
     ids: Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(500)),
     folder_id: Schema.optional(Schema.NullOr(Schema.String)),
     add_tags: Schema.optional(Schema.Array(Schema.String)),
     remove_tags: Schema.optional(Schema.Array(Schema.String)),
     archived: Schema.optional(Schema.Boolean),
+    read_later: Schema.optional(Schema.Boolean).annotate({ description: "true adds to Read later, false marks as read" }),
     reason
   }),
   success: Change,
@@ -314,15 +320,21 @@ export const AruviToolkitLive = AruviToolkit.toLayer(Effect.gen(function*() {
         const result = yield* library.saveNote(yield* caller(reason), { ...input, note: text, folderId: folder_id }).pipe(asToolError)
         return { item: toSummary(result.item), change: change(result.change) }
       }),
-    update_item: ({ id, reason, folder_id, add_tags, remove_tags, ...patch }) =>
+    update_item: ({ id, reason, folder_id, add_tags, remove_tags, read_later, ...patch }) =>
       Effect.gen(function*() {
-        const result = yield* library.updateItem(yield* caller(reason), id, { ...patch, folderId: folder_id, addTags: add_tags, removeTags: remove_tags })
+        const result = yield* library.updateItem(yield* caller(reason), id, {
+          ...patch,
+          folderId: folder_id,
+          addTags: add_tags,
+          removeTags: remove_tags,
+          readLater: read_later
+        })
           .pipe(asToolError)
         return { item: toSummary(result.item), change: change(result.change) }
       }),
-    update_items: ({ ids, reason, folder_id, add_tags, remove_tags, archived }) =>
+    update_items: ({ ids, reason, folder_id, add_tags, remove_tags, archived, read_later }) =>
       Effect.flatMap(caller(reason), (c) =>
-        library.updateItems(c, ids, { folderId: folder_id, addTags: add_tags, removeTags: remove_tags, archived })
+        library.updateItems(c, ids, { folderId: folder_id, addTags: add_tags, removeTags: remove_tags, archived, readLater: read_later })
       ).pipe(asToolError, Effect.map(change)),
     trash_item: ({ id, reason }) =>
       Effect.flatMap(caller(reason), (c) => library.trashItems(c, [id])).pipe(asToolError, Effect.map(change)),

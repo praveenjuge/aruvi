@@ -128,6 +128,37 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect(items.every((item) => item.folderId === null && item.tags.length === 0)).toBe(true)
     }))
 
+  it.effect("queues items to read later, finds them with is:later, and marks them read", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const a = (yield* library.saveLink(alice, { url: "https://a.example.com" })).item
+      const b = (yield* library.saveNote(alice, { title: "Long read", note: "words" })).item
+      expect(a.readLaterAt).toBeNull()
+      const queued = yield* library.updateItems(alice, [a.id, b.id], { readLater: true })
+      expect(queued.summary).toBe("Added 2 items to Read later")
+      const later = (query: string) => library.search("alice", { query }).pipe(Effect.map((page) => page.items.map((i) => i.id).toSorted()))
+      expect(yield* later("is:later")).toEqual([a.id, b.id].toSorted())
+      expect(yield* later("is:later long")).toEqual([b.id])
+      expect((yield* library.search("bob", { query: "is:later" })).total).toBe(0)
+
+      const read = yield* library.updateItem(alice, a.id, { readLater: false })
+      expect(read.change.summary).toBe("Marked “https://a.example.com/” as read")
+      expect(read.item.readLaterAt).toBeNull()
+      yield* library.undo(alice, read.change.activityId!)
+      expect(yield* later("is:later")).toEqual([a.id, b.id].toSorted())
+
+      // Archiving takes an item out of the queue.
+      yield* library.updateItem(alice, b.id, { archived: true })
+      yield* library.updateItem(alice, b.id, { archived: false })
+      expect(yield* later("is:later")).toEqual([a.id])
+
+      // Archived and trashed items stay out of the queue.
+      yield* library.updateItem(alice, b.id, { archived: true })
+      expect((yield* Effect.flip(library.updateItem(alice, b.id, { readLater: true })))._tag).toBe("BadRequest")
+      expect((yield* Effect.flip(library.updateItems(alice, [b.id], { readLater: true })))._tag).toBe("BadRequest")
+      expect(yield* later("is:archived is:later")).toEqual([])
+    }))
+
   it.effect("keeps Tags by AI apart and promotes them", () =>
     Effect.gen(function*() {
       const library = yield* Library

@@ -1,5 +1,0 @@
-{
-  "extends": "./tsconfig.base.json",
-  "compilerOptions": { "types": ["bun"], "lib": ["ES2024", "DOM"] },
-  "include": ["scripts", "e2e", "apps/web/build.ts", "vitest.config.ts"]
-}

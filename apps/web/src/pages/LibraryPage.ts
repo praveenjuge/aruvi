@@ -4,12 +4,13 @@ import { Effect, Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
-import { VirtualList } from "effect/ui/kit"
-import { segmented } from "../components/Controls.ts"
+import { Button, Input, Toggle, Toolbar, VirtualList } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
 import { emptyState } from "../components/EmptyState.ts"
 import { icon, type IconName } from "../components/Icons.ts"
 import { itemCard, itemRow } from "../components/ItemViews.ts"
+import { SelectMenu } from "../components/SelectMenu.ts"
+import { IconButton, IconToggle } from "../components/Tooltip.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
@@ -269,19 +270,19 @@ export const LibraryPage = Html.component({
     const mode = settings?.views[scopeOf(route).viewKey] ?? "grid"
     const q = queryOf(route)
     const smart = smartFolderOf(route, folders)
+    const title = titleOf(route, folders)
     return h.div.class("screen").children(appBar(h, {
-      title: titleOf(route, folders),
+      title,
       titleId: "library-title",
+      search: searchBar(h, q, title, route._tag === "Library"),
       actions: [
-        route._tag === "Trash" && h.button.class("button", "danger", "small").on("click", LibraryMessage.ClickedEmptyTrash())
-          .children(t.emptyTrashButton),
-        typeFilter(h, q),
+        route._tag === "Trash" &&
+          Button(h, { element: h.button.class("button", "danger", "small"), onPress: LibraryMessage.ClickedEmptyTrash() }).children(t.emptyTrashButton),
         viewToggle(h, mode)
       ]
     }), h.section.class("library").attr("aria-labelledby", "library-title").children(
-      searchBox(h, q),
       smart !== undefined && h.p.class("smart-query").children(icon(h, "folderSearch"), t.smartQuery(smart)),
-      filterChips(h, q, route._tag === "Library"),
+      filterChips(h, q),
       AsyncResult.match(h.queries.items, {
         onInitial: () => h.p.class("muted", "pad").attr("aria-busy", "true").children(strings.loading),
         onFailure: () => h.p.class("notice", "error").attr("role", "alert").children(strings.errors.generic),
@@ -330,50 +331,56 @@ const titleOf = (route: LibraryRoute, folders: ReadonlyArray<{ id: string; name:
     ? t.trash
     : t.everything
 
-const searchBox = (h: H, q: string) =>
-  h.div.class("search-box").children(
+const itemTypes = ["link", "note", "image", "pdf"] as const
+
+/**
+ * The header's search: the type to show, the search text, and saving the
+ * search as a smart folder once there is one.
+ */
+const searchBar = (h: H, q: string, place: string, canSave: boolean) => {
+  const types = parseSearch(q).types
+  return h.div.class("header-search").children(
+    SelectMenu(h, {
+      key: "type",
+      props: {
+        label: t.filterByType,
+        hideLabel: true,
+        quiet: true,
+        value: types.length === 1 ? types[0]! : "all",
+        items: [{ value: "all", label: t.allTypes }, ...itemTypes.map((type) => ({ value: type, label: t.typesPlural[type] }))]
+      },
+      onEmit: { Picked: ({ value }) => LibraryMessage.ClickedTypeFilter({ type: itemTypes.find((type) => type === value) ?? null }) }
+    }),
+    h.span.class("header-search-sep").attr("aria-hidden", "true"),
     icon(h, "search"),
     h.label.class("visually-hidden").attr("for", "library-search").children(t.searchLabel),
-    h.input.class("input", "search-input").id("library-search").attrs({
-      type: "search",
-      placeholder: t.searchPlaceholder,
-      autocomplete: "off",
-      spellcheck: "false"
-    }).value(q).on("input", ({ value }) => LibraryMessage.UpdatedSearch({ text: value })),
+    Input(h, {
+      element: h.input.class("header-search-input").id("library-search"),
+      props: { value: q },
+      onUpdate: ({ value }) => LibraryMessage.UpdatedSearch({ text: value })
+    }).attrs({ type: "search", placeholder: t.searchIn(place), autocomplete: "off", spellcheck: "false", "aria-keyshortcuts": "/" }),
+    canSave && q.trim() !== "" && IconButton(h, {
+      key: "save-search",
+      props: { label: t.saveSmartFolder, icon: "folderPlus", small: true },
+      onEmit: { Pressed: () => LibraryMessage.ClickedSaveSmartFolder() }
+    }),
     h.kbd.class("keycap", "search-key").attr("aria-hidden", "true").children("/")
   )
+}
 
 // Pressing the view that is already on keeps it.
 const viewToggle = (h: H, mode: "grid" | "list") =>
-  segmented(h, {
+  IconToggle(h, {
     key: "view",
-    label: t.view,
-    value: mode,
-    iconsOnly: true,
-    options: [{ value: "grid", label: t.grid, icon: "grid" }, { value: "list", label: t.list, icon: "list" }],
-    onPick: (picked) => picked === null ? undefined : LibraryMessage.ClickedView({ mode: picked })
+    props: {
+      label: t.view,
+      value: mode,
+      options: [{ value: "grid", label: t.grid, icon: "grid" }, { value: "list", label: t.list, icon: "list" }]
+    },
+    onEmit: { Picked: ({ value }) => LibraryMessage.ClickedView({ mode: value === "list" ? "list" : "grid" }) }
   })
 
-const itemTypes = ["link", "note", "image", "pdf"] as const
-
-const typeFilter = (h: H, q: string) => {
-  const current = parseSearch(q).types
-  const only = current.length === 1 ? current[0]! : "all"
-  return h.select.class("select", "type-select").attr("aria-label", t.filterByType).value(only)
-    .on("change", ({ value }) => {
-      const type = itemTypes.find((it) => it === value)
-      return LibraryMessage.ClickedTypeFilter({ type: type ?? null })
-    })
-    .children(
-      h.option.key("all").attr("value", "all").children(t.allTypes),
-      itemTypes.map((type) => h.option.key(type).attr("value", type).children(t.typesPlural[type]))
-    )
-}
-
-const filterChips = (h: H, q: string, canSave: boolean) => {
-  const save = canSave && q.trim() !== "" &&
-    h.button.class("button", "quiet", "small", "save-search").attr("type", "button").on("click", LibraryMessage.ClickedSaveSmartFolder())
-      .children(icon(h, "folderSearch"), t.saveSmartFolder)
+const filterChips = (h: H, q: string) => {
   const filters = parseSearch(q)
   const chips: Array<[string, string]> = [
     ...filters.tags.map((v): [string, string] => ["tag", v]),
@@ -385,17 +392,16 @@ const filterChips = (h: H, q: string, canSave: boolean) => {
   if (before !== undefined) chips.push(["before", before])
   if (after !== undefined) chips.push(["after", after])
   if (filters.state !== undefined) chips.push(["is", filters.state])
-  if (chips.length === 0) return save || null
+  if (chips.length === 0) return null
   return h.ul.class("filter-chips").attr("aria-label", "Filters").children(
     chips.map(([key, value]) =>
       h.li.key(`${key}:${value}`).class("filter-chip").children(
         h.span.class("filter-key").children(`${key}:`),
         h.span(` ${value}`),
-        h.button.class("tag-remove").attrs({ type: "button", "aria-label": `Remove ${key} ${value}` })
-          .on("click", LibraryMessage.ClickedRemoveFilter({ key, value })).children(icon(h, "x"))
+        Button(h, { element: h.button.class("tag-remove").attr("aria-label", `Remove ${key} ${value}`), onPress: LibraryMessage.ClickedRemoveFilter({ key, value }) })
+          .children(icon(h, "x"))
       )
-    ),
-    save && h.li.key("save").children(save)
+    )
   )
 }
 
@@ -413,25 +419,43 @@ const bulkIcon: Record<typeof BulkAction.Type, IconName> = {
 
 /** What you can do with the selected items, floating at the bottom of the screen. */
 const bulkBar = (h: H, route: LibraryRoute, count: number) => {
-  const button = (action: typeof BulkAction.Type, label: string, extra?: string) =>
-    h.button.class("bulk-button", ...(extra === undefined ? [] : [extra])).attr("type", "button")
-      .on("click", LibraryMessage.ClickedBulk({ action })).children(icon(h, bulkIcon[action]), label)
-  return h.div.class("bulk-bar").attrs({ role: "toolbar", "aria-label": t.selected(count) }).children(
-    h.span.class("bulk-count").attr("aria-live", "polite").children(t.selected(count)),
-    h.span.class("bulk-sep").attr("aria-hidden", "true"),
-    route._tag === "Trash"
-      ? [button("restore", t.restore), button("deleteForever", t.deleteForever, "danger")]
-      : [
-        button("move", t.move),
-        button("tag", t.tag),
-        route._tag === "Later" ? button("markRead", t.markRead) : route._tag !== "Archive" && button("readLater", t.readLater),
-        route._tag === "Archive" ? button("unarchive", t.unarchive) : button("archive", t.archiveAction),
-        button("trash", t.trashAction, "danger")
-      ],
-    h.span.class("bulk-sep").attr("aria-hidden", "true"),
-    h.button.class("icon-button", "small").attrs({ type: "button", "aria-label": t.clearSelection, title: `${t.clearSelection} (Esc)` })
-      .on("click", LibraryMessage.ClickedClearSelection()).children(icon(h, "x"))
-  )
+  type Action = readonly [typeof BulkAction.Type, string, boolean]
+  const actions: ReadonlyArray<Action> = route._tag === "Trash"
+    ? [["restore", t.restore, false], ["deleteForever", t.deleteForever, true]]
+    : [
+      ["move", t.move, false],
+      ["tag", t.tag, false],
+      ...(route._tag === "Later"
+        ? [["markRead", t.markRead, false] as const]
+        : route._tag === "Archive"
+        ? []
+        : [["readLater", t.readLater, false] as const]) satisfies ReadonlyArray<Action>,
+      route._tag === "Archive" ? ["unarchive", t.unarchive, false] : ["archive", t.archiveAction, false],
+      ["trash", t.trashAction, true]
+    ]
+  // Arrow keys move along the actions; Tab leaves the bar.
+  return Toolbar(h, {
+    props: { items: [...actions.map(([value]) => ({ value })), { value: "clear" }] },
+    view: (toolbar) =>
+      toolbar.root(h.div.class("bulk-bar").attr("aria-label", t.selected(count))).children(
+        h.span.class("bulk-count").attr("aria-live", "polite").children(t.selected(count)),
+        toolbar.separator(h.div.class("bulk-sep")),
+        actions.map(([action, label, danger]) =>
+          Button(h, {
+            element: toolbar.button({ element: h.button.class("bulk-button", danger && "danger"), value: action }),
+            onPress: LibraryMessage.ClickedBulk({ action })
+          }).children(icon(h, bulkIcon[action]), label)
+        ),
+        toolbar.separator(h.div.class("bulk-sep")),
+        Button(h, {
+          element: toolbar.button({
+            element: h.button.class("bulk-button", "bulk-clear").attrs({ "aria-label": t.clearSelection, "aria-keyshortcuts": "Escape" }),
+            value: "clear"
+          }),
+          onPress: LibraryMessage.ClickedClearSelection()
+        }).children(icon(h, "x"), h.kbd.class("bulk-key").attr("aria-hidden", "true").children("Esc"))
+      )
+  })
 }
 
 const emptyView = (h: H, route: LibraryRoute, q: string, smart: boolean) => {
@@ -490,12 +514,11 @@ const results = (
                 shift || meta || ctrl ? LibraryMessage.ClickedItem({ id: item.id, shift, toggle: meta || ctrl }) : undefined, { preventDefault: true }),
             index
           }).children(
-            h.button.class("select-box").attrs({
-              type: "button",
-              "aria-label": `${t.selectItem} ${item.title || item.url || t.untitled}`,
-              "aria-pressed": `${isSelected}`,
-              tabindex: "-1"
-            }).on("click", LibraryMessage.ToggledItem({ id: item.id })).children(icon(h, isSelected ? "squareCheck" : "square")),
+            Toggle(h, {
+              element: h.button.class("select-box").attrs({ "aria-label": `${t.selectItem} ${item.title || item.url || t.untitled}`, tabindex: "-1" }),
+              props: { pressed: isSelected },
+              onToggle: () => LibraryMessage.ToggledItem({ id: item.id })
+            }).children(icon(h, isSelected ? "squareCheck" : "square")),
             mode === "grid" ? itemCard(h, item) : itemRow(h, item)
           )
         })

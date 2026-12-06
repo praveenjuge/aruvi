@@ -1,0 +1,9 @@
+{
+  "name": "@aruvi/scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun run build.ts",
+    "seed": "bun run seed.ts"
+  }
+}

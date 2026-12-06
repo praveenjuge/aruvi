@@ -3,7 +3,7 @@ import { Layer, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
-import { Toaster, ToasterRelay, ToastProvider } from "effect/ui/kit"
+import { Toaster, ToasterRelay, ToastProvider, TooltipProvider } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
 import { icon } from "../components/Icons.ts"
 import { AddPage } from "../pages/AddPage.ts"
@@ -22,6 +22,8 @@ import { LiveUpdates } from "../services/LiveUpdates.ts"
 import { strings } from "../strings.ts"
 import { CommandPalette } from "./CommandPalette.ts"
 import { logo } from "../components/Logo.ts"
+import { modKey } from "../components/Shortcuts.ts"
+import { IconButton } from "../components/Tooltip.ts"
 import { Sidebar } from "./Sidebar.ts"
 
 const UserSchema = Schema.Struct({
@@ -164,29 +166,39 @@ const WorkspaceBody = Html.component({
       ? model.selection.ids
       : []
     const sidebarOpen = h.reads.sidebarOpen
-    const toggle = (label: string) =>
-      h.button.class("icon-button", "sidebar-toggle").attrs({ type: "button", "aria-label": label, title: `${label} ([)`, "aria-keyshortcuts": "[", "aria-controls": "sidebar", "aria-expanded": `${sidebarOpen}` })
-        .on("click", BodyMessage.ToggledSidebar()).children(icon(h, "panel"))
-    return h.div.class("workspace", model.menuOpen && "menu-open", !sidebarOpen && "sidebar-closed").children(
+    const press = (message: BodyMessage) => ({ Pressed: () => message })
+    return TooltipProvider(h, { props: {}, view: () => h.div.class("workspace", model.menuOpen && "menu-open", !sidebarOpen && "sidebar-closed").children(
       h.a.class("skip-link").attr("href", "#main").children(strings.skipToContent),
       h.header.class("mobile-bar").children(
-        h.button.class("icon-button").attrs({ type: "button", "aria-label": model.menuOpen ? strings.library.closeMenu : strings.library.menu, "aria-expanded": `${model.menuOpen}`, "aria-controls": "sidebar" })
-          .on("click", BodyMessage.ClickedMenu()).children(icon(h, model.menuOpen ? "x" : "menu")),
+        IconButton(h, {
+          key: "menu",
+          props: { label: model.menuOpen ? strings.library.closeMenu : strings.library.menu, icon: model.menuOpen ? "x" : "menu", expanded: model.menuOpen, controls: "sidebar" },
+          onEmit: press(BodyMessage.ClickedMenu())
+        }),
         h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), strings.appName),
-        h.button.class("icon-button").attrs({ type: "button", "aria-label": strings.library.commandPalette })
-          .on("click", BodyMessage.PressedPalette()).children(icon(h, "command"))
+        IconButton(h, { key: "mobile-palette", props: { label: strings.library.commandPalette, icon: "command" }, onEmit: press(BodyMessage.PressedPalette()) })
       ),
+      // The logo, then search, add and the sidebar button. Closed, only the sidebar button stays.
       h.div.class("app-brand").children(
         sidebarOpen && h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), h.span(strings.appName)),
-        toggle(sidebarOpen ? strings.sidebar.hide : strings.sidebar.show)
+        h.div.class("app-brand-actions").children(
+          sidebarOpen && IconButton(h, {
+            key: "search",
+            props: { label: strings.sidebar.search, icon: "search", keys: [modKey, "K"], ariaKeys: "Meta+K Control+K" },
+            onEmit: press(BodyMessage.PressedPalette())
+          }),
+          sidebarOpen && IconButton(h, { key: "add", props: { label: strings.sidebar.add, icon: "plus", keys: ["N"] }, onEmit: press(go("add")) }),
+          IconButton(h, {
+            key: "sidebar",
+            props: { label: sidebarOpen ? strings.sidebar.hide : strings.sidebar.show, icon: "panel", keys: ["["], expanded: sidebarOpen, controls: "sidebar", className: "sidebar-toggle" },
+            onEmit: press(BodyMessage.ToggledSidebar())
+          })
+        )
       ),
       h.aside.class("sidebar").id("sidebar").children(
         Sidebar(h, {
           props: { route },
-          onEmit: {
-            RequestedPalette: () => BodyMessage.PressedPalette(),
-            Navigated: () => BodyMessage.ClosedMenu()
-          }
+          onEmit: { Navigated: () => BodyMessage.ClosedMenu() }
         })
       ),
       model.menuOpen && h.div.class("scrim").attr("aria-hidden", "true").on("click", BodyMessage.ClosedMenu()),
@@ -198,7 +210,7 @@ const WorkspaceBody = Html.component({
           ChangedMode: ({ mode }) => BodyMessage.ChangedPaletteMode({ mode })
         }
       })
-    )
+    ) })
   }
 }).pipe(
   Component.provide(Layer.mergeAll(UndoLast.layer, SaveLink.layer, UploadFiles.layer, ListFolders.layer, GetSettings.layer, UpdateSettings.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))

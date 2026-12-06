@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "bun run build.ts",
+    "build": "bun run scripts/build.ts",
+    "brand": "bun run scripts/brand.ts",
     "devtools": "effect-ui-devtools --dispatch"
   },
   "dependencies": {

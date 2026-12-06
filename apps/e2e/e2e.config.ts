@@ -11,7 +11,7 @@ const ci = !!process.env.CI
 const webBuild = defineService({
   async *start() {
     if (!process.env.ARUVI_E2E_BINARY) {
-      execFileSync("bun", ["run", "apps/web/build.ts"], { cwd: NodePath.resolve(import.meta.dirname, ".."), stdio: "inherit" })
+      execFileSync("bun", ["run", "apps/web/scripts/build.ts"], { cwd: NodePath.resolve(import.meta.dirname, "../.."), stdio: "inherit" })
     }
     yield {}
   }

@@ -1,14 +1,17 @@
 /**
- * Renders the PNG icons and the social preview from brand/logo.svg.
+ * Renders the PNG icons, the docs' copies of the logo and the social preview
+ * from the logo, src/favicon.svg. Run it after changing the logo.
  *
- *   bun run scripts/brand.ts
+ *   bun run --cwd apps/web brand
  */
 import { chromium } from "@playwright/test"
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
 
-const root = NodePath.resolve(import.meta.dir, "..")
-const svg = NodeFs.readFileSync(NodePath.join(root, "brand/logo.svg"), "utf8")
+const root = NodePath.resolve(import.meta.dir, "../../..")
+const svg = NodeFs.readFileSync(NodePath.join(root, "apps/web/src/favicon.svg"), "utf8")
+// The docs serve the same logo as their logo and favicon.
+for (const copy of ["apps/docs/public/logo.svg", "apps/docs/public/favicon.svg"]) NodeFs.writeFileSync(NodePath.join(root, copy), svg)
 // A full-bleed square for platforms that round the corners themselves.
 const square = svg.replace(/rx="8"/, 'rx="0"')
 
@@ -20,7 +23,7 @@ const renders: Array<{ out: string; width: number; height: number; html: string 
   { out: "apps/web/src/icons/icon-maskable-512.png", width: 512, height: 512, html: square },
   { out: "apps/docs/public/apple-touch-icon.png", width: 180, height: 180, html: square },
   {
-    out: "brand/social-preview.png",
+    out: "apps/docs/public/social-preview.png",
     width: 1280,
     height: 640,
     html: `<div style="display:flex;align-items:center;justify-content:center;gap:56px;width:100%;height:100%;background:#ffffff;font:700 128px/1 system-ui,-apple-system,sans-serif;letter-spacing:-0.03em;color:#0a0a0a"><div style="width:180px;height:180px">${svg}</div>Aruvi</div>`

@@ -8,7 +8,8 @@ COPY apps/web/package.json apps/web/
 COPY packages/api/package.json packages/api/
 COPY packages/core/package.json packages/core/
 COPY apps/docs/package.json apps/docs/
-COPY e2e/package.json e2e/
+COPY apps/e2e/package.json apps/e2e/
+COPY tooling/scripts/package.json tooling/scripts/
 # The root workspace too: the build scripts run on effect, a root dependency.
 RUN bun install --frozen-lockfile --filter aruvi --filter '@aruvi/cli' --filter '@aruvi/server' --filter '@aruvi/web' --filter '@aruvi/core' --filter '@aruvi/api'
 COPY . .
@@ -19,7 +20,7 @@ RUN case "$TARGETARCH" in \
       arm64) target=linux-arm64 ;; \
       *) echo "Unsupported architecture $TARGETARCH" && exit 1 ;; \
     esac \
- && ARUVI_VERSION="$ARUVI_VERSION" bun scripts/build.ts --target="$target" \
+ && ARUVI_VERSION="$ARUVI_VERSION" bun tooling/scripts/build.ts --target="$target" \
  && mv "dist/aruvi-$target" /aruvi \
  && mkdir -p /data
 

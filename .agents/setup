@@ -38,14 +38,14 @@ export PATH="$HOME/.local/bin:$PATH"
 
 step "bun install" bun install --frozen-lockfile
 
-# Playwright's headless Chromium, for scripts/. install-deps runs apt only when
+# Playwright's headless Chromium, for the e2e suite and the brand and screenshot scripts. install-deps runs apt only when
 # its shared libraries are missing.
 install_chromium() {
-  (cd e2e && bunx playwright install --only-shell chromium)
+  (cd apps/e2e && bunx playwright install --only-shell chromium)
   local chrome
   chrome=$(find "$HOME/.cache/ms-playwright" -path '*chromium*' -name 'chrome-headless-shell' -type f | head -n 1)
   if [ -z "$chrome" ] || ldd "$chrome" | grep -q 'not found'; then
-    (cd e2e && sudo -E env "PATH=$PATH" bunx playwright install-deps chromium)
+    (cd apps/e2e && sudo -E env "PATH=$PATH" bunx playwright install-deps chromium)
   else
     echo "    Chromium system libraries already present"
   fi

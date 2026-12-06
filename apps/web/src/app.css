@@ -40,6 +40,7 @@
     background: var(--bg-sunken);
     & .wordmark { font-size: var(--text-md); }
   }
+  .app-brand-actions { display: flex; align-items: center; gap: 2px; margin-inline-start: auto; & .icon-button { --icon-size: var(--icon-md); } }
   .sidebar-toggle { --icon-size: var(--icon-md); }
   .sidebar {
     grid-area: sidebar;
@@ -54,7 +55,7 @@
     .sidebar-closed { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "main"; }
     .sidebar-closed .sidebar { display: none; }
     .sidebar-closed .app-brand { grid-area: 1 / 1 / 2 / 2; justify-self: start; justify-content: center; width: var(--brand-closed); padding-inline: var(--space-2) 0; border: 0; background: transparent; }
-    .sidebar-closed .app-bar { padding-inline-start: var(--brand-closed); }
+    .sidebar-closed .app-bar { padding-inline-start: calc(var(--brand-closed) + var(--space-2)); }
   }
   .main { grid-area: main; min-width: 0; overflow-y: auto; outline: none; }
   .screen { min-height: 100%; }
@@ -161,17 +162,39 @@
 
   /* Library */
   .library { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-3); padding: var(--space-5) var(--space-6) var(--space-8); }
-  .search-box {
+  /* The library's search, filling the header: type menu, divider, field, save and the / hint. */
+  .header-search {
     position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
     flex: 1;
-    min-width: min(100%, 16rem);
-    & > .icon { position: absolute; left: var(--space-3); top: 50%; translate: 0 -50%; color: var(--text-muted); pointer-events: none; --icon-size: var(--icon-md); }
-    & .search-input { height: 2rem; padding-inline: 2.125rem 2.25rem; border-color: var(--border); background: var(--bg-raised); &:hover { border-color: var(--border-strong); } }
-    & .search-key { position: absolute; right: var(--space-2); top: 50%; translate: 0 -50%; pointer-events: none; }
-    &:focus-within .search-key { display: none; }
+    max-width: 44rem;
+    height: var(--control-height);
+    padding: 0 var(--space-1) 0 2px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-raised);
+    transition: border-color var(--duration) var(--ease);
+    -webkit-user-select: text;
+    user-select: text;
+    &:hover { border-color: var(--border-strong); }
+    &:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+    & > .icon { flex: none; color: var(--text-muted); --icon-size: var(--icon-md); }
+    & .search-key { flex: none; }
+    &:has(.header-search-input:focus) .search-key { visibility: hidden; }
   }
-  /* The type filter sits in the header, next to the view toggle. */
-  .type-select { width: auto; min-height: 0; height: 1.875rem; padding-block: 0; border-color: var(--border); font-size: var(--text-sm); }
+  .header-search-sep { flex: none; width: 1px; height: 1rem; margin-inline: var(--space-1); background: var(--border); }
+  .header-search-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    outline: none;
+    &::-webkit-search-cancel-button { display: none; }
+  }
   .smart-query { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-sm); color: var(--text-muted); --icon-size: var(--icon-sm); }
   .filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); list-style: none; padding: 0; }
   .filter-chip {
@@ -187,7 +210,6 @@
     --icon-size: var(--icon-sm);
   }
   .filter-key { color: var(--text-muted); }
-  .save-search { margin-inline-start: var(--space-1); }
   .bulk-bar {
     position: sticky;
     bottom: var(--space-4);
@@ -206,6 +228,7 @@
   }
   .bulk-count { padding-inline: var(--space-2); font-weight: 600; white-space: nowrap; }
   .bulk-sep { width: 1px; height: 1.25rem; background: var(--border); }
+  .bulk-key { font-family: var(--font-sans); font-size: var(--text-xs); color: var(--text-muted); }
   .bulk-button {
     display: inline-flex;
     align-items: center;
@@ -651,28 +674,6 @@
   }
   @media (max-width: 640px) { .palette-footer { display: none; } }
 
-  /* The sidebar's way into the palette, drawn as a search field. */
-  .palette-trigger {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    width: 100%;
-    height: 2rem;
-    margin-bottom: var(--space-2);
-    padding: 0 var(--space-1) 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    color: var(--text-muted);
-    font-size: var(--text-md);
-    text-align: start;
-    cursor: default;
-    --icon-size: var(--icon-md);
-    transition: border-color var(--duration) var(--ease);
-    &:hover { border-color: var(--border-strong); color: var(--text); }
-    & .keycap { min-width: 1.125rem; height: 1.125rem; }
-  }
-  .palette-trigger-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Toasts */
   /* Bottom center, inverted for contrast. */

@@ -7,7 +7,7 @@ import { SqlClient, SqlError, Statement } from "effect/sql"
 import { HealthRoute } from "../src/http/HealthRoute.ts"
 import { origin } from "./harness.ts"
 
-// A healthy /health is checked end to end in e2e/tests/api; a database that fails needs a fake.
+// A healthy /health is checked end to end in apps/e2e/tests/api; a database that fails needs a fake.
 describe("/health without a database", () => {
   it.effect("answers 503 when the database doesn't", () =>
     Effect.gen(function*() {

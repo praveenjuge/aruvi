@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "blume dev",
     "build": "blume build",
-    "deploy": "blume build && cf deploy dist"
+    "deploy": "blume build && cf deploy dist",
+    "screenshots": "bun run scripts/screenshots.ts"
   },
   "devDependencies": {
     "blume": "2.2.7",

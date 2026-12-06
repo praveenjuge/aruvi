@@ -5,6 +5,9 @@
     { "path": "packages/core" },
     { "path": "apps/server" },
     { "path": "apps/web" },
-    { "path": "tsconfig.tools.json" }
+    { "path": "apps/web/scripts" },
+    { "path": "apps/docs/scripts" },
+    { "path": "apps/e2e" },
+    { "path": "tooling/scripts" }
   ]
 }

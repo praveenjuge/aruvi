@@ -3,7 +3,7 @@ import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema, type View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Button, Dialog, Field, Form, Input, Menu, NavigationLinks } from "effect/ui/kit"
+import { Button, Dialog, Field, Form, Input, Menu, NavigationLinks, Tooltip } from "effect/ui/kit"
 import { icon, type IconName } from "../components/Icons.ts"
 import { folderOptions } from "../components/Folders.ts"
 import { AppRoute } from "../routes.ts"
@@ -11,17 +11,14 @@ import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
 import { CreateFolder, DeleteFolder, UpdateFolder } from "../services/Commands.ts"
 import { ListFolders, ListTags } from "../services/Library.ts"
-import { modKey } from "../components/Shortcuts.ts"
+import { IconButton, tooltipContent, tooltipProps } from "../components/Tooltip.ts"
 import { strings } from "../strings.ts"
 
 const t = strings.library
 const s = strings.sidebar
 const AppNavigation = Router.navigable(AppRoute)
 
-const SidebarEvents = UiSchema.TaggedEnum({
-  RequestedPalette: {},
-  Navigated: {}
-})
+const SidebarEvents = UiSchema.TaggedEnum({ Navigated: {} })
 
 const Editing = Schema.Union([
   Schema.TaggedStruct("None", {}),
@@ -46,13 +43,14 @@ const SidebarMessage = UiSchema.TaggedEnum({
     current: Schema.Boolean,
     action: Schema.String
   },
-  ClickedPalette: {},
   ClickedLink: {},
+  RequestedTip: { id: Schema.NullOr(Schema.String) },
   CreatedFolder: { id: Schema.NullOr(Schema.String) }
 })
 type SidebarMessage = typeof SidebarMessage.Type
 
-const SidebarModel = Schema.Struct({ editing: Editing, menuFor: Schema.NullOr(Schema.String) })
+/** `tip` is the folder whose ⋯ button shows its tooltip. */
+const SidebarModel = Schema.Struct({ editing: Editing, menuFor: Schema.NullOr(Schema.String), tip: Schema.NullOr(Schema.String) })
 
 export const Sidebar = Html.component({
   name: "Sidebar",
@@ -65,10 +63,10 @@ export const Sidebar = Html.component({
     tags: { query: ListTags, args: () => ({}) }
   }
 }).make({
-  init: () => ({ editing: { _tag: "None" as const }, menuFor: null }),
+  init: () => ({ editing: { _tag: "None" as const }, menuFor: null, tip: null }),
   update: ($, message) =>
     SidebarMessage.match(message, {
-      ClickedNewFolder: ({ parentId }) => $.set({ editing: { _tag: "New", parentId, name: "" }, menuFor: null }),
+      ClickedNewFolder: ({ parentId }) => $.evolve({ editing: { _tag: "New", parentId, name: "" }, menuFor: null }),
       UpdatedFolderName: ({ name }) =>
         $.evolve({ editing: (editing) => editing._tag === "None" ? editing : { ...editing, name } }),
       SubmittedFolder: () => {
@@ -94,14 +92,15 @@ export const Sidebar = Html.component({
       OpenedFolderMenu: ({ id }) => $.evolve({ menuFor: id }),
       ClosedFolderMenu: () => $.evolve({ menuFor: null }),
       PickedFolderAction: ({ id, name, query, current, action }) => {
-        if (action === "rename") return $.set({ editing: { _tag: "Rename", id, name }, menuFor: null })
-        if (action === "search") return $.set({ editing: { _tag: "Search", id, name: query ?? "" }, menuFor: null })
-        if (action === "subfolder") return $.set({ editing: { _tag: "New", parentId: id, name: "" }, menuFor: null })
+        if (action === "rename") return $.evolve({ editing: { _tag: "Rename", id, name }, menuFor: null })
+        if (action === "search") return $.evolve({ editing: { _tag: "Search", id, name: query ?? "" }, menuFor: null })
+        if (action === "subfolder") return $.evolve({ editing: { _tag: "New", parentId: id, name: "" }, menuFor: null })
         const step = $.evolve({ menuFor: null }).run(DeleteFolder.make({ id }).pipe(Command.asNoop))
         return current ? step.run(AppNavigation.Library.push({ search: {} }).pipe(Command.asNoop)) : step
       },
-      ClickedPalette: () => $.emit(SidebarEvents.RequestedPalette()),
-      ClickedLink: () => $.emit(SidebarEvents.Navigated())
+      ClickedLink: () => $.emit(SidebarEvents.Navigated()),
+      // A close for another folder's tooltip leaves the one that's open.
+      RequestedTip: ({ id }) => id === null || $.model.tip !== id ? $.evolve({ tip: id }) : $.model
     }),
   view: (h, model) => {
     const route = h.props.route
@@ -117,17 +116,6 @@ export const Sidebar = Html.component({
         const link: Anchor = (href, iconName, label, current) => nav.item(h.li.key(href)).children(anchor(href, iconName, label, current))
         return nav.root(h.nav.class("sidebar-nav").attr("aria-label", s.label)).children(
           nav.list(h.ul.class("nav-list")).children(
-            h.li.key("palette").children(
-              // Looks like a search field, since that's what it opens.
-              h.button.class("palette-trigger").attrs({ type: "button", "aria-keyshortcuts": "Meta+K Control+K" })
-                .on("click", SidebarMessage.ClickedPalette())
-                .children(
-                  icon(h, "search"),
-                  h.span.class("palette-trigger-text").children(strings.palette.trigger),
-                  h.span.class("keycaps").attr("aria-hidden", "true").children(h.kbd.class("keycap").children(modKey), h.kbd.class("keycap").children("K"))
-                )
-            ),
-            link(AppRoute.Add.href(), "plus", t.add, route._tag === "Add"),
             link(AppRoute.Library.href(), "inbox", t.everything, route._tag === "Library" && q === ""),
             link(AppRoute.Later.href(), "later", t.later, route._tag === "Later"),
             link(AppRoute.Archive.href(), "archive", t.archive, route._tag === "Archive"),
@@ -137,8 +125,11 @@ export const Sidebar = Html.component({
           h.div.class("nav-section").attrs({ role: "group", "aria-labelledby": "nav-folders" }).children(
             h.div.class("nav-heading").children(
               h.h2.id("nav-folders").children(t.folders),
-              h.button.class("icon-button", "small").attrs({ type: "button", "aria-label": t.newFolder, title: t.newFolder })
-                .on("click", SidebarMessage.ClickedNewFolder({ parentId: null })).children(icon(h, "plus"))
+              IconButton(h, {
+                key: "new-folder",
+                props: { label: t.newFolder, icon: "plus", small: true, side: "right" },
+                onEmit: { Pressed: () => SidebarMessage.ClickedNewFolder({ parentId: null }) }
+              })
             ),
             nav.list(h.ul.class("nav-list")).children(folderItems(h, folders, route, model, anchor))
           ),
@@ -233,7 +224,7 @@ const folderItems = (h: H, folders: ReadonlyArray<Folder>, route: AppRoute, mode
     const current = folder.id === currentId
     const row = anchor(AppRoute.Folder.href({ params: { id: folder.id } }), folder.query === null ? "folder" : "folderSearch", folder.name, current)
     return h.li.key(folder.id).class("folder").style({ "--depth": String(depth) }).children(
-      h.div.class("folder-row").children(row, folderMenu(h, folder, current, model.menuFor === folder.id))
+      h.div.class("folder-row").children(row, folderMenu(h, folder, current, model.menuFor === folder.id, model.tip === folder.id))
     )
   })
 }
@@ -252,7 +243,7 @@ const smartFolderActions = [
 ] as const
 
 /** Rename, add a subfolder or edit the search, or delete, from the folder's ⋯ button. */
-const folderMenu = (h: H, folder: Folder, current: boolean, open: boolean) => {
+const folderMenu = (h: H, folder: Folder, current: boolean, open: boolean, tip: boolean) => {
   const actions = folder.query === null ? folderActions : smartFolderActions
   return Menu(h, {
     key: folder.id,
@@ -268,9 +259,23 @@ const folderMenu = (h: H, folder: Folder, current: boolean, open: boolean) => {
     },
     view: (menu) =>
       h.div.class("dialog-root").children(
-        menu.trigger({
-          element: h.button.class("icon-button", "small", "row-menu").attrs({ "aria-label": s.folderActions(folder.name) })
-        }).children(icon(h, "ellipsis")),
+        Tooltip(h, {
+          key: `tip-${folder.id}`,
+          props: { ...tooltipProps, open: tip && !open, side: "right" },
+          onEmit: {
+            RequestedOpen: () => SidebarMessage.RequestedTip({ id: folder.id }),
+            RequestedClose: () => tip ? SidebarMessage.RequestedTip({ id: null }) : undefined
+          },
+          view: (tooltip) =>
+            h.span.class("tooltip-root").children(
+              menu.trigger({
+                element: tooltip.trigger(h.button.class("icon-button", "small", "row-menu").attrs({ "aria-label": s.folderActions(folder.name) }))
+              }).children(icon(h, "ellipsis")),
+              tooltip.positioner(h.div.class("tooltip-positioner")).children(
+                tooltip.popup(h.div.class("tooltip")).children(tooltipContent(h, s.more))
+              )
+            )
+        }),
         menu.positioner(h.div.class("menu-positioner")).children(
           menu.popup(h.div.class("menu")).children(
             actions.map(({ value, label, icon: name }) =>

@@ -88,8 +88,6 @@ export const segmented = <M, V extends string>(h: Html.H<M>, options: {
   readonly options: ReadonlyArray<{ readonly value: V; readonly label: string; readonly icon?: IconName }>
   readonly onPick: (value: V | null) => M | undefined
   readonly className?: string | undefined
-  /** Show only each option's icon, with its label for screen readers and on hover. */
-  readonly iconsOnly?: boolean | undefined
 }) =>
   ToggleGroup(h, {
     key: options.key,
@@ -99,15 +97,10 @@ export const segmented = <M, V extends string>(h: Html.H<M>, options: {
     view: (group) =>
       group.root(h.div.class("segmented", options.className).attr("aria-label", options.label)).children(
         options.options.map((option) =>
-          options.iconsOnly === true && option.icon !== undefined
-            ? group.item({
-              element: h.button.class("icon-button").attrs({ "aria-label": option.label, title: option.label }),
-              value: option.value
-            }).children(icon(h, option.icon))
-            : group.item({ element: h.button.class("tab"), value: option.value }).children(
-              option.icon !== undefined && icon(h, option.icon),
-              option.label
-            )
+          group.item({ element: h.button.class("tab"), value: option.value }).children(
+            option.icon !== undefined && icon(h, option.icon),
+            option.label
+          )
         )
       )
   })

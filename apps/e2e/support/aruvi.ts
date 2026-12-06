@@ -9,7 +9,7 @@ import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
 import * as NodeZlib from "node:zlib"
 
-export const root = NodePath.resolve(import.meta.dirname, "../..")
+export const root = NodePath.resolve(import.meta.dirname, "../../..")
 export const password = "test-password-123"
 export const adminEmail = "admin@aruvi.test"
 

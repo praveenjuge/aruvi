@@ -8,7 +8,7 @@ import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
 
-const root = NodePath.resolve(import.meta.dirname, "../..")
+const root = NodePath.resolve(import.meta.dirname, "../../..")
 const port = process.env.PORT ?? "4100"
 // A test that looks inside the data directory makes it and passes it in.
 const dataDir = process.env.ARUVI_E2E_DATA_DIR || NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-e2e-"))

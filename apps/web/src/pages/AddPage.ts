@@ -3,7 +3,7 @@ import { ByteSize, Effect, Layer, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard } from "effect/ui/html"
-import { FileDrop } from "effect/ui/kit"
+import { FileDrop, Input } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
 import { FolderPicker } from "../components/Folders.ts"
 import { icon } from "../components/Icons.ts"
@@ -203,8 +203,11 @@ export const AddPage = Html.component({
               h.label.class("composer-tags").children(
                 icon(h, "hash"),
                 h.span.class("visually-hidden").children(t.tags),
-                h.input.id("add-tags").attrs({ type: "text", placeholder: t.tagsPlaceholder, autocomplete: "off" })
-                  .value(model.tags).on("input", ({ value }) => AddMessage.UpdatedTags({ text: value }))
+                Input(h, {
+                  element: h.input.id("add-tags").attrs({ type: "text", placeholder: t.tagsPlaceholder, autocomplete: "off" }),
+                  props: { value: model.tags },
+                  onUpdate: ({ value }) => AddMessage.UpdatedTags({ text: value })
+                })
               ),
               h.span.class("composer-send").children(
                 keycaps(h, { keys: [modKey, "↵"] }),

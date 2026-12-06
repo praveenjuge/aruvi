@@ -5,7 +5,7 @@ import { describe, expect, signedIn, test, web } from "../../support/test.ts"
 /** Opens the command palette and types into it. */
 const palette = async (browser: Browser, screen: Screen, text: string) => {
   // The shortcut works once the app has drawn its sidebar, not when the page has merely loaded.
-  await expect(screen.getByRole("button", { name: "Search or jump to…" })).toBeVisible()
+  await expect(screen.getByRole("button", { name: "Search", exact: true })).toBeVisible()
   await browser.keyboard.press("ControlOrMeta+k")
   const input = screen.getByRole("dialog", { name: "Commands" }).getByRole("combobox")
   await expect(input).toBeFocused()
@@ -60,13 +60,17 @@ describe("the library", () => {
     await me.json("/api/v1/items/notes", { method: "POST", body: { title: "A note", note: "Text" } })
     await expect(titles(browser)).toHaveCount(2)
 
-    const type = screen.getByRole("combobox", { name: "Type" })
-    await type.selectOption({ label: "Notes" })
+    // The type menu sits inside the header's search field.
+    const pickType = async (label: string) => {
+      await screen.getByRole("combobox", { name: "Type" }).click()
+      await screen.getByRole("option", { name: label, exact: true }).click()
+    }
+    await pickType("Notes")
     await expect(titles(browser)).toHaveText(["A note"])
-    await type.selectOption({ label: "Links" })
+    await pickType("Links")
     await expect(titles(browser)).toHaveCount(1)
     await expect(titles(browser)).not.toHaveText(["A note"])
-    await type.selectOption({ label: "All types" })
+    await pickType("All")
     await expect(titles(browser)).toHaveCount(2)
 
     // The list view sticks after a reload.

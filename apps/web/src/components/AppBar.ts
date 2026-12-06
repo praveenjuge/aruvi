@@ -15,11 +15,13 @@ export const appBar = <M>(h: Html.H<M>, options: {
   /** False when the page has its own big heading, so the bar's title is a plain label. */
   readonly heading?: boolean | undefined
   readonly titleId?: string | undefined
+  /** A search field that fills the bar. The title is then only for screen readers. */
+  readonly search?: View.Content<M> | undefined
   /** The page's own controls, shown on the right. */
   readonly actions?: ReadonlyArray<View.Content<M> | false | null | undefined> | undefined
 }) => {
   const crumbs = options.crumbs ?? []
-  const title = options.heading === false ? h.span.class("app-bar-title") : h.h1.class("app-bar-title")
+  const title = (options.heading === false ? h.span : h.h1).class(options.search === undefined ? "app-bar-title" : "visually-hidden")
   return h.header.class("app-bar").children(
     h.div.class("app-bar-trail").children(
       crumbs.length > 0 && h.nav.class("app-bar-crumbs").attr("aria-label", strings.breadcrumb).children(
@@ -30,7 +32,8 @@ export const appBar = <M>(h: Html.H<M>, options: {
           )
         )
       ),
-      (options.titleId === undefined ? title : title.id(options.titleId)).attr("title", options.title).children(options.title)
+      (options.titleId === undefined ? title : title.id(options.titleId)).attr("title", options.title).children(options.title),
+      options.search
     ),
     options.actions !== undefined && h.div.class("app-bar-actions").children(...options.actions)
   )

@@ -44,10 +44,11 @@ export const strings = {
     fetchFailed: "Couldn't fetch",
     types: { link: "Link", note: "Note", image: "Image", pdf: "PDF" },
     typesPlural: { link: "Links", note: "Notes", image: "Images", pdf: "PDFs" },
-    allTypes: "All types",
+    allTypes: "All",
     filterByType: "Type",
     searchLabel: "Search your library",
     searchPlaceholder: "Search",
+    searchIn: (place: string) => `Search ${place}`,
     view: "View",
     grid: "Grid",
     list: "List",
@@ -84,7 +85,7 @@ export const strings = {
     openOriginal: "Open original",
     menu: "Menu",
     closeMenu: "Close menu",
-    commandPalette: "Commands (⌘K)"
+    commandPalette: "Commands"
   },
   item: {
     loading: "Loading…",
@@ -136,6 +137,9 @@ export const strings = {
     create: "Create",
     hide: "Hide sidebar",
     show: "Show sidebar",
+    search: "Search",
+    add: "Add",
+    more: "More",
     deleteFolder: "Delete folder",
     editSearch: "Edit search",
     smartSearch: "Smart folder search",
@@ -168,7 +172,6 @@ export const strings = {
     hintMove: "to move",
     hintPick: "to pick",
     hintClose: "to close",
-    trigger: "Search or jump to…",
     groups: {
       actions: "Actions",
       items: "Items",

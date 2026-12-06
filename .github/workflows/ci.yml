@@ -102,7 +102,7 @@ jobs:
           key: e2e-browsers-${{ hashFiles('bun.lock') }}
       # Downloads Chromium only when the cache missed; the system libraries are installed every time.
       - run: bunx e2e-web install chromium --with-deps
-        working-directory: e2e
+        working-directory: apps/e2e
       - uses: actions/download-artifact@v8
         with:
           name: aruvi-linux-x64
@@ -115,6 +115,6 @@ jobs:
         if: failure()
         with:
           name: e2e-report
-          path: e2e/.e2e
+          path: apps/e2e/.e2e
           include-hidden-files: true
           retention-days: 7

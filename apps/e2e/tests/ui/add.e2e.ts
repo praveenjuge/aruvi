@@ -5,7 +5,7 @@ describe("the add page", () => {
   signedIn("saves a note, links and an image into one folder with tags", web, async ({ app, screen, person }) => {
     await person.json("/api/v1/folders", { method: "POST", body: { name: "Trips" } })
     await app.open("/")
-    await screen.getByRole("link", { name: "Add", exact: true }).click()
+    await screen.getByRole("button", { name: "Add", exact: true }).click()
     await expect(screen.getByRole("heading", { level: 1, name: "Add" })).toBeVisible()
 
     const text = screen.getByLabel("Link or note")

@@ -68,7 +68,7 @@ const setup = Effect.gen(function*() {
   return { aruvi, login, savedSignIn }
 })
 
-// Everything else `aruvi` does is checked against a real server in e2e/tests/cli.
+// Everything else `aruvi` does is checked against a real server in apps/e2e/tests/cli.
 // Token expiry needs a clock the test controls, so it stays here.
 layer(TestApp.layer(), { buildPerTest: true })("aruvi", (it) => {
   it.effect("refreshes a token that ran out and saves the new one", () =>

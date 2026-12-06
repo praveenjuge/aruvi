@@ -8,9 +8,10 @@ Self-hosted bookmarking app for people and AI agents. One Bun process, one SQLit
 - `packages/api`: HttpApi definition, domain schemas, URL helpers. Browser-safe.
 - `apps/server`: HTTP, MCP, Better Auth, job worker. Serves the web build.
 - `apps/cli`: the `aruvi` command and release binary. Non-`serve` commands call REST via `packages/api`.
-- `apps/web`: Effect UI app. Imports `packages/api`, never `packages/core`.
-- `apps/docs`: Blume docs site.
-- `e2e`: [e2e.com](https://e2e.com) suite (`tests/ui`, `tests/api`, `tests/cli`).
+- `apps/web`: Effect UI app. Imports `packages/api`, never `packages/core`. The logo is `src/favicon.svg`; `bun run --cwd apps/web brand` redraws the icons and the docs' copies from it.
+- `apps/docs`: Blume docs site. `bun run --cwd apps/docs screenshots` retakes its screenshots.
+- `apps/e2e`: [e2e.com](https://e2e.com) suite (`tests/ui`, `tests/api`, `tests/cli`).
+- `tooling/scripts`: the release build and the dev seed, run from the root as `bun run build` and `bun run seed`.
 
 ## Commands
 
@@ -18,7 +19,7 @@ Self-hosted bookmarking app for people and AI agents. One Bun process, one SQLit
 - `bun run aruvi <command>`: the CLI from source
 - `bun run seed`: with dev running, makes a dev account (login in gitignored `.dev-account`) and a sample library
 - `bun run test` (`--project core|server|cli`)
-- `bun run test:e2e`: run `bunx e2e-web install chromium` first; `ARUVI_E2E_BINARY=dist/aruvi-linux-x64` tests a binary. Set `E2E_TELEMETRY_DISABLED=1` when calling `e2e` directly.
+- `bun run test:e2e`: run `bunx e2e-web install chromium` in `apps/e2e` first; `ARUVI_E2E_BINARY=dist/aruvi-linux-x64` tests a binary. Set `E2E_TELEMETRY_DISABLED=1` when calling `e2e` directly.
 - `bun run typecheck` (CI also runs `typecheck:tsc`), `bun run lint` (Effect diagnostics come from here), `bun run build`
 
 ## Rules

@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["bun"], "lib": ["ES2024", "DOM"] },
+  "include": ["."],
+  "exclude": [".e2e", "node_modules"]
+}

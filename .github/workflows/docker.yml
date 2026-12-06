@@ -10,7 +10,7 @@ on:
       - .dockerignore
       - package.json
       - bun.lock
-      - scripts/build.ts
+      - tooling/scripts/build.ts
       - .github/workflows/docker.yml
 
 permissions:

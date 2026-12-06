@@ -32,6 +32,14 @@
         "cf": "1.0.0-rc.7",
       },
     },
+    "apps/e2e": {
+      "name": "@aruvi/e2e",
+      "devDependencies": {
+        "@e2e-dev/web": "0.17.2",
+        "axe-core": "4.14.1",
+        "e2e": "0.26.1",
+      },
+    },
     "apps/server": {
       "name": "@aruvi/server",
       "dependencies": {
@@ -63,14 +71,6 @@
         "@effect/ui-devtools": "4.2.0",
       },
     },
-    "e2e": {
-      "name": "@aruvi/e2e",
-      "devDependencies": {
-        "@e2e-dev/web": "0.17.2",
-        "axe-core": "4.14.1",
-        "e2e": "0.26.1",
-      },
-    },
     "packages/api": {
       "name": "@aruvi/api",
       "dependencies": {
@@ -91,6 +91,9 @@
         "unpdf": "2.2.3",
       },
     },
+    "tooling/scripts": {
+      "name": "@aruvi/scripts",
+    },
   },
   "packages": {
     "@ai-sdk/gateway": ["@ai-sdk/gateway@4.0.162", "", { "dependencies": { "@ai-sdk/provider": "4.0.40", "@ai-sdk/provider-utils": "5.0.88", "@vercel/oidc": "3.2.0" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-sc3uGTL44wH06gV2MmfyAS0C6XCx1zQVSNsRXNkkbkztGf5exIdazxhAW0qmZLgEoDz0KP+n3PM+1O1jCCCCdA=="],
@@ -109,7 +112,9 @@
 
     "@aruvi/docs": ["@aruvi/docs@workspace:apps/docs"],
 
-    "@aruvi/e2e": ["@aruvi/e2e@workspace:e2e"],
+    "@aruvi/e2e": ["@aruvi/e2e@workspace:apps/e2e"],
+
+    "@aruvi/scripts": ["@aruvi/scripts@workspace:tooling/scripts"],
 
     "@aruvi/server": ["@aruvi/server@workspace:apps/server"],
 

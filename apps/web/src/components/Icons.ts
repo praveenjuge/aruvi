@@ -126,6 +126,9 @@ const icons = {
 
 export type IconName = keyof typeof icons
 
+/** Every icon's name, for props that pick one. */
+export const iconNames = Object.keys(icons) as [IconName, ...Array<IconName>]
+
 const nodes = <M>(h: Html.H<M>, list: IconNode): Array<unknown> =>
   list.map(([tag, attrs, children]) => {
     const values = Object.fromEntries(

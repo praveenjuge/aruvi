@@ -5,6 +5,7 @@ import { Command, Component, Query, UiSchema, Validation } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button, Form } from "effect/ui/kit"
 import { settingSwitch, textField } from "./Controls.ts"
+import { SelectMenu } from "./SelectMenu.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { strings } from "../strings.ts"
 import { icon } from "./Icons.ts"
@@ -266,6 +267,9 @@ export const AiSection = Html.component({
 
 type View = Html.H<typeof AiMessage.Type>
 
+const chatProviders = ["openai", "anthropic", "openai-compatible"] as const
+const embeddingProviders = ["openai", "openai-compatible"] as const
+
 const providerName = (provider: string) => t.providers[provider as keyof typeof t.providers] ?? provider
 
 const summaryView = (h: View, setup: AiSetupSchema | null, busy: boolean) =>
@@ -288,7 +292,6 @@ const summaryView = (h: View, setup: AiSetupSchema | null, busy: boolean) =>
     )
 
 const formView = (h: View, state: typeof AiForm.State.Type, scope: Scope, busy: boolean) => {
-  const id = (name: string) => `ai-${scope}-${name}`
   const { fields } = AiForm.validate(state)
   const form = state.values
   const plain = (key: string, label: string, field: "baseUrl" | "chatModel" | "embeddingBaseUrl" | "embeddingModel", placeholder?: string) =>
@@ -315,14 +318,16 @@ const formView = (h: View, state: typeof AiForm.State.Type, scope: Scope, busy: 
     onEmit: () => AiMessage.Submitted(),
     view: (parts) =>
       parts.root(h.form.class("stack")).children(
-        h.div.class("field").children(
-          h.label.attr("for", id("provider")).children(t.provider),
-          h.select.class("select").id(id("provider")).value(form.provider)
-            .on("change", ({ value }) => AiMessage.PickedProvider({ value: value as Values["provider"] }))
-            .children((["openai", "anthropic", "openai-compatible"] as const).map((value) =>
-              h.option.key(value).attr("value", value).children(providerName(value))
-            ))
-        ),
+        SelectMenu(h, {
+          key: "provider",
+          props: { label: t.provider, value: form.provider, items: chatProviders.map((value) => ({ value, label: providerName(value) })) },
+          onEmit: {
+            Picked: ({ value }) => {
+              const provider = chatProviders.find((p) => p === value)
+              return provider === undefined ? undefined : AiMessage.PickedProvider({ value: provider })
+            }
+          }
+        }),
         form.provider === "openai-compatible" && plain("base-url", t.baseUrl, "baseUrl", "http://localhost:11434/v1"),
         plain("chat-model", t.chatModel, "chatModel"),
         // A blank key keeps the saved one; the placeholder says when there is one.
@@ -330,14 +335,16 @@ const formView = (h: View, state: typeof AiForm.State.Type, scope: Scope, busy: 
         settingSwitch(h, { label: t.searchByMeaning, checked: form.embedding, onToggle: (on) => AiMessage.ToggledEmbedding({ on }) }),
         form.embedding && h.fieldset.class("stack", "nested").children(
           h.legend.class("visually-hidden").children(t.searchByMeaning),
-          h.div.class("field").children(
-            h.label.attr("for", id("embedding-provider")).children(t.embeddingProvider),
-            h.select.class("select").id(id("embedding-provider")).value(form.embeddingProvider)
-              .on("change", ({ value }) => AiMessage.PickedEmbeddingProvider({ value: value as Values["embeddingProvider"] }))
-              .children((["openai", "openai-compatible"] as const).map((value) =>
-                h.option.key(value).attr("value", value).children(providerName(value))
-              ))
-          ),
+          SelectMenu(h, {
+            key: "embedding-provider",
+            props: { label: t.embeddingProvider, value: form.embeddingProvider, items: embeddingProviders.map((value) => ({ value, label: providerName(value) })) },
+            onEmit: {
+              Picked: ({ value }) => {
+                const provider = embeddingProviders.find((p) => p === value)
+                return provider === undefined ? undefined : AiMessage.PickedEmbeddingProvider({ value: provider })
+              }
+            }
+          }),
           form.embeddingProvider === "openai-compatible" &&
             plain("embedding-url", t.baseUrl, "embeddingBaseUrl", "http://localhost:11434/v1"),
           plain("embedding-model", t.embeddingModel, "embeddingModel", "text-embedding-3-small"),

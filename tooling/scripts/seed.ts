@@ -13,7 +13,7 @@ import * as NodeCrypto from "node:crypto"
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
 
-const root = NodePath.resolve(import.meta.dir, "..")
+const root = NodePath.resolve(import.meta.dir, "../..")
 const accountFile = NodePath.join(root, ".dev-account")
 const origin = (process.env.ARUVI_URL ?? `http://localhost:${process.env.PORT ?? "4100"}`).replace(/\/$/, "")
 

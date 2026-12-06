@@ -2,22 +2,22 @@
  * Builds the web app and compiles the `aruvi` command, server included, into one executable per target,
  * with the web build embedded.
  *
- *   bun scripts/build.ts                     # the current platform
- *   bun scripts/build.ts --target=linux-x64  # one or more, comma separated
- *   bun scripts/build.ts --target=all
+ *   bun run build                     # the current platform
+ *   bun run build --target=linux-x64  # one or more, comma separated
+ *   bun run build --target=all
  */
 import { Config, Console, Effect, FileSystem, Option, Path, Schema } from "effect"
 import { Command, Flag } from "effect/cli"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { createRequire } from "node:module"
-import { CliServicesLive, runMain } from "../packages/core/src/Platform.ts"
+import { CliServicesLive, runMain } from "../../packages/core/src/Platform.ts"
 
 const allTargets = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"] as const
 type Target = (typeof allTargets)[number]
 
 class BuildError extends Schema.TaggedError<BuildError>()("BuildError", { message: Schema.String }) {}
 
-const root = import.meta.dirname + "/.."
+const root = import.meta.dirname + "/../.."
 
 const parseTargets = (arg: Option.Option<string>) =>
   Effect.gen(function*() {
@@ -88,7 +88,7 @@ const build = Command.make(
     const path = yield* Path.Path
     const version = yield* Config.String("ARUVI_VERSION").pipe(Config.withDefault("dev"))
     const targets = yield* parseTargets(target)
-    yield* run("bun", ["run", "apps/web/build.ts"])
+    yield* run("bun", ["run", "apps/web/scripts/build.ts"])
     for (const target of targets) {
       const entry = yield* writeEntry(target, version)
       const outfile = path.join(root, "dist", `aruvi-${target}`)

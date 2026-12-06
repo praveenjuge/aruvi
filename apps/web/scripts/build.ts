@@ -2,14 +2,14 @@ import { Console, Effect, FileSystem, Layer, Path, Schema, Stream } from "effect
 import { Command, Flag } from "effect/cli"
 import { Digest } from "effect/crypto"
 import { BunRuntime, BunServices } from "@effect/platform-bun"
-import { strings } from "./src/strings.ts"
+import { strings } from "../src/strings.ts"
 
 /**
  * Bundles the web app into `apps/web/dist`. Pass `--watch` to rebuild on change,
  * and `--dev` for an unminified build with the Effect UI devtools, which goes in
  * `apps/web/dist-dev` so a production build never replaces it under `bun run dev`.
  */
-const root = import.meta.dirname
+const root = import.meta.dirname + "/.."
 
 class BundleError extends Schema.TaggedError<BundleError>()("BundleError", { message: Schema.String }) {}
 

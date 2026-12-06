@@ -2,21 +2,21 @@
  * Takes the README screenshots from the real app: starts Aruvi on a fresh
  * data directory, fills a small library, and saves PNGs to apps/docs/public/screenshots.
  *
- *   bun run scripts/screenshots.ts
+ *   bun run --cwd apps/docs screenshots
  */
 import { chromium, type Page } from "@playwright/test"
 import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
 
-const root = NodePath.resolve(import.meta.dir, "..")
+const root = NodePath.resolve(import.meta.dir, "../../..")
 const out = NodePath.join(root, "apps/docs/public/screenshots")
 const port = 4190
 const origin = `http://localhost:${port}`
 const dataDir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-shots-"))
 NodeFs.mkdirSync(out, { recursive: true })
 
-if (Bun.spawnSync(["bun", "run", "apps/web/build.ts"], { cwd: root, stdout: "inherit", stderr: "inherit" }).exitCode !== 0) {
+if (Bun.spawnSync(["bun", "run", "apps/web/scripts/build.ts"], { cwd: root, stdout: "inherit", stderr: "inherit" }).exitCode !== 0) {
   process.exit(1)
 }
 const server = Bun.spawn(["bun", "apps/cli/src/main.ts", "serve"], {

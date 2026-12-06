@@ -1,6 +1,7 @@
 import { Effect, Layer, Schema } from "effect"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { Input } from "effect/ui/kit"
 import { logo } from "../components/Logo.ts"
 import { AuthClient } from "../services/AuthClient.ts"
 import { strings } from "../strings.ts"
@@ -111,8 +112,11 @@ export const DevicePage = Html.component({
             h.form.on("submit", DeviceMessage.SubmittedCode()).children(
               h.div.class("field").children(
                 h.label.attr("for", "user-code").children(t.code),
-                h.input.class("input", "code-input").id("user-code").attrs({ autocomplete: "one-time-code", autocapitalize: "characters", spellcheck: "false", required: "" })
-                  .value(model.code).on("input", ({ value }) => DeviceMessage.UpdatedCode({ value }))
+                Input(h, {
+                  element: h.input.class("input", "code-input").id("user-code").attrs({ autocomplete: "one-time-code", autocapitalize: "characters", spellcheck: "false", required: "" }),
+                  props: { value: model.code },
+                  onUpdate: ({ value }) => DeviceMessage.UpdatedCode({ value })
+                })
               ),
               h.button.class("button", "primary", "block").attr("type", "submit").disabled(busy).children(t.continue)
             )

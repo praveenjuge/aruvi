@@ -3,12 +3,14 @@ import { Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
+import { Button, Input } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
 import { icon, type IconName } from "../components/Icons.ts"
 import { favicon, fileUrl, itemTitle, siteOf } from "../components/ItemViews.ts"
 import { segmented } from "../components/Controls.ts"
 import { FolderPicker } from "../components/Folders.ts"
 import { markdownView } from "../components/MarkdownView.ts"
+import { IconButton } from "../components/Tooltip.ts"
 import { exactTime, timeView } from "../components/Time.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
@@ -203,17 +205,22 @@ const titleBlock = (h: H, item: ItemDetail, model: Model) =>
   model.title === null
     ? h.div.class("title-row").children(
       h.h1.class("item-title").children(itemTitle(item)),
-      h.button.class("icon-button", "small", "title-edit").attrs({ type: "button", "aria-label": t.rename, title: t.rename })
-        .on("click", ItemMessage.ClickedRename()).children(icon(h, "pencil"))
+      IconButton(h, {
+        key: "rename",
+        props: { label: t.rename, icon: "pencil", keys: ["R"], small: true, className: "title-edit" },
+        onEmit: { Pressed: () => ItemMessage.ClickedRename() }
+      })
     )
     : h.form.class("title-form").on("submit", ItemMessage.SubmittedTitle()).children(
       h.label.class("visually-hidden").attr("for", "item-title").children(t.title),
-      h.input.class("input", "title-input").id("item-title").attrs({ autofocus: "" }).value(model.title)
-        .on("input", ({ value }) => ItemMessage.UpdatedTitle({ value }))
-        .on("keydown", HtmlKeyboard.shortcuts([{ key: "Escape", message: ItemMessage.CancelledTitle(), whileTyping: true }])),
+      Input(h, {
+        element: h.input.class("input", "title-input").id("item-title").attrs({ autofocus: "" }),
+        props: { value: model.title },
+        onUpdate: ({ value }) => ItemMessage.UpdatedTitle({ value })
+      }).on("keydown", HtmlKeyboard.shortcuts([{ key: "Escape", message: ItemMessage.CancelledTitle(), whileTyping: true }])),
       h.div.class("row-actions").children(
-        h.button.class("button", "quiet", "small").attr("type", "button").on("click", ItemMessage.CancelledTitle()).children(t.cancel),
-        h.button.class("button", "primary", "small").attr("type", "submit").children(t.save)
+        Button(h, { element: h.button.class("button", "quiet", "small"), onPress: ItemMessage.CancelledTitle() }).children(t.cancel),
+        Button(h, { element: h.button.class("button", "primary", "small"), props: { type: "submit" } }).children(t.save)
       )
     )
 
@@ -262,23 +269,25 @@ const relatedSection = (h: H, items: ReadonlyArray<Item>) =>
     }))
   )
 
-const iconButton = (h: H, label: string, name: IconName, message: ItemMessage) =>
-  h.button.class("icon-button").attrs({ type: "button", "aria-label": label, title: label }).on("click", message).children(icon(h, name))
+const iconButton = (h: H, key: string, label: string, name: IconName, keys: ReadonlyArray<string>, message: ItemMessage) =>
+  IconButton(h, { key, props: { label, icon: name, keys }, onEmit: { Pressed: () => message } })
 
 /** The item's state changes as quiet icon buttons, then download and open as labelled ones. */
 const actions = (h: H, item: ItemDetail) =>
   h.div.class("item-actions").attrs({ role: "toolbar", "aria-label": t.actions }).children(
     item.state === "active" && iconButton(
       h,
+      "later",
       item.readLaterAt === null ? strings.library.readLater : strings.library.markRead,
       item.readLaterAt === null ? "later" : "bookCheck",
+      ["L"],
       ItemMessage.ClickedReadLater({ readLater: item.readLaterAt === null })
     ),
-    item.state === "active" && iconButton(h, strings.library.archiveAction, "archive", ItemMessage.ClickedArchive({ archived: true })),
-    item.state === "archived" && iconButton(h, strings.library.unarchive, "archiveRestore", ItemMessage.ClickedArchive({ archived: false })),
+    item.state === "active" && iconButton(h, "archive", strings.library.archiveAction, "archive", ["A"], ItemMessage.ClickedArchive({ archived: true })),
+    item.state === "archived" && iconButton(h, "unarchive", strings.library.unarchive, "archiveRestore", ["A"], ItemMessage.ClickedArchive({ archived: false })),
     item.state === "trashed"
-      ? iconButton(h, strings.library.restore, "restore", ItemMessage.ClickedRestore())
-      : iconButton(h, strings.library.trashAction, "trash", ItemMessage.ClickedTrash()),
+      ? iconButton(h, "restore", strings.library.restore, "restore", [], ItemMessage.ClickedRestore())
+      : iconButton(h, "trash", strings.library.trashAction, "trash", ["#"], ItemMessage.ClickedTrash()),
     item.file !== null && h.a.class("button", "small").attrs({ href: fileUrl(item.file.id), download: item.file.name ?? "" })
       .children(icon(h, "download"), t.download),
     item.url !== null && h.a.class("button", "small", "primary").attrs({ href: item.url, target: "_blank", rel: "noopener noreferrer" })
@@ -301,8 +310,11 @@ const tagsSection = (h: H, item: ItemDetail, model: Model) =>
     h.li.class("tag-add").children(
       h.form.on("submit", ItemMessage.SubmittedTag()).children(
         h.label.class("visually-hidden").attr("for", "tag-input").children(t.addTag),
-        h.input.class("input", "tag-input").id("tag-input").attrs({ placeholder: t.addTag, autocomplete: "off" })
-          .value(model.tagInput).on("input", ({ value }) => ItemMessage.UpdatedTagInput({ value }))
+        Input(h, {
+          element: h.input.class("input", "tag-input").id("tag-input").attrs({ placeholder: t.addTag, autocomplete: "off" }),
+          props: { value: model.tagInput },
+          onUpdate: ({ value }) => ItemMessage.UpdatedTagInput({ value })
+        })
       )
     )
   )
@@ -337,8 +349,8 @@ const noteSection = (h: H, item: ItemDetail, model: Model, editing: boolean) => 
       )
     ),
     dirty && h.div.class("note-actions").children(
-      h.button.class("button", "primary", "small").attr("type", "button").on("click", ItemMessage.ClickedSaveNote()).children(t.saveNote),
-      h.button.class("button", "quiet", "small").attr("type", "button").on("click", ItemMessage.ClickedDiscardNote()).children(t.discard)
+      Button(h, { element: h.button.class("button", "primary", "small"), onPress: ItemMessage.ClickedSaveNote() }).children(t.saveNote),
+      Button(h, { element: h.button.class("button", "quiet", "small"), onPress: ItemMessage.ClickedDiscardNote() }).children(t.discard)
     )
   )
 }

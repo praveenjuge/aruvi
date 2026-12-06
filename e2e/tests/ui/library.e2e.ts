@@ -238,6 +238,12 @@ describe("the library", () => {
     await palette(browser, screen, "http://127.0.0.1:9/from-palette")
     await screen.getByRole("option", { name: "Save http://127.0.0.1:9/from-palette" }).click()
     await expect(browser.locator(".toast").filter({ hasText: "Saved" })).toBeVisible()
+
+    // The same page again, with tracking, says it's already saved and opens it.
+    await palette(browser, screen, "http://127.0.0.1:9/from-palette/?utm_source=feed")
+    await expect(screen.getByRole("option", { name: "Save again and move to the top" })).toBeVisible()
+    await screen.getByRole("option", { name: /^Already saved:/ }).click()
+    await expect(browser).toHaveURL(/\/items\//)
   })
 
   signedIn("a page that doesn't exist says so and leads home", web, async ({ app, screen, browser }) => {

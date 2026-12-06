@@ -123,18 +123,24 @@ export const startAruvi = async (env: Record<string, string> = {}) => {
     stdio: ["ignore", "ignore", "inherit"]
   })
   const exited = new Promise((resolve) => server.once("exit", resolve))
+  const stop = async () => {
+    if (server.exitCode === null && server.signalCode === null) server.kill()
+    await exited
+    NodeFs.rmSync(dataDir, { recursive: true, force: true })
+  }
   for (let tries = 0; !(await fetch(`${origin}/health`).then((r) => r.ok, () => false)); tries++) {
-    if (tries > 300 || server.exitCode !== null) throw new Error(`Aruvi didn't start on ${origin}`)
+    if (tries > 300 || server.exitCode !== null) {
+      // A server that never got healthy still goes, with its data, before the test fails.
+      await stop()
+      throw new Error(`Aruvi didn't start on ${origin}`)
+    }
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
   return {
     origin,
     /** Where this Aruvi keeps its database and files, gone once it stops. */
     dataDir,
-    stop: async () => {
-      server.kill()
-      await exited
-    }
+    stop
   }
 }
 

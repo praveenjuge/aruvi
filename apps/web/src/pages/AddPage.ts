@@ -21,6 +21,7 @@ const AddMessage = UiSchema.TaggedEnum({
   UpdatedTags: { text: Schema.String },
   Submitted: {},
   PickedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
+  PastedLink: { url: Schema.String },
   RejectedFiles: { reason: Schema.String },
   SavedText: { id: Schema.NullOr(Schema.String) },
   SavedFiles: { ids: Schema.Array(Schema.String) }
@@ -36,13 +37,25 @@ class Notify extends Command.Service<Notify>()("aruvi/AddNotify", { args: { mess
 
 const isSavable = (file: File) => /^image\/|^application\/pdf$/.test(file.type)
 
-/** Images and PDFs pasted anywhere on the page, the text box included. */
-const pastedFiles = Subscription.make(
-  "add-pasted-files",
+const isEditable = (target: EventTarget | null) =>
+  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
+  target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable)
+
+/**
+ * Images and PDFs pasted anywhere on the page, the text box included, and a
+ * link pasted outside a field. Both get the page's folder and tags.
+ */
+const pasted = Subscription.make(
+  "add-pasted",
   Stream.suspend(() => Stream.fromEventListener<ClipboardEvent>(document as unknown as Parameters<typeof Stream.fromEventListener>[0], "paste")).pipe(
-    Stream.map((event) => [...(event.clipboardData?.files ?? [])].filter(isSavable)),
-    Stream.filter((files) => files.length > 0),
-    Stream.map((files) => AddMessage.PickedFiles({ files }))
+    Stream.map((event): AddMessage | undefined => {
+      const files = [...(event.clipboardData?.files ?? [])].filter(isSavable)
+      if (files.length > 0) return AddMessage.PickedFiles({ files })
+      if (isEditable(event.target)) return undefined
+      const text = event.clipboardData?.getData("text/plain")?.trim() ?? ""
+      return looksLikeUrl(text) ? AddMessage.PastedLink({ url: text }) : undefined
+    }),
+    Stream.filter((message): message is AddMessage => message !== undefined)
   )
 )
 
@@ -127,6 +140,12 @@ export const AddPage = Html.component({
           )
       }
     },
+    PastedLink: ($, { url }) =>
+      $.run(
+        SaveLink.make({ url, folderId: $.model.folderId, tags: parseTags($.model.tags) }).pipe(
+          Command.map((id) => AddMessage.SavedFiles({ ids: id === null ? [] : [id] }))
+        )
+      ),
     SavedText: ($, { id }) => {
       const pending = Math.max($.model.pending - 1, 0)
       const failed = $.model.failed || id === null
@@ -150,7 +169,7 @@ export const AddPage = Html.component({
       }),
     RejectedFiles: ($, { reason }) => $.run(Notify.make({ message: strings.upload.rejected[reason] ?? strings.errors.generic }))
   },
-  subscriptions: () => [pastedFiles],
+  subscriptions: () => [pasted],
   head: () => [Head.title(t.title)],
   view: (h, model) => {
     const folders = AsyncResult.isSuccess(h.queries.folders) ? h.queries.folders.value : []

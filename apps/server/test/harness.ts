@@ -1,16 +1,14 @@
-import { Api } from "@aruvi/api/Api"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { HttpServicesLive, PlatformLive } from "@aruvi/core/Platform"
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
-import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse, HttpRouter } from "effect/http"
-import { HttpApiClient } from "effect/http-api"
+import { HttpClientRequest, HttpClientResponse, HttpRouter } from "effect/http"
 import { Routes, Services } from "../src/App.ts"
 
 export const origin = "http://localhost:4100"
 
-export const testPassword = "test-password-123"
+const testPassword = "test-password-123"
 
-/** A signed-in (or anonymous) browser talking to an in-process Aruvi. */
+/** A signed-in (or anonymous) browser talking to an in-process Aruvi, for the CLI's unit test. */
 export interface Client {
   readonly fetch: (path: string, init?: RequestInit) => Effect.Effect<HttpClientResponse.HttpClientResponse>
   readonly json: <T = any>(
@@ -18,16 +16,13 @@ export interface Client {
     init?: Omit<RequestInit, "body"> & { body?: unknown }
   ) => Effect.Effect<{ status: number; body: T }>
   readonly signUp: (email: string, password?: string, name?: string) => Effect.Effect<HttpClientResponse.HttpClientResponse>
-  readonly signIn: (email: string, password?: string) => Effect.Effect<HttpClientResponse.HttpClientResponse>
-  /** The typed REST client the web app uses, sending this browser's cookies. */
-  readonly api: HttpApiClient.ForApi<typeof Api>
   /** A `fetch` for full URLs on the app, such as one to give `FetchHttpClient`. */
   readonly webFetch: typeof globalThis.fetch
 }
 
 type Handler = (request: Request) => Promise<Response>
 
-const makeClient = Effect.fnUntraced(function*(handler: Handler, number: number) {
+const makeClient = (handler: Handler, number: number) => Effect.sync((): Client => {
   const cookies = new Map<string, string>()
   // Each client looks like its own browser to the rate limiter.
   const ip = `10.0.${Math.floor(number / 250)}.${number % 250}`
@@ -64,24 +59,15 @@ const makeClient = Effect.fnUntraced(function*(handler: Handler, number: number)
     const url = new URL(input instanceof Request ? input.url : input)
     return send(url.pathname + url.search, init)
   }) as typeof globalThis.fetch
-  const api = yield* HttpApiClient.make(Api, {
-    transformClient: (client) =>
-      client.pipe(
-        HttpClient.mapRequest(HttpClientRequest.prependUrl(origin)),
-        HttpClient.transformResponse(Effect.provideService(FetchHttpClient.Fetch, webFetch))
-      )
-  }).pipe(Effect.provide(FetchHttpClient.layer))
   const postJson = (path: string, body: unknown) =>
     fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
   return {
-    api,
     webFetch,
     fetch,
     json,
     signUp: (email, password = testPassword, name = email.split("@")[0]!) =>
-      postJson("/api/auth/sign-up/email", { email, password, name }),
-    signIn: (email, password = testPassword) => postJson("/api/auth/sign-in/email", { email, password })
-  } satisfies Client
+      postJson("/api/auth/sign-up/email", { email, password, name })
+  }
 })
 
 /** An in-process Aruvi with its own data directory, which goes away with the test. */

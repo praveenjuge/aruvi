@@ -77,11 +77,15 @@ jobs:
           path: dist/aruvi-linux-x64
           retention-days: 1
 
-  # The browser tests run against the binary the job above built, so they test what ships.
+  # The end-to-end tests (e2e.com) run against the binary the job above built, so they test what ships.
   e2e:
     needs: binary
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Aruvi sends no telemetry, and neither do its tests.
+      E2E_TELEMETRY_DISABLED: "1"
+      DO_NOT_TRACK: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -92,16 +96,12 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
-      - id: browsers
-        uses: actions/cache@v6
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ hashFiles('bun.lock') }}
-      - if: steps.browsers.outputs.cache-hit != 'true'
-        run: bunx playwright install --with-deps chromium
-        working-directory: e2e
-      - if: steps.browsers.outputs.cache-hit == 'true'
-        run: bunx playwright install-deps chromium
+          key: e2e-browsers-${{ hashFiles('bun.lock') }}
+      # Downloads Chromium only when the cache missed; the system libraries are installed every time.
+      - run: bunx e2e-web install chromium --with-deps
         working-directory: e2e
       - uses: actions/download-artifact@v8
         with:
@@ -114,6 +114,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
-          path: e2e/playwright-report
+          name: e2e-report
+          path: e2e/.e2e
+          include-hidden-files: true
           retention-days: 7

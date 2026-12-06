@@ -1,0 +1,143 @@
+import * as NodeFs from "node:fs"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
+import * as NodePath from "node:path"
+import { connectAgent, png, terminal, untar } from "../../support/aruvi.ts"
+import { api, describe, expect, test } from "../../support/test.ts"
+
+/** A terminal already signed in as `person`, as `aruvi login` leaves it. */
+const signedIn = async (person: Parameters<typeof connectAgent>[0]) => {
+  const shell = terminal()
+  shell.saveSignIn(person.origin, await connectAgent(person))
+  return shell
+}
+
+describe("the aruvi command", () => {
+  test("signs in with the device flow and keeps the sign-in private", api, async ({ app, person }) => {
+    const origin = app.baseUrl!
+    const shell = terminal()
+    try {
+      let approving: Promise<unknown> | undefined
+      const login = shell.run(["login", origin, "--no-browser"], {
+        onStderr: (text) => {
+          const code = /shows (\S+):/.exec(text)?.[1]
+          if (code === undefined || approving !== undefined) return
+          // The person types the code on the device page, which approves it.
+          approving = person.json(`/api/auth/device?user_code=${code}`)
+            .then(() => person.json("/api/auth/device/approve", { method: "POST", body: { userCode: code } }))
+        }
+      })
+      const result = await login
+      expect(approving).toBeDefined()
+      expect(result.status, result.stderr).toBe(0)
+      expect(result.stdout).toBe(`Signed in to ${origin} as ${person.email}.`)
+      expect(JSON.parse(NodeFs.readFileSync(shell.signInFile, "utf8")).url).toBe(origin)
+      expect(NodeFs.statSync(shell.signInFile).mode & 0o777).toBe(0o600)
+      expect(await shell.ok("whoami")).toBe(`${person.name} <${person.email}> on ${origin}`)
+    } finally {
+      shell.remove()
+    }
+  })
+
+  test("saves into folders by path, edits by short id, undoes and exports", api, async ({ person }) => {
+    const shell = await signedIn(person)
+    try {
+      await shell.ok("folders", "create", "work/design")
+      const saved = await shell.json("save", "https://example.com/a", "--folder", "work/design", "--tag", "keep", "--tag", "drop")
+      const short = saved.item.id.slice(-8)
+      expect(await shell.ok("search")).toMatch(new RegExp(`^${short}  https://example\\.com/a\\s+example\\.com\\s+#drop #keep$`))
+
+      await shell.ok("edit", short, "--title", "Renamed", "--tag", "new", "--untag", "drop")
+      const item = await shell.json("get", short)
+      expect(item).toMatchObject({ title: "Renamed", folderId: saved.item.folderId })
+      expect(item.tags.map((tag: { name: string }) => tag.name).toSorted()).toEqual(["keep", "new"])
+      expect(await shell.ok("get", short)).toContain("in work/design")
+      expect(await shell.ok("undo")).toBe("Undid: Edited “https://example.com/a”")
+      expect((await shell.json("get", short)).title).toBe("")
+
+      // Tags alone go through the bulk endpoint, which must leave the folder alone too.
+      await shell.ok("edit", short, "--tag", "more")
+      expect((await shell.json("get", short)).folderId).toBe(saved.item.folderId)
+
+      const bookmarks = NodePath.join(shell.config, "bookmarks.html")
+      expect(await shell.ok("export", "bookmarks", "-o", bookmarks)).toBe(`Saved your library to ${bookmarks}`)
+      expect(NodeFs.readFileSync(bookmarks, "utf8")).toContain("<DT><H3>design</H3>")
+      const archive = NodePath.join(shell.config, "library.tar.gz")
+      await shell.ok("export", "markdown", "-o", archive)
+      expect([...untar(NodeFs.readFileSync(archive)).keys()]).toContain("aruvi/README.md")
+    } finally {
+      shell.remove()
+    }
+  })
+
+  test("uploads an image, and refuses files over the server's limits before reading them", api, async ({ person }) => {
+    const shell = await signedIn(person)
+    try {
+      const image = NodePath.join(shell.config, "pixel-art.png")
+      NodeFs.writeFileSync(image, png)
+      const saved = await shell.json("save", image)
+      expect(saved.item).toMatchObject({ type: "image", title: "pixel art" })
+
+      const huge = NodePath.join(shell.config, "huge.png")
+      NodeFs.writeFileSync(huge, "")
+      NodeFs.truncateSync(huge, 51 * 1024 * 1024)
+      const upload = await shell.run(["save", huge])
+      expect(upload.status).not.toBe(0)
+      expect(upload.stderr).toContain("Files can be at most 50 MB.")
+      const imported = await shell.run(["import", huge])
+      expect(imported.status).not.toBe(0)
+      expect(imported.stderr).toContain("Import files can be at most 20 MB.")
+    } finally {
+      shell.remove()
+    }
+  })
+
+  test("won't delete for good without --yes when nobody can answer", api, async ({ person }) => {
+    const shell = await signedIn(person)
+    try {
+      const { item } = await shell.json("save", "--note", "keep me")
+      await shell.ok("trash", item.id)
+      const refused = await shell.run(["delete", item.id])
+      expect(refused.status).not.toBe(0)
+      expect(refused.stderr).toContain("This can't be undone. Add --yes to go ahead.")
+      expect((await shell.json("get", item.id)).state).toBe("trashed")
+      await shell.ok("delete", item.id, "--yes")
+      const gone = await shell.run(["get", item.id])
+      expect(gone.status).not.toBe(0)
+      expect(gone.stderr).toContain("That item doesn't exist.")
+    } finally {
+      shell.remove()
+    }
+  })
+
+  test("says how to sign in when it isn't", api, async () => {
+    const shell = terminal()
+    try {
+      const result = await shell.run(["search"])
+      expect(result.status).not.toBe(0)
+      expect(result.stderr).toContain("You're not signed in. Run `aruvi login <url>` first.")
+    } finally {
+      shell.remove()
+    }
+  })
+
+  test("checks the local server's health on PORT, failing when it's down or unhealthy", api, async ({ app }) => {
+    const shell = terminal()
+    const unhealthy = createServer((_, response) => response.writeHead(503).end())
+    await new Promise<void>((resolve) => unhealthy.listen(0, "127.0.0.1", resolve))
+    try {
+      const port = new URL(app.baseUrl!).port
+      expect((await shell.run(["health"], { env: { PORT: port } })).stdout).toBe("Aruvi is healthy.")
+
+      const down = await shell.run(["health"], { env: { PORT: "1" } })
+      expect(down.status).toBe(1)
+
+      const sick = await shell.run(["health"], { env: { PORT: String((unhealthy.address() as AddressInfo).port) } })
+      expect(sick.status).toBe(1)
+      expect(sick.stderr).toMatch(/Aruvi at http:\/\/localhost:\d+\/health is unhealthy \(503\)\./)
+    } finally {
+      unhealthy.close()
+      shell.remove()
+    }
+  })
+})

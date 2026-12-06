@@ -4,7 +4,7 @@ dist/
 *.sqlite
 *.sqlite-*
 test-results/
-playwright-report/
+.e2e/
 .DS_Store
 .env
 .env.*

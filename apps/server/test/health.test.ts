@@ -1,22 +1,13 @@
 import { HttpServicesLive } from "@aruvi/core/Platform"
-import { describe, expect, it, layer } from "@effect/vitest"
+import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { Reactivity } from "effect/reactivity"
 import { SqlClient, SqlError, Statement } from "effect/sql"
 import { HealthRoute } from "../src/http/HealthRoute.ts"
-import { client, origin, TestApp } from "./harness.ts"
+import { origin } from "./harness.ts"
 
-layer(TestApp.layer(), { buildPerTest: true })("/health", (it) => {
-  it.effect("answers without a sign-in, ahead of the web app", () =>
-    Effect.gen(function*() {
-      const response = yield* (yield* client).fetch("/health")
-      expect(response.status).toBe(200)
-      expect(response.headers["cache-control"]).toBe("no-store")
-      expect(yield* response.json).toEqual({ status: "ok" })
-    }))
-})
-
+// A healthy /health is checked end to end in e2e/tests/api; a database that fails needs a fake.
 describe("/health without a database", () => {
   it.effect("answers 503 when the database doesn't", () =>
     Effect.gen(function*() {

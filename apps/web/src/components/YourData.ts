@@ -82,45 +82,53 @@ export const YourData = Html.component({
     const { password } = DeleteForm.validate(model.form).fields
     return h.section.class("card-section").attr("aria-labelledby", "data-title").children(
       h.h2.id("data-title").children(t.data),
-      h.p.class("muted").children(t.importHint),
-      h.div(
-        h.button.class("button").attrs({ type: "button", "aria-busy": `${importing}` }).disabled(importing)
-          .on("click", DataMessage.ClickedImport()).children(icon(h, importing ? "loader" : "upload"), importing ? t.importing : t.importBookmarks)
-      ),
-      h.div.class("row-actions").children(
-        h.a.class("button").attrs({ href: "/api/v1/export/markdown", download: "" }).children(icon(h, "download"), t.exportMarkdown),
-        h.a.class("button").attrs({ href: "/api/v1/export/bookmarks", download: "" }).children(icon(h, "download"), t.exportBookmarks)
-      ),
-      // Deleting asks for the password in a dialog, so it never happens by accident.
-      h.div(confirmDialog(h, {
-        key: "delete-account",
-        open: model.confirming,
-        trigger: h.button.class("button", "danger").children(icon(h, "trash"), t.deleteAccount),
-        title: t.deleteTitle,
-        description: t.deleteDescription,
-        cancelLabel: t.cancel,
-        onOpen: DataMessage.ClickedDelete(),
-        onClose: DataMessage.ClickedCancel(),
-        body: Form(h, {
-          onEmit: () => DataMessage.SubmittedDelete(),
-          view: (form) =>
-            form.root(h.form.id("delete-account")).children(
-              textField(h, {
-                key: "password",
-                label: t.deletePassword,
-                type: "password",
-                autocomplete: "current-password",
-                value: Redacted.value(password.value),
-                check: password,
-                onUpdate: (value) => DataMessage.UpdatedPassword({ value: Redacted.make(value) })
-              })
-            )
-        }),
-        confirm: Button(h, {
-          element: h.button.class("button", "danger").attr("form", "delete-account"),
-          props: { type: "submit", disabled: model.deleting, focusableWhenDisabled: true }
-        }).children(t.deleteConfirm)
-      }))
+      h.div.class("setting-rows").children(
+        h.div.class("setting-row").children(
+          h.div.class("setting-text").children(h.span.class("setting-title").children(t.importTitle), h.span.class("setting-hint").children(t.importHint)),
+          h.button.class("button", "small").attrs({ type: "button", "aria-busy": `${importing}` }).disabled(importing)
+            .on("click", DataMessage.ClickedImport()).children(icon(h, importing ? "loader" : "upload"), importing ? t.importing : t.importBookmarks)
+        ),
+        h.div.class("setting-row").children(
+          h.div.class("setting-text").children(h.span.class("setting-title").children(t.exportTitle), h.span.class("setting-hint").children(t.exportHint)),
+          h.div.class("row-actions").children(
+            h.a.class("button", "small").attrs({ href: "/api/v1/export/markdown", download: "" }).children(icon(h, "download"), t.exportMarkdown),
+            h.a.class("button", "small").attrs({ href: "/api/v1/export/bookmarks", download: "" }).children(icon(h, "download"), t.exportBookmarks)
+          )
+        ),
+        h.div.class("setting-row").children(
+          h.div.class("setting-text").children(h.span.class("setting-title").children(t.deleteAccount), h.span.class("setting-hint").children(t.deleteHint)),
+          // Deleting asks for the password in a dialog, so it never happens by accident.
+          h.div(confirmDialog(h, {
+            key: "delete-account",
+            open: model.confirming,
+            trigger: h.button.class("button", "small", "danger").children(icon(h, "trash"), t.deleteAccount),
+            title: t.deleteTitle,
+            description: t.deleteDescription,
+            cancelLabel: t.cancel,
+            onOpen: DataMessage.ClickedDelete(),
+            onClose: DataMessage.ClickedCancel(),
+            body: Form(h, {
+              onEmit: () => DataMessage.SubmittedDelete(),
+              view: (form) =>
+                form.root(h.form.id("delete-account")).children(
+                  textField(h, {
+                    key: "password",
+                    label: t.deletePassword,
+                    type: "password",
+                    autocomplete: "current-password",
+                    value: Redacted.value(password.value),
+                    check: password,
+                    onUpdate: (value) => DataMessage.UpdatedPassword({ value: Redacted.make(value) })
+                  })
+                )
+            }),
+            confirm: Button(h, {
+              element: h.button.class("button", "danger").attr("form", "delete-account"),
+              props: { type: "submit", disabled: model.deleting, focusableWhenDisabled: true }
+            }).children(t.deleteConfirm)
+          }))
+        )
+      )
     )
   }
 }).pipe(

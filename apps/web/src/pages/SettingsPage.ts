@@ -12,6 +12,7 @@ import { AdminSettings } from "./settings/AdminSettings.ts"
 import { ConnectionSettings } from "./settings/ConnectionSettings.ts"
 import { DataSettings } from "./settings/DataSettings.ts"
 import { GeneralSettings } from "./settings/GeneralSettings.ts"
+import { KeyboardSettings } from "./settings/KeyboardSettings.ts"
 
 const t = strings.settings
 
@@ -26,6 +27,7 @@ const pages = (isAdmin: boolean): ReadonlyArray<Page> => [
   { section: "connections", label: t.sections.connections, icon: "plug" },
   { section: "data", label: t.sections.data, icon: "drive" },
   { section: "activity", label: t.sections.activity, icon: "activity" },
+  { section: "keyboard", label: t.sections.keyboard, icon: "keyboard" },
   ...(isAdmin ? [{ section: "admin" as const, label: t.sections.admin, icon: "shield" as const }] : [])
 ]
 
@@ -85,6 +87,8 @@ const sectionView = (h: Html.H<typeof SettingsMessage.Type>, section: SettingsSe
       return DataSettings(h, {})
     case "activity":
       return ActivitySettings(h, {})
+    case "keyboard":
+      return KeyboardSettings(h)
     case "admin":
       return AdminSettings(h, {})
   }

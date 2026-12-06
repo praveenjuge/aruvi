@@ -5,7 +5,7 @@ import { describe, expect, signedIn, test, web } from "../../support/test.ts"
 /** Opens the command palette and types into it. */
 const palette = async (browser: Browser, screen: Screen, text: string) => {
   // The shortcut works once the app has drawn its sidebar, not when the page has merely loaded.
-  await expect(screen.getByRole("button", { name: "Commands" })).toBeVisible()
+  await expect(screen.getByRole("button", { name: "Search or jump to…" })).toBeVisible()
   await browser.keyboard.press("ControlOrMeta+k")
   const input = screen.getByRole("dialog", { name: "Commands" }).getByRole("combobox")
   await expect(input).toBeFocused()
@@ -314,10 +314,10 @@ describe("the library", () => {
     await save("Tax forms", ["money"])
     await app.open(`/items/${item.id}`)
     await expect(screen.getByRole("region", { name: "Related" })).toBeVisible()
-    await expect(browser.locator(".related h3")).toHaveText(["Hogenakkal falls", "Packing list"])
+    await expect(browser.locator(".related-title")).toHaveText(["Hogenakkal falls", "Packing list"])
     await screen.getByRole("region", { name: "Related" }).getByRole("link", { name: "Hogenakkal falls" }).click()
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Hogenakkal falls")
-    await expect(browser.locator(".related h3").first()).toHaveText("Coracle rides")
+    await expect(browser.locator(".related-title").first()).toHaveText("Coracle rides")
   })
 
   signedIn("a page that doesn't exist says so and leads home", web, async ({ app, screen, browser }) => {

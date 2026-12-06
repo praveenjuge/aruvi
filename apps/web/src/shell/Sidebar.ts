@@ -11,6 +11,7 @@ import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
 import { CreateFolder, DeleteFolder, UpdateFolder } from "../services/Commands.ts"
 import { ListFolders, ListTags } from "../services/Library.ts"
+import { modKey } from "../components/Shortcuts.ts"
 import { strings } from "../strings.ts"
 
 const t = strings.library
@@ -117,9 +118,14 @@ export const Sidebar = Html.component({
         return nav.root(h.nav.class("sidebar-nav").attr("aria-label", s.label)).children(
           nav.list(h.ul.class("nav-list")).children(
             h.li.key("palette").children(
-              h.button.class("nav-link").attrs({ type: "button", "aria-keyshortcuts": "Meta+K Control+K" })
+              // Looks like a search field, since that's what it opens.
+              h.button.class("palette-trigger").attrs({ type: "button", "aria-keyshortcuts": "Meta+K Control+K" })
                 .on("click", SidebarMessage.ClickedPalette())
-                .children(icon(h, "search"), h.span.class("nav-label").children(strings.palette.title), h.kbd.class("muted").attr("aria-hidden", "true").children("⌘K"))
+                .children(
+                  icon(h, "search"),
+                  h.span.class("palette-trigger-text").children(strings.palette.trigger),
+                  h.span.class("keycaps").attr("aria-hidden", "true").children(h.kbd.class("keycap").children(modKey), h.kbd.class("keycap").children("K"))
+                )
             ),
             link(AppRoute.Add.href(), "plus", t.add, route._tag === "Add"),
             link(AppRoute.Library.href(), "inbox", t.everything, route._tag === "Library" && q === ""),

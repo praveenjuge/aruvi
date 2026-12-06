@@ -5,7 +5,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Combobox, Dialog } from "effect/ui/kit"
-import { icon } from "../components/Icons.ts"
+import { icon, type IconName } from "../components/Icons.ts"
+import { keycaps, modKey, type ShortcutRow } from "../components/Shortcuts.ts"
 import { itemTitle } from "../components/ItemViews.ts"
 import { filingFolder, folderOptions } from "../components/Folders.ts"
 import { PaletteMode } from "../pages/LibraryPage.ts"
@@ -199,19 +200,30 @@ export const CommandPalette = Html.component({
                 view: (combobox) =>
                   h.div.class("palette-body").children(
                     h.div.class("palette-input").children(
-                      icon(h, "command"),
-                      combobox.input(h.input.class("palette-field").attrs({ "aria-label": placeholder, autofocus: "" }))
+                      icon(h, h.props.mode === "move" ? "folder" : h.props.mode === "tag" ? "tag" : "search"),
+                      combobox.input(h.input.class("palette-field").attrs({ "aria-label": placeholder, autofocus: "" })),
+                      h.kbd.class("keycap").attr("aria-hidden", "true").children("Esc")
                     ),
                     combobox.empty(h.div.class("palette-empty")).children(t.noMatches),
                     combobox.list(h.div.class("palette-list")).children(
                       combobox.groups.map((group) =>
                         combobox.group({ element: h.div.class("palette-group").key(group.key ?? ""), group: group.key ?? "" }).children(
                           combobox.groupLabel({ element: h.div.class("palette-group-label"), group: group.key ?? "" }).children(group.key ?? ""),
-                          group.items.map((option) =>
-                            combobox.item({ element: h.div.class("palette-item"), value: option.value }).children(option.label)
-                          )
+                          group.items.map((option) => {
+                            const keys = shortcutOf(option.value)
+                            return combobox.item({ element: h.div.class("palette-item"), value: option.value }).children(
+                              icon(h, iconOf(option.value)),
+                              h.span.class("palette-label").children(option.label),
+                              keys !== undefined && h.span.class("palette-keys").attr("aria-hidden", "true").children(keycaps(h, keys))
+                            )
+                          })
                         )
                       )
+                    ),
+                    h.div.class("palette-footer").attr("aria-hidden", "true").children(
+                      h.span(h.kbd.class("keycap").children("↑"), h.kbd.class("keycap").children("↓"), t.hintMove),
+                      h.span(h.kbd.class("keycap").children("↵"), t.hintPick),
+                      h.span(h.kbd.class("keycap").children("Esc"), t.hintClose)
                     )
                   )
               })
@@ -237,6 +249,44 @@ export const CommandPalette = Html.component({
     ).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer))
   )
 )
+
+/** The icon for an option, from the kind of thing it does. */
+const iconOf = (value: string): IconName => {
+  const [kind = "", arg = ""] = value.split(/:(.*)/s)
+  switch (kind) {
+    case "save": return "link"
+    case "note": return "note"
+    case "search": return "search"
+    case "open": return "fileText"
+    case "mode": return arg === "tag" ? "tag" : "folder"
+    case "later": return "later"
+    case "archive": return "archive"
+    case "trash": return "trash"
+    case "move": case "folder": return "folder"
+    case "newfolder": return "folderPlus"
+    case "tag": return "tag"
+    case "undo": return "undo"
+    case "theme": return arg === "light" ? "sun" : arg === "dark" ? "moon" : "monitor"
+    case "go":
+      return arg === "add" ? "plus" : arg === "all" ? "inbox" : arg === "later" ? "later" : arg === "archive" ? "archive"
+        : arg === "trash" ? "trash" : arg === "activity" ? "activity" : "settings"
+    default: return "command"
+  }
+}
+
+/** The keyboard shortcut that does the same as an option, if there is one. */
+const shortcutOf = (value: string): Pick<ShortcutRow, "keys" | "sequence"> | undefined => {
+  switch (value) {
+    case "go:add": return { keys: ["N"] }
+    case "go:all": return { keys: ["G", "E"], sequence: true }
+    case "go:later": return { keys: ["G", "L"], sequence: true }
+    case "go:archive": return { keys: ["G", "A"], sequence: true }
+    case "go:trash": return { keys: ["G", "T"], sequence: true }
+    case "go:settings": return { keys: ["G", "S"], sequence: true }
+    case "undo:": return { keys: [modKey, "Z"] }
+    default: return undefined
+  }
+}
 
 const matchesText = (text: string) => {
   const needle = text.trim().toLowerCase()

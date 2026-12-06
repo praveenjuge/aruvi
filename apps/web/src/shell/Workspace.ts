@@ -1,7 +1,7 @@
 import { looksLikeUrl } from "@aruvi/api/urls"
 import { Layer, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { Toaster, ToasterRelay, ToastProvider } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
@@ -48,14 +48,28 @@ const BodyMessage = UiSchema.TaggedEnum({
   ClickedMenu: {},
   ClosedMenu: {},
   ToggledSidebar: {},
+  PressedGo: { to: Schema.Literals(["library", "later", "archive", "trash", "settings", "keyboard", "add"]) },
   RequestedSignOut: {}
 })
 type BodyMessage = typeof BodyMessage.Type
 
-const shortcutsFor = (menuOpen: boolean): Array<HtmlKeyboard.Shortcut<BodyMessage>> => [
+const AppNavigation = Router.navigable(AppRoute)
+
+const go = (to: typeof BodyMessage.cases.PressedGo.Type["to"]) => BodyMessage.PressedGo({ to })
+
+/** The shortcuts that work on every page. `components/Shortcuts.ts` lists them for people. */
+const shortcutsFor = (menuOpen: boolean): Array<HtmlKeyboard.Shortcut<BodyMessage> | HtmlKeyboard.Sequence<BodyMessage>> => [
   { key: "k", mod: true, message: BodyMessage.PressedPalette(), whileTyping: true, whileModal: true },
   { key: "z", mod: true, message: BodyMessage.PressedUndo() },
   { key: "\\", mod: true, message: BodyMessage.ToggledSidebar(), whileTyping: true },
+  { key: ",", mod: true, message: go("settings"), whileTyping: true },
+  { key: "?", message: go("keyboard") },
+  { key: "n", message: go("add") },
+  { keys: ["g", "e"], message: go("library") },
+  { keys: ["g", "l"], message: go("later") },
+  { keys: ["g", "a"], message: go("archive") },
+  { keys: ["g", "t"], message: go("trash") },
+  { keys: ["g", "s"], message: go("settings") },
   ...(menuOpen ? [{ key: "Escape", message: BodyMessage.ClosedMenu() }] : [])
 ]
 
@@ -110,11 +124,28 @@ const WorkspaceBody = Html.component({
       ClickedMenu: () => $.evolve({ menuOpen: (open) => !open }),
       ClosedMenu: () => $.evolve({ menuOpen: false }),
       ToggledSidebar: () => $.run(SidebarOpen.set(!$.reads.sidebarOpen)),
+      PressedGo: ({ to }) =>
+        $.run((
+          to === "library"
+            ? AppNavigation.Library.push({ search: {} })
+            : to === "later"
+            ? AppNavigation.Later.push({ search: {} })
+            : to === "archive"
+            ? AppNavigation.Archive.push({ search: {} })
+            : to === "trash"
+            ? AppNavigation.Trash.push({ search: {} })
+            : to === "add"
+            ? AppNavigation.Add.push()
+            : to === "keyboard"
+            ? AppNavigation.SettingsPage.push({ params: { section: "keyboard" } })
+            : AppNavigation.Settings.push()
+        ).pipe(Command.asNoop)),
       RequestedSignOut: () => $.emit(WorkspaceEvents.RequestedSignOut())
     })
   },
   subscriptions: ({ model }) => [
-    HtmlSubscription.shortcuts(shortcutsFor(model.menuOpen)),
+    // Captured, so a sequence such as g then t runs before a page's own t.
+    HtmlSubscription.keySequences(shortcutsFor(model.menuOpen), { capture: true }),
     pastedLinks
   ],
   view: (h, model) => {

@@ -11,6 +11,8 @@ import ChevronRight from "vadivam/icons/chevron-right"
 import CircleUser from "vadivam/icons/circle-user"
 import Clock from "vadivam/icons/clock"
 import Command from "vadivam/icons/command"
+import CornerDownLeft from "vadivam/icons/corner-down-left"
+import Database from "vadivam/icons/database"
 import Download from "vadivam/icons/download"
 import Ellipsis from "vadivam/icons/ellipsis"
 import ExternalLink from "vadivam/icons/external-link"
@@ -25,6 +27,7 @@ import Image from "vadivam/icons/image"
 import Inbox from "vadivam/icons/inbox"
 import Info from "vadivam/icons/info"
 import KeyRound from "vadivam/icons/key-round"
+import Keyboard from "vadivam/icons/keyboard"
 import LayoutGrid from "vadivam/icons/layout-grid"
 import Link from "vadivam/icons/link"
 import List from "vadivam/icons/list"
@@ -70,6 +73,8 @@ const icons = {
   user: CircleUser,
   clock: Clock,
   command: Command,
+  enter: CornerDownLeft,
+  database: Database,
   download: Download,
   ellipsis: Ellipsis,
   externalLink: ExternalLink,
@@ -84,6 +89,7 @@ const icons = {
   inbox: Inbox,
   info: Info,
   key: KeyRound,
+  keyboard: Keyboard,
   grid: LayoutGrid,
   link: Link,
   list: List,

@@ -4,6 +4,7 @@ import type { Html } from "effect/ui/html"
 import { AppRoute } from "../routes.ts"
 import { strings } from "../strings.ts"
 import { icon, type IconName } from "./Icons.ts"
+import { timeView } from "./Time.ts"
 
 /** Where the browser loads an item's stored file from. */
 export const fileUrl = (fileId: string) => `/api/v1/files/${encodeURIComponent(fileId)}`
@@ -14,6 +15,8 @@ const typeIcon: Record<Item["type"], IconName> = {
   image: "image",
   pdf: "fileText"
 }
+
+const typeLabel = strings.item.types
 
 /** The name to show for an item: its title, else its address, else "Untitled". */
 export const itemTitle = (item: Pick<Item, "title" | "url">) => item.title.trim() || item.url || strings.library.untitled
@@ -44,7 +47,8 @@ const tagList = <M>(h: Html.H<M>, item: Item, limit: number) =>
       )
     )
 
-const favicon = <M>(h: Html.H<M>, item: Item) =>
+/** The site's icon, or the item type's icon when there isn't one. */
+export const favicon = <M>(h: Html.H<M>, item: Item) =>
   item.faviconUrl === null
     ? h.span.class("favicon", "favicon-fallback").children(icon(h, typeIcon[item.type]))
     : h.img.class("favicon").attrs({
@@ -70,21 +74,34 @@ const readingTime = <M>(h: Html.H<M>, item: Item) => {
   return minutes === null ? null : h.span.class("reading-time").children(strings.library.minutes(minutes))
 }
 
-/** A grid card: the share image (or the site's icon), title, site and tags. */
+/** The item's picture: its own image, the page's share image, or nothing. */
+const pictureOf = (item: Item) =>
+  item.type === "image" && item.file !== null
+    ? { src: fileUrl(item.file.id), remote: false }
+    : item.previewImageUrl !== null
+    ? { src: item.previewImageUrl, remote: true }
+    : null
+
+const picture = <M>(h: Html.H<M>, src: { src: string; remote: boolean }) =>
+  h.img.attrs({ src: src.src, alt: "", loading: "lazy", decoding: "async", ...(src.remote ? { referrerpolicy: "no-referrer" } : {}) })
+
+/** A small mark for items waiting in Read later. */
+const laterMark = <M>(h: Html.H<M>, item: Item) =>
+  item.readLaterAt !== null && item.state === "active" &&
+  h.span.class("later-mark").attrs({ title: strings.library.later, "aria-label": strings.library.later, role: "img" }).children(icon(h, "later"))
+
+const titleLink = <M>(h: Html.H<M>, item: Item, className: string) =>
+  h.h3.class(className).children(h.a.attr("href", AppRoute.Item.href({ params: { id: item.id } })).children(itemTitle(item)))
+
+/** A grid card: the picture (or the note, or the site's icon), then title, a line of text, and where it's from. */
 export const itemCard = <M>(h: Html.H<M>, item: Item) => {
   const site = siteOf(item)
+  const image = pictureOf(item)
+  const text = item.type === "note" ? "" : blurb(item)
   return h.article.class("card").children(
     h.div.class("card-media").children(
-      item.type === "image" && item.file !== null
-        ? h.img.attrs({ src: fileUrl(item.file.id), alt: "", loading: "lazy", decoding: "async" })
-        : item.previewImageUrl !== null
-        ? h.img.attrs({
-          src: item.previewImageUrl,
-          alt: "",
-          loading: "lazy",
-          referrerpolicy: "no-referrer",
-          decoding: "async"
-        })
+      image !== null
+        ? picture(h, image)
         : item.type === "note"
         ? h.p.class("card-note").children(blurb(item))
         : h.span.class("card-placeholder").children(
@@ -94,37 +111,42 @@ export const itemCard = <M>(h: Html.H<M>, item: Item) => {
         )
     ),
     h.div.class("card-body").children(
-      h.h3.class("card-title").children(
-        h.a.attr("href", AppRoute.Item.href({ params: { id: item.id } })).children(itemTitle(item))
-      ),
-      // Where it's from, and only a status when something is happening or went wrong.
-      (site !== null || item.fetchStatus === "pending" || item.fetchStatus === "failed") && h.p.class("meta").children(
-        site !== null && [favicon(h, item), h.span.class("site").children(site)],
-        readingTime(h, item),
-        status(h, item)
+      titleLink(h, item, "card-title"),
+      text !== "" && h.p.class("card-text").children(text),
+      h.div.class("card-foot").children(
+        h.p.class("meta").children(
+          favicon(h, item),
+          h.span.class("site").children(site ?? typeLabel[item.type]),
+          readingTime(h, item),
+          status(h, item)
+        ),
+        laterMark(h, item)
       ),
       tagList(h, item, 3)
     )
   )
 }
 
-/** A list row: icon, title, site and summary. */
+/** A list row: a small picture or icon, title, where it's from and a line of text, then tags and when it was saved. */
 export const itemRow = <M>(h: Html.H<M>, item: Item) => {
   const site = siteOf(item)
   const text = blurb(item)
+  const image = pictureOf(item)
   return h.article.class("row").children(
-    favicon(h, item),
+    h.span.class("row-thumb").children(image !== null ? picture(h, image) : favicon(h, item)),
     h.div.class("row-main").children(
-      h.h3.class("row-title").children(
-        h.a.attr("href", AppRoute.Item.href({ params: { id: item.id } })).children(itemTitle(item))
-      ),
+      titleLink(h, item, "row-title"),
       h.p.class("meta").children(
-        site !== null && h.span.class("site").children(site),
+        h.span.class("site").children(site ?? typeLabel[item.type]),
         readingTime(h, item),
         text !== "" && h.span.class("row-summary").children(text),
         status(h, item)
       )
     ),
-    tagList(h, item, 3)
+    h.div.class("row-end").children(
+      tagList(h, item, 2),
+      laterMark(h, item),
+      h.span.class("row-date").children(timeView(h, item.savedAt))
+    )
   )
 }

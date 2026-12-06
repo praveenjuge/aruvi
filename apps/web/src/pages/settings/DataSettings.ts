@@ -2,6 +2,7 @@ import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { icon } from "../../components/Icons.ts"
 import { sizeText } from "../../components/Size.ts"
 import { YourData } from "../../components/YourData.ts"
 import { AppRoute } from "../../routes.ts"
@@ -23,23 +24,49 @@ export const DataSettings = Html.component({
   view: (h) =>
     h.div.class("stack").children(
       h.section.class("card-section").attr("aria-labelledby", "storage-title").children(
-        h.h2.id("storage-title").children(t.storage),
+        h.div.class("section-intro").children(
+          h.h2.id("storage-title").children(t.storage),
+          h.p.class("setting-hint").children(t.storageHint)
+        ),
         AsyncResult.match(h.queries.storage, {
           onInitial: () => h.p.class("muted").children(strings.loading),
           onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
-          onSuccess: ({ value }) =>
-            h.dl.class("details").children(
-              h.dt(t.storageTotal), h.dd(h.strong(sizeText(value.total))),
-              h.dt(t.storageItems), h.dd(t.countWithSize(value.items.count, sizeText(value.items.bytes))),
-              h.dt(t.storageFiles), h.dd(t.countWithSize(value.files.count, sizeText(value.files.bytes))),
-              h.dt(t.storageText), h.dd(t.countWithSize(value.text.count, sizeText(value.text.bytes))),
-              value.searchIndex > 0 && [h.dt(t.storageIndex), h.dd(sizeText(value.searchIndex))],
-              value.trash.count > 0 && [
-                h.dt(t.storageTrash),
-                h.dd(h.a.attr("href", AppRoute.Trash.href()).children(t.countWithSize(value.trash.count, sizeText(value.trash.bytes))))
-              ],
-              h.dt(t.storageKept), h.dd(t.storageBackends[value.backend])
+          onSuccess: ({ value }) => {
+            const parts = [
+              { key: "items", label: t.storageItems, count: value.items.count, bytes: value.items.bytes },
+              { key: "files", label: t.storageFiles, count: value.files.count, bytes: value.files.bytes },
+              { key: "text", label: t.storageText, count: value.text.count, bytes: value.text.bytes },
+              { key: "index", label: t.storageIndex, count: null, bytes: value.searchIndex }
+            ].filter((part) => part.key !== "index" || part.bytes > 0)
+            return h.div.class("storage").children(
+              h.div.class("storage-total").children(
+                h.strong(sizeText(value.total)),
+                h.span.class("storage-where").children(
+                  icon(h, value.backend === "s3" ? "database" : "drive"),
+                  h.span(t.storageBackends[value.backend])
+                )
+              ),
+              // A bar split by what takes the room. The list under it says the same in words.
+              h.div.class("storage-bar").attr("aria-hidden", "true").children(
+                parts.filter((part) => part.bytes > 0).map((part) =>
+                  h.span.key(part.key).class("storage-segment", `storage-${part.key}`)
+                    .style({ flexGrow: String(value.total === 0 ? 0 : part.bytes / value.total) })
+                )
+              ),
+              h.dl.class("storage-list").children(
+                parts.map((part) =>
+                  h.div.key(part.key).class("storage-row").children(
+                    h.dt(h.span.class("storage-dot", `storage-${part.key}`), part.label),
+                    h.dd(part.count === null ? sizeText(part.bytes) : t.countWithSize(part.count, sizeText(part.bytes)))
+                  )
+                ),
+                value.trash.count > 0 && h.div.key("trash").class("storage-row").children(
+                  h.dt(h.span.class("storage-dot"), t.storageTrash),
+                  h.dd(h.a.attr("href", AppRoute.Trash.href()).children(t.countWithSize(value.trash.count, sizeText(value.trash.bytes))))
+                )
+              )
             )
+          }
         })
       ),
       YourData(h, {})

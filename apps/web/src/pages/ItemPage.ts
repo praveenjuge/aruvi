@@ -2,10 +2,10 @@ import { type Item, type ItemDetail, readingMinutes } from "@aruvi/api/domain/It
 import { Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
-import { Html, HtmlKeyboard } from "effect/ui/html"
+import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { appBar } from "../components/AppBar.ts"
 import { icon, type IconName } from "../components/Icons.ts"
-import { fileUrl, itemRow, itemTitle, siteOf } from "../components/ItemViews.ts"
+import { favicon, fileUrl, itemTitle, siteOf } from "../components/ItemViews.ts"
 import { segmented } from "../components/Controls.ts"
 import { FolderPicker } from "../components/Folders.ts"
 import { markdownView } from "../components/MarkdownView.ts"
@@ -63,7 +63,20 @@ export const ItemPage = Html.component({
   init: ($) => $.set({ title: null, note: null, noteTab: "write" as const, tagInput: "" }),
   // The navigation settles once the item is here, so the router announces its
   // title and focuses the editor when the page was opened to write.
-  subscriptions: ({ queries }) => [AsyncResult.isInitial(queries.item) && Router.unsettled],
+  subscriptions: ({ queries }) => {
+    const item = AsyncResult.isSuccess(queries.item) ? queries.item.value : undefined
+    return [
+      AsyncResult.isInitial(queries.item) && Router.unsettled,
+      item !== undefined && HtmlSubscription.shortcuts([
+        { key: "r", message: ItemMessage.ClickedRename() },
+        ...(item.state === "active" ? [{ key: "l", message: ItemMessage.ClickedReadLater({ readLater: item.readLaterAt === null }) }] : []),
+        ...(item.state === "trashed" ? [] : [
+          { key: "a", message: ItemMessage.ClickedArchive({ archived: item.state === "active" }) },
+          { key: "#", message: ItemMessage.ClickedTrash() }
+        ])
+      ])
+    ]
+  },
   update: ($, message) => {
     const item = AsyncResult.isSuccess($.queries.item) ? $.queries.item.value : undefined
     if (item === undefined) return $.model
@@ -167,10 +180,9 @@ const itemView = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<I
       noteSection(h, item, model, editing),
       item.type === "link" && item.content !== null && item.content !== "" && h.section.class("reader").attr("aria-label", t.reader).children(
         markdownView(h, item.content)
-      ),
-      relatedSection(h, related)
+      )
     ),
-    details(h, item, model, minutes)
+    details(h, item, model, minutes, related)
   )
 }
 
@@ -205,10 +217,10 @@ const titleBlock = (h: H, item: ItemDetail, model: Model) =>
       )
     )
 
-/** The quiet column beside the content: where it's filed, its tags, and when it was saved. */
-const details = (h: H, item: ItemDetail, model: Model, minutes: number | null) =>
+/** The quiet column beside the content: where it's filed, its tags, a few facts, and related items. */
+const details = (h: H, item: ItemDetail, model: Model, minutes: number | null, related: ReadonlyArray<Item>) =>
   h.aside.class("item-details").attr("aria-label", t.details).children(
-    h.dl.children(
+    h.dl.class("detail-list").children(
       h.div.class("detail").children(
         h.dt(t.folder),
         h.dd(item.state === "trashed"
@@ -219,21 +231,35 @@ const details = (h: H, item: ItemDetail, model: Model, minutes: number | null) =
             onEmit: { Picked: ({ folderId }) => ItemMessage.ChangedFolder({ folderId }) }
           }))
       ),
-      h.div.class("detail").children(h.dt(strings.library.tags), h.dd(tagsSection(h, item, model))),
-      h.div.class("detail").children(
+      h.div.class("detail").children(h.dt(strings.library.tags), h.dd(tagsSection(h, item, model)))
+    ),
+    h.dl.class("fact-list").children(
+      h.div.class("fact").children(
         h.dt(t.status),
         h.dd(item.state === "trashed" ? t.trashed : item.state === "archived" ? t.archived : item.readLaterAt !== null ? t.inReadLater : t.inbox)
       ),
-      h.div.class("detail").children(h.dt(t.saved), h.dd(timeView(h, item.savedAt))),
-      minutes !== null && h.div.class("detail").children(h.dt(t.readingTime), h.dd(t.minutes(minutes)))
-    )
+      h.div.class("fact").children(h.dt(t.saved), h.dd(timeView(h, item.savedAt))),
+      minutes !== null && h.div.class("fact").children(h.dt(t.readingTime), h.dd(t.minutes(minutes)))
+    ),
+    relatedSection(h, related)
   )
 
-/** Other items about the same thing, as library rows. Hidden when there are none. */
+/** Other items about the same thing, as a short list of titles. Hidden when there are none. */
 const relatedSection = (h: H, items: ReadonlyArray<Item>) =>
   items.length > 0 && h.section.class("related").attr("aria-labelledby", "related-heading").children(
     h.h2.id("related-heading").children(t.related),
-    h.ul.class("item-list").children(items.map((item) => h.li.key(item.id).class("item").children(itemRow(h, item))))
+    h.ul.class("related-list").children(items.map((item) => {
+      const site = siteOf(item)
+      return h.li.key(item.id).children(
+        h.a.class("related-link").attr("href", AppRoute.Item.href({ params: { id: item.id } })).children(
+          favicon(h, item),
+          h.span.class("related-text").children(
+            h.span.class("related-title").children(itemTitle(item)),
+            site !== null && h.span.class("related-site").children(site)
+          )
+        )
+      )
+    }))
   )
 
 const iconButton = (h: H, label: string, name: IconName, message: ItemMessage) =>

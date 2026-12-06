@@ -76,11 +76,13 @@ export const setFilter = (query: string, key: string, value: string | undefined)
   return [...kept, ...formatted].join(" ")
 }
 
-/** Removes one exact filter token, such as `tag:design`. */
+/** Removes one filter token, such as `tag:design`. `site:` matches the way search does, so `site:youtu.be` removes the `youtube.com` chip. */
 export const removeFilter = (query: string, key: string, value: string) =>
   tokenize(query)
-    .filter((token) => token.toLowerCase() !== `${key}:${value}`.toLowerCase() &&
-      token.toLowerCase() !== `${key}:"${value}"`.toLowerCase())
+    .filter((token) => {
+      if (key === "site" && token.toLowerCase().startsWith("site:")) return siteKey(unquote(token.slice(5)).trim()) !== siteKey(value)
+      return token.toLowerCase() !== `${key}:${value}`.toLowerCase() && token.toLowerCase() !== `${key}:"${value}"`.toLowerCase()
+    })
     .join(" ")
 
 /** Adds a filter token unless it is already there. */

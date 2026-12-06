@@ -1,3 +1,4 @@
+import { removeFilter } from "@aruvi/api/domain/SearchQuery"
 import { normalizeUrl } from "@aruvi/api/urls"
 import { describe, expect, it, layer } from "@effect/vitest"
 import { Effect, Schema } from "effect"
@@ -41,6 +42,8 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       for (const site of ["youtu.be", "m.youtube.com", "www.youtube.com"]) {
         expect((yield* library.search("alice", { query: `site:${site}` })).items.map((i) => i.id)).toEqual([item.id])
       }
+      // Removing the chip, which shows youtube.com, takes the typed filter away.
+      expect(removeFilter("talks site:youtu.be", "site", "youtube.com")).toBe("talks")
     }))
 
   it.effect("rejects things that aren't web addresses", () =>

@@ -92,11 +92,17 @@ export const signIn = async (origin: string, email: string, name = "Test Person"
   return person(origin, email, name, client)
 }
 
-/** The instance's admin: the first account, made by whichever test gets there first. */
+/**
+ * The instance's admin: the first account, made by whichever test gets there
+ * first. A worker that loses the race can sign in before the winner's sign-up
+ * has made the account admin, so it waits until it is.
+ */
 export const admin = async (origin: string): Promise<Person> => {
   const client = visitor(origin)
   const created = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email: adminEmail, password, name: "Admin" } })
-  return created.status === 200 ? person(origin, adminEmail, "Admin", client) : signIn(origin, adminEmail, "Admin")
+  const who = created.status === 200 ? person(origin, adminEmail, "Admin", client) : await signIn(origin, adminEmail, "Admin")
+  await eventually(async () => (await who.json("/api/v1/session")).body.user?.role === "admin" || undefined, 5_000)
+  return who
 }
 
 const freePort = () =>
@@ -109,11 +115,8 @@ const freePort = () =>
     })
   })
 
-/**
- * Starts an Aruvi of its own, still on its first run, for a test that changes
- * the whole instance: the first account, sign-ups or the instance's AI.
- */
-export const startAruvi = async (env: Record<string, string> = {}) => {
+/** Starts Aruvi on a free port. Says whether it exited early, if it never got healthy. */
+const launch = async (env: Record<string, string>) => {
   const port = await freePort()
   const origin = `http://127.0.0.1:${port}`
   const dataDir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-e2e-"))
@@ -128,19 +131,38 @@ export const startAruvi = async (env: Record<string, string> = {}) => {
     await exited
     NodeFs.rmSync(dataDir, { recursive: true, force: true })
   }
-  for (let tries = 0; !(await fetch(`${origin}/health`).then((r) => r.ok, () => false)); tries++) {
-    if (tries > 300 || server.exitCode !== null) {
+  // Each check gives up after a second, so a stuck request can't outlast the deadline.
+  const healthy = () => fetch(`${origin}/health`, { signal: AbortSignal.timeout(1_000) }).then((r) => r.ok, () => false)
+  const deadline = Date.now() + 15_000
+  while (!(await healthy())) {
+    if (Date.now() > deadline || server.exitCode !== null) {
+      const exitedEarly = server.exitCode !== null
       // A server that never got healthy still goes, with its data, before the test fails.
       await stop()
-      throw new Error(`Aruvi didn't start on ${origin}`)
+      return { started: false as const, exitedEarly, origin }
     }
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
   return {
+    started: true as const,
     origin,
     /** Where this Aruvi keeps its database and files, gone once it stops. */
     dataDir,
     stop
+  }
+}
+
+/**
+ * Starts an Aruvi of its own, still on its first run, for a test that changes
+ * the whole instance: the first account, sign-ups or the instance's AI.
+ * Another process can take the free port before Aruvi binds it, so one that
+ * exits at once gets another try on a new port.
+ */
+export const startAruvi = async (env: Record<string, string> = {}) => {
+  for (let attempt = 1; ; attempt++) {
+    const aruvi = await launch(env)
+    if (aruvi.started) return { origin: aruvi.origin, dataDir: aruvi.dataDir, stop: aruvi.stop }
+    if (!aruvi.exitedEarly || attempt === 3) throw new Error(`Aruvi didn't start on ${aruvi.origin}`)
   }
 }
 

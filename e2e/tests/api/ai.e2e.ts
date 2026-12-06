@@ -52,15 +52,20 @@ describe("AI", () => {
     // The item saved earlier is caught up too.
     await eventually(async () => (await item(before.body.item.id)).summary ?? undefined)
 
-    // "kitten" isn't in the note, but it means the same thing as "cat".
-    const search = async (q: string) => (await admin.json(`/api/v1/items?q=${q}`)).body
-    const found = await eventually(async () => {
-      const page = await search("kitten")
-      return page.total > 0 ? page : undefined
+    // A newer note on another topic, so neither recency nor returning everything passes for meaning.
+    const { body: { item: { id: tomatoes } } } = await admin.json("/api/v1/items/notes", {
+      method: "POST",
+      body: { note: "Water the tomatoes every evening in summer." }
     })
-    expect(found.items[0].id).toBe(id)
+    const search = async (q: string) => (await admin.json(`/api/v1/items?q=${q}`)).body
+    const ids = (page: { items: Array<{ id: string }> }) => page.items.map((found) => found.id)
+    // "garden" isn't in it either, so finding it there means it's embedded.
+    await eventually(async () => ids(await search("garden")).includes(tomatoes) || undefined)
+
+    // "kitten" isn't in the note, but it means the same thing as "cat".
+    expect(ids(await search("kitten"))).toEqual([id])
     expect(await services.ai.sentDimensions()).toBe(false)
-    expect((await search("tomatoes")).items[0].id).toBe(before.body.item.id)
+    expect(ids(await search("garden"))).toEqual(expect.arrayContaining([before.body.item.id, tomatoes]))
 
     const overview = (await admin.json("/api/v1/admin/ai")).body
     expect(overview.usage.find((row: { kind: string }) => row.kind === "summary")?.requests).toBeGreaterThanOrEqual(2)

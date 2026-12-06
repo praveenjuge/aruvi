@@ -22,6 +22,12 @@ const embed = (text: string) => {
   return vector
 }
 
+/** The item a summary request is about: its title and text, not the library's existing tags. */
+const itemOf = (messages: unknown) => {
+  const prompt = JSON.stringify(messages)
+  return prompt.slice(Math.max(prompt.indexOf("Title:"), 0))
+}
+
 export const aiProvider = defineService({
   async *start({ signal }) {
     const requests: Array<{ path: string; body: any }> = []
@@ -50,7 +56,7 @@ export const aiProvider = defineService({
         }
         if (path === "/v1/chat/completions") {
           const content = body.response_format?.type === "json_schema"
-            ? JSON.stringify(/cat/i.test(JSON.stringify(body.messages))
+            ? JSON.stringify(/cat/i.test(itemOf(body.messages))
               ? { summary: catSummary, tags: ["Pet Care", "cats", "home", "extra"] }
               : { summary: "Something saved for later.", tags: ["misc"] })
             : "ok"

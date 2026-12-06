@@ -19,7 +19,7 @@ REST, MCP and the CLI are thin adapters over the services in `packages/core`. Wr
 
 - `bun install`
 - `bun run dev`: server with the web app on http://localhost:4100, plus the Effect UI devtools MCP server on http://127.0.0.1:4774/mcp (the `inspecting-web-ui` skill)
-- `bun run test`: Vitest under Bun (`bun --bun vitest run`), so tests use `bun:sqlite`. `--project core` or `--project server` runs one.
+- `bun run test`: Vitest under Bun (`bun --bun vitest run`), so tests use `bun:sqlite`. `--project core`, `server` or `cli` runs one.
 - `bun run aruvi <command>`: the CLI from source, such as `bun run aruvi login localhost:4100`
 - `bun run test:e2e`: the e2e.com suite against Aruvi from source, one server per target shared by the workers (runs in `e2e/`). `ARUVI_E2E_BINARY=dist/aruvi-linux-x64` tests a built binary instead. `bunx e2e-web install chromium` fetches its browser. The script turns e2e's telemetry off; when calling `e2e` directly, set `E2E_TELEMETRY_DISABLED=1`.
 - `bun run typecheck`: the fast tsrs checker. CI runs `bun run typecheck:tsc` with the official compiler.

@@ -1,5 +1,5 @@
 import { aiKey, catSummary } from "../../support/ai.ts"
-import { adminEmail, signUp, uniqueEmail } from "../../support/aruvi.ts"
+import { adminEmail, eventually, signUp, uniqueEmail } from "../../support/aruvi.ts"
 import { describe, expect, inBrowser, signedIn, test, web } from "../../support/test.ts"
 
 describe("admin", () => {
@@ -27,9 +27,15 @@ describe("admin", () => {
     await app.open(`${fresh.origin}/items/${body.item.id}`)
     await expect(screen.getByRole("region", { name: "Summary" })).toContainText(catSummary, { timeout: 15_000 })
 
+    // A newer note on another topic mustn't show: search goes by meaning, not by date.
+    const { body: { item: tomatoes } } = await member.json("/api/v1/items/notes", { method: "POST", body: { note: "Water the tomatoes every evening." } })
+    // "garden" isn't in it, so finding it there means it's embedded.
+    await eventually(async () => (await member.json("/api/v1/items?q=garden")).body.items.some((item: { id: string }) => item.id === tomatoes.id) || undefined)
     await app.open(`${fresh.origin}/`)
+    await expect(browser.locator(".item h3")).toHaveCount(2)
     await screen.getByLabel("Search your library").fill("kitten")
-    await expect(screen.getByRole("link", { name: /Feeding schedule for the cat/ }).first()).toBeVisible({ timeout: 15_000 })
+    await expect(browser.locator(".item h3")).toHaveCount(1)
+    await expect(browser.locator(".item h3")).toContainText("Feeding schedule for the cat")
   })
 
   test("the admin deletes someone's account and their library", web, async ({ app, screen, browser, admin }) => {

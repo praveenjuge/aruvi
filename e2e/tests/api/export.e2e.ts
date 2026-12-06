@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process"
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
-import { adminEmail, failure, password, type Person, png, signIn, signUp, untar, upload } from "../../support/aruvi.ts"
+import { aiKey } from "../../support/ai.ts"
+import { adminEmail, connectAgent, eventually, failure, password, type Person, png, signIn, signUp, untar, upload } from "../../support/aruvi.ts"
 import { api, describe, expect, test } from "../../support/test.ts"
 
 /** Fills a library with folders, notes, a link, a trashed note and an image. */
@@ -23,14 +24,24 @@ const fill = async (me: Person) => {
   expect((await upload(me, png, "tray.png", "image/png")).status).toBe(200)
 }
 
-/** Counts the rows left in each table of a stopped or running Aruvi's database. */
-const rowCounts = (dataDir: string, tables: Array<string>) =>
+/** Runs `COUNT(*)` queries on a running Aruvi's database, read-only. */
+const counts = (dataDir: string, queries: Record<string, string>) =>
   JSON.parse(execFileSync("bun", ["-e", `
     const { Database } = require("bun:sqlite")
     const db = new Database(process.argv[1], { readonly: true })
-    const tables = JSON.parse(process.argv[2])
-    console.log(JSON.stringify(Object.fromEntries(tables.map((t) => [t, db.query("SELECT COUNT(*) AS n FROM " + t).get().n]))))
-  `, NodePath.join(dataDir, "aruvi.db"), JSON.stringify(tables)], { encoding: "utf8" })) as Record<string, number>
+    const queries = JSON.parse(process.argv[2])
+    console.log(JSON.stringify(Object.fromEntries(Object.entries(queries).map(([key, sql]) => [key, db.query(sql).get().n]))))
+  `, NodePath.join(dataDir, "aruvi.db"), JSON.stringify(queries)], { encoding: "utf8" })) as Record<string, number>
+
+/** The rows in each table. */
+const rowCounts = (dataDir: string, tables: Array<string>) =>
+  counts(dataDir, Object.fromEntries(tables.map((table) => [table, `SELECT COUNT(*) AS n FROM ${table}`])))
+
+/** Jobs running, or waiting for their first try. A retry after a failure can wait. */
+const jobsLeft = (dataDir: string) =>
+  counts(dataDir, {
+    jobs: "SELECT COUNT(*) AS n FROM effect_queue WHERE state = 'processing' OR (state = 'pending' AND attempts = 0)"
+  }).jobs
 
 const filesUnder = (dir: string): Array<string> =>
   NodeFs.existsSync(dir)
@@ -93,15 +104,34 @@ describe("export", () => {
 })
 
 describe("deleting accounts", () => {
-  test("deleting an account takes its whole library and stored files", api, async ({ fresh }) => {
+  test("deleting an account takes its whole library, settings, agents, AI use and stored files", api, async ({ fresh, services }) => {
     const me = await signUp(fresh.origin, adminEmail, "Admin")
+    // Their own AI, so their items get summaries, chunks and usage rows.
+    const ai = { provider: "openai-compatible", baseUrl: services.ai.url, apiKey: aiKey }
+    expect((await me.json("/api/v1/me/ai", {
+      method: "PUT",
+      body: { ...ai, chatModel: "fake-chat", embedding: { ...ai, model: "fake-embed" } }
+    })).status).toBe(200)
+    await me.json("/api/v1/me/settings", { method: "PATCH", body: { theme: "dark" } })
     await fill(me)
+    const { access_token } = await connectAgent(me, `${fresh.origin}/mcp`)
+    expect((await me.fetch("/api/v1/items", { headers: { authorization: `Bearer ${access_token}` } })).status).toBe(200)
     expect(filesUnder(NodePath.join(fresh.dataDir, "files")).length).toBeGreaterThan(0)
+
+    const tables = [
+      "items", "items_fts", "item_content", "folders", "tags", "item_tags", "files", "chunks", "activity",
+      "user_settings", "ai_usage", "agent_access", "user", "session", "account", "oauthRefreshToken"
+    ]
+    // Every table has something of theirs before they go, once the AI has caught up.
+    await eventually(async () => {
+      const before = rowCounts(fresh.dataDir, tables)
+      return Object.values(before).every((count) => count > 0) && jobsLeft(fresh.dataDir) === 0 ? before : undefined
+    })
+
     expect((await me.json("/api/auth/delete-user", { method: "POST", body: { password: "not-my-password" } })).status).toBe(400)
     const deleted = await me.json("/api/auth/delete-user", { method: "POST", body: { password } })
     expect(deleted.status, JSON.stringify(deleted.body)).toBe(200)
 
-    const tables = ["items", "items_fts", "folders", "tags", "item_tags", "files", "activity", "chunks", "user", "session", "account"]
     expect(rowCounts(fresh.dataDir, tables)).toEqual(Object.fromEntries(tables.map((table) => [table, 0])))
     expect(filesUnder(NodePath.join(fresh.dataDir, "files"))).toEqual([])
     expect(await failure(signIn(fresh.origin, adminEmail))).toMatch(/401/)

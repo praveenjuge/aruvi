@@ -3,19 +3,9 @@ title: HTTPS
 description: Agents sign in with OAuth, which needs HTTPS. Put Aruvi behind a reverse proxy and tell it its public address.
 ---
 
-The web app works over plain HTTP, but agents can only connect over HTTPS, or on `localhost` while you try things out. Run Aruvi behind a reverse proxy that handles certificates, and set `ARUVI_PUBLIC_URL` to the address people and agents use:
-
-```bash
-ARUVI_PUBLIC_URL=https://aruvi.example.com
-```
-
-Without it, Aruvi assumes `http://localhost:4100`, and sign-in links for agents would point there.
-
-Aruvi trusts `X-Forwarded-For` and `X-Forwarded-Proto` only from loopback and private network addresses, which is where a reverse proxy usually runs. It uses the forwarded address for sign-in rate limits.
+Agents only connect over HTTPS (or `localhost`). Put Aruvi behind a reverse proxy and set `ARUVI_PUBLIC_URL=https://aruvi.example.com`. Forwarded headers are trusted only from loopback and private addresses.
 
 ## Caddy
-
-Caddy gets and renews certificates by itself.
 
 ```txt Caddyfile
 aruvi.example.com {
@@ -25,7 +15,7 @@ aruvi.example.com {
 
 ## nginx
 
-Live updates use server-sent events, so turn off buffering for them. Uploads can be up to 50 MB.
+Turn off buffering for live updates, and allow 50 MB uploads.
 
 ```nginx
 server {
@@ -52,8 +42,6 @@ server {
 
 ## Traefik
 
-With Docker labels:
-
 ```yaml compose.yaml
 services:
   aruvi:
@@ -75,4 +63,4 @@ volumes:
 
 ## Check it
 
-Open `https://aruvi.example.com/.well-known/oauth-protected-resource/mcp`. It should show your address in `resource`. If it shows `localhost`, `ARUVI_PUBLIC_URL` isn't set.
+`https://aruvi.example.com/.well-known/oauth-protected-resource/mcp` should show your address in `resource`, not `localhost`.

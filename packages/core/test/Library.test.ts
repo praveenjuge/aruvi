@@ -36,6 +36,10 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect(yield* library.findLink("alice", "https://youtube.com/watch?v=other")).toBeNull()
       expect(yield* library.findLink("bob", "https://youtube.com/watch?v=abc123&t=10")).toBeNull()
       expect((yield* Effect.flip(library.findLink("alice", "not a link")))._tag).toBe("BadRequest")
+      // site: filters follow the same rules, so the short and mobile hosts still find it.
+      for (const site of ["youtu.be", "m.youtube.com", "www.youtube.com"]) {
+        expect((yield* library.search("alice", { query: `site:${site}` })).items.map((i) => i.id)).toEqual([item.id])
+      }
     }))
 
   it.effect("rejects things that aren't web addresses", () =>

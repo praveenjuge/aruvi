@@ -1,4 +1,5 @@
 import { DateTime } from "effect"
+import { siteKey } from "../urls.ts"
 
 /**
  * Search accepts plain words or filters such as
@@ -56,7 +57,7 @@ export const parseSearch = (query: string): SearchFilters => {
     if (key === "tag" && value !== "") tags.push(value.toLowerCase())
     else if (key === "type" && types.has(value.toLowerCase())) found.push(value.toLowerCase() as never)
     else if (key === "folder" && value !== "") folders.push(value)
-    else if (key === "site" && value !== "") sites.push(value.toLowerCase().replace(/^www\./, ""))
+    else if (key === "site" && value !== "") sites.push(siteKey(value))
     else if (key === "before" && parseDatePeriod(value)) before = parseDatePeriod(value)!.start
     else if (key === "after" && parseDatePeriod(value)) after = parseDatePeriod(value)!.start
     else if ((key === "is" || key === "in") && states.has(value.toLowerCase())) state = value.toLowerCase() as never

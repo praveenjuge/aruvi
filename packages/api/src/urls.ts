@@ -66,18 +66,26 @@ export const normalizeUrl = (input: string): NormalizedUrl | undefined => {
     const lower = name.toLowerCase()
     if (lower.startsWith("utm_") || trackingParams.has(lower) || (shareTracked && lower === "si")) url.searchParams.delete(name)
   }
-  let host = url.hostname.toLowerCase().replace(/^(www\.)?(m\.|mobile\.)?/, "")
+  const host = siteKey(url.hostname)
   let path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : ""
   const params = new URLSearchParams(url.searchParams)
-  if (host === "youtu.be" && /^\/[\w-]+$/.test(path)) {
+  if (url.hostname.toLowerCase() === "youtu.be" && /^\/[\w-]+$/.test(path)) {
     params.set("v", path.slice(1))
-    host = "youtube.com"
     path = "/watch"
   }
   params.sort()
   const port = url.port === "" ? "" : `:${url.port}`
   const search = params.size > 0 ? `?${params.toString()}` : ""
   return { url: url.toString(), key: `${host}${port}${path}${search}` }
+}
+
+/**
+ * A site as URL keys spell it, so `site:` filters match them: lowercase,
+ * without `www.`, `m.` or `mobile.`, and `youtu.be` as `youtube.com`.
+ */
+export const siteKey = (hostname: string) => {
+  const host = hostname.toLowerCase().replace(/^(www\.)?(m\.|mobile\.)?/, "")
+  return host === "youtu.be" ? "youtube.com" : host
 }
 
 /** Whether a hostname, as `URL.hostname` gives it, is this machine. */

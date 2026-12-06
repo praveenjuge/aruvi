@@ -25,7 +25,7 @@ Other clients must support [Client ID Metadata Documents](https://modelcontextpr
 | `update_item`, `update_items` | Edit one item, or up to 500 at once |
 | `trash_items`, `restore_items` | Trash and restore |
 | `list_folders`, `create_folder`, `update_folder`, `delete_folder` | Folders and smart folders |
-| `list_tags`, `rename_tag`, `delete_tag` | Tags |
+| `list_tags`, `rename_tag`, `merge_tags`, `delete_tag`, `delete_tags`, `tag_cleanup` | Tags, and spotting look-alike or one-off tags |
 | `undo`, `redo` | Undo a change, or bring back one you undid |
 
 Each tool is a REST endpoint with the same fields, so your server's API reference at `/api/v1/docs` describes them too. There's also a skill at `skill://aruvi/SKILL.md` and three prompts. Agents give a reason for each change, shown in **Activity**.

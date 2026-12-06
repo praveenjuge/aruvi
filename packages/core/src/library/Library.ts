@@ -2,7 +2,7 @@ import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, type Conflict, NotFound } from "@aruvi/api/Errors"
 import { newId } from "../Database.ts"
-import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type Item, type ItemDetail, type ItemPage, type TagSummary } from "@aruvi/api/domain/Item"
+import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type Item, type ItemDetail, type ItemPage, type TagCleanup, type TagSummary } from "@aruvi/api/domain/Item"
 import { Ai } from "../ai/Ai.ts"
 import { AiSettings } from "../ai/AiSettings.ts"
 import { queueAi } from "../ai/Queue.ts"
@@ -100,6 +100,12 @@ export class Library extends Context.Service<Library, {
   readonly promoteTag: (caller: Caller, name: string) => Effect.Effect<ChangeResult, NotFound>
   readonly renameTag: (caller: Caller, from: string, to: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly deleteTag: (caller: Caller, name: string) => Effect.Effect<ChangeResult, NotFound>
+  /** Tags that look alike, and tags on a single item. */
+  readonly tagCleanup: (userId: string) => Effect.Effect<TagCleanup>
+  /** Moves several tags onto one, as one change. */
+  readonly mergeTags: (caller: Caller, from: ReadonlyArray<string>, into: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
+  /** Takes several tags off every item, as one change. */
+  readonly deleteTags: (caller: Caller, names: ReadonlyArray<string>) => Effect.Effect<ChangeResult, NotFound>
   /** Adds tags by AI to an item. Used by the enrichment job. */
   readonly addAiTags: (userId: string, itemId: string, tags: ReadonlyArray<string>) => Effect.Effect<void>
   readonly listActivity: (userId: string, input: { offset?: number | undefined; limit?: number | undefined }) => Effect.Effect<{ entries: ReadonlyArray<ActivityEntry>; nextOffset: number | null }>
@@ -527,6 +533,9 @@ export class Library extends Context.Service<Library, {
       promoteTag: p(tags.promoteTag),
       renameTag: p(tags.renameTag),
       deleteTag: p(tags.deleteTag),
+      tagCleanup: p(tags.tagCleanup),
+      mergeTags: p(tags.mergeTags),
+      deleteTags: p(tags.deleteTags),
       addAiTags: p(tags.addAiTags),
       listActivity: p(listActivity),
       undo: p(undo),

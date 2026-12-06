@@ -44,6 +44,9 @@ const exposed = {
   list_tags: { group: "tags", endpoint: "list", readonly: true, wrap: "tags" },
   rename_tag: { group: "tags", endpoint: "rename" },
   delete_tag: { group: "tags", endpoint: "delete" },
+  tag_cleanup: { group: "tags", endpoint: "cleanup", readonly: true },
+  merge_tags: { group: "tags", endpoint: "merge" },
+  delete_tags: { group: "tags", endpoint: "deleteMany" },
   undo: { group: "activity", endpoint: "undo" },
   redo: { group: "activity", endpoint: "redo" }
 } as const satisfies Record<string, {

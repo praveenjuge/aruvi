@@ -194,6 +194,25 @@ export const strings = {
       create: "Create"
     }
   },
+  tags: {
+    empty: "No tags yet",
+    emptyHint: "Tags you or AI add to items show here.",
+    similar: "Look alike",
+    similarHint: "These might be the same tag.",
+    mergeInto: (name: string) => `Merge into ${name}`,
+    rare: "Used once",
+    rareHint: "Tags on just one item.",
+    removeAll: (n: number) => n === 1 ? "Remove it" : `Remove all ${n}`,
+    all: "All tags",
+    allHint: "Rename a tag to one you have to merge them.",
+    items: (n: number) => n === 1 ? "1 item" : `${n} items`,
+    byAi: "by AI",
+    rename: "Rename",
+    renameTag: (name: string) => `Rename ${name}`,
+    remove: "Remove",
+    removeTag: (name: string) => `Remove ${name} from every item`,
+    newName: "New name"
+  },
   activity: {
     title: "Activity",
     empty: "Nothing yet",
@@ -211,6 +230,7 @@ export const strings = {
       connections: "Sign-in & agents",
       data: "Storage & data",
       activity: "Activity",
+      tags: "Tags",
       keyboard: "Keyboard",
       admin: "Admin"
     },

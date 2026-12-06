@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { Multipart } from "effect/http"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
-import { ActivityEntry, ChangeResult, Folder, Item, ItemDetail, ItemPage, ItemState, TagSummary } from "./domain/Item.ts"
+import { ActivityEntry, ChangeResult, Folder, Item, ItemDetail, ItemPage, ItemState, TagCleanup, TagSummary } from "./domain/Item.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Conflict, NotFound } from "./Errors.ts"
 
@@ -198,6 +198,8 @@ export class TagsApi extends HttpApiGroup.make("tags")
   .add(
     HttpApiEndpoint.get("list", "/", { success: Schema.Array(TagSummary) })
       .annotate(OpenApi.Description, "Every tag with how many items a person and AI tagged with it."),
+    HttpApiEndpoint.get("cleanup", "/cleanup", { success: TagCleanup })
+      .annotate(OpenApi.Description, "Tags worth tidying: groups that look like one tag (`design`, `designs`, `Design-`), most used first, and tags on just one item. Suggestions only; nothing changes."),
     HttpApiEndpoint.post("promote", "/promote", { payload: Schema.Struct({ name: Schema.String }), success: ChangeResult, error: NotFound })
       .annotate(OpenApi.Description, "Turn a tag by AI into one of your own tags on every item."),
     HttpApiEndpoint.post("rename", "/rename", {
@@ -205,8 +207,18 @@ export class TagsApi extends HttpApiGroup.make("tags")
       success: ChangeResult,
       error: [BadRequest, NotFound]
     }).annotate(OpenApi.Description, "Rename a tag on every item. Renaming it to a tag that already exists merges the two."),
+    HttpApiEndpoint.post("merge", "/merge", {
+      payload: Schema.Struct({ tags: tagList.check(Schema.isMinLength(1)), into: Schema.String, ...reason }),
+      success: ChangeResult,
+      error: [BadRequest, NotFound]
+    }).annotate(OpenApi.Description, "Merge several tags into one, on every item, as one change. `into` can be one of them or a new name."),
     HttpApiEndpoint.post("delete", "/delete", { payload: Schema.Struct({ name: Schema.String, ...reason }), success: ChangeResult, error: NotFound })
-      .annotate(OpenApi.Description, "Remove a tag from every item. The items stay.")
+      .annotate(OpenApi.Description, "Remove a tag from every item. The items stay."),
+    HttpApiEndpoint.post("deleteMany", "/delete-many", {
+      payload: Schema.Struct({ names: tagList.check(Schema.isMinLength(1)), ...reason }),
+      success: ChangeResult,
+      error: NotFound
+    }).annotate(OpenApi.Description, "Remove several tags from every item, as one change. The items stay.")
   )
   .middleware(Authorization)
   .prefix("/api/v1/tags")

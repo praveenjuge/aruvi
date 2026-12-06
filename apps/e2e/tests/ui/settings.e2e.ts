@@ -27,6 +27,25 @@ describe("settings", () => {
     await expect(screen.getByRole("heading", { name: "Nothing saved yet" })).toBeVisible()
   })
 
+  signedIn("a person merges look-alike tags and clears ones used once, then undoes it", web, async ({ app, screen, browser, me }) => {
+    await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Grids", tags: ["design", "layout"] } })
+    await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Colour", tags: ["designs"] } })
+    await app.open("/settings/tags")
+    const similar = screen.getByRole("region", { name: "Look alike" })
+    await similar.getByRole("button", { name: "Merge into design" }).click()
+    await expect(browser.locator(".toast").filter({ hasText: "Renamed the tag “designs” to “design”" })).toBeVisible()
+    await expect(similar).toHaveCount(0)
+
+    const rare = screen.getByRole("region", { name: "Used once" })
+    await rare.getByRole("button", { name: "Remove it" }).click()
+    const toast = browser.locator(".toast").filter({ hasText: "Removed the tag “layout” from 1 item" })
+    await expect(toast).toBeVisible()
+    const all = screen.getByRole("region", { name: "All tags" })
+    await expect(all.getByRole("link", { name: "layout" })).toHaveCount(0)
+    await toast.getByRole("button", { name: "Undo" }).click()
+    await expect(all.getByRole("link", { name: "layout" })).toBeVisible()
+  })
+
   signedIn("a person sees how much room their library takes", web, async ({ app, screen, me }) => {
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Seeds to buy in spring" } })
     await app.open("/settings/data")

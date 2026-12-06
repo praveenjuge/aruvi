@@ -94,6 +94,7 @@ describe("agents", () => {
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(expect.arrayContaining([
       "search", "get_item", "related_items", "find_link", "save_link", "save_note", "update_item", "update_items", "trash_items", "restore_items",
       "list_folders", "list_tags", "create_folder", "update_folder", "delete_folder", "rename_tag", "delete_tag",
+      "tag_cleanup", "merge_tags", "delete_tags",
       "undo", "redo", "context_pack"
     ]))
 

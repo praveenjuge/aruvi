@@ -70,6 +70,31 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect(yield* tagsOf(both.id)).toEqual([["design", "person"], ["ui", "ai"]])
     }))
 
+  it.effect("finds look-alike and one-off tags, and merges or removes them in one change", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      yield* library.saveNote(alice, { note: "One", tags: ["design", "javascript", "lonely"] })
+      yield* library.saveNote(alice, { note: "Two", tags: ["designs", "java-script", "react"] })
+      yield* library.saveNote(alice, { note: "Three", tags: ["design", "javascrpt", "react"] })
+      const cleanup = yield* library.tagCleanup("alice")
+      expect(cleanup.similar.map((group) => group.map((tag) => tag.name))).toEqual([
+        ["design", "designs"],
+        ["javascript", "java-script", "javascrpt"]
+      ])
+      expect(cleanup.rare.map((tag) => tag.name)).toEqual(["lonely"])
+
+      const merge = yield* library.mergeTags(alice, ["java-script", "javascrpt"], "javascript")
+      expect(merge.summary).toBe("Merged 2 tags into “javascript”")
+      expect((yield* library.listTags("alice")).find((tag) => tag.name === "javascript")?.personCount).toBe(3)
+      yield* library.undo(alice, merge.activityId!)
+      expect((yield* library.listTags("alice")).map((tag) => tag.name)).toContain("javascrpt")
+
+      const removed = yield* library.deleteTags(alice, ["lonely", "react"])
+      expect(removed.summary).toBe("Removed 2 tags from 3 items")
+      expect((yield* library.listTags("alice")).map((tag) => tag.name)).not.toContain("react")
+      expect((yield* Effect.flip(library.deleteTags(alice, ["nope"])))._tag).toBe("NotFound")
+    }))
+
   it.effect("undoes a save by moving it to the trash, and redoes it", () =>
     Effect.gen(function*() {
       const library = yield* Library

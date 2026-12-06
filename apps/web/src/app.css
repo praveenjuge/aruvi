@@ -760,6 +760,9 @@
 
   /* Settings rows: a title and hint on the left, its controls on the right. */
   .section-intro { display: grid; gap: 2px; }
+  .tag-count { font-variant-numeric: tabular-nums; opacity: 0.75; }
+  .tag-row-text { display: flex; align-items: baseline; gap: var(--space-2); flex: 1; min-width: 0; }
+  .tag-row-name { font-weight: 500; color: var(--text); text-decoration: none; overflow-wrap: anywhere; &:hover { color: var(--accent); } }
   .setting-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
   .setting-title { font-weight: 500; overflow-wrap: anywhere; }
   .setting-hint { font-size: var(--text-sm); color: var(--text-muted); }

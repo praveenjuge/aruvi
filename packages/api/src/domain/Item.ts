@@ -136,6 +136,15 @@ export const TagSummary = Schema.Struct({
 })
 export type TagSummary = typeof TagSummary.Type
 
+/** Tags worth tidying: ones that look alike, and ones on a single item. */
+export const TagCleanup = Schema.Struct({
+  /** Groups of tags that look like the same tag, the most used first. */
+  similar: Schema.Array(Schema.Array(TagSummary)),
+  /** Tags on just one item, outside any group above. */
+  rare: Schema.Array(TagSummary)
+})
+export type TagCleanup = typeof TagCleanup.Type
+
 export const ActivityActor = Schema.Literals(["person", "agent", "system"])
 
 export const ActivityEntry = Schema.Struct({

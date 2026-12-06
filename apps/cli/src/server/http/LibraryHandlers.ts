@@ -81,6 +81,9 @@ const TagsHandlers = HttpApiBuilder.group(Api, "tags", Effect.fn(function*(handl
     .handle("promote", ({ payload }) => Effect.flatMap(caller(), (c) => library.promoteTag(c, payload.name)))
     .handle("rename", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.renameTag(c, payload.from, payload.to)))
     .handle("delete", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.deleteTag(c, payload.name)))
+    .handle("cleanup", () => Effect.flatMap(userId, library.tagCleanup))
+    .handle("merge", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.mergeTags(c, payload.tags, payload.into)))
+    .handle("deleteMany", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.deleteTags(c, payload.names)))
 }))
 
 const ActivityHandlers = HttpApiBuilder.group(Api, "activity", Effect.fn(function*(handlers) {

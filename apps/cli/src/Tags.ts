@@ -1,5 +1,5 @@
 import { Effect, Option } from "effect"
-import { Argument, Command } from "effect/cli"
+import { Argument, Command, Flag } from "effect/cli"
 import { tagLines } from "./Format.ts"
 import { print, reason } from "./Root.ts"
 import { Aruvi } from "./Session.ts"
@@ -33,6 +33,32 @@ const remove = Command.make(
   })
 ).pipe(Command.withDescription("Take a tag off every item"))
 
+const merge = Command.make(
+  "merge",
+  {
+    tags: Argument.String("tag").pipe(Argument.withDescription("The tags to merge"), Argument.atLeast(1)),
+    into: Flag.String("into").pipe(Flag.withDescription("The tag they become")),
+    reason
+  },
+  Effect.fn("aruvi.tags.merge")(function*({ into, reason, tags }) {
+    const change = yield* (yield* Aruvi).call((client) => client.tags.merge({ payload: { tags, into, reason: Option.getOrUndefined(reason) } }))
+    yield* print(change, (c) => c.summary)
+  })
+).pipe(Command.withDescription("Merge several tags into one, on every item"))
+
+const tidy = Command.make(
+  "tidy",
+  {},
+  Effect.fn("aruvi.tags.tidy")(function*() {
+    const cleanup = yield* (yield* Aruvi).call((client) => client.tags.cleanup())
+    yield* print(cleanup, ({ rare, similar }) =>
+      [
+        ...(similar.length === 0 ? [] : ["Look alike:", ...similar.map((group) => `  ${group.map((tag) => tag.name).join(", ")}`)]),
+        ...(rare.length === 0 ? [] : ["Used once:", `  ${rare.map((tag) => tag.name).join(", ")}`])
+      ].join("\n") || "Your tags are tidy.")
+  })
+).pipe(Command.withDescription("Find tags that look alike and tags on just one item"))
+
 const keep = Command.make(
   "keep",
   { name: tag("A tag added by AI") },
@@ -44,5 +70,5 @@ const keep = Command.make(
 
 export const tags = Command.make("tags").pipe(
   Command.withDescription("List and tidy tags"),
-  Command.withSubcommands([ls, rename, remove, keep])
+  Command.withSubcommands([ls, tidy, rename, merge, remove, keep])
 )

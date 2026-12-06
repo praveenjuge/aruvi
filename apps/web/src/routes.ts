@@ -4,7 +4,7 @@ import { Route } from "effect/ui"
 const search = { q: Schema.optional(Schema.String) }
 
 /** Settings has a page per topic; the general one lives at `/settings` itself. */
-export const SettingsSection = Schema.Literals(["connections", "data", "activity", "keyboard", "admin"])
+export const SettingsSection = Schema.Literals(["connections", "data", "activity", "tags", "keyboard", "admin"])
 export type SettingsSection = typeof SettingsSection.Type
 
 export const AppRoute = Route.union(

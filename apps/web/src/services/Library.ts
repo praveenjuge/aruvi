@@ -1,6 +1,6 @@
 import { ActivityPage } from "@aruvi/api/LibraryApi"
 import { ConnectedAgent } from "@aruvi/api/MeApi"
-import { Folder, Item, ItemDetail, ItemPage, ItemState, TagSummary } from "@aruvi/api/domain/Item"
+import { Folder, Item, ItemDetail, ItemPage, ItemState, TagCleanup, TagSummary } from "@aruvi/api/domain/Item"
 import { StorageUsage } from "@aruvi/api/domain/Storage"
 import { UserSettingsData } from "@aruvi/api/domain/UserSettings"
 import { Effect, Option, Schema } from "effect"
@@ -85,6 +85,18 @@ export class ListTags extends Query.Service<ListTags>()("aruvi/ListTags", {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
     return () => api.tags.list().pipe(Effect.orDie)
+  }))
+}
+
+/** Tags that look alike and tags on one item, for tidying. */
+export class GetTagCleanup extends Query.Service<GetTagCleanup>()("aruvi/GetTagCleanup", {
+  success: TagCleanup,
+  staleTime: "5 minutes",
+  reactivityKeys: () => [Keys.tags, Keys.items]
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    return () => api.tags.cleanup().pipe(Effect.orDie)
   }))
 }
 

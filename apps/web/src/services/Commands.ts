@@ -170,6 +170,31 @@ export class DeleteFolder extends Command.Service<DeleteFolder>()("aruvi/DeleteF
   }))
 }
 
+/** Merges tags into one, or renames one when there's a single tag. */
+export class MergeTags extends Command.Service<MergeTags>()("aruvi/MergeTags", {
+  args: { tags: Ids, into: Schema.String },
+  success: Schema.Boolean
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    const changes = yield* ChangeLog
+    return (payload) =>
+      changes.run(api.tags.merge({ payload }), { keys: itemKeys, change: (r) => r }).pipe(Effect.map((r) => r !== undefined))
+  }))
+}
+
+export class DeleteTags extends Command.Service<DeleteTags>()("aruvi/DeleteTags", {
+  args: { names: Ids },
+  success: Schema.Boolean
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    const changes = yield* ChangeLog
+    return (payload) =>
+      changes.run(api.tags.deleteMany({ payload }), { keys: itemKeys, change: (r) => r }).pipe(Effect.map((r) => r !== undefined))
+  }))
+}
+
 export class UndoChange extends Command.Service<UndoChange>()("aruvi/UndoChange", {
   args: { activityId: Schema.String }
 }) {

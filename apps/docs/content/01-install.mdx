@@ -5,7 +5,7 @@ description: Run Aruvi from one binary or one Docker image. Everything it keeps 
 
 ## With the binary
 
-Binaries for Linux and macOS, on x64 and arm64, are on [GitHub Releases](https://github.com/praveenjuge/aruvi/releases/latest), with a `SHA256SUMS` file to check them against.
+Linux and macOS binaries (x64, arm64) are on [GitHub Releases](https://github.com/praveenjuge/aruvi/releases/latest) with `SHA256SUMS`.
 
 ```bash
 curl -L -o aruvi https://github.com/praveenjuge/aruvi/releases/latest/download/aruvi-linux-x64
@@ -34,7 +34,7 @@ WantedBy=multi-user.target
 
 ## With Docker
 
-The image is on GHCR and Docker Hub, for amd64 and arm64. It keeps its data in `/data`.
+The image (GHCR and Docker Hub, amd64 and arm64) keeps its data in `/data`.
 
 ```yaml compose.yaml
 services:
@@ -56,11 +56,9 @@ volumes:
 docker compose up -d
 ```
 
-The image has a health check. Proxies can call `GET /health` too: no sign-in, `200` when healthy, `503` when the database isn't.
+`GET /health` returns `200` when healthy and `503` when the database isn't.
 
-## First run
-
-Open Aruvi and sign up. The first account is the admin, who manages sign-ups, AI and accounts but can't see anyone else's library.
+Open Aruvi and sign up. The first account is the admin, who can't see anyone else's library.
 
 ## Back up
 
@@ -74,7 +72,7 @@ Then copy `files` and `auth-secret` beside it, and keep `auth-secret` private. I
 
 ## Update
 
-Replace the binary, or pull the new image, and start Aruvi again. Database changes run by themselves on start.
+Replace the binary or pull the image and restart. Database changes run on start.
 
 ```bash
 docker compose pull && docker compose up -d

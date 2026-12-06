@@ -1,136 +1,68 @@
 ---
 title: CLI
-description: The aruvi command runs the server, and also saves, searches and organizes your library from a terminal.
+description: The aruvi command runs the server and manages your library from a terminal.
 ---
 
-The `aruvi` binary from [Install](/install) is also a command-line app. `aruvi serve` runs the server. Every other command talks to an Aruvi over its [REST API](/api), on this machine or anywhere else.
-
-```bash
-aruvi login aruvi.example.com
-aruvi save https://example.com/article --tag reading
-aruvi search tag:reading
-```
+The `aruvi` binary from [Install](/install) is also a CLI. `aruvi serve` runs the server; every other command talks to an Aruvi over its [REST API](/api).
 
 ## Sign in
 
 ```bash
-aruvi login aruvi.example.com
+aruvi login aruvi.example.com   # add --no-browser on a headless machine
+aruvi whoami
+aruvi logout
 ```
 
-Your browser opens the sign-in page. Check that it shows the same code as your terminal, then choose **Connect**. On a machine without a browser, add `--no-browser` and open the printed link on any device.
-
-Addresses default to HTTPS, except `localhost`. The sign-in is kept in `~/.config/aruvi/config.json` (or `$XDG_CONFIG_HOME`) until `aruvi logout` or you disconnect **Aruvi CLI** in **Settings → Connected agents**. Logging in to another address replaces it.
-
-`aruvi whoami` says where you're signed in, and as whom.
+Check that the browser shows the same code as your terminal, then choose **Connect**. Addresses default to HTTPS, except `localhost`. The sign-in lives in `~/.config/aruvi/config.json`.
 
 ## Save
 
-`aruvi save` works out what you mean from what you give it:
-
 | Command | Saves |
 | --- | --- |
-| `aruvi save https://example.com/post` | A link. Saving one that's already there moves it to the top. |
-| `aruvi save ~/Downloads/paper.pdf` | An image or PDF, uploaded. |
-| `aruvi save --note "Call the bakery"` | A note. |
-| `pbpaste \| aruvi save - --title "Snippet"` | A note from standard input. |
+| `aruvi save https://example.com/post` | A link |
+| `aruvi save ~/Downloads/paper.pdf` | An image or PDF |
+| `aruvi save --note "Call the bakery"` | A note |
+| `pbpaste \| aruvi save -` | A note from standard input |
 
-Add `--title`, `--note`, `--tag` (repeat it for more tags) and `--folder work/design` to any of them.
-
-`aruvi import` brings in many links at once, from a browser's bookmarks file or a CSV from Pocket, Instapaper or Raindrop. It's one change, so one `aruvi undo` takes it back:
-
-```bash
-aruvi import ~/Downloads/bookmarks.html
-```
+Any of them take `--title`, `--note`, `--tag` (repeatable) and `--folder work/design`. `aruvi import bookmarks.html` brings in a bookmarks file or a Pocket, Instapaper or Raindrop CSV as one undoable change.
 
 ## Find and read
 
 ```bash
-aruvi search                          # your 20 newest items
-aruvi search effect tag:typescript    # words and filters, as in the app
+aruvi search effect tag:typescript    # same filters as the app
 aruvi search --folder work --state archived --limit 50
-aruvi get 3f9c0a12                    # one item, with its note and saved text
-```
-
-Search takes the same [filters](/using#search) as the web app. Each result is one line: a short id, the title, the site or type, and its tags. Every command that takes an item accepts the short id or the full one.
-
-`aruvi context` prints a topic or folder as one Markdown document, cut to a token budget, ready to paste into an AI chat:
-
-```bash
+aruvi get 3f9c0a12                    # short or full id
 aruvi context --folder research --max-tokens 20000 | pbcopy
 ```
 
 ## Change things
 
 ```bash
-aruvi edit 3f9c0a12 --title "A better title" --note "Read the second half"
-aruvi edit 3f9c0a12 7b1e44d0 --tag reading --untag later --folder work
+aruvi edit 3f9c0a12 --title "Better title" --tag reading --untag later --folder work
 aruvi edit 3f9c0a12 --archive         # --no-archive brings it back
-aruvi trash 3f9c0a12
-aruvi restore 3f9c0a12
+aruvi trash 3f9c0a12 && aruvi restore 3f9c0a12
+aruvi delete 3f9c0a12 --yes           # for good; also empty-trash
+
+aruvi folders create work/design      # also ls, rename, move, delete
+aruvi tags rename later someday       # also ls, delete, keep
+
+aruvi activity
+aruvi undo [change-id]
 ```
 
-`--folder /` takes items out of their folder.
+`--folder /` means the top level. Every change takes `--reason`, shown in your activity log.
 
-`aruvi delete` and `aruvi empty-trash` remove items for good and ask first; `--yes` skips the question.
-
-Every change takes `--reason`, which shows next to it in your activity log.
-
-### Folders and tags
+## Export and scripts
 
 ```bash
-aruvi folders ls
-aruvi folders create work/design      # makes work too, if it's missing
-aruvi folders rename work/design ui
-aruvi folders move work/ui /          # / is the top level
-aruvi folders delete work/ui          # its items move up a level
-
-aruvi tags ls
-aruvi tags rename later someday
-aruvi tags delete someday
-aruvi tags keep typescript            # a tag by AI becomes your own
-```
-
-Folders go by their path, such as `work/design`, or by id.
-
-## Activity and undo
-
-```bash
-aruvi activity              # recent changes, by you and your agents
-aruvi undo                  # undo your latest change
-aruvi undo 5e78d29f         # or any change from the list
-```
-
-Changes from the CLI show in **Activity** as **Aruvi CLI**.
-
-## Export
-
-```bash
-aruvi export markdown                 # a dated .tar.gz in this folder
+aruvi export markdown
 aruvi export bookmarks -o bookmarks.html
-```
-
-## Scripts
-
-Every command takes `--json` and prints the API's answer instead of text. Errors go to standard error, with exit code 1.
-
-```bash
 aruvi search tag:reading --json | jq -r '.items[].url'
+aruvi --completions zsh > "${fpath[1]}/_aruvi"   # also bash, fish
 ```
 
-## Shell completions
-
-```bash
-aruvi --completions zsh > "${fpath[1]}/_aruvi"    # zsh
-aruvi --completions bash >> ~/.bashrc             # bash
-aruvi --completions fish > ~/.config/fish/completions/aruvi.fish
-```
-
-`aruvi --help` and `aruvi <command> --help` list every flag. `aruvi --wizard` builds a command by asking you for each part.
+Every command takes `--json`. Errors go to standard error with exit code 1. `aruvi --help` lists every flag, and `aruvi --wizard` builds a command interactively.
 
 ## Run the server
 
-```bash
-ARUVI_DATA_DIR=/var/lib/aruvi aruvi serve
-```
-
-Settings come from the environment variables in [Configuration](/configuration). `aruvi health` checks the local server on `PORT` and exits 1 if it's unhealthy.
+`aruvi serve` reads the variables in [Configuration](/configuration). `aruvi health` checks the local server and exits 1 if it's unhealthy.

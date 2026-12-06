@@ -1,64 +1,46 @@
 ---
 title: Using Aruvi
-description: Saving, importing, searching, organizing, keyboard shortcuts, and taking your library with you.
+description: Saving, searching, organizing, shortcuts and taking your library with you.
 ---
 
 ## Save
 
-- **Paste a link** anywhere in the app. It saves at once and reads the page in the background.
-- **Drop images or PDFs** onto the window, or use **Upload**. Each file can be up to 50 MB.
-- **Write a note** from the command palette (⌘K or Ctrl+K). Notes are Markdown.
+- **Paste a link** anywhere in the app. Saving one you already have moves it to the top.
+- **Drop images or PDFs** onto the window, up to 50 MB each.
+- **Write a Markdown note** from the command palette (⌘K or Ctrl+K).
 
-Saving a link you already have doesn't make a copy: it moves the one you have back to the top and keeps both notes.
-
-### From your phone
-
-Install Aruvi as an app: in Chrome on Android, open the menu and choose **Add to home screen**; in Safari on iPhone, tap Share, then **Add to Home Screen**. On Android, Aruvi then shows up in the share sheet, so sharing a page from any app saves it, and shared text without a link becomes a note. iPhones don't let web apps join the share sheet yet.
-
-### Bring your bookmarks
-
-**Settings → Your data → Import bookmarks** takes the bookmarks file your browser exports, or a CSV from Pocket, Instapaper or Raindrop. Folders, tags, notes and the dates you first saved things come along, up to 10,000 links at a time. Links you already have get the file's tags and stay where they are. The import is one change, so one undo takes it all back.
+On Android, install Aruvi from Chrome's **Add to home screen** and it joins the share sheet. **Settings → Your data → Import bookmarks** takes a browser bookmarks file or a Pocket, Instapaper or Raindrop CSV, up to 10,000 links, as one undoable change.
 
 ## Search
 
-Type words to search everything you saved: titles, notes, tags, and the text of pages and PDFs. Put a phrase in quotes to match it exactly. Add filters to narrow it down:
+Words match titles, notes, tags and saved page text. Quote a phrase to match it exactly.
 
 | Filter | Example |
 | --- | --- |
 | `tag:` | `tag:design` |
-| `type:` | `type:pdf`, `type:link`, `type:note`, `type:image` |
-| `folder:` | `folder:work` or `folder:work/design`, which includes folders inside it |
+| `type:` | `type:pdf`, `link`, `note`, `image` |
+| `folder:` | `folder:work/design`, including subfolders |
 | `site:` | `site:github.com` |
-| `before:`, `after:` | `before:2026-06`, `after:2025` |
+| `before:`, `after:` | `before:2026-06` |
 | `is:` | `is:archived`, `is:trashed` |
 
 ## Organize
 
-Folders can sit inside other folders. Each item is in one folder, or none. Tags are for everything else, and an item can have as many as you like. Tags added by AI show a sparkle; the check mark on an item makes one yours.
-
-Archive things you're done with to keep them out of the way. The trash keeps items for 30 days.
-
-Every change, by you or an agent, is in **Activity**, and you can undo any of them. ⌘Z or Ctrl+Z undoes your last change.
+Each item sits in one folder or none, and can have any number of tags. AI tags show a sparkle until you keep them. Trash keeps items for 30 days. Every change, yours or an agent's, is in **Activity** and can be undone (⌘Z).
 
 ## Keyboard
 
 | Key | Does |
 | --- | --- |
-| ⌘K / Ctrl+K | Command palette: search, save, go anywhere |
+| ⌘K | Command palette |
 | `/` | Search |
-| `j` / `k` | Next / previous item |
-| `o` | Open |
-| `e` | Edit |
-| `x` | Select, for changing many at once |
-| `t` | Tag |
-| `m` | Move to a folder |
-| `#` | Move to the trash |
-| ⌘Z / Ctrl+Z | Undo |
+| `j` / `k` | Next / previous |
+| `o`, `e` | Open, edit |
+| `x` | Select |
+| `t`, `m` | Tag, move |
+| `#` | Trash |
+| ⌘Z | Undo |
 
-## Take it with you
+## Your data
 
-**Settings → Your data** downloads your whole library as Markdown files in your folders, with the original images and PDFs, or your links as a bookmarks file.
-
-## Delete your account
-
-**Settings → Your data → Delete account** asks for your password, then deletes your account and everything in your library, including files, and can't be undone. Download a copy first if you want one.
+**Settings → Your data** exports everything as Markdown with original files, or as a bookmarks file. **Delete account** removes your account and library for good.

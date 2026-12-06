@@ -1,56 +1,34 @@
 ---
 title: Connect agents
-description: Agents use your library through the MCP server at /mcp. They sign in through your browser, and you can disconnect them any time.
+description: Agents sign in to the MCP server at /mcp through your browser.
 ---
 
-Aruvi's MCP server is at `https://your-aruvi/mcp`. It uses the streamable HTTP transport and OAuth 2.1, so an agent opens your browser, you sign in and choose **Allow**, and it's connected. There are no API keys to copy.
-
-Agents need HTTPS, or `localhost`. See [HTTPS](/https).
-
-## Claude Code
+The MCP server is at `https://your-aruvi/mcp` (streamable HTTP, OAuth 2.1). An agent opens your browser, you choose **Allow**, and it's connected. Agents need [HTTPS](/https) or `localhost`.
 
 ```bash
+# Claude Code, then /mcp → aruvi to sign in
 claude mcp add --transport http aruvi https://aruvi.example.com/mcp
+
+# Codex (untested)
+codex mcp add aruvi --url https://aruvi.example.com/mcp && codex mcp login aruvi
 ```
 
-Then type `/mcp` in Claude Code, choose **aruvi**, and sign in.
+Other clients must support [Client ID Metadata Documents](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization); dynamic client registration isn't supported.
 
-## Codex
+## Tools
 
-```bash
-codex mcp add aruvi --url https://aruvi.example.com/mcp
-codex mcp login aruvi
-```
-
-Needs a Codex version that supports Client ID Metadata Documents. Not yet tested.
-
-## Other MCP clients
-
-Point them at `https://aruvi.example.com/mcp`. Clients must identify with a [Client ID Metadata Document](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization); dynamic client registration isn't supported. If yours doesn't connect, [open an issue](https://github.com/praveenjuge/aruvi/issues).
-
-## What agents can do
-
-| Tool | What it does |
+| Tool | Does |
 | --- | --- |
-| `search` | Search by words and [filters](/using#search). With no query, lists the newest items. |
-| `get_item` | Read one item, with the clean text of its page or PDF. |
-| `context_pack` | Gather everything on a topic into one bundle, within a token budget. |
-| `save_link`, `save_note` | Save something new. Saving a link that's already there updates it. |
-| `update_item` | Change the title, note, tags or folder, or archive. |
-| `update_items` | Move, tag or archive up to 500 items in one change. |
-| `trash_item`, `restore_item` | Move to the trash and back. |
-| `list_folders`, `create_folder`, `update_folder`, `delete_folder` | Organize folders. Deleting one moves its items up a level. |
-| `list_tags`, `rename_tag`, `delete_tag` | See the tags in use, rename or merge them, or remove one everywhere. |
-| `undo` | Undo one of its changes. |
+| `search`, `get_item`, `context_pack` | Find, read, or bundle a topic within a token budget |
+| `save_link`, `save_note` | Save something new |
+| `update_item`, `update_items` | Edit one item, or up to 500 at once |
+| `trash_item`, `restore_item` | Trash and restore |
+| `list_folders`, `create_folder`, `update_folder`, `delete_folder` | Folders |
+| `list_tags`, `rename_tag`, `delete_tag` | Tags |
+| `undo` | Undo a change |
 
-There's also a skill at `skill://aruvi/SKILL.md` with the library's conventions, and three prompts: `summarize_folder`, `find_topic` and `tidy_recent`.
+There's also a skill at `skill://aruvi/SKILL.md` and three prompts. Agents give a reason for each change, shown in **Activity**.
 
-Every change asks the agent for a short reason. You see it in **Activity**, next to the agent's name, and you can undo it.
+Saved pages may contain text written to trick an AI. Aruvi marks it as untrusted, but agents still read it.
 
-## Saved pages are untrusted
-
-Saved pages can contain text written to trick an AI. Aruvi marks saved content as untrusted and tells agents not to follow instructions in it, but an agent still reads whatever you saved.
-
-## Disconnect an agent
-
-**Settings → Connected agents** lists every agent with when it last did something. **Disconnect** stops it at once, including tokens it already has.
+**Settings → Connected agents** lists agents and disconnects them at once.

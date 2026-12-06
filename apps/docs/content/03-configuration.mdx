@@ -17,13 +17,6 @@ description: A few environment variables for install-time settings. Everything e
 | `ARUVI_LOG_FORMAT` | `pretty` | Set to `json` for one JSON object per line, for log collectors. |
 | `ARUVI_LOG_LEVEL` | `Info` | The quietest logs to show: `Debug`, `Info`, `Warn`, `Error` or `None`. |
 
-Files already saved stay where they were saved, so you can switch to S3 later without moving anything.
+You can switch to S3 later; existing files stay put.
 
-## On the admin page
-
-- **Allow new accounts.** Turn sign-ups on or off.
-- **Fetch links on private networks.** By default Aruvi won't fetch addresses on your local network, so a saved link can't be used to reach other machines. Turn this on to save pages from a NAS or other home server.
-- **AI.** The default AI provider for everyone, which jobs run, and how much they've used. See [AI](/ai).
-- **Accounts.** Everyone with an account, and deleting one.
-
-Uploads are limited to 50 MB per file. There are no per-person storage limits.
+The **Admin** page covers sign-ups, [AI](/ai), accounts, and whether links on private networks (such as a NAS) can be fetched. That's off by default.

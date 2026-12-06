@@ -1,34 +1,23 @@
 ---
 title: AI
-description: Optional summaries, tags, image captions and search by meaning, with the provider you choose.
+description: Optional summaries, tags, image captions and search by meaning.
 ---
 
-AI is off until someone sets it up. Nothing leaves your server for an AI provider before then.
-
-## Set it up
-
-The admin sets a default provider on the **Admin** page, and it covers everyone. Anyone can use their own provider instead from **Settings → Your AI**. Aruvi checks a setup with the provider before saving it, and stores API keys encrypted.
+AI is off, and nothing is sent anywhere, until the admin sets a default provider on the **Admin** page. Anyone can use their own from **Settings → Your AI**. API keys are stored encrypted.
 
 | Provider | Summaries, tags, captions | Search by meaning |
 | --- | --- | --- |
 | OpenAI | Yes | Yes |
-| Anthropic | Yes | Pick OpenAI or a compatible server for embeddings |
-| OpenAI-compatible (Ollama, LM Studio, OpenRouter, vLLM…) | Yes | Yes, if the server has an embeddings endpoint |
+| Anthropic | Yes | Needs OpenAI or a compatible server for embeddings |
+| OpenAI-compatible (Ollama, LM Studio, OpenRouter…) | Yes | If it has an embeddings endpoint |
 
-For an OpenAI-compatible server, the address is the one ending in `/v1`, such as `http://localhost:11434/v1` for Ollama. Captions need a model that reads images.
+For a compatible server, use the address ending in `/v1`, such as `http://localhost:11434/v1`.
 
 ## What it does
 
-- **Summaries.** One or two lines on what each item is.
-- **Tags.** Up to three per item, lowercase with hyphens, marked with a sparkle. AI never files things into folders.
-- **Image captions.** Describes each image and reads the text in it, so you can search screenshots.
-- **Search by meaning.** Embeds what you save, so a search for "kitten" finds your note about a cat. Results that match your words and results that match the meaning are merged into one list.
+- **Summaries** of each item in a line or two.
+- **Tags**, up to three, marked with a sparkle. AI never moves items into folders.
+- **Image captions**, including text in screenshots.
+- **Search by meaning**, merged with word matches. Falls back to words if the provider is down.
 
-## Keep costs down
-
-- Each job can be switched off on the admin page.
-- An item is only sent again when its content or the model changes.
-- Older items are caught up slowly, and rate limits are retried with backoff.
-- The admin page shows requests and tokens for the last 30 days.
-
-Search by meaning sends your search words to the embedding provider. If the provider is slow or down, search falls back to matching words.
+Each job can be turned off on the admin page, which also shows 30 days of usage. Items are only re-sent when their content or the model changes.

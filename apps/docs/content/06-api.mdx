@@ -1,64 +1,39 @@
 ---
 title: REST API
-description: Everything the web app does, over HTTP. Scripts sign in with the device flow and use a bearer token.
+description: Everything the web app does, over HTTP.
 ---
 
-The REST API lives under `/api/v1`. Its full reference, generated from the code, is in your own instance at `/api/v1/docs`, and the OpenAPI document is at `/api/v1/openapi.json`.
+The API is under `/api/v1`. Your instance serves its reference at `/api/v1/docs` and OpenAPI at `/api/v1/openapi.json`. For most scripts, the [CLI](/cli) with `--json` is enough.
 
-## Sign in from a script
+## Sign in
 
-The [CLI](/cli) does all of this for you, and `aruvi search --json` and friends are often all a script needs. To call the API yourself, use the OAuth device flow with the built-in public client `aruvi-cli`.
+Use the OAuth device flow with the public client `aruvi-cli`:
 
-1. Ask for a code:
+```bash
+curl -s https://aruvi.example.com/api/auth/device/code \
+  -d client_id=aruvi-cli -d scope="openid offline_access" \
+  -d resource=https://aruvi.example.com/api/v1
+```
 
-   ```bash
-   curl -s https://aruvi.example.com/api/auth/device/code \
-     -d client_id=aruvi-cli \
-     -d scope="openid offline_access" \
-     -d resource=https://aruvi.example.com/api/v1
-   ```
+Open the returned `verification_uri_complete`, choose **Connect**, then poll every `interval` seconds:
 
-   The response has a `user_code`, a `verification_uri_complete` and a `device_code`.
+```bash
+curl -s https://aruvi.example.com/api/auth/oauth2/token \
+  -d grant_type=urn:ietf:params:oauth:grant-type:device_code \
+  -d device_code=DEVICE_CODE -d client_id=aruvi-cli
+```
 
-2. Open `verification_uri_complete` in your browser, check the code matches, and choose **Connect**.
-
-3. Swap the device code for tokens. Until you've connected, this answers `authorization_pending`; wait the `interval` it gives before asking again.
-
-   ```bash
-   curl -s https://aruvi.example.com/api/auth/oauth2/token \
-     -d grant_type=urn:ietf:params:oauth:grant-type:device_code \
-     -d device_code=DEVICE_CODE \
-     -d client_id=aruvi-cli
-   ```
-
-You get an `access_token`, good for an hour, and a `refresh_token` to get a new one. The script shows up in **Settings → Connected agents**, where you can disconnect it.
+You get an hour-long `access_token` and a `refresh_token`.
 
 ## Use it
 
 ```bash
 curl -s https://aruvi.example.com/api/v1/items/links \
-  -H "authorization: Bearer $TOKEN" \
-  -H "content-type: application/json" \
+  -H "authorization: Bearer $TOKEN" -H "content-type: application/json" \
   -d '{"url": "https://example.com/article", "tags": ["reading"]}'
-```
 
-```bash
-curl -s "https://aruvi.example.com/api/v1/items?q=tag:reading" -H "authorization: Bearer $TOKEN"
-```
-
-## Import
-
-`POST /api/v1/items/import` takes a browser's bookmarks file, or a CSV with a `url` column, as multipart form data with a `file` field. Files can be up to 20 MB and 10,000 links. It answers with how many links were `imported`, `merged` into ones already saved, and `skipped` because they weren't web addresses, plus the `change` to undo.
-
-```bash
 curl -s https://aruvi.example.com/api/v1/items/import \
-  -H "authorization: Bearer $TOKEN" \
-  -F file=@bookmarks.html
+  -H "authorization: Bearer $TOKEN" -F file=@bookmarks.html
 ```
 
-## Export
-
-| Endpoint | Returns |
-| --- | --- |
-| `GET /api/v1/export/markdown` | A `.tar.gz` of Markdown files with frontmatter, in your folders, next to the original images and PDFs. The trash is left out. |
-| `GET /api/v1/export/bookmarks` | A bookmarks HTML file any browser can import. |
+Import takes a bookmarks file or a CSV with a `url` column, up to 20 MB and 10,000 links. `GET /api/v1/export/markdown` and `/export/bookmarks` export your library.

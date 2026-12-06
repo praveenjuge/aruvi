@@ -2,6 +2,8 @@ import type { Html } from "effect/ui/html"
 import Archive from "vadivam/icons/archive"
 import ArchiveRestore from "vadivam/icons/archive-arrow-up"
 import ArrowLeft from "vadivam/icons/arrow-left"
+import BookCheck from "vadivam/icons/book-check"
+import BookOpen from "vadivam/icons/book-open"
 import Bot from "vadivam/icons/bot"
 import Check from "vadivam/icons/check"
 import ChevronDown from "vadivam/icons/chevron-down"
@@ -54,6 +56,8 @@ const icons = {
   archive: Archive,
   archiveRestore: ArchiveRestore,
   arrowLeft: ArrowLeft,
+  bookCheck: BookCheck,
+  later: BookOpen,
   bot: Bot,
   check: Check,
   chevronDown: ChevronDown,

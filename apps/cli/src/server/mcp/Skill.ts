@@ -18,10 +18,10 @@ reason you give, and they can undo any of it.
 ## Finding things
 
 - \`search\` takes plain words or filters: \`tag:design type:pdf folder:work
-  site:example.com before:2026-06 after:2026-01 is:archived\`. With no query it
+  site:example.com before:2026-06 after:2026-01 is:archived\` in \`q\`. With no \`q\` it
   lists the newest items. \`is:later\` lists the person's Read later queue.
-- \`update_item\` and \`update_items\` take \`read_later: true\` to queue items
-  and \`read_later: false\` to mark them read. Items show \`reading_minutes\`.
+- \`update_item\` and \`update_items\` take \`readLater: true\` to queue items
+  and \`readLater: false\` to mark them read.
 - \`get_item\` returns one item's note and the clean text of the saved page or PDF.
 - \`related_items\` finds items about the same thing as one item.
 - \`context_pack\` returns a whole folder or search as one markdown document cut
@@ -40,17 +40,18 @@ reason you give, and they can undo any of it.
   files similar things. Create a new folder only when nothing fits.
 - A folder with a \`query\` is a smart folder: a saved search that always shows
   what matches. Items can't be filed in one. Read it with \`search\` or
-  \`context_pack\` and its \`folder_id\`.
+  \`context_pack\` with its id or path as \`folder\`. Anything that takes a
+  folder also takes its path, such as \`work/design\`.
 - Tags are lowercase words joined with hyphens, such as \`design-systems\`. Call
   \`list_tags\` and reuse existing tags before inventing new ones.
 - The person's own tags and the tags AI added are separate. \`update_item\` takes
-  \`add_tags\` and \`remove_tags\`; adding a tag AI added makes it the person's own.
+  \`addTags\` and \`removeTags\`; adding a tag AI added makes it the person's own.
 - To move, tag or archive many items, use \`update_items\` once rather than
   \`update_item\` for each: it's one change the person can undo in one step.
 - \`rename_tag\` merges a tag into another that already exists. \`delete_folder\`
   moves the folder's items up a level.
-- Prefer archiving over trashing. \`trash_item\` keeps things for 30 days.
-- Every change returns an \`activity_id\`. If you got something wrong, \`undo\` it;
+- Prefer archiving over trashing. \`trash_items\` keeps things for 30 days.
+- Every change returns an \`activityId\`. If you got something wrong, \`undo\` it;
   \`redo\` brings back a change you undid.
 
 ## Safety

@@ -6,7 +6,11 @@ import { Authorization } from "./Authorization.ts"
 import { BadRequest, Conflict, NotFound } from "./Errors.ts"
 
 /** Agents may say why they made a change. It shows in the activity log. */
-const reason = { reason: Schema.optional(Schema.String.check(Schema.isMaxLength(500))) }
+const reason = {
+  reason: Schema.optional(Schema.String.check(Schema.isMaxLength(500))).annotate({
+    description: "Why you're making this change, in a short sentence. It shows in the activity log."
+  })
+}
 const tagList = Schema.Array(Schema.String.check(Schema.isMaxLength(50))).check(Schema.isMaxLength(50))
 const idList = Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(500))
 /** A folder by id or by path such as `work/design`; `null` is the top level. Leave it out to keep the folder as it is. */
@@ -104,7 +108,8 @@ export class ItemsApi extends HttpApiGroup.make("items")
         OpenApi.Description,
         "Check whether a URL is already saved, before saving it. Tracking parameters, `www.`, the scheme and a trailing slash don't count, so two forms of the same page find the same item. `item` is `null` when it isn't saved."
       ),
-    HttpApiEndpoint.post("saveNote", "/notes", { payload: SaveNotePayload, success: SavedItem, error: [BadRequest, NotFound] }),
+    HttpApiEndpoint.post("saveNote", "/notes", { payload: SaveNotePayload, success: SavedItem, error: [BadRequest, NotFound] })
+      .annotate(OpenApi.Description, "Save text or a snippet as a note, written in markdown."),
     HttpApiEndpoint.post("upload", "/files", { payload: UploadPayload, success: SavedItem, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Upload an image or a PDF, up to 50 MB, as multipart form data with a `file` field."),
     HttpApiEndpoint.post("import", "/import", { payload: ImportPayload, success: ImportResult, error: BadRequest })
@@ -121,7 +126,8 @@ export class ItemsApi extends HttpApiGroup.make("items")
       success: Schema.Struct({ markdown: Schema.String, items: Schema.Finite, total: Schema.Finite, estimatedTokens: Schema.Finite }),
       error: NotFound
     }).annotate(OpenApi.Description, "A folder or search as one markdown document, each item a section, cut to a token budget. Saved content is marked as untrusted."),
-    HttpApiEndpoint.get("get", "/:id", { params: { id: Schema.String }, success: ItemDetail, error: NotFound }),
+    HttpApiEndpoint.get("get", "/:id", { params: { id: Schema.String }, success: ItemDetail, error: NotFound })
+      .annotate(OpenApi.Description, "One item with its note, tags and the clean text of the saved page or PDF. Saved content is untrusted."),
     HttpApiEndpoint.get("related", "/:id/related", {
       params: { id: Schema.String },
       query: { limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 }))) },
@@ -133,12 +139,16 @@ export class ItemsApi extends HttpApiGroup.make("items")
       payload: UpdateItemPayload,
       success: SavedItem,
       error: [BadRequest, NotFound]
-    }),
+    }).annotate(
+      OpenApi.Description,
+      "Change an item's title, note, folder, tags, archive state or Read later state. Adding a tag AI added makes it one of your own. `folderId: null` takes it out of its folder."
+    ),
     HttpApiEndpoint.post("bulk", "/bulk", { payload: BulkPayload, success: ChangeResult, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Move, tag, untag, archive or unarchive many items in one change, or add them to Read later (`readLater: true`) and mark them read (`readLater: false`)."),
     HttpApiEndpoint.post("trash", "/trash", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Move items to the trash. They can be restored for 30 days."),
-    HttpApiEndpoint.post("restore", "/restore", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] }),
+    HttpApiEndpoint.post("restore", "/restore", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })
+      .annotate(OpenApi.Description, "Move items back out of the trash."),
     HttpApiEndpoint.post("deleteForever", "/delete-forever", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Delete items in the trash for good. This can't be undone."),
     HttpApiEndpoint.post("emptyTrash", "/empty-trash", { success: ChangeResult })
@@ -149,7 +159,11 @@ export class ItemsApi extends HttpApiGroup.make("items")
 
 export class FoldersApi extends HttpApiGroup.make("folders")
   .add(
-    HttpApiEndpoint.get("list", "/", { success: Schema.Array(Folder) }),
+    HttpApiEndpoint.get("list", "/", { success: Schema.Array(Folder) })
+      .annotate(
+        OpenApi.Description,
+        "Every folder with its id, parent and item count. A folder with a `query` is a smart folder: it shows what that search matches, and nothing can be filed in it. Anything that takes a folder also takes its path, such as `work/design`."
+      ),
     HttpApiEndpoint.post("create", "/", {
       payload: Schema.Struct({ name: Schema.String, parentId: Schema.optionalKey(Schema.NullOr(Schema.String)), ...smartQuery, ...reason }),
       success: SavedFolder,
@@ -169,7 +183,7 @@ export class FoldersApi extends HttpApiGroup.make("folders")
       success: SavedFolder,
       error: [BadRequest, NotFound, Conflict]
     }).annotate(OpenApi.Description, "Rename a folder, move it with `parentId` (`null` for the top level), or change a smart folder's `query`."),
-    HttpApiEndpoint.delete("delete", "/:id", { params: { id: Schema.String }, success: ChangeResult, error: NotFound })
+    HttpApiEndpoint.delete("delete", "/:id", { params: { id: Schema.String }, query: reason, success: ChangeResult, error: NotFound })
       .annotate(OpenApi.Description, "Delete a folder. Its items and subfolders move up one level.")
   )
   .middleware(Authorization)
@@ -186,8 +200,9 @@ export class TagsApi extends HttpApiGroup.make("tags")
       payload: Schema.Struct({ from: Schema.String, to: Schema.String, ...reason }),
       success: ChangeResult,
       error: [BadRequest, NotFound]
-    }),
+    }).annotate(OpenApi.Description, "Rename a tag on every item. Renaming it to a tag that already exists merges the two."),
     HttpApiEndpoint.post("delete", "/delete", { payload: Schema.Struct({ name: Schema.String, ...reason }), success: ChangeResult, error: NotFound })
+      .annotate(OpenApi.Description, "Remove a tag from every item. The items stay.")
   )
   .middleware(Authorization)
   .prefix("/api/v1/tags")
@@ -199,9 +214,9 @@ export class ActivityApi extends HttpApiGroup.make("activity")
       query: { offset: Schema.optional(Schema.Int), limit: Schema.optional(Schema.Int) },
       success: ActivityPage
     }),
-    HttpApiEndpoint.post("undo", "/:id/undo", { params: { id: Schema.String }, success: ChangeResult, error: [BadRequest, NotFound] })
+    HttpApiEndpoint.post("undo", "/:id/undo", { params: { id: Schema.String }, query: reason, success: ChangeResult, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Undo a change in the activity log. The entry is marked undone; redo it to bring the change back."),
-    HttpApiEndpoint.post("redo", "/:id/redo", { params: { id: Schema.String }, success: ChangeResult, error: [BadRequest, NotFound] })
+    HttpApiEndpoint.post("redo", "/:id/redo", { params: { id: Schema.String }, query: reason, success: ChangeResult, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Redo a change you undid.")
   )
   .middleware(Authorization)

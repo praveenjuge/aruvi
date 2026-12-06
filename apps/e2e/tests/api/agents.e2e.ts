@@ -28,6 +28,7 @@ const mcpClient = (origin: string, token: string) => {
   }
   return {
     post,
+    rpc,
     initialize: () => rpc("initialize", { protocolVersion, capabilities: {}, clientInfo: { name: "e2e", version: "1" } }),
     listTools: () => rpc("tools/list", {}),
     /** Calls a tool and fails the test if it reports an error. */
@@ -91,35 +92,38 @@ describe("agents", () => {
     expect((await mcp.initialize()).status).toBe(200)
     const { result: { tools } } = await mcp.listTools()
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(expect.arrayContaining([
-      "search", "get_item", "related_items", "find_link", "save_link", "save_note", "update_item", "update_items", "trash_item", "restore_item",
+      "search", "get_item", "related_items", "find_link", "save_link", "save_note", "update_item", "update_items", "trash_items", "restore_items",
       "list_folders", "list_tags", "create_folder", "update_folder", "delete_folder", "rename_tag", "delete_tag",
       "undo", "redo", "context_pack"
     ]))
 
     const folder = await mcp.call("create_folder", { name: "Agent finds", reason: "Grouping test notes" })
-    expect(JSON.stringify((await mcp.call("search", { query: "CLI" })))).toContain("From the CLI")
+    expect(JSON.stringify((await mcp.call("search", { q: "CLI" })))).toContain("From the CLI")
 
     // Many items move and get tagged in one change, which one undo puts back.
     const second = await agent.json("/api/v1/items/notes", { method: "POST", headers: bearer, body: { note: "Second note" } })
     const ids = [saved.body.item.id, second.body.item.id]
-    const moved = await mcp.call("update_items", { ids, folder_id: "Agent finds", add_tags: ["from-agent"], reason: "Filing test notes" })
+    const moved = await mcp.call("update_items", { ids, folderId: "Agent finds", addTags: ["from-agent"], reason: "Filing test notes" })
     const filed = await agent.json("/api/v1/items?q=tag:from-agent", { headers: bearer })
     expect(filed.body.items.map((item: { folderId: string }) => item.folderId)).toEqual(ids.map(() => folder.structuredContent.folder.id))
     const related = await mcp.call("related_items", { id: saved.body.item.id })
     expect(related.structuredContent.items.map((item: { id: string }) => item.id)).toEqual([second.body.item.id])
 
     const renamed = await mcp.call("rename_tag", { from: "from-agent", to: "agent-notes" })
-    await mcp.call("undo", { activity_id: renamed.structuredContent.activity_id })
+    await mcp.call("undo", { id: renamed.structuredContent.activityId })
     expect((await agent.json("/api/v1/items?q=tag:from-agent", { headers: bearer })).body.total).toBe(2)
-    await mcp.call("undo", { activity_id: moved.structuredContent.activity_id })
+    await mcp.call("undo", { id: moved.structuredContent.activityId })
     expect((await agent.json("/api/v1/items?q=tag:from-agent", { headers: bearer })).body.total).toBe(0)
-    await mcp.call("redo", { activity_id: moved.structuredContent.activity_id })
+    await mcp.call("redo", { id: moved.structuredContent.activityId })
     expect((await agent.json("/api/v1/items?q=tag:from-agent", { headers: bearer })).body.total).toBe(2)
-    await mcp.call("undo", { activity_id: moved.structuredContent.activity_id })
-    await mcp.call("delete_folder", { id: "Agent finds", reason: "No longer needed" })
+    await mcp.call("undo", { id: moved.structuredContent.activityId })
+    await mcp.call("delete_folder", { id: folder.structuredContent.folder.id, reason: "No longer needed" })
     expect((await person.json("/api/v1/folders")).body).toEqual([])
 
     expect(JSON.stringify(await mcp.call("get_item", { id: saved.body.item.id }))).toContain("From the CLI")
+    const missing = await mcp.rpc("tools/call", { name: "get_item", arguments: { id: "nope" } })
+    expect(missing.result).toMatchObject({ isError: true })
+    expect(JSON.stringify(missing.result)).toContain("That item doesn't exist.")
 
     const log = await person.json("/api/v1/activity")
     expect(log.body.entries[0]).toMatchObject({ actorKind: "agent", clientName: "Aruvi CLI", reason: "No longer needed" })

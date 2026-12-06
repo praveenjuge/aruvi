@@ -88,7 +88,7 @@ const remove = Command.make(
   Effect.fn("aruvi.folders.delete")(function*({ folder }) {
     const id = yield* resolveFolder(folder)
     if (id === null) return yield* fail("The top level can't be deleted.")
-    const change = yield* (yield* Aruvi).call((client) => client.folders.delete({ params: { id } }))
+    const change = yield* (yield* Aruvi).call((client) => client.folders.delete({ params: { id }, query: {} }))
     yield* print(change, (c) => c.summary)
   })
 ).pipe(Command.withDescription("Delete a folder. Its items and subfolders move up one level."))

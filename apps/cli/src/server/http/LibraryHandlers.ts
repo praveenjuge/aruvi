@@ -71,7 +71,7 @@ const FoldersHandlers = HttpApiBuilder.group(Api, "folders", Effect.fn(function*
     .handle("create", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.createFolder(c, input)))
     .handle("update", ({ params, payload: { reason, ...input } }) =>
       Effect.flatMap(caller(reason), (c) => library.updateFolder(c, params.id, input)))
-    .handle("delete", ({ params }) => Effect.flatMap(caller(), (c) => library.deleteFolder(c, params.id)))
+    .handle("delete", ({ params, query }) => Effect.flatMap(caller(query.reason), (c) => library.deleteFolder(c, params.id)))
 }))
 
 const TagsHandlers = HttpApiBuilder.group(Api, "tags", Effect.fn(function*(handlers) {
@@ -87,8 +87,8 @@ const ActivityHandlers = HttpApiBuilder.group(Api, "activity", Effect.fn(functio
   const library = yield* Library
   return handlers
     .handle("list", ({ query }) => Effect.flatMap(userId, (id) => library.listActivity(id, query)))
-    .handle("undo", ({ params }) => Effect.flatMap(caller(), (c) => library.undo(c, params.id)))
-    .handle("redo", ({ params }) => Effect.flatMap(caller(), (c) => library.redo(c, params.id)))
+    .handle("undo", ({ params, query }) => Effect.flatMap(caller(query.reason), (c) => library.undo(c, params.id)))
+    .handle("redo", ({ params, query }) => Effect.flatMap(caller(query.reason), (c) => library.redo(c, params.id)))
 }))
 
 export const LibraryHandlers = Layer.mergeAll(ItemsHandlers, FoldersHandlers, TagsHandlers, ActivityHandlers)

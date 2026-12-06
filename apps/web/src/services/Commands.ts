@@ -164,7 +164,7 @@ export class DeleteFolder extends Command.Service<DeleteFolder>()("aruvi/DeleteF
     const api = yield* ApiClient
     const changes = yield* ChangeLog
     return ({ id }) =>
-      changes.run(api.folders.delete({ params: { id } }), { keys: [Keys.folders, Keys.items], change: (r) => r }).pipe(
+      changes.run(api.folders.delete({ params: { id }, query: {} }), { keys: [Keys.folders, Keys.items], change: (r) => r }).pipe(
         Effect.map((r) => r !== undefined)
       )
   }))

@@ -1,5 +1,5 @@
 import type { Actor, User } from "@aruvi/api/domain/User"
-import { Effect } from "effect"
+import { Context, Effect } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { AgentTokens } from "../AgentTokens.ts"
 import { Auth } from "../Auth.ts"
@@ -12,12 +12,23 @@ interface Authenticated {
 }
 
 /**
+ * Who an MCP tool call acts for. MCP tools call the REST handlers in-process,
+ * and only that code sets this, so no request can claim it.
+ */
+export const InProcessCaller = Context.Reference<{ readonly user: User; readonly actor: Actor } | undefined>(
+  "aruvi/InProcessCaller",
+  { defaultValue: () => undefined }
+)
+
+/**
  * Who a request acts for: an agent with an OAuth access token, or the
  * signed-in person with their session cookie.
  */
 export const authenticate = Effect.gen(function*() {
   const auth = yield* Auth
   const tokens = yield* AgentTokens
+  const caller = yield* InProcessCaller
+  if (caller !== undefined) return { ...caller, cookie: false } satisfies Authenticated
   const request = yield* HttpServerRequest.HttpServerRequest
   const authorization = request.headers["authorization"]
   if (authorization !== undefined && /^bearer\s/i.test(authorization)) {

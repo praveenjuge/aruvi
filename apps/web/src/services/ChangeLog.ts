@@ -74,7 +74,7 @@ export class ChangeLog extends Context.Service<ChangeLog, {
         )
 
       const undo = (activityId: string) =>
-        run(api.activity.undo({ params: { id: activityId } }), {
+        run(api.activity.undo({ params: { id: activityId }, query: {} }), {
           keys: [Keys.items, Keys.folders, Keys.tags],
           change: (change) => change
         }).pipe(
@@ -83,7 +83,7 @@ export class ChangeLog extends Context.Service<ChangeLog, {
         )
 
       const redo = (activityId: string) =>
-        run(api.activity.redo({ params: { id: activityId } }), {
+        run(api.activity.redo({ params: { id: activityId }, query: {} }), {
           keys: [Keys.items, Keys.folders, Keys.tags],
           change: (change) => change
         }).pipe(Effect.asVoid)

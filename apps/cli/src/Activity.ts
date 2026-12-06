@@ -30,7 +30,7 @@ const undo = Command.make(
       if (latest === undefined) return yield* fail("There's nothing to undo. Pick a change from `aruvi activity`.")
       target = latest.id
     }
-    const change = yield* aruvi.call((client) => client.activity.undo({ params: { id: target } }))
+    const change = yield* aruvi.call((client) => client.activity.undo({ params: { id: target }, query: {} }))
     yield* print(change, (c) => c.summary)
   })
 ).pipe(Command.withDescription("Undo a change. It stays in the log, marked undone, and `aruvi redo` brings it back."))
@@ -54,7 +54,7 @@ const redo = Command.make(
       if (lastUndone === undefined) return yield* fail("There's nothing to redo.")
       target = lastUndone.id
     }
-    const change = yield* aruvi.call((client) => client.activity.redo({ params: { id: target } }))
+    const change = yield* aruvi.call((client) => client.activity.redo({ params: { id: target }, query: {} }))
     yield* print(change, (c) => c.summary)
   })
 ).pipe(Command.withDescription("Redo a change you undid"))

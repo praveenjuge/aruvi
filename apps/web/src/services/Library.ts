@@ -124,6 +124,23 @@ export class QuickSearch extends Query.Service<QuickSearch>()("aruvi/QuickSearch
   }))
 }
 
+/** The item already saved at a web address, or `null`, so a save can say so first. */
+export class FindLink extends Query.Service<FindLink>()("aruvi/FindLink", {
+  args: { url: Schema.String },
+  success: Schema.NullOr(Item),
+  staleTime: "30 seconds",
+  reactivityKeys: () => [Keys.items]
+}) {
+  static readonly layer = this.toLayer(Effect.fnUntraced(function*({ url }) {
+    const api = yield* ApiClient
+    return yield* api.items.findLink({ query: { url } }).pipe(
+      Effect.map((found) => found.item),
+      Effect.catchTag("BadRequest", () => Effect.succeed(null)),
+      Effect.orDie
+    )
+  }))
+}
+
 export class ListAgents extends Query.Service<ListAgents>()("aruvi/ListAgents", {
   success: Schema.Array(ConnectedAgent),
   staleTime: "30 seconds",

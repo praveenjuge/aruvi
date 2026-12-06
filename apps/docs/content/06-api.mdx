@@ -36,4 +36,6 @@ curl -s https://aruvi.example.com/api/v1/items/import \
   -H "authorization: Bearer $TOKEN" -F file=@bookmarks.html
 ```
 
+`GET /api/v1/items/links?url=…` checks whether a link is already saved, ignoring tracking parameters and other noise in the address; `item` is `null` when it isn't.
+
 Import takes a bookmarks file or a CSV with a `url` column, up to 20 MB and 10,000 links. `GET /api/v1/export/markdown` and `/export/bookmarks` export your library.

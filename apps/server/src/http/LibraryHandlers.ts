@@ -30,6 +30,7 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
           limit: query.limit
         })))
     .handle("saveLink", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveLink(c, input)))
+    .handle("findLink", ({ query }) => Effect.flatMap(userId, (id) => library.findLink(id, query.url)).pipe(Effect.map((item) => ({ item }))))
     .handle("saveNote", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveNote(c, input)))
     .handle("upload", ({ payload: { reason, file, tags, folderId, ...input } }) =>
       Effect.gen(function*() {

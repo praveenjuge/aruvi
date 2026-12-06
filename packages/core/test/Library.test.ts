@@ -1,3 +1,4 @@
+import { removeFilter } from "@aruvi/api/domain/SearchQuery"
 import { normalizeUrl } from "@aruvi/api/urls"
 import { describe, expect, it, layer } from "@effect/vitest"
 import { Effect, Schema } from "effect"
@@ -26,6 +27,24 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       const page = yield* library.search("alice", { query: "" })
       expect(page.items[0]?.id).toBe(first.item.id)
       expect(page.total).toBe(2)
+    }))
+
+  it.effect("finds a saved link from another form of its address, only in the owner's library", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const { item } = yield* library.saveLink(alice, { url: "https://www.youtube.com/watch?v=abc123&t=10" })
+      expect((yield* library.findLink("alice", "http://youtu.be/abc123?t=10&si=share"))?.id).toBe(item.id)
+      expect((yield* library.findLink("alice", "m.youtube.com/watch?t=10&v=abc123&utm_medium=x"))?.id).toBe(item.id)
+      expect((yield* library.findLink("alice", "https://www.youtu.be/abc123?t=10"))?.id).toBe(item.id)
+      expect(yield* library.findLink("alice", "https://youtube.com/watch?v=other")).toBeNull()
+      expect(yield* library.findLink("bob", "https://youtube.com/watch?v=abc123&t=10")).toBeNull()
+      expect((yield* Effect.flip(library.findLink("alice", "not a link")))._tag).toBe("BadRequest")
+      // site: filters follow the same rules, so the short and mobile hosts still find it.
+      for (const site of ["youtu.be", "m.youtube.com", "www.youtube.com"]) {
+        expect((yield* library.search("alice", { query: `site:${site}` })).items.map((i) => i.id)).toEqual([item.id])
+      }
+      // Removing the chip, which shows youtube.com, takes the typed filter away.
+      expect(removeFilter("talks site:youtu.be", "site", "youtube.com")).toBe("talks")
     }))
 
   it.effect("rejects things that aren't web addresses", () =>
@@ -302,18 +321,21 @@ describe("Library search", () => {
 describe("saving a web address", () => {
   const label = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9]{0,7}$/))
   const param = Schema.Tuple([Schema.String.check(Schema.isPattern(/^[a-z]{1,6}$/)), Schema.String])
-  const junk = Schema.Literals(["utm_source", "UTM_Campaign", "fbclid", "gclid", "mc_eid"])
+  const junk = Schema.Literals(["utm_source", "UTM_Campaign", "fbclid", "gclid", "mc_eid", "srsltid", "_gl"])
 
   it.prop(
-    "keys a page the same with or without tracking, case, www and fragments",
+    "keys a page the same with or without tracking, case, www, fragments and parameter order",
     [Schema.Array(label).check(Schema.isMinLength(2)), Schema.Array(Schema.String), Schema.Array(param), Schema.Array(junk), Schema.String],
     ([labels, path, params, tracking, fragment]) => {
       const host = labels.join(".")
       const pathname = path.map((segment) => encodeURIComponent(segment.toWellFormed())).join("/")
       const query = (pairs: ReadonlyArray<readonly [string, string]>) =>
         pairs.length === 0 ? "" : `?${new URLSearchParams(pairs.map(([k, v]) => [k, v])).toString()}`
-      const kept = params.filter(([name]) => normalizeUrl(`https://a.b/?${name}=1`)?.key === `a.b?${name}=1`)
-      const noisy = [...tracking.map((name) => [name, "x"] as const), ...kept]
+      // One value per name, since the order of repeated names can matter.
+      const kept = params.filter(([name], i) =>
+        normalizeUrl(`https://a.b/?${name}=1`)?.key === `a.b?${name}=1` && params.findIndex(([other]) => other === name) === i
+      )
+      const noisy = [...tracking.map((name) => [name, "x"] as const), ...kept.toReversed()]
       const clean = normalizeUrl(`https://${host}/${pathname}${query(kept)}`)
       const dirty = normalizeUrl(`HTTPS://www.${host.toUpperCase()}/${pathname}${query(noisy)}#${encodeURIComponent(fragment.toWellFormed())}`)
       expect(clean).toBeDefined()

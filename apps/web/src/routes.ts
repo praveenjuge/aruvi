@@ -9,6 +9,7 @@ export const AppRoute = Route.union({
   Archive: Route.make("/archive", { search }),
   Trash: Route.make("/trash", { search }),
   Item: Route.make("/items/:id", { params: { id: Schema.String }, search: { edit: Schema.optional(Schema.Literal("note")) } }),
+  Add: Route.make("/add"),
   Activity: Route.make("/activity"),
   Settings: Route.make("/settings"),
   Admin: Route.make("/admin"),

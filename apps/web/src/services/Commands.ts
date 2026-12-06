@@ -13,6 +13,7 @@ const Bulk = BulkPayload.mapFields(({ reason: _, ids: __, ...fields }) => fields
 const Ids = Schema.Array(Schema.String)
 
 const itemKeys = [Keys.items, Keys.tags, Keys.folders]
+const Tags = Schema.optional(Schema.Array(Schema.String))
 
 /**
  * Every change to the library goes through `ChangeLog`, which shows a toast
@@ -20,21 +21,21 @@ const itemKeys = [Keys.items, Keys.tags, Keys.folders]
  * Command succeeds with whether the change went through.
  */
 export class SaveLink extends Command.Service<SaveLink>()("aruvi/SaveLink", {
-  args: { url: Schema.String, folderId: Schema.NullOr(Schema.String) },
+  args: { url: Schema.String, folderId: Schema.NullOr(Schema.String), tags: Tags },
   success: Schema.NullOr(Schema.String)
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
     const changes = yield* ChangeLog
-    return ({ url, folderId }) =>
-      changes.run(api.items.saveLink({ payload: { url, folderId } }), { keys: itemKeys, change: (r) => r.change }).pipe(
+    return (payload) =>
+      changes.run(api.items.saveLink({ payload }), { keys: itemKeys, change: (r) => r.change }).pipe(
         Effect.map((result) => result?.item.id ?? null)
       )
   }))
 }
 
 export class SaveNote extends Command.Service<SaveNote>()("aruvi/SaveNote", {
-  args: { title: Schema.String, note: Schema.String, folderId: Schema.NullOr(Schema.String) },
+  args: { title: Schema.String, note: Schema.String, folderId: Schema.NullOr(Schema.String), tags: Tags },
   success: Schema.NullOr(Schema.String)
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
@@ -179,18 +180,22 @@ export class UndoLast extends Command.Service<UndoLast>()("aruvi/UndoLast", {}) 
   }))
 }
 
-/** Uploads images and PDFs one after another, each as its own change. */
+/**
+ * Uploads images and PDFs one after another, each as its own change, and
+ * succeeds with the ids of the items it saved.
+ */
 export class UploadFiles extends Command.Service<UploadFiles>()("aruvi/UploadFiles", {
-  args: { files: Schema.Array(Schema.instanceOf(File)), folderId: Schema.NullOr(Schema.String) },
-  success: Schema.Finite
+  args: { files: Schema.Array(Schema.instanceOf(File)), folderId: Schema.NullOr(Schema.String), tags: Tags },
+  success: Ids
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
     const changes = yield* ChangeLog
-    const upload = (file: File, folderId: string | null) => {
+    const upload = (file: File, folderId: string | null, tags: ReadonlyArray<string>) => {
       const form = new FormData()
       form.append("file", file, file.name)
       if (folderId !== null) form.append("folderId", folderId)
+      if (tags.length > 0) form.append("tags", tags.join(","))
       // The server's own message explains a refused file; anything else gets a plain one.
       return api.items.upload({ payload: form }).pipe(
         Effect.mapError((error) =>
@@ -198,9 +203,9 @@ export class UploadFiles extends Command.Service<UploadFiles>()("aruvi/UploadFil
         )
       )
     }
-    return ({ files, folderId }) =>
-      Effect.forEach(files, (file) => changes.run(upload(file, folderId), { keys: itemKeys, change: (result) => result.change }), { concurrency: 1 }).pipe(
-        Effect.map((results) => results.filter((r) => r !== undefined).length)
+    return ({ files, folderId, tags = [] }) =>
+      Effect.forEach(files, (file) => changes.run(upload(file, folderId, tags), { keys: itemKeys, change: (result) => result.change }), { concurrency: 1 }).pipe(
+        Effect.map((results) => results.flatMap((result) => result === undefined ? [] : [result.item.id]))
       )
   }))
 }

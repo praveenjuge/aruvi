@@ -411,11 +411,10 @@ const emptyState = (h: H, route: LibraryRoute, q: string) => {
     case "Trash":
       return h.p.class("empty").children(t.emptyTrash)
     case "Library":
-      // The palette saves a pasted link, writes a note or uploads, so one button covers a first save.
+      // The add page takes links, notes, images and PDFs, so one button covers a first save.
       return h.div.class("empty").children(
         h.h2(t.empty.title),
-        h.button.class("button", "primary").attr("type", "button").on("click", LibraryMessage.PressedPalette({ mode: "all" }))
-          .children(icon(h, "plus"), t.empty.action)
+        h.a.class("button", "primary").attr("href", AppRoute.Add.href()).children(icon(h, "plus"), t.empty.action)
       )
   }
 }

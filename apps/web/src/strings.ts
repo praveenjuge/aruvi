@@ -29,6 +29,7 @@ export const strings = {
   },
   library: {
     everything: "Everything",
+    add: "Add",
     archive: "Archive",
     trash: "Trash",
     activity: "Activity",
@@ -281,6 +282,22 @@ export const strings = {
     deny: "Cancel",
     approvedTitle: "Connected",
     deniedTitle: "Cancelled"
+  },
+  add: {
+    title: "Add",
+    textLabel: "Link or note",
+    textPlaceholder: "Paste a link, or write a note",
+    textHint: "One link per line saves each one. Anything else is a note.",
+    save: "Save",
+    saving: "Saving…",
+    files: "Images and PDFs",
+    dropHere: "Drop or paste images and PDFs",
+    choose: "Choose files",
+    folder: "Folder",
+    noFolder: "No folder",
+    tags: "Tags",
+    tagsPlaceholder: "design, ideas",
+    saved: "Just saved"
   },
   share: {
     saving: "Saving…",

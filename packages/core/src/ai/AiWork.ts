@@ -120,6 +120,8 @@ const embed = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Conte
     yield* sql`UPDATE item_content SET embedded_hash = ${hash} WHERE item_id = ${job.itemId}`
   }).pipe(sql.withTransaction)
   yield* (yield* Ai).recordUsage(job.userId, "embedding", estimateTokens(passages.join("")))
+  // Open item pages refresh their related items.
+  yield* (yield* Library).itemsChanged(job.userId, [job.itemId])
 })
 
 /**

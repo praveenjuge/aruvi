@@ -113,7 +113,8 @@ export const strings = {
     notePlaceholder: "Add a note",
     nothingYet: "Empty",
     saveNote: "Save note",
-    discard: "Discard"
+    discard: "Discard",
+    related: "Related"
   },
   sidebar: {
     label: "Library",

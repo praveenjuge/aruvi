@@ -4,6 +4,7 @@ import { describe, expect, it, layer } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
+import { replaceChunks } from "../src/ai/Vectors.ts"
 import { Library } from "../src/library/Library.ts"
 import { agent, person, TestLibrary } from "./layers.ts"
 
@@ -280,6 +281,44 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       yield* sql`UPDATE items SET id = ${`${b.id.slice(0, -12)}1111aaaabbbb`} WHERE id = ${b.id}`
       const ambiguous = yield* Effect.flip(library.getItem("alice", "aaaabbbb"))
       expect(ambiguous.message).toBe("More than one item ends in aaaabbbb. Use the full id.")
+    }))
+
+  it.effect("finds related items by meaning, closest first, skipping far and inactive ones", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const save = (note: string) => library.saveNote(alice, { note }).pipe(Effect.map((r) => r.item.id))
+      const [main, close, closer, far, archived] = yield* Effect.all([
+        save("main"), save("close"), save("closer"), save("far"), save("archived")
+      ])
+      const embed = (itemId: string, userId: string, ...vectors: Array<Array<number>>) =>
+        replaceChunks({ userId, itemId, model: "m", vectors })
+      yield* embed(main, "alice", [1, 0, 0], [0.8, 0.2, 0])
+      yield* embed(close, "alice", [0.7, 0.7, 0])
+      yield* embed(closer, "alice", [1, 0.1, 0])
+      yield* embed(far, "alice", [0, 0, 1])
+      yield* embed(archived, "alice", [1, 0, 0])
+      yield* library.updateItem(alice, archived, { archived: true })
+      const { item: bobs } = yield* library.saveNote(bob, { note: "bob's" })
+      yield* embed(bobs.id, "bob", [1, 0, 0])
+
+      const related = yield* library.related("alice", main)
+      expect(related.map((item) => item.id)).toEqual([closer, close])
+      // A shared tag doesn't bring back an item its meaning ruled out.
+      yield* library.updateItems(alice, [main, far], { addTags: ["shared"] })
+      expect((yield* library.related("alice", far)).map((item) => item.id)).toEqual([])
+      expect((yield* Effect.flip(library.related("bob", main)))._tag).toBe("NotFound")
+    }))
+
+  it.effect("falls back to shared tags when an item has no embeddings", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const { item: main } = yield* library.saveNote(alice, { note: "main", tags: ["a", "b"] })
+      const { item: one } = yield* library.saveNote(alice, { note: "one", tags: ["a"] })
+      const { item: two } = yield* library.saveNote(alice, { note: "two", tags: ["a", "b"] })
+      yield* library.saveNote(alice, { note: "none", tags: ["c"] })
+      yield* library.saveNote(bob, { note: "bob's", tags: ["a", "b"] })
+      expect((yield* library.related("alice", main.id)).map((item) => item.id)).toEqual([two.id, one.id])
+      expect(yield* library.related("alice", main.id, 1)).toHaveLength(1)
     }))
 })
 

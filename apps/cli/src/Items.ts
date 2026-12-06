@@ -139,6 +139,21 @@ const get = Command.make(
   })
 ).pipe(Command.withDescription("Show an item with its note and saved text"))
 
+const related = Command.make(
+  "related",
+  {
+    id: Argument.String("id").pipe(Argument.withDescription("The item's id, short or full")),
+    limit: Flag.Int("limit").pipe(Flag.withAlias("n"), Flag.withDescription("How many to show"), Flag.withDefault(5))
+  },
+  Effect.fn("aruvi.related")(function*({ id, limit }) {
+    const items = yield* (yield* Aruvi).call((client) => client.items.related({ params: { id }, query: { limit } }))
+    yield* print(items, (list) => list.length === 0 ? "Nothing related yet." : itemLines(list))
+  })
+).pipe(
+  Command.withDescription("Show items about the same thing as one item"),
+  Command.withExamples([{ command: "aruvi related 3f9c2a1b", description: "Five items closest to this one" }])
+)
+
 const edit = Command.make(
   "edit",
   {
@@ -269,4 +284,4 @@ const importFile = Command.make(
   ])
 )
 
-export const itemCommands = [save, importFile, search, get, edit, trash, restore, deleteForever, emptyTrash, context] as const
+export const itemCommands = [save, importFile, search, get, related, edit, trash, restore, deleteForever, emptyTrash, context] as const

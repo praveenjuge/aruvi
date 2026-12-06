@@ -1,0 +1,21 @@
+import { Schema } from "effect"
+
+const Usage = Schema.Struct({ count: Schema.Finite, bytes: Schema.Finite })
+
+/** How much room one person's library takes. Sizes are in bytes. */
+export const StorageUsage = Schema.Struct({
+  /** Every saved item, trash included, with its title, note, summary and link. */
+  items: Usage,
+  /** Uploaded images and PDFs, and links that turned out to be files. */
+  files: Usage,
+  /** Text read from pages and files, which search and agents use. */
+  text: Usage,
+  /** Embeddings for meaning search, when AI is on. */
+  searchIndex: Schema.Finite,
+  /** The part of the above that sits in the trash. */
+  trash: Usage,
+  total: Schema.Finite,
+  /** Where new files go: the server's disk or an S3-compatible bucket. */
+  backend: Schema.Literals(["disk", "s3"])
+})
+export type StorageUsage = typeof StorageUsage.Type

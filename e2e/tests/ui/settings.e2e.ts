@@ -28,6 +28,15 @@ describe("settings", () => {
     await expect(screen.getByRole("heading", { name: "Nothing saved yet" })).toBeVisible()
   })
 
+  signedIn("a person sees how much room their library takes", web, async ({ app, screen, me }) => {
+    await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Seeds to buy in spring" } })
+    await app.open("/settings")
+    const storage = screen.getByRole("region", { name: "Storage" })
+    await expect(storage.getByText("On this server")).toBeVisible()
+    await expect(storage.getByText(/^1 · \d+ bytes$/)).toBeVisible()
+    await expect(storage.getByText("In the trash")).toHaveCount(0)
+  })
+
   test("a person downloads their library, then deletes their account", web, async ({ app, screen, browser, me }) => {
     await asNewVisitor(browser)
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Packing list for the hills" } })

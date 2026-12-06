@@ -13,7 +13,7 @@ aruvi whoami
 aruvi logout
 ```
 
-Check that the browser shows the same code as your terminal, then choose **Connect**. Addresses default to HTTPS, except `localhost`. The sign-in lives in `~/.config/aruvi/config.json`.
+Check that the browser shows the same code as your terminal, then choose **Connect**. Addresses default to HTTPS, except `localhost`; don't use plain HTTP for a remote server. The sign-in lives in `~/.config/aruvi/config.json`.
 
 ## Save
 
@@ -41,7 +41,7 @@ aruvi context --folder research --max-tokens 20000 | pbcopy
 aruvi edit 3f9c0a12 --title "Better title" --tag reading --untag later --folder work
 aruvi edit 3f9c0a12 --archive         # --no-archive brings it back
 aruvi trash 3f9c0a12 && aruvi restore 3f9c0a12
-aruvi delete 3f9c0a12 --yes           # for good; also empty-trash
+aruvi delete 3f9c0a12                 # for good, asks first; also empty-trash
 
 aruvi folders create work/design      # also ls, rename, move, delete
 aruvi tags rename later someday       # also ls, delete, keep
@@ -61,7 +61,7 @@ aruvi search tag:reading --json | jq -r '.items[].url'
 aruvi --completions zsh > "${fpath[1]}/_aruvi"   # also bash, fish
 ```
 
-Every command takes `--json`. Errors go to standard error with exit code 1. `aruvi --help` lists every flag, and `aruvi --wizard` builds a command interactively.
+Every command takes `--json`. Scripts must pass `--yes` to `delete` and `empty-trash`. Errors go to standard error with exit code 1. `aruvi --help` lists every flag, and `aruvi --wizard` builds a command interactively.
 
 ## Run the server
 

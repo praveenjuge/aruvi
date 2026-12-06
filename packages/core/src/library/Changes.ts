@@ -315,7 +315,11 @@ export const makeChangeRunner = (sql: SqlClient.SqlClient, events: LibraryEvents
     Effect.gen(function*() {
       const items = recorder.changedItems()
       if (items.length > 0) yield* events.publish(userId, { kind: "items", ids: items })
-      if (recorder.changedFolders().length > 0) yield* events.publish(userId, { kind: "folders", ids: recorder.changedFolders() })
+      if (recorder.changedFolders().length > 0) {
+        yield* events.publish(userId, { kind: "folders", ids: recorder.changedFolders() })
+        // A smart folder's search may have changed, so lists of items refresh too.
+        if (items.length === 0) yield* events.publish(userId, { kind: "items", ids: [] })
+      }
       if (recorder.tagsChanged()) yield* events.publish(userId, { kind: "tags", ids: [] })
     })
 

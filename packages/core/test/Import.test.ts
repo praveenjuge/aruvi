@@ -134,6 +134,18 @@ layer(ImportLibrary, { buildPerTest: true })("Importer", (it) => {
       expect(item?.tags.map((t) => t.name)).toEqual(["one", "two"])
     }))
 
+  it.effect("never files links in a smart folder with the same path", () =>
+    Effect.gen(function*() {
+      const importer = yield* Importer
+      const library = yield* Library
+      const smart = (yield* library.createFolder(alice, { name: "Bookmarks bar", query: "tag:x" })).folder
+      yield* importer.importFile(alice, chromeBookmarks)
+      const folders = yield* library.listFolders("alice")
+      expect(folders.map((f) => f.name).toSorted()).toEqual(["Bookmarks bar", "Bookmarks bar (imported)", "Work-Projects"])
+      const page = yield* library.search("alice", { query: "" })
+      expect(page.items.some((item) => item.folderId === smart.id)).toBe(false)
+    }))
+
   it("refuses files it can't read or that hold no links", () =>
     Effect.gen(function*() {
       const importer = yield* Importer

@@ -79,8 +79,7 @@ export class Importer extends Context.Service<Importer, {
             message: `That file has ${plural(pages.size, "link")}. Aruvi imports up to ${MAX_IMPORT_LINKS.toLocaleString("en-US")} at a time, so split it and import each part.`
           })
         }
-        // Imported links can't go in smart folders, so only real folders count.
-        const folders = (yield* library.listFolders(caller.userId)).filter((folder) => folder.query === null)
+        const folders = yield* library.listFolders(caller.userId)
 
         const { result, change } = yield* library.runChange(caller, "import", (recorder) =>
           Effect.gen(function*() {
@@ -95,7 +94,11 @@ export class Importer extends Context.Service<Importer, {
             }
 
             // Folders match existing ones by path, ignoring case; missing ones are made as they're needed.
-            const folderIds = new Map([...folderPaths(folders)].map(([id, names]) => [pathKey(names), id]))
+            const paths = [...folderPaths(folders)]
+            const smartIds = new Set(folders.filter((folder) => folder.query !== null).map((folder) => folder.id))
+            // Links can't go in smart folders, so a folder with a smart folder's path gets its own name.
+            const smartPaths = new Set(paths.filter(([id]) => smartIds.has(id)).map(([, names]) => pathKey(names)))
+            const folderIds = new Map(paths.filter(([id]) => !smartIds.has(id)).map(([id, names]) => [pathKey(names), id]))
             const folderFor = Effect.fnUntraced(function*(rec: Recorder, names: ReadonlyArray<string>) {
               let parentId: string | null = null
               const path: Array<string> = []
@@ -108,7 +111,7 @@ export class Importer extends Context.Service<Importer, {
                   continue
                 }
                 const id = newId()
-                yield* rec.insertFolder({ id, name, parentId })
+                yield* rec.insertFolder({ id, name: smartPaths.has(pathKey(path)) ? `${name} (imported)` : name, parentId })
                 folderIds.set(pathKey(path), id)
                 parentId = id
               }

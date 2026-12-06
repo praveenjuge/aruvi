@@ -36,6 +36,8 @@ export const UpdateItemPayload = Schema.Struct({
   ...folderId,
   ...tagChanges,
   archived: Schema.optional(Schema.Boolean),
+  /** `true` puts items in the read later queue; `false` marks them read. */
+  readLater: Schema.optional(Schema.Boolean),
   ...reason
 })
 
@@ -44,6 +46,8 @@ export const BulkPayload = Schema.Struct({
   ...folderId,
   ...tagChanges,
   archived: Schema.optional(Schema.Boolean),
+  /** `true` puts items in the read later queue; `false` marks them read. */
+  readLater: Schema.optional(Schema.Boolean),
   ...reason
 })
 
@@ -74,6 +78,7 @@ export const ImportResult = Schema.Struct({
 
 export const SavedItem = Schema.Struct({ item: Item, change: ChangeResult })
 export const SavedLink = Schema.Struct({ item: Item, merged: Schema.Boolean, change: ChangeResult })
+export const FoundLink = Schema.Struct({ item: Schema.NullOr(Item) })
 export const SavedFolder = Schema.Struct({ folder: Folder, change: ChangeResult })
 export const ActivityPage = Schema.Struct({ entries: Schema.Array(ActivityEntry), nextOffset: Schema.NullOr(Schema.Finite) })
 
@@ -89,9 +94,14 @@ export class ItemsApi extends HttpApiGroup.make("items")
       },
       success: ItemPage,
       error: NotFound
-    }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it."),
+    }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it."),
     HttpApiEndpoint.post("saveLink", "/links", { payload: SaveLinkPayload, success: SavedLink, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Save a URL. A URL already in the library merges into that item and moves it to the top."),
+    HttpApiEndpoint.get("findLink", "/links", { query: { url: Schema.String }, success: FoundLink, error: BadRequest })
+      .annotate(
+        OpenApi.Description,
+        "Check whether a URL is already saved, before saving it. Tracking parameters, `www.`, the scheme and a trailing slash don't count, so two forms of the same page find the same item. `item` is `null` when it isn't saved."
+      ),
     HttpApiEndpoint.post("saveNote", "/notes", { payload: SaveNotePayload, success: SavedItem, error: [BadRequest, NotFound] }),
     HttpApiEndpoint.post("upload", "/files", { payload: UploadPayload, success: SavedItem, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Upload an image or a PDF, up to 50 MB, as multipart form data with a `file` field."),
@@ -117,7 +127,7 @@ export class ItemsApi extends HttpApiGroup.make("items")
       error: [BadRequest, NotFound]
     }),
     HttpApiEndpoint.post("bulk", "/bulk", { payload: BulkPayload, success: ChangeResult, error: [BadRequest, NotFound] })
-      .annotate(OpenApi.Description, "Move, tag, untag, archive or unarchive many items in one change."),
+      .annotate(OpenApi.Description, "Move, tag, untag, archive or unarchive many items in one change, or add them to Read later (`readLater: true`) and mark them read (`readLater: false`)."),
     HttpApiEndpoint.post("trash", "/trash", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Move items to the trash. They can be restored for 30 days."),
     HttpApiEndpoint.post("restore", "/restore", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] }),

@@ -12,6 +12,11 @@ describe("library API", () => {
     const again = await me.json("/api/v1/items/links", { method: "POST", body: { url: "127.0.0.1:9/recipes/dosa/" } })
     expect(again.body).toMatchObject({ merged: true, item: { id } })
 
+    // Checking first finds it too, and an unsaved address finds nothing.
+    const find = async (url: string) => (await me.json(`/api/v1/items/links?${new URLSearchParams({ url })}`)).body
+    expect((await find("http://127.0.0.1:9/recipes/dosa?utm_source=feed")).item).toMatchObject({ id })
+    expect((await find("http://127.0.0.1:9/recipes/idli")).item).toBeNull()
+
     const search = async (query: Record<string, string>) => (await me.json(`/api/v1/items?${new URLSearchParams(query)}`)).body
     expect((await search({ q: "tag:food" })).total).toBe(1)
     expect((await search({ q: "crispy" })).items[0].id).toBe(id)

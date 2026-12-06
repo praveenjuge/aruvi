@@ -1,4 +1,4 @@
-import type { Folder, TagSummary } from "@aruvi/api/domain/Item"
+import type { Folder, Item, TagSummary } from "@aruvi/api/domain/Item"
 import { looksLikeUrl } from "@aruvi/api/urls"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -21,7 +21,7 @@ import {
   UpdateItems,
   UpdateSettings
 } from "../services/Commands.ts"
-import { ListFolders, ListTags, QuickSearch } from "../services/Library.ts"
+import { FindLink, ListFolders, ListTags, QuickSearch } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
 const t = strings.palette
@@ -73,6 +73,11 @@ export const CommandPalette = Html.component({
         props.open && props.mode === "all" && model.text.trim().length > 1 && !looksLikeUrl(model.text)
           ? { q: model.text.trim() }
           : undefined
+    },
+    existing: {
+      query: FindLink,
+      debounce: "150 millis",
+      args: ({ props, model }) => props.open && props.mode === "all" && looksLikeUrl(model.text) ? { url: model.text.trim() } : undefined
     }
   }
 }).make({
@@ -108,7 +113,9 @@ export const CommandPalette = Html.component({
             return leave.run(AppNavigation.Item.push({ params: { id: arg }, search: {} }).pipe(Command.asNoop))
           case "go":
             return leave.run(
-              (arg === "archive"
+              (arg === "later"
+                ? AppNavigation.Later.push({ search: {} })
+                : arg === "archive"
                 ? AppNavigation.Archive.push({ search: {} })
                 : arg === "trash"
                 ? AppNavigation.Trash.push({ search: {} })
@@ -130,6 +137,8 @@ export const CommandPalette = Html.component({
             return close.run(UpdateItems.make({ ids: targets, patch: { addTags: [arg] } }).pipe(Command.asNoop))
           case "archive":
             return close.run(UpdateItems.make({ ids: targets, patch: { archived: true } }).pipe(Command.asNoop))
+          case "later":
+            return close.run(UpdateItems.make({ ids: targets, patch: { readLater: true } }).pipe(Command.asNoop))
           case "trash":
             return close.run(TrashItems.make({ ids: targets }).pipe(Command.asNoop))
           case "theme":
@@ -146,8 +155,9 @@ export const CommandPalette = Html.component({
     const folders = AsyncResult.isSuccess(h.queries.folders) ? h.queries.folders.value : []
     const tags = AsyncResult.isSuccess(h.queries.tags) ? h.queries.tags.value : []
     const matches = AsyncResult.isSuccess(h.queries.matches) ? h.queries.matches.value.items : []
+    const existing = AsyncResult.isSuccess(h.queries.existing) ? h.queries.existing.value : null
     const options = optionsFor(h.props.mode, model.text, h.props.targets, folders, tags,
-      matches.map((item) => ({ value: `open:${item.id}`, label: itemTitle(item), group: t.groups.items })))
+      matches.map((item) => ({ value: `open:${item.id}`, label: itemTitle(item), group: t.groups.items })), existing)
     const placeholder = h.props.mode === "move" ? t.movePlaceholder : h.props.mode === "tag" ? t.tagPlaceholder : t.placeholder
     return Dialog(h, {
       props: { open: h.props.open, finalFocus: !model.navigating },
@@ -212,6 +222,7 @@ export const CommandPalette = Html.component({
       ListFolders.layer,
       ListTags.layer,
       QuickSearch.layer,
+      FindLink.layer,
       SaveLink.layer,
       SaveNote.layer,
       UpdateItems.layer,
@@ -234,7 +245,9 @@ const optionsFor = (
   targets: ReadonlyArray<string>,
   folders: ReadonlyArray<Folder>,
   tags: ReadonlyArray<TagSummary>,
-  matches: ReadonlyArray<Option>
+  matches: ReadonlyArray<Option>,
+  /** The item a pasted link is already saved as. */
+  existing: Item | null
 ): ReadonlyArray<Option> => {
   const trimmed = text.trim()
   const filter = matchesText(trimmed)
@@ -260,17 +273,22 @@ const optionsFor = (
     ]
   }
   const actions: Array<Option> = []
-  if (looksLikeUrl(trimmed)) actions.push({ value: `save:${trimmed}`, label: t.save(trimmed), group: t.groups.actions })
+  if (looksLikeUrl(trimmed)) {
+    if (existing !== null) actions.push({ value: `open:${existing.id}`, label: t.alreadySaved(itemTitle(existing)), group: t.groups.actions })
+    actions.push({ value: `save:${trimmed}`, label: existing === null ? t.save(trimmed) : t.saveAgain, group: t.groups.actions })
+  }
   actions.push({ value: `note:${looksLikeUrl(trimmed) ? "" : trimmed}`, label: trimmed !== "" && !looksLikeUrl(trimmed) ? t.newNoteTitled(trimmed) : t.newNote, group: t.groups.actions })
   if (trimmed !== "" && !looksLikeUrl(trimmed)) actions.push({ value: `search:${trimmed}`, label: t.searchFor(trimmed), group: t.groups.actions })
   const itemActions: Array<Option> = targets.length === 0 ? [] : [
     { value: "mode:move", label: t.moveTo(targets.length), group: t.groups.selection },
     { value: "mode:tag", label: t.tagWith(targets.length), group: t.groups.selection },
+    { value: "later:", label: t.readLater(targets.length), group: t.groups.selection },
     { value: "archive:", label: t.archive(targets.length), group: t.groups.selection },
     { value: "trash:", label: t.trash(targets.length), group: t.groups.selection }
   ]
   const places: Array<Option> = [
     { value: "go:all", label: t.goTo(strings.library.everything), group: t.groups.go },
+    { value: "go:later", label: t.goTo(strings.library.later), group: t.groups.go },
     { value: "go:archive", label: t.goTo(strings.library.archive), group: t.groups.go },
     { value: "go:trash", label: t.goTo(strings.library.trash), group: t.groups.go },
     { value: "go:activity", label: t.goTo(strings.library.activity), group: t.groups.go },

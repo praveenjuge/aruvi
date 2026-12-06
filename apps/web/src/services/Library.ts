@@ -1,6 +1,6 @@
 import { ActivityPage } from "@aruvi/api/LibraryApi"
 import { ConnectedAgent } from "@aruvi/api/MeApi"
-import { Folder, ItemDetail, ItemPage, ItemState, TagSummary } from "@aruvi/api/domain/Item"
+import { Folder, Item, ItemDetail, ItemPage, ItemState, TagSummary } from "@aruvi/api/domain/Item"
 import { StorageUsage } from "@aruvi/api/domain/Storage"
 import { UserSettingsData } from "@aruvi/api/domain/UserSettings"
 import { Effect, Option, Schema } from "effect"
@@ -109,6 +109,23 @@ export class QuickSearch extends Query.Service<QuickSearch>()("aruvi/QuickSearch
   static readonly layer = this.toLayer(Effect.fnUntraced(function*({ q }) {
     const api = yield* ApiClient
     return yield* api.items.search({ query: { q, limit: 8 } }).pipe(Effect.orDie)
+  }))
+}
+
+/** The item already saved at a web address, or `null`, so a save can say so first. */
+export class FindLink extends Query.Service<FindLink>()("aruvi/FindLink", {
+  args: { url: Schema.String },
+  success: Schema.NullOr(Item),
+  staleTime: "30 seconds",
+  reactivityKeys: () => [Keys.items]
+}) {
+  static readonly layer = this.toLayer(Effect.fnUntraced(function*({ url }) {
+    const api = yield* ApiClient
+    return yield* api.items.findLink({ query: { url } }).pipe(
+      Effect.map((found) => found.item),
+      Effect.catchTag("BadRequest", () => Effect.succeed(null)),
+      Effect.orDie
+    )
   }))
 }
 

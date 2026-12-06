@@ -47,6 +47,8 @@ export interface BulkPatch {
   readonly addTags?: ReadonlyArray<string> | undefined
   readonly removeTags?: ReadonlyArray<string> | undefined
   readonly archived?: boolean | undefined
+  /** Puts items in the read later queue, or takes them out once read. Archiving takes them out too. */
+  readonly readLater?: boolean | undefined
 }
 
 export interface ItemPatch extends BulkPatch {
@@ -59,6 +61,8 @@ export class Library extends Context.Service<Library, {
     { item: Item; merged: boolean; change: ChangeResult },
     BadRequest | NotFound
   >
+  /** The item already saved at this address, in any state, or `null`. */
+  readonly findLink: (userId: string, url: string) => Effect.Effect<Item | null, BadRequest>
   readonly saveNote: (caller: Caller, input: SaveNoteInput) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
   readonly getItem: (userId: string, id: string) => Effect.Effect<ItemDetail, NotFound>
   readonly getItems: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<Item>>
@@ -228,6 +232,15 @@ export class Library extends Context.Service<Library, {
       return { item, merged: result.merged, change: changeResult }
     })
 
+    const findLink = Effect.fn("Library.findLink")(function*(userId: string, url: string) {
+      const normalized = normalizeUrl(url)
+      if (normalized === undefined) return yield* new BadRequest({ message: "That doesn't look like a web address." })
+      const [row] = yield* orDie(sql<{ id: string }>`SELECT id FROM items WHERE user_id = ${userId} AND url_key = ${normalized.key}`)
+      if (row === undefined) return null
+      const [item] = yield* orDie(selectItems(userId, [row.id]))
+      return item ?? null
+    })
+
     const saveNote = Effect.fn("Library.saveNote")(function*(caller: Caller, input: SaveNoteInput) {
       if (input.note.trim() === "" && (input.title ?? "").trim() === "") {
         return yield* new BadRequest({ message: "A note needs some text." })
@@ -266,6 +279,9 @@ export class Library extends Context.Service<Library, {
       const item = yield* loadOne(caller.userId, shortOrFullId)
       const id = item.id
       yield* checkText(patch)
+      if (patch.readLater === true && !("read_later_at" in readLaterFields(item, patch, 0))) {
+        return yield* new BadRequest({ message: "Only items in your library can go in Read later. Unarchive or restore it first." })
+      }
       const folderId = yield* resolveFolder(caller.userId, patch.folderId)
       const { change: changeResult } = yield* change(caller, "update", (recorder) =>
         Effect.gen(function*() {
@@ -274,6 +290,7 @@ export class Library extends Context.Service<Library, {
           if (patch.note !== undefined) fields.note = patch.note
           if (folderId !== undefined) fields.folder_id = folderId
           if (patch.archived !== undefined && item.state !== "trashed") fields.state = patch.archived ? "archived" : "active"
+          Object.assign(fields, readLaterFields(item, patch, recorder.now))
           yield* recorder.updateItem(id, fields)
           yield* setTags(recorder, id, cleanTags(patch.addTags), cleanTags(patch.removeTags))
           return { result: undefined, summary: describeUpdate(item, patch) }
@@ -285,6 +302,9 @@ export class Library extends Context.Service<Library, {
 
     const updateItems = Effect.fn("Library.updateItems")(function*(caller: Caller, ids: ReadonlyArray<string>, patch: BulkPatch) {
       const items = yield* requireItems(caller.userId, ids)
+      if (patch.readLater === true && items.every((item) => !("read_later_at" in readLaterFields(item, patch, 0)))) {
+        return yield* new BadRequest({ message: "Only items in your library can go in Read later. Unarchive or restore them first." })
+      }
       const folderId = yield* resolveFolder(caller.userId, patch.folderId)
       const addTags = cleanTags(patch.addTags)
       const removeTags = cleanTags(patch.removeTags)
@@ -295,6 +315,7 @@ export class Library extends Context.Service<Library, {
             const fields: { -readonly [K in keyof ItemFields]: ItemFields[K] } = {}
             if (folderId !== undefined) fields.folder_id = folderId
             if (patch.archived !== undefined && item.state !== "trashed") fields.state = patch.archived ? "archived" : "active"
+            Object.assign(fields, readLaterFields(item, patch, recorder.now))
             yield* recorder.updateItem(item.id, fields)
             yield* setTags(recorder, item.id, addTags, removeTags)
           }
@@ -303,7 +324,8 @@ export class Library extends Context.Service<Library, {
             folderId !== undefined ? `Moved ${what} to ${target}` : undefined,
             addTags.length > 0 ? `Tagged ${what} ${addTags.join(", ")}` : undefined,
             removeTags.length > 0 ? `Removed ${removeTags.join(", ")} from ${what}` : undefined,
-            patch.archived === true ? `Archived ${what}` : patch.archived === false ? `Unarchived ${what}` : undefined
+            patch.archived === true ? `Archived ${what}` : patch.archived === false ? `Unarchived ${what}` : undefined,
+            patch.readLater === true ? `Added ${what} to Read later` : patch.readLater === false ? `Marked ${what} as read` : undefined
           ].filter((part) => part !== undefined)
           return { result: undefined, summary: parts.join(". ") || `Changed ${what}` }
         }))
@@ -455,6 +477,7 @@ export class Library extends Context.Service<Library, {
 
     return Library.of({
       saveLink: p(saveLink),
+      findLink: p(findLink),
       saveNote: p(saveNote),
       getItem: p(getItem),
       getItems: p((userId: string, ids: ReadonlyArray<string>) => orDie(selectItems(userId, ids))),
@@ -489,12 +512,25 @@ const firstLine = (text: string) => {
   return line.length > 80 ? `${line.slice(0, 77)}…` : line || "Untitled note"
 }
 
+/**
+ * The queue fields a patch sets. Only active items join the queue, or archived
+ * ones the same patch brings back. An item keeps its place when it's added
+ * again, and leaves the queue when it's archived.
+ */
+const readLaterFields = (item: Item, patch: BulkPatch, now: number): ItemFields => {
+  const active = item.state === "active" ? patch.archived !== true : item.state === "archived" && patch.archived === false
+  if (patch.readLater === true && active) return { read_later_at: item.readLaterAt ?? now }
+  if (patch.readLater === false || patch.archived === true) return { read_later_at: null }
+  return {}
+}
+
 const describeUpdate = (item: Item, patch: ItemPatch) => {
   const label = itemLabel(item)
   const changed = Object.entries(patch).filter(([, value]) => value !== undefined).map(([key]) => key)
   const only = (...keys: Array<string>) => changed.length > 0 && changed.every((key) => keys.includes(key))
   if (patch.archived === true) return `Archived ${label}`
   if (patch.archived === false) return `Unarchived ${label}`
+  if (only("readLater")) return patch.readLater ? `Added ${label} to Read later` : `Marked ${label} as read`
   if (only("folderId")) return `Moved ${label}`
   if (only("addTags", "removeTags")) return `Changed the tags on ${label}`
   if (only("note")) return `Edited the note on ${label}`

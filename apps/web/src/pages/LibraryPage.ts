@@ -25,7 +25,7 @@ import { strings } from "../strings.ts"
 
 const t = strings.library
 
-export const LibraryRoute = AppRoute.subset(["Library", "Folder", "Archive", "Trash"])
+export const LibraryRoute = AppRoute.subset(["Library", "Folder", "Later", "Archive", "Trash"])
 export type LibraryRoute = typeof LibraryRoute.Type
 
 const AppNavigation = Router.navigable(AppRoute)
@@ -38,7 +38,7 @@ const LibraryEvents = UiSchema.TaggedEnum({
   RequestedPalette: { mode: PaletteMode }
 })
 
-const BulkAction = Schema.Literals(["archive", "unarchive", "trash", "restore", "deleteForever", "move", "tag"])
+const BulkAction = Schema.Literals(["readLater", "markRead", "archive", "unarchive", "trash", "restore", "deleteForever", "move", "tag"])
 
 const LibraryMessage = UiSchema.TaggedEnum({
   UpdatedSearch: { text: Schema.String },
@@ -97,6 +97,8 @@ class FocusSearch extends Command.Service<FocusSearch>()("aruvi/FocusSearch", {}
 const scopeOf = (route: LibraryRoute) =>
   route._tag === "Folder"
     ? { folder: route.params.id, state: "active" as const, viewKey: route.params.id }
+    : route._tag === "Later"
+    ? { folder: null, state: "active" as const, viewKey: "later" }
     : route._tag === "Archive"
     ? { folder: null, state: "archived" as const, viewKey: "archive" }
     : route._tag === "Trash"
@@ -122,7 +124,9 @@ export const LibraryPage = Html.component({
       debounce: "200 millis",
       args: ({ props }) => {
         const { folder, state } = scopeOf(props.route)
-        return { q: queryOf(props.route), folder, state }
+        // Read later is the library filtered to the queue, so search and filters work there too.
+        const q = queryOf(props.route)
+        return { q: props.route._tag === "Later" ? `is:later ${q}`.trim() : q, folder, state }
       }
     },
     folders: { query: ListFolders, args: () => ({}) },
@@ -207,6 +211,9 @@ export const LibraryPage = Html.component({
       ClickedBulk: ({ action }) => {
         if (targets.length === 0) return $.model
         switch (action) {
+          case "readLater":
+          case "markRead":
+            return select([]).run(UpdateItems.make({ ids: targets, patch: { readLater: action === "readLater" } }).pipe(Command.asNoop))
           case "archive":
           case "unarchive":
             return select([]).run(UpdateItems.make({ ids: targets, patch: { archived: action === "archive" } }).pipe(Command.asNoop))
@@ -300,6 +307,8 @@ type H = Html.H<LibraryMessage>
 const titleOf = (route: LibraryRoute, folders: ReadonlyArray<{ id: string; name: string }>) =>
   route._tag === "Folder"
     ? folders.find((f) => f.id === route.params.id)?.name ?? t.folders
+    : route._tag === "Later"
+    ? t.later
     : route._tag === "Archive"
     ? t.archive
     : route._tag === "Trash"
@@ -393,6 +402,7 @@ const bulkBar = (h: H, route: LibraryRoute, count: number) => {
       : [
         button("move", t.move),
         button("tag", t.tag),
+        route._tag === "Later" ? button("markRead", t.markRead) : route._tag !== "Archive" && button("readLater", t.readLater),
         route._tag === "Archive" ? button("unarchive", t.unarchive) : button("archive", t.archiveAction),
         button("trash", t.trashAction, "danger")
       ],
@@ -406,6 +416,8 @@ const emptyState = (h: H, route: LibraryRoute, q: string) => {
   switch (route._tag) {
     case "Folder":
       return h.p.class("empty").children(t.emptyFolder)
+    case "Later":
+      return h.p.class("empty").children(t.emptyLater)
     case "Archive":
       return h.p.class("empty").children(t.emptyArchive)
     case "Trash":

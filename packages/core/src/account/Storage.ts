@@ -47,11 +47,14 @@ export class Storage extends Context.Service<Storage, {
               COALESCE(SUM(
                 LENGTH(CAST(i.title AS BLOB)) + LENGTH(CAST(i.note AS BLOB))
                 + COALESCE(LENGTH(CAST(i.summary AS BLOB)), 0) + COALESCE(LENGTH(CAST(i.url AS BLOB)), 0)
-                + COALESCE(f.size, 0) + COALESCE(LENGTH(CAST(c.markdown AS BLOB)), 0)
+                + COALESCE(f.size, 0) + COALESCE(LENGTH(CAST(c.markdown AS BLOB)), 0) + COALESCE(e.bytes, 0)
               ), 0) AS bytes
             FROM items i
             LEFT JOIN files f ON f.item_id = i.id AND f.user_id = i.user_id
             LEFT JOIN item_content c ON c.item_id = i.id AND c.user_id = i.user_id
+            LEFT JOIN (
+              SELECT item_id, SUM(LENGTH(embedding)) AS bytes FROM chunks WHERE user_id = ${userId} GROUP BY item_id
+            ) e ON e.item_id = i.id
             WHERE i.user_id = ${userId} AND i.state = 'trashed'
           `.pipe(Effect.flatMap(one))
         ], { concurrency: "unbounded" })

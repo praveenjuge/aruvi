@@ -1,21 +1,21 @@
-import { AdminSettings, AdminUser } from "@aruvi/api/AdminApi"
+import { AdminSettings as InstanceSettings, AdminUser } from "@aruvi/api/AdminApi"
 import { Effect, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
-import { Command, Component, Head, Query, UiSchema } from "effect/ui"
+import { Command, Component, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import { AiSection } from "../components/AiSetup.ts"
-import { confirmDialog, settingSwitch } from "../components/Controls.ts"
-import { icon } from "../components/Icons.ts"
-import { exactTime } from "../components/Time.ts"
-import { ApiClient } from "../services/ApiClient.ts"
-import { ChangeLog } from "../services/ChangeLog.ts"
-import { strings } from "../strings.ts"
+import { AiSection } from "../../components/AiSetup.ts"
+import { confirmDialog, settingSwitch } from "../../components/Controls.ts"
+import { icon } from "../../components/Icons.ts"
+import { exactTime } from "../../components/Time.ts"
+import { ApiClient } from "../../services/ApiClient.ts"
+import { ChangeLog } from "../../services/ChangeLog.ts"
+import { strings } from "../../strings.ts"
 
 const t = strings.admin
 
 class GetAdminSettings extends Query.Service<GetAdminSettings>()("aruvi/GetAdminSettings", {
-  success: AdminSettings,
+  success: InstanceSettings,
   staleTime: "1 minute",
   reactivityKeys: () => ["admin"]
 }) {
@@ -73,8 +73,9 @@ class DeleteUser extends Command.Service<DeleteUser>()("aruvi/DeleteUser", {
   }))
 }
 
-export const AdminPage = Html.component({
-  name: "AdminPage",
+/** The settings for this whole Aruvi: sign-ups, fetching, its AI, and the accounts on it. */
+export const AdminSettings = Html.component({
+  name: "AdminSettings",
   model: Schema.Struct({ confirming: Schema.NullOr(Schema.String), deleting: Schema.Boolean }),
   message: AdminMessage,
   queries: {
@@ -92,10 +93,8 @@ export const AdminPage = Html.component({
       ConfirmedDelete: ({ id, email }) => $.model.deleting ? $.model : $.evolve({ deleting: true }).run(DeleteUser.make({ id, email })),
       FinishedDelete: () => $.evolve({ confirming: null, deleting: false })
     }),
-  head: () => [Head.title(t.title)],
   view: (h, model) =>
-    h.section.class("page", "settings").children(
-      h.header.class("page-header").children(h.h1(t.title)),
+    h.div.class("stack").children(
       AsyncResult.match(h.queries.settings, {
         onInitial: () => h.p.class("muted").children(strings.loading),
         onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
@@ -112,6 +111,7 @@ export const AdminPage = Html.component({
             }),
             settingSwitch(h, {
               label: t.privateFetch,
+              hint: t.privateFetchHint,
               checked: value.allowPrivateNetworkFetch,
               onToggle: (on) => AdminMessage.ToggledPrivateFetch({ on })
             })

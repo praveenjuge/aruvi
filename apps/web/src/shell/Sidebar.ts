@@ -2,8 +2,8 @@ import type { Folder } from "@aruvi/api/domain/Item"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema, type View } from "effect/ui"
-import { Html, HtmlKeyboard } from "effect/ui/html"
-import { Menu, NavigationLinks } from "effect/ui/kit"
+import { Html } from "effect/ui/html"
+import { Button, Dialog, Field, Form, Input, Menu, NavigationLinks } from "effect/ui/kit"
 import { icon, type IconName } from "../components/Icons.ts"
 import { folderOptions } from "../components/Folders.ts"
 import { AppRoute } from "../routes.ts"
@@ -18,7 +18,6 @@ const s = strings.sidebar
 const AppNavigation = Router.navigable(AppRoute)
 
 const SidebarEvents = UiSchema.TaggedEnum({
-  RequestedSignOut: {},
   RequestedPalette: {},
   Navigated: {}
 })
@@ -46,7 +45,6 @@ const SidebarMessage = UiSchema.TaggedEnum({
     current: Schema.Boolean,
     action: Schema.String
   },
-  ClickedSignOut: {},
   ClickedPalette: {},
   ClickedLink: {},
   CreatedFolder: { id: Schema.NullOr(Schema.String) }
@@ -57,7 +55,7 @@ const SidebarModel = Schema.Struct({ editing: Editing, menuFor: Schema.NullOr(Sc
 
 export const Sidebar = Html.component({
   name: "Sidebar",
-  props: Schema.Struct({ route: AppRoute, isAdmin: Schema.Boolean }),
+  props: Schema.Struct({ route: AppRoute }),
   model: SidebarModel,
   message: SidebarMessage,
   events: SidebarEvents,
@@ -101,7 +99,6 @@ export const Sidebar = Html.component({
         const step = $.evolve({ menuFor: null }).run(DeleteFolder.make({ id }).pipe(Command.asNoop))
         return current ? step.run(AppNavigation.Library.push({ search: {} }).pipe(Command.asNoop)) : step
       },
-      ClickedSignOut: () => $.emit(SidebarEvents.RequestedSignOut()),
       ClickedPalette: () => $.emit(SidebarEvents.RequestedPalette()),
       ClickedLink: () => $.emit(SidebarEvents.Navigated())
     }),
@@ -136,7 +133,6 @@ export const Sidebar = Html.component({
               h.button.class("icon-button", "small").attrs({ type: "button", "aria-label": t.newFolder, title: t.newFolder })
                 .on("click", SidebarMessage.ClickedNewFolder({ parentId: null })).children(icon(h, "plus"))
             ),
-            model.editing._tag === "New" && model.editing.parentId === null && folderForm(h, model.editing.name, t.newFolder),
             nav.list(h.ul.class("nav-list")).children(folderItems(h, folders, route, model, anchor))
           ),
           tags.length > 0 && h.div.class("nav-section").attrs({ role: "group", "aria-labelledby": "nav-tags" }).children(
@@ -148,14 +144,9 @@ export const Sidebar = Html.component({
             )
           ),
           nav.list(h.ul.class("nav-list", "nav-footer")).children(
-            link(AppRoute.Activity.href(), "activity", t.activity, route._tag === "Activity"),
-            link(AppRoute.Settings.href(), "settings", t.settings, route._tag === "Settings"),
-            h.props.isAdmin && link(AppRoute.Admin.href(), "shield", t.admin, route._tag === "Admin"),
-            h.li.key("sign-out").children(
-              h.button.class("nav-link").attr("type", "button").on("click", SidebarMessage.ClickedSignOut())
-                .children(icon(h, "logOut"), h.span.class("nav-label").children(strings.auth.signOut))
-            )
-          )
+            link(AppRoute.Settings.href(), "settings", t.settings, route._tag === "Settings" || route._tag === "SettingsPage")
+          ),
+          folderDialog(h, model.editing)
         )
       }
     })
@@ -172,33 +163,73 @@ export const Sidebar = Html.component({
 type H = Html.H<SidebarMessage>
 type Model = typeof SidebarModel.Type
 
-const folderForm = (h: H, name: string, label: string, placeholder: string = t.folderName) =>
-  h.form.class("folder-form").on("submit", SidebarMessage.SubmittedFolder()).children(
-    h.label.class("visually-hidden").attr("for", "folder-name").children(label),
-    h.input.class("input", "small").id("folder-name").attrs({ placeholder, autofocus: "", autocomplete: "off" })
-      .value(name)
-      .on("input", ({ value }) => SidebarMessage.UpdatedFolderName({ name: value }))
-      .on("keydown", HtmlKeyboard.shortcuts([{ key: "Escape", message: SidebarMessage.CancelledFolder(), whileTyping: true }]))
-      .on("blur", SidebarMessage.SubmittedFolder())
-  )
+const dialogText = (editing: Editing) => {
+  switch (editing._tag) {
+    case "New":
+      return { title: editing.parentId === null ? t.newFolder : s.newSubfolder, label: t.folderName, placeholder: "", save: s.create }
+    case "Rename":
+      return { title: s.renameFolder, label: t.folderName, placeholder: "", save: strings.save }
+    case "Search":
+      return { title: s.editSearch, label: s.smartSearch, placeholder: t.searchPlaceholder, save: strings.save }
+    case "None":
+      return null
+  }
+}
+
+/** Naming a new folder, renaming one, or editing a smart folder's search, in one small dialog. */
+const folderDialog = (h: H, editing: Editing) => {
+  const text = dialogText(editing)
+  const value = editing._tag === "None" ? "" : editing.name
+  return Dialog(h, {
+    props: { open: text !== null },
+    onEmit: {
+      RequestedOpen: () => undefined,
+      RequestedClose: () => SidebarMessage.CancelledFolder(),
+      Settled: () => undefined
+    },
+    view: (dialog) =>
+      h.div.class("dialog-root").children(dialog.portal(h.div)?.children(
+        dialog.backdrop(h.div.class("dialog-backdrop")),
+        dialog.viewport(h.div.class("dialog-viewport")).children(
+          dialog.popup(h.div.class("dialog", "small")).children(
+            dialog.title(h.h2).children(text?.title ?? ""),
+            Form(h, {
+              onEmit: { Submitted: () => SidebarMessage.SubmittedFolder() },
+              view: (form) =>
+                form.root(h.form.class("stack")).children(
+                  Field(h, {
+                    view: (field) =>
+                      field.root(h.div.class("field")).children(
+                        field.label(h.label.class("visually-hidden")).children(text?.label ?? ""),
+                        Input(h, {
+                          element: dialog.initialFocus(field.control(h.input.class("input").attrs({ placeholder: text?.placeholder || (text?.label ?? ""), autocomplete: "off" }))),
+                          props: { value },
+                          onUpdate: ({ value }) => SidebarMessage.UpdatedFolderName({ name: value })
+                        })
+                      )
+                  }),
+                  h.div.class("dialog-actions").children(
+                    Button(h, { element: dialog.close(h.button.class("button")) }).children(strings.cancel),
+                    Button(h, { element: h.button.class("button", "primary"), props: { type: "submit", disabled: value.trim() === "", focusableWhenDisabled: true } }).children(text?.save ?? "")
+                  )
+                )
+            })
+          )
+        )
+      ))
+  })
+}
 
 type Anchor = (href: string, iconName: IconName, label: string, current: boolean) => View.Content<SidebarMessage>
 
-/** Folders as nested rows; the one being renamed or searched shows its form in place. */
+/** Folders as nested rows, each with its ⋯ menu. */
 const folderItems = (h: H, folders: ReadonlyArray<Folder>, route: AppRoute, model: Model, anchor: Anchor) => {
   const currentId = route._tag === "Folder" ? route.params.id : null
-  const editing = model.editing
   return folderOptions(folders).map(({ folder, depth }) => {
     const current = folder.id === currentId
-    const form = editing._tag === "Rename" && editing.id === folder.id
-      ? folderForm(h, editing.name, s.renameFolder)
-      : editing._tag === "Search" && editing.id === folder.id
-      ? folderForm(h, editing.name, s.smartSearch, t.searchPlaceholder)
-      : null
     const row = anchor(AppRoute.Folder.href({ params: { id: folder.id } }), folder.query === null ? "folder" : "folderSearch", folder.name, current)
     return h.li.key(folder.id).class("folder").style({ "--depth": String(depth) }).children(
-      form ?? h.div.class("folder-row").children(row, folderMenu(h, folder, current, model.menuFor === folder.id)),
-      editing._tag === "New" && editing.parentId === folder.id && folderForm(h, editing.name, s.newSubfolder)
+      h.div.class("folder-row").children(row, folderMenu(h, folder, current, model.menuFor === folder.id))
     )
   })
 }

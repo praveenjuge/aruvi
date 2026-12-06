@@ -5,9 +5,7 @@ import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { Toaster, ToasterRelay, ToastProvider } from "effect/ui/kit"
 import { icon } from "../components/Icons.ts"
-import { ActivityPage } from "../pages/ActivityPage.ts"
 import { AddPage } from "../pages/AddPage.ts"
-import { AdminPage } from "../pages/AdminPage.ts"
 import { filingFolder } from "../components/Folders.ts"
 import { ItemPage } from "../pages/ItemPage.ts"
 import { LibraryPage, PaletteMode } from "../pages/LibraryPage.ts"
@@ -18,6 +16,7 @@ import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog, undoToastPrefix } from "../services/ChangeLog.ts"
 import { SaveLink, UndoChange, UndoLast, UploadFiles } from "../services/Commands.ts"
 import { ListFolders } from "../services/Library.ts"
+import { SidebarOpen } from "../services/Layout.ts"
 import { LiveUpdates } from "../services/LiveUpdates.ts"
 import { strings } from "../strings.ts"
 import { CommandPalette } from "./CommandPalette.ts"
@@ -47,6 +46,7 @@ const BodyMessage = UiSchema.TaggedEnum({
   RequestedPalette: { mode: PaletteMode },
   ClickedMenu: {},
   ClosedMenu: {},
+  ToggledSidebar: {},
   RequestedSignOut: {}
 })
 type BodyMessage = typeof BodyMessage.Type
@@ -54,6 +54,7 @@ type BodyMessage = typeof BodyMessage.Type
 const shortcutsFor = (menuOpen: boolean): Array<HtmlKeyboard.Shortcut<BodyMessage>> => [
   { key: "k", mod: true, message: BodyMessage.PressedPalette(), whileTyping: true, whileModal: true },
   { key: "z", mod: true, message: BodyMessage.PressedUndo() },
+  { key: "\\", mod: true, message: BodyMessage.ToggledSidebar(), whileTyping: true },
   ...(menuOpen ? [{ key: "Escape", message: BodyMessage.ClosedMenu() }] : [])
 ]
 
@@ -85,7 +86,8 @@ const WorkspaceBody = Html.component({
   }),
   message: BodyMessage,
   events: WorkspaceEvents,
-  queries: { folders: { query: ListFolders, args: () => ({}) } }
+  queries: { folders: { query: ListFolders, args: () => ({}) } },
+  reads: { sidebarOpen: SidebarOpen }
 }).make({
   init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, selection: { route: "", ids: [] } }),
   update: ($, message) => {
@@ -106,6 +108,7 @@ const WorkspaceBody = Html.component({
       RequestedPalette: ({ mode }) => $.evolve({ palette: { open: true, mode } }),
       ClickedMenu: () => $.evolve({ menuOpen: (open) => !open }),
       ClosedMenu: () => $.evolve({ menuOpen: false }),
+      ToggledSidebar: () => $.run(SidebarOpen.set(!$.reads.sidebarOpen)),
       RequestedSignOut: () => $.emit(WorkspaceEvents.RequestedSignOut())
     })
   },
@@ -120,7 +123,11 @@ const WorkspaceBody = Html.component({
       : model.selection.route === routeKey(route)
       ? model.selection.ids
       : []
-    return h.div.class("workspace", model.menuOpen ? "menu-open" : "").children(
+    const sidebarOpen = h.reads.sidebarOpen
+    const toggle = (label: string) =>
+      h.button.class("icon-button", "sidebar-toggle").attrs({ type: "button", "aria-label": label, title: `${label} (⌘\\)`, "aria-keyshortcuts": "Meta+Backslash Control+Backslash", "aria-controls": "sidebar", "aria-expanded": `${sidebarOpen}` })
+        .on("click", BodyMessage.ToggledSidebar()).children(icon(h, "panel"))
+    return h.div.class("workspace", model.menuOpen && "menu-open", !sidebarOpen && "sidebar-closed").children(
       h.a.class("skip-link").attr("href", "#main").children(strings.skipToContent),
       h.header.class("mobile-bar").children(
         h.button.class("icon-button").attrs({ type: "button", "aria-label": model.menuOpen ? strings.library.closeMenu : strings.library.menu, "aria-expanded": `${model.menuOpen}`, "aria-controls": "sidebar" })
@@ -131,19 +138,22 @@ const WorkspaceBody = Html.component({
       ),
       h.aside.class("sidebar").id("sidebar").children(
         h.div.class("sidebar-top").children(
-          h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), strings.appName)
+          h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), strings.appName),
+          toggle(strings.sidebar.hide)
         ),
         Sidebar(h, {
-          props: { route, isAdmin: h.props.user.role === "admin" },
+          props: { route },
           onEmit: {
-            RequestedSignOut: () => BodyMessage.RequestedSignOut(),
             RequestedPalette: () => BodyMessage.PressedPalette(),
             Navigated: () => BodyMessage.ClosedMenu()
           }
         })
       ),
       model.menuOpen && h.div.class("scrim").attr("aria-hidden", "true").on("click", BodyMessage.ClosedMenu()),
-      h.main.class("main").id("main").attr("tabindex", "-1").children(page(h, route, h.props.user)),
+      h.main.class("main").id("main").attr("tabindex", "-1").children(
+        !sidebarOpen && h.div.class("sidebar-show").children(toggle(strings.sidebar.show)),
+        page(h, route, h.props.user)
+      ),
       CommandPalette(h, {
         props: { open: model.palette.open, mode: model.palette.mode, route, targets },
         onEmit: {
@@ -180,12 +190,12 @@ const page = (h: Html.H<BodyMessage>, route: AppRoute, user: typeof UserSchema.T
       return ItemPage(h, { key: route.params.id, props: { id: route.params.id, edit: route.search.edit === "note" } })
     case "Add":
       return AddPage(h, {})
-    case "Activity":
-      return ActivityPage(h, {})
     case "Settings":
-      return SettingsPage(h, { props: { email: user.email } })
-    case "Admin":
-      return user.role === "admin" ? AdminPage(h, {}) : notFound(h)
+    case "SettingsPage":
+      return SettingsPage(h, {
+        props: { email: user.email, isAdmin: user.role === "admin", section: route._tag === "Settings" ? null : route.params.section },
+        onEmit: { RequestedSignOut: () => BodyMessage.RequestedSignOut() }
+      })
     case "Share":
       return SharePage(h, { key: AppRoute.printPath(route), props: route.search })
     case "Consent":

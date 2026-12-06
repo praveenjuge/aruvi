@@ -6,6 +6,7 @@ import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { VirtualList } from "effect/ui/kit"
 import { segmented } from "../components/Controls.ts"
+import { emptyState } from "../components/EmptyState.ts"
 import { icon } from "../components/Icons.ts"
 import { itemCard, itemRow } from "../components/ItemViews.ts"
 import { AppRoute } from "../routes.ts"
@@ -278,7 +279,7 @@ export const LibraryPage = Html.component({
         onFailure: () => h.p.class("notice", "error").attr("role", "alert").children(strings.errors.generic),
         onSuccess: ({ value, waiting }) =>
           value.items.length === 0
-            ? emptyState(h, route, q, smart !== undefined)
+            ? emptyView(h, route, q, smart !== undefined)
             : results(h, value.items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}`)
       })
     )
@@ -418,20 +419,20 @@ const bulkBar = (h: H, route: LibraryRoute, count: number) => {
   )
 }
 
-const emptyState = (h: H, route: LibraryRoute, q: string, smart: boolean) => {
-  if (q !== "") return h.p.class("empty").children(t.noResults)
-  if (smart) return h.p.class("empty").children(t.emptySmartFolder)
+const emptyView = (h: H, route: LibraryRoute, q: string, smart: boolean) => {
+  if (q !== "") return emptyState(h, { icon: "search", title: t.noResults, hint: t.noResultsHint })
+  if (smart) return emptyState(h, { icon: "folderSearch", title: t.emptySmartFolder })
   switch (route._tag) {
     case "Folder":
-      return h.p.class("empty").children(t.emptyFolder)
+      return emptyState(h, { icon: "folder", title: t.emptyFolder })
     case "Later":
-      return h.p.class("empty").children(t.emptyLater)
+      return emptyState(h, { icon: "later", title: t.emptyLater, hint: t.emptyLaterHint })
     case "Archive":
-      return h.p.class("empty").children(t.emptyArchive)
+      return emptyState(h, { icon: "archive", title: t.emptyArchive })
     case "Trash":
-      return h.p.class("empty").children(t.emptyTrash)
+      return emptyState(h, { icon: "trash", title: t.emptyTrash })
     case "Library":
-      return h.div.class("empty").children(h.h2(t.empty.title), h.p(t.empty.hint))
+      return emptyState(h, { icon: "inbox", title: t.empty.title, hint: t.empty.hint })
   }
 }
 

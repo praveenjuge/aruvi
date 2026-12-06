@@ -1,6 +1,6 @@
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { Reactivity } from "effect/reactivity"
+import { AtomRegistry, Reactivity } from "effect/reactivity"
 import { Router } from "effect/ui"
 import { BrowserHost, BrowserRouter } from "effect/ui/html"
 import { App } from "./App.ts"
@@ -19,6 +19,7 @@ const Main = Layer.suspend(() =>
     BrowserRouter.layer({ routes: AppRoute }),
     FetchHttpClient.layer,
     Reactivity.layer,
+    AtomRegistry.layer,
     DevTools
   ])
 )

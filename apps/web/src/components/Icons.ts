@@ -8,6 +8,7 @@ import Bot from "vadivam/icons/bot"
 import Check from "vadivam/icons/check"
 import ChevronDown from "vadivam/icons/chevron-down"
 import ChevronRight from "vadivam/icons/chevron-right"
+import CircleUser from "vadivam/icons/circle-user"
 import Clock from "vadivam/icons/clock"
 import Command from "vadivam/icons/command"
 import Download from "vadivam/icons/download"
@@ -19,6 +20,7 @@ import Hash from "vadivam/icons/hash"
 import Folder from "vadivam/icons/folder"
 import FolderPlus from "vadivam/icons/folder-plus"
 import FolderSearch from "vadivam/icons/folder-search"
+import HardDrive from "vadivam/icons/hard-drive"
 import Image from "vadivam/icons/image"
 import Inbox from "vadivam/icons/inbox"
 import Info from "vadivam/icons/info"
@@ -32,7 +34,9 @@ import LogOut from "vadivam/icons/log-out"
 import Menu from "vadivam/icons/menu"
 import Monitor from "vadivam/icons/monitor"
 import Moon from "vadivam/icons/moon"
+import PanelLeft from "vadivam/icons/panel-left"
 import Pencil from "vadivam/icons/pencil"
+import Plug from "vadivam/icons/plug"
 import Plus from "vadivam/icons/plus"
 import RotateCcw from "vadivam/icons/rotate-ccw"
 import Search from "vadivam/icons/search"
@@ -63,6 +67,7 @@ const icons = {
   check: Check,
   chevronDown: ChevronDown,
   chevronRight: ChevronRight,
+  user: CircleUser,
   clock: Clock,
   command: Command,
   download: Download,
@@ -74,6 +79,7 @@ const icons = {
   hash: Hash,
   folderPlus: FolderPlus,
   folderSearch: FolderSearch,
+  drive: HardDrive,
   image: Image,
   inbox: Inbox,
   info: Info,
@@ -87,7 +93,9 @@ const icons = {
   menu: Menu,
   monitor: Monitor,
   moon: Moon,
+  panel: PanelLeft,
   pencil: Pencil,
+  plug: Plug,
   plus: Plus,
   restore: RotateCcw,
   search: Search,

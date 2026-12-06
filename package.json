@@ -12,6 +12,7 @@
     "prepare": "effect-tsgo patch --oxlint",
     "dev": "bun run apps/web/build.ts --dev && (bun run apps/web/build.ts --dev --watch & bun run --bun --cwd apps/web devtools & ARUVI_WEB_DIR=apps/web/dist-dev bun --watch apps/cli/src/main.ts serve)",
     "aruvi": "bun apps/cli/src/main.ts",
+    "seed": "bun run scripts/seed.ts",
     "build": "bun run scripts/build.ts",
     "test": "bun --bun vitest run",
     "test:e2e": "bun run --cwd e2e test",

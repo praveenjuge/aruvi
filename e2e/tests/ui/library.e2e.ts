@@ -80,8 +80,8 @@ describe("the library", () => {
     for (const note of ["First", "Second"]) await me.json("/api/v1/items/notes", { method: "POST", body: { note } })
     await app.open("/")
     await screen.getByRole("button", { name: "New folder" }).click()
-    await browser.locator("#folder-name").fill("Plans")
-    await browser.locator("#folder-name").press("Enter")
+    await screen.getByRole("dialog").getByRole("textbox").fill("Plans")
+    await screen.getByRole("dialog").getByRole("textbox").press("Enter")
     await expect(browser).toHaveURL(/\/folders\//)
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Plans")
     await expect(screen.getByText("Empty folder")).toBeVisible()
@@ -102,14 +102,14 @@ describe("the library", () => {
 
     await sidebar.getByRole("button", { name: "Actions for Plans" }).click()
     await screen.getByRole("menuitem", { name: "Rename" }).click()
-    await browser.locator("#folder-name").fill("Trips")
-    await browser.locator("#folder-name").press("Enter")
+    await screen.getByRole("dialog").getByRole("textbox").fill("Trips")
+    await screen.getByRole("dialog").getByRole("textbox").press("Enter")
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Trips")
 
     await sidebar.getByRole("button", { name: "Actions for Trips" }).click()
     await screen.getByRole("menuitem", { name: "New folder inside" }).click()
-    await browser.locator("#folder-name").fill("Hills")
-    await browser.locator("#folder-name").press("Enter")
+    await screen.getByRole("dialog").getByRole("textbox").fill("Hills")
+    await screen.getByRole("dialog").getByRole("textbox").press("Enter")
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Hills")
     await expect(sidebar.getByRole("link", { name: "Hills" })).toBeVisible()
 
@@ -142,14 +142,14 @@ describe("the library", () => {
     const sidebar = screen.getByRole("navigation", { name: "Library" })
     await sidebar.getByRole("button", { name: "Actions for tag:type" }).click()
     await screen.getByRole("menuitem", { name: "Rename" }).click()
-    await browser.locator("#folder-name").fill("Typography")
-    await browser.locator("#folder-name").press("Enter")
+    await screen.getByRole("dialog").getByRole("textbox").fill("Typography")
+    await screen.getByRole("dialog").getByRole("textbox").press("Enter")
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Typography")
 
     await sidebar.getByRole("button", { name: "Actions for Typography" }).click()
     await screen.getByRole("menuitem", { name: "Edit search" }).click()
-    await browser.locator("#folder-name").fill("Groceries")
-    await browser.locator("#folder-name").press("Enter")
+    await screen.getByRole("dialog").getByRole("textbox").fill("Groceries")
+    await screen.getByRole("dialog").getByRole("textbox").press("Enter")
     await expect(titles(browser)).toHaveText(["Groceries"])
   })
 
@@ -221,7 +221,7 @@ describe("the library", () => {
     await focusLibrary(browser)
     for (const key of ["j", "x"]) await browser.keyboard.press(key)
     await screen.getByRole("button", { name: "Mark read" }).click()
-    await expect(screen.getByText("Nothing to read. Add items with Read later.")).toBeVisible()
+    await expect(screen.getByRole("heading", { name: "Nothing to read" })).toBeVisible()
   })
 
   test("an item is renamed, filed, untagged, trashed and restored on its page", web, async ({ app, screen, browser, me }) => {
@@ -248,13 +248,14 @@ describe("the library", () => {
     await actions.getByRole("button", { name: "Restore" }).click()
     await expect(screen.getByText(/^In the trash since/)).toHaveCount(0)
 
-    await screen.getByRole("link", { name: "Activity" }).click()
+    await app.open("/settings/activity")
     await expect(browser.locator(".activity-summary").first()).toContainText("Better title")
   })
 
   test("the activity log undoes one change and marks it undone", web, async ({ app, screen, browser, me }) => {
     await app.open("/activity")
-    await expect(screen.getByText("Nothing yet")).toBeVisible()
+    await expect(browser).toHaveURL(/\/settings\/activity$/)
+    await expect(screen.getByRole("heading", { name: "Nothing yet" })).toBeVisible()
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Undo me", reason: "Testing" } })
     await browser.reload()
     await expect(browser.locator(".activity:first-child .activity-summary")).toContainText("Undo me")

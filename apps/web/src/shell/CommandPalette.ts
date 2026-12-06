@@ -124,7 +124,7 @@ export const CommandPalette = Html.component({
                 : arg === "add"
                 ? AppNavigation.Add.push()
                 : arg === "activity"
-                ? AppNavigation.Activity.push()
+                ? AppNavigation.SettingsPage.push({ params: { section: "activity" } })
                 : arg === "settings"
                 ? AppNavigation.Settings.push()
                 : AppNavigation.Library.push({ search: {} })).pipe(Command.asNoop)

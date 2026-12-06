@@ -6,7 +6,7 @@ describe("admin", () => {
   test("the admin sets up AI, and new items get summaries, tags and search by meaning", web, async ({ app, screen, browser, services, fresh }) => {
     const admin = await signUp(fresh.origin, adminEmail)
     await inBrowser(browser, admin)
-    await app.open(`${fresh.origin}/admin`)
+    await app.open(`${fresh.origin}/settings/admin`)
     const ai = screen.getByRole("region", { name: "AI", exact: true })
     await ai.getByRole("button", { name: "Set up AI" }).click()
     await ai.getByLabel("Provider").selectOption("OpenAI-compatible")
@@ -38,7 +38,7 @@ describe("admin", () => {
     await leaving.json("/api/v1/items/notes", { method: "POST", body: { note: "Something of theirs" } })
 
     await inBrowser(browser, admin)
-    await app.open("/admin")
+    await app.open("/settings/admin")
     const accounts = screen.getByRole("region", { name: "Accounts" })
     await expect(accounts.getByRole("row", { name: new RegExp(adminEmail) })).not.toContainText("Delete")
     await accounts.getByRole("button", { name: `Delete ${name}` }).click()
@@ -54,10 +54,10 @@ describe("admin", () => {
   })
 
   signedIn("members don't see the admin page", web, async ({ app, screen }) => {
-    await app.open("/")
-    await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
+    await app.open("/settings")
+    await expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible()
     await expect(screen.getByRole("link", { name: "Admin" })).toHaveCount(0)
-    await app.open("/admin")
+    await app.open("/settings/admin")
     await expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible()
   })
 })

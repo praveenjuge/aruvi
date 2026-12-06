@@ -1,15 +1,16 @@
 import type { ActivityEntry } from "@aruvi/api/domain/Item"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Component, Head, UiSchema } from "effect/ui"
+import { Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { icon } from "../components/Icons.ts"
-import { timeView } from "../components/Time.ts"
-import { ApiClient } from "../services/ApiClient.ts"
-import { ChangeLog } from "../services/ChangeLog.ts"
-import { UndoChange } from "../services/Commands.ts"
-import { ListActivity } from "../services/Library.ts"
-import { strings } from "../strings.ts"
+import { emptyState } from "../../components/EmptyState.ts"
+import { icon } from "../../components/Icons.ts"
+import { timeView } from "../../components/Time.ts"
+import { ApiClient } from "../../services/ApiClient.ts"
+import { ChangeLog } from "../../services/ChangeLog.ts"
+import { UndoChange } from "../../services/Commands.ts"
+import { ListActivity } from "../../services/Library.ts"
+import { strings } from "../../strings.ts"
 
 const t = strings.activity
 
@@ -19,8 +20,9 @@ const ActivityMessage = UiSchema.TaggedEnum({
 })
 type ActivityMessage = typeof ActivityMessage.Type
 
-export const ActivityPage = Html.component({
-  name: "ActivityPage",
+/** Every change to the library, by you, agents or Aruvi, with Undo where it still applies. */
+export const ActivitySettings = Html.component({
+  name: "ActivitySettings",
   model: Schema.Null,
   message: ActivityMessage,
   queries: { log: { query: ListActivity, args: () => ({}) } }
@@ -31,16 +33,14 @@ export const ActivityPage = Html.component({
       ClickedUndo: ({ id }) => $.run(UndoChange.make({ activityId: id })),
       ClickedLoadMore: () => $.loadMore("log")
     }),
-  head: () => [Head.title(t.title)],
   view: (h) =>
-    h.section.class("page").children(
-      h.header.class("page-header").children(h.h1(t.title)),
+    h.div.class("stack").children(
       AsyncResult.match(h.queries.log, {
         onInitial: () => h.p.class("muted").children(strings.loading),
         onFailure: () => h.p.class("notice", "error").attr("role", "alert").children(strings.errors.generic),
         onSuccess: ({ value }) =>
           value.items.length === 0
-            ? h.p.class("empty").children(t.empty)
+            ? emptyState(h, { icon: "activity", title: t.empty, hint: t.emptyHint })
             : h.div(
               h.ol.class("activity-list").children(value.items.map((entry) => entryView(h, entry))),
               value.more._tag === "Available" &&

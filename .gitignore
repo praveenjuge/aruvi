@@ -16,3 +16,4 @@ dist/
 .amp/portals/
 .tsbuild/
 dist-dev/
+.dev-account

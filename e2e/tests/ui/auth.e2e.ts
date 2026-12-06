@@ -9,7 +9,8 @@ describe("signing in", () => {
     await screen.getByLabel("Password").fill(password)
     await screen.getByRole("button", { name: "Create account" }).click()
     await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
-    await expect(screen.getByRole("link", { name: "Admin" })).toBeVisible()
+    await screen.getByRole("link", { name: "Settings" }).click()
+    await expect(screen.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Admin" })).toBeVisible()
 
     await screen.getByRole("button", { name: "Sign out" }).click()
     await expect(browser).toHaveURL(/\/login$/)
@@ -45,6 +46,8 @@ describe("signing in", () => {
     await screen.getByLabel("Password").fill("1234567890")
     await screen.getByRole("button", { name: "Create account" }).click()
     await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
+    await screen.getByRole("link", { name: "Settings" }).click()
+    await expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible()
     await expect(screen.getByRole("link", { name: "Admin" })).toHaveCount(0)
   })
 
@@ -65,7 +68,7 @@ describe("signing in", () => {
   test("the admin turns sign-ups off, and the sign-up page says so", web, async ({ app, screen, browser, fresh }) => {
     const admin = await signUp(fresh.origin, adminEmail)
     await inBrowser(browser, admin)
-    await app.open(`${fresh.origin}/admin`)
+    await app.open(`${fresh.origin}/settings/admin`)
     const signups = screen.getByRole("switch", { name: "Allow new accounts" })
     await expect(signups).toBeChecked()
     await signups.click()

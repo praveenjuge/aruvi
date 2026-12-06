@@ -20,8 +20,7 @@
   }
   img, picture, svg, video, canvas, iframe { display: block; max-width: 100%; }
   input, button, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
-  button { cursor: pointer; background: none; border: 0; }
-  button:disabled { cursor: default; }
+  button { cursor: default; background: none; border: 0; }
   ul[class], ol[class] { list-style: none; }
   table { border-collapse: collapse; }
   h1, h2, h3, h4 { line-height: 1.2; text-wrap: balance; }
@@ -43,11 +42,15 @@
     --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
-    --text-xs: 0.75rem;
+    /* 13px is the app's size, like a desktop app; reading views set their own. */
+    --text-xs: 0.6875rem;
     --text-sm: 0.8125rem;
-    --text-md: 0.9375rem;
-    --text-lg: 1.125rem;
-    --text-xl: 1.5rem;
+    --text-md: 0.8125rem;
+    --text-lg: 0.9375rem;
+    --text-xl: 1.25rem;
+    --control-height: 1.75rem;
+    --control-height-sm: 1.5rem;
+    --duration: 100ms;
 
     --space-1: 0.25rem;
     --space-2: 0.5rem;
@@ -96,12 +99,19 @@
     font-family: var(--font-sans);
     font-size: var(--text-md);
   }
-  h1 { font-size: var(--text-xl); font-weight: 650; letter-spacing: -0.015em; }
+  h1 { font-size: var(--text-xl); font-weight: 650; letter-spacing: -0.01em; }
   h2 { font-size: var(--text-lg); font-weight: 600; }
   h3 { font-size: var(--text-md); font-weight: 600; }
   a { color: var(--accent); text-underline-offset: 0.2em; }
   code, kbd, pre { font-family: var(--font-mono); font-size: 0.9em; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Native feel: controls show the arrow, and app chrome isn't selectable. Links in content keep the hand. */
+  label, summary, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="switch"] { cursor: default; }
+  .button, .icon-button, .tab, .segmented, .menu, .switch-row, .nav-link, .sidebar, .mobile-bar, .settings-nav,
+  .toolbar, .bulk-bar, .composer-bar, .dialog-actions, .palette-group-label, .nav-heading, .empty-icon, kbd {
+    -webkit-user-select: none;
+    user-select: none;
+  }
   .icon { width: var(--icon-size, var(--icon-lg)); height: var(--icon-size, var(--icon-lg)); flex: none; }
   kbd { font-size: var(--text-xs); }
   ::selection { background: var(--accent-soft); }
@@ -118,17 +128,19 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
-    min-height: 2.25rem;
-    padding: 0 var(--space-4);
+    min-height: var(--control-height);
+    padding: 0 var(--space-3);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--radius-sm);
     background: var(--bg-raised);
-    font-size: var(--text-sm);
-    font-weight: 550;
+    box-shadow: var(--shadow-sm);
+    font-size: var(--text-md);
+    font-weight: 500;
     white-space: nowrap;
     text-decoration: none;
     color: var(--text);
-    transition: background 120ms var(--ease);
+    cursor: default;
+    transition: background var(--duration) var(--ease);
     &:hover:not(:disabled, [data-disabled]) { background: var(--bg-hover); }
     /* The kit's Button keeps a busy button focusable, marked with data-disabled. */
     &:disabled, &[data-disabled] { opacity: 0.55; }
@@ -139,8 +151,8 @@
       &:hover:not(:disabled, [data-disabled]) { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
     }
     &.danger { color: var(--danger); }
-    &.quiet { border-color: transparent; background: transparent; }
-    &.small { min-height: 1.875rem; padding: 0 var(--space-3); }
+    &.quiet { border-color: transparent; background: transparent; box-shadow: none; }
+    &.small { min-height: var(--control-height-sm); padding: 0 var(--space-2); }
     &.block { width: 100%; }
     --icon-size: var(--icon-md);
   }
@@ -148,27 +160,27 @@
   .icon-button {
     display: inline-grid;
     place-items: center;
-    width: 2rem;
-    height: 2rem;
-    border-radius: var(--radius);
+    width: var(--control-height);
+    height: var(--control-height);
+    border-radius: var(--radius-sm);
     color: var(--text-muted);
     --icon-size: var(--icon-lg);
     &:hover { background: var(--bg-hover); color: var(--text); }
-    &.small { width: 1.75rem; height: 1.75rem; --icon-size: var(--icon-md); }
+    &.small { width: var(--control-height-sm); height: var(--control-height-sm); --icon-size: var(--icon-md); }
   }
 
   .field {
     display: grid;
     gap: var(--space-1);
-    & label { font-size: var(--text-sm); font-weight: 550; }
+    & label { font-size: var(--text-md); font-weight: 500; }
   }
 
   .input, .textarea, .select {
     width: 100%;
-    min-height: 2.375rem;
-    padding: var(--space-2) var(--space-3);
+    min-height: var(--control-height);
+    padding: 0.25rem var(--space-2);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
+    border-radius: var(--radius-sm);
     background: var(--bg-raised);
     &:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
     &[data-invalid] { border-color: var(--danger); }
@@ -216,11 +228,11 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: 1.875rem;
+    min-height: var(--control-height-sm);
     padding: 0 var(--space-3);
     color: var(--text-muted);
-    font-size: var(--text-sm);
-    font-weight: 550;
+    font-size: var(--text-md);
+    font-weight: 500;
     &:hover { color: var(--text); }
   }
 
@@ -233,7 +245,7 @@
     margin-top: 0.125rem;
     border-radius: 999px;
     background: var(--border-strong);
-    transition: background 120ms var(--ease);
+    transition: background var(--duration) var(--ease);
     &[data-checked] { background: var(--accent); }
     &[data-disabled] { opacity: 0.55; cursor: default; }
   }
@@ -246,7 +258,7 @@
     border-radius: 999px;
     background: var(--bg-raised);
     box-shadow: var(--shadow-sm);
-    transition: translate 120ms var(--ease);
+    transition: translate var(--duration) var(--ease);
     &[data-checked] { translate: 0.875rem 0; }
   }
 
@@ -257,7 +269,7 @@
     inset: 0;
     z-index: 50;
     background: var(--overlay);
-    transition: opacity 120ms var(--ease);
+    transition: opacity var(--duration) var(--ease);
     &[data-starting-style], &[data-ending-style] { opacity: 0; }
   }
   .dialog-viewport { position: fixed; inset: 0; z-index: 51; display: grid; place-items: center; padding: var(--space-4); }
@@ -265,14 +277,15 @@
     display: grid;
     gap: var(--space-4);
     width: min(100%, 26rem);
-    padding: var(--space-5);
+    padding: var(--space-4);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
     box-shadow: var(--shadow-md);
-    transition: opacity 120ms var(--ease), scale 120ms var(--ease);
+    transition: opacity var(--duration) var(--ease), scale var(--duration) var(--ease);
     &[data-starting-style], &[data-ending-style] { opacity: 0; scale: 0.98; }
     & h2 { font-size: var(--text-lg); }
+    &.small { width: min(100%, 20rem); gap: var(--space-3); }
   }
   .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
 
@@ -287,7 +300,7 @@
     background: var(--bg-raised);
     box-shadow: var(--shadow-md);
     transform-origin: var(--transform-origin);
-    transition: opacity 120ms var(--ease), scale 120ms var(--ease);
+    transition: opacity var(--duration) var(--ease), scale var(--duration) var(--ease);
     &[data-starting-style], &[data-ending-style] { opacity: 0; scale: 0.97; }
     &[data-instant] { transition: none; }
   }
@@ -297,9 +310,9 @@
     gap: var(--space-2);
     /* `--depth` indents a folder under its parent in a picker. */
     padding: var(--space-1) var(--space-3) var(--space-1) calc(var(--space-3) + var(--depth, 0) * 0.875rem);
-    min-height: 1.875rem;
+    min-height: var(--control-height-sm);
     border-radius: var(--radius-sm);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     cursor: default;
     outline: none;
     --icon-size: var(--icon-md);
@@ -326,7 +339,9 @@
     font-size: var(--text-lg);
     color: var(--text);
     text-decoration: none;
-    & .logo { width: 1.5rem; height: 1.5rem; border-radius: var(--radius-sm); }
+    -webkit-user-select: none;
+    user-select: none;
+    & .logo { width: 1.25rem; height: 1.25rem; border-radius: var(--radius-sm); }
   }
 }
 

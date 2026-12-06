@@ -4,7 +4,7 @@ import { asNewVisitor, describe, expect, signedIn, test, web } from "../../suppo
 
 describe("settings", () => {
   signedIn("a person imports their browser's bookmarks, then undoes it", web, async ({ app, screen, browser }) => {
-    await app.open("/settings")
+    await app.open("/settings/data")
     const bookmarks = [
       "<!DOCTYPE NETSCAPE-Bookmark-file-1>",
       "<DL><p>",
@@ -30,7 +30,7 @@ describe("settings", () => {
 
   signedIn("a person sees how much room their library takes", web, async ({ app, screen, me }) => {
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Seeds to buy in spring" } })
-    await app.open("/settings")
+    await app.open("/settings/data")
     const storage = screen.getByRole("region", { name: "Storage" })
     await expect(storage.getByText("On this server")).toBeVisible()
     await expect(storage.getByText(/^1 · \d+ bytes$/)).toBeVisible()
@@ -40,7 +40,7 @@ describe("settings", () => {
   test("a person downloads their library, then deletes their account", web, async ({ app, screen, browser, me }) => {
     await asNewVisitor(browser)
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Packing list for the hills" } })
-    await app.open("/settings")
+    await app.open("/settings/data")
     const data = screen.getByRole("region", { name: "Your data" })
     const markdown = await browser.waitForDownload(() => data.getByRole("link", { name: "Markdown with files" }).click())
     expect(markdown.suggestedFilename).toMatch(/^aruvi-\d{4}-\d{2}-\d{2}\.tar\.gz$/)
@@ -105,11 +105,11 @@ describe("settings", () => {
     await app.open(`/device?user_code=${code.user_code}`)
     await expect(screen.getByRole("alert")).toHaveText("That code isn't valid. Check it and try again.")
 
-    await app.open("/settings")
+    await app.open("/settings/connections")
     const agents = screen.getByRole("region", { name: "Connected agents" })
     await expect(agents).toContainText("Aruvi CLI")
     await agents.getByRole("button", { name: "Disconnect Aruvi CLI" }).click()
-    await expect(agents).toContainText("None yet")
+    await expect(agents).toContainText("No agents connected")
   })
 
   test("a device that isn't wanted is cancelled", web, async ({ app, screen, me }) => {
@@ -117,12 +117,12 @@ describe("settings", () => {
     await app.open(code.verification_uri_complete)
     await screen.getByRole("button", { name: "Cancel" }).click()
     await expect(screen.getByRole("heading", { name: "Cancelled" })).toBeVisible()
-    await app.open("/settings")
-    await expect(screen.getByRole("region", { name: "Connected agents" })).toContainText("None yet")
+    await app.open("/settings/connections")
+    await expect(screen.getByRole("region", { name: "Connected agents" })).toContainText("No agents connected")
   })
 
   test("a member brings their own AI, and new notes get summaries and tags", web, async ({ app, screen, services, me }) => {
-    await app.open("/settings")
+    await app.open("/settings/ai")
     const ai = screen.getByRole("region", { name: "Your AI" })
     await ai.getByRole("button", { name: "Set up AI" }).click()
     await ai.getByLabel("Provider").selectOption("OpenAI-compatible")
@@ -149,7 +149,7 @@ describe("settings", () => {
     await screen.getByRole("button", { name: "Make cats one of your tags" }).click()
     await expect(screen.getByRole("button", { name: "Remove the tag cats" })).toBeVisible()
 
-    await app.open("/settings")
+    await app.open("/settings/ai")
     await ai.getByRole("button", { name: "Remove" }).click()
     await expect(ai.getByRole("button", { name: "Set up AI" })).toBeVisible()
   })

@@ -30,6 +30,7 @@ Built with [Effect](https://effect.website) on [Bun](https://bun.sh). See [AGENT
 ```bash
 bun install
 bun run dev    # http://localhost:4100
+bun run seed   # a dev account and sample library; login in .dev-account
 bun run test
 bun run lint
 bun run build  # binaries in dist/

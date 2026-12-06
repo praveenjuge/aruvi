@@ -8,12 +8,14 @@ import { AiSection } from "../components/AiSetup.ts"
 import { textField } from "../components/Controls.ts"
 import { YourData } from "../components/YourData.ts"
 import { icon } from "../components/Icons.ts"
+import { sizeText } from "../components/Size.ts"
 import { timeView } from "../components/Time.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { AuthClient } from "../services/AuthClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
 import { UpdateSettings } from "../services/Commands.ts"
-import { GetSettings, ListAgents } from "../services/Library.ts"
+import { GetSettings, GetStorage, ListAgents } from "../services/Library.ts"
+import { AppRoute } from "../routes.ts"
 import { ListPasskeys } from "../services/Passkeys.ts"
 import { strings } from "../strings.ts"
 
@@ -96,7 +98,8 @@ export const SettingsPage = Html.component({
   queries: {
     settings: { query: GetSettings, args: () => ({}) },
     passkeys: { query: ListPasskeys, args: () => ({}) },
-    agents: { query: ListAgents, args: () => ({}) }
+    agents: { query: ListAgents, args: () => ({}) },
+    storage: { query: GetStorage, args: () => ({}) }
   }
 }).make({
   init: () => ({ passkeyName: "", passkeyError: null }),
@@ -189,12 +192,32 @@ export const SettingsPage = Html.component({
         ),
         model.passkeyError !== null && h.p.class("notice", "error").attr("role", "alert").children(model.passkeyError)
       ),
+      h.section.class("card-section").attr("aria-labelledby", "storage-title").children(
+        h.h2.id("storage-title").children(t.storage),
+        AsyncResult.match(h.queries.storage, {
+          onInitial: () => h.p.class("muted").children(strings.loading),
+          onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
+          onSuccess: ({ value }) =>
+            h.dl.class("details").children(
+              h.dt(t.storageTotal), h.dd(h.strong(sizeText(value.total))),
+              h.dt(t.storageItems), h.dd(t.countWithSize(value.items.count, sizeText(value.items.bytes))),
+              h.dt(t.storageFiles), h.dd(t.countWithSize(value.files.count, sizeText(value.files.bytes))),
+              h.dt(t.storageText), h.dd(t.countWithSize(value.text.count, sizeText(value.text.bytes))),
+              value.searchIndex > 0 && [h.dt(t.storageIndex), h.dd(sizeText(value.searchIndex))],
+              value.trash.count > 0 && [
+                h.dt(t.storageTrash),
+                h.dd(h.a.attr("href", AppRoute.Trash.href()).children(t.countWithSize(value.trash.count, sizeText(value.trash.bytes))))
+              ],
+              h.dt(t.storageKept), h.dd(t.storageBackends[value.backend])
+            )
+        })
+      ),
       YourData(h, {})
     )
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetSettings.layer, UpdateSettings.layer, ListPasskeys.layer, AddPasskey.layer, DeletePasskey.layer, ListAgents.layer, DisconnectAgent.layer).pipe(
+    Layer.mergeAll(GetSettings.layer, GetStorage.layer, UpdateSettings.layer, ListPasskeys.layer, AddPasskey.layer, DeletePasskey.layer, ListAgents.layer, DisconnectAgent.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(Layer.mergeAll(ApiClient.layer, AuthClient.layer))
     )

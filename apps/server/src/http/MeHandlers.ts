@@ -1,3 +1,4 @@
+import { Storage } from "@aruvi/core/account/Storage"
 import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { Api } from "@aruvi/api/Api"
 import { CurrentUser } from "@aruvi/api/Authorization"
@@ -11,12 +12,14 @@ export const MeHandlers = HttpApiBuilder.group(Api, "me", Effect.fn(function*(ha
   const settings = yield* UserSettings
   const agents = yield* ConnectedAgents
   const ai = yield* AiAdmin
+  const storage = yield* Storage
   /** Runs a change to the person's own AI, then answers with their AI as it now stands. */
   const withAi = <E>(f: (userId: string) => Effect.Effect<void, E>) =>
     Effect.flatMap(CurrentUser, ({ user }) => f(user.id).pipe(Effect.andThen(ai.mine(user.id))))
   return handlers
     .handle("settings", () => Effect.flatMap(CurrentUser, ({ user }) => settings.get(user.id)))
     .handle("updateSettings", ({ payload }) => Effect.flatMap(CurrentUser, ({ user }) => settings.update(user.id, payload)))
+    .handle("storage", () => Effect.flatMap(CurrentUser, ({ user }) => storage.usage(user.id)))
     .handle("agents", () => Effect.flatMap(CurrentUser, ({ user }) => agents.list(user.id)))
     .handle("disconnectAgent", ({ params }) =>
       Effect.gen(function*() {

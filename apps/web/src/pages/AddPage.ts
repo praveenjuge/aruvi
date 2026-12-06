@@ -69,10 +69,13 @@ const SavedRow = Html.component({
 }).make({
   init: () => null,
   update: {},
+  // An item that can't be read, such as one undone since, drops out of the list.
   view: (h) =>
-    h.li.class("item").attr("aria-busy", `${!AsyncResult.isSuccess(h.queries.item)}`).children(
-      AsyncResult.isSuccess(h.queries.item) && itemRow(h, h.queries.item.value)
-    )
+    AsyncResult.match(h.queries.item, {
+      onInitial: () => h.li.class("item").attr("aria-busy", "true"),
+      onFailure: () => h.li.attr("hidden", ""),
+      onSuccess: ({ value }) => h.li.class("item").children(itemRow(h, value))
+    })
 }).pipe(Component.provide(GetItem.layer.pipe(Layer.provide(ApiClient.layer))))
 
 /**

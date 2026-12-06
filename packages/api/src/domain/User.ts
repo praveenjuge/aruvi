@@ -6,7 +6,6 @@ export type Role = typeof Role.Type
 export const User = Schema.Struct({
   id: Schema.String,
   email: Schema.String,
-  name: Schema.String,
   role: Role
 })
 export type User = typeof User.Type

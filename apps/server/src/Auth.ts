@@ -115,6 +115,10 @@ const makeAuth = (options: MakeAuthOptions) => {
         if (!(await options.canSignUp())) {
           throw new APIError("FORBIDDEN", { message: "Sign-ups are turned off on this Aruvi." })
         }
+        // Aruvi doesn't ask for a name, but Better Auth's user table needs one.
+        // It stays internal: everywhere a person is shown, Aruvi uses their email.
+        const body: Record<string, unknown> = ctx.body ?? {}
+        return { context: { body: { ...body, name: typeof body.email === "string" ? body.email : "" } } }
       }),
       // The first account on an install becomes its admin.
       after: createAuthMiddleware(async (ctx) => {
@@ -174,7 +178,6 @@ const seedCliClient = async (auth: BetterAuth, { mcpResource, apiResource }: Age
 export interface SessionUser {
   readonly id: string
   readonly email: string
-  readonly name: string
   readonly role: "admin" | "member"
 }
 
@@ -231,7 +234,6 @@ export class Auth extends Context.Service<Auth, {
               : {
                 id: session.user.id,
                 email: session.user.email,
-                name: session.user.name,
                 role: session.user.role === "admin" ? "admin" : "member"
               }
           ),

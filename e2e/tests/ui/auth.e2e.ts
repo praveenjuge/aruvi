@@ -5,7 +5,6 @@ describe("signing in", () => {
   test("the first run creates the admin, who signs out and back in", web, async ({ app, screen, browser, fresh }) => {
     await app.open(`${fresh.origin}/`)
     await expect(screen.getByRole("heading", { name: "Create the admin account" })).toBeVisible()
-    await screen.getByLabel("Name").fill("Admin")
     await screen.getByLabel("Email").fill(adminEmail)
     await screen.getByLabel("Password").fill(password)
     await screen.getByRole("button", { name: "Create account" }).click()
@@ -33,11 +32,9 @@ describe("signing in", () => {
     await expect(screen.getByRole("heading", { name: "Create your account" })).toBeVisible()
 
     await screen.getByRole("button", { name: "Create account" }).click()
-    await expect(screen.getByText("Enter your name")).toBeVisible()
     await expect(screen.getByText("Enter your email")).toBeVisible()
     await expect(screen.getByText("Enter your password")).toBeVisible()
 
-    await screen.getByLabel("Name").fill("Ada")
     await screen.getByLabel("Email").fill("not-an-email")
     await screen.getByLabel("Password").fill("123456789")
     await screen.getByRole("button", { name: "Create account" }).click()
@@ -54,7 +51,6 @@ describe("signing in", () => {
   test("signing up with an email already in use fails, and signing in works", web, async ({ app, screen, browser, person }) => {
     await asNewVisitor(browser)
     await app.open("/signup")
-    await screen.getByLabel("Name").fill("Copy")
     await screen.getByLabel("Email").fill(person.email)
     await screen.getByLabel("Password").fill(password)
     await screen.getByRole("button", { name: "Create account" }).click()
@@ -67,7 +63,7 @@ describe("signing in", () => {
   })
 
   test("the admin turns sign-ups off, and the sign-up page says so", web, async ({ app, screen, browser, fresh }) => {
-    const admin = await signUp(fresh.origin, adminEmail, "Admin")
+    const admin = await signUp(fresh.origin, adminEmail)
     await inBrowser(browser, admin)
     await app.open(`${fresh.origin}/admin`)
     const signups = screen.getByRole("switch", { name: "Allow new accounts" })

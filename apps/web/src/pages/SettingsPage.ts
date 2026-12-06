@@ -92,7 +92,7 @@ class DisconnectAgent extends Command.Service<DisconnectAgent>()("aruvi/Disconne
 
 export const SettingsPage = Html.component({
   name: "SettingsPage",
-  props: Schema.Struct({ name: Schema.String, email: Schema.String }),
+  props: Schema.Struct({ email: Schema.String }),
   model: Schema.Struct({ passkeyName: Schema.String, passkeyError: Schema.NullOr(Schema.String) }),
   message: SettingsMessage,
   queries: {
@@ -122,7 +122,6 @@ export const SettingsPage = Html.component({
       h.section.class("card-section").attr("aria-labelledby", "account-title").children(
         h.h2.id("account-title").children(t.account),
         h.dl.class("details").children(
-          h.dt(strings.auth.name), h.dd(h.props.name),
           h.dt(strings.auth.email), h.dd(h.props.email)
         )
       ),

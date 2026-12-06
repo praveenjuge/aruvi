@@ -94,7 +94,7 @@ describe("export", () => {
 
 describe("deleting accounts", () => {
   test("deleting an account takes its whole library and stored files", api, async ({ fresh }) => {
-    const me = await signUp(fresh.origin, adminEmail, "Admin")
+    const me = await signUp(fresh.origin, adminEmail)
     await fill(me)
     expect(filesUnder(NodePath.join(fresh.dataDir, "files")).length).toBeGreaterThan(0)
     expect((await me.json("/api/auth/delete-user", { method: "POST", body: { password: "not-my-password" } })).status).toBe(400)

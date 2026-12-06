@@ -26,7 +26,6 @@ import { Sidebar } from "./Sidebar.ts"
 const UserSchema = Schema.Struct({
   id: Schema.String,
   email: Schema.String,
-  name: Schema.String,
   role: Schema.Literals(["admin", "member"])
 })
 
@@ -181,7 +180,7 @@ const page = (h: Html.H<BodyMessage>, route: AppRoute, user: typeof UserSchema.T
     case "Activity":
       return ActivityPage(h, {})
     case "Settings":
-      return SettingsPage(h, { props: { name: user.name, email: user.email } })
+      return SettingsPage(h, { props: { email: user.email } })
     case "Admin":
       return user.role === "admin" ? AdminPage(h, {}) : notFound(h)
     case "Share":

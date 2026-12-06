@@ -5,7 +5,7 @@ describe("accounts", () => {
   test("the first account is the admin, and later ones are members", api, async ({ fresh }) => {
     const stranger = visitor(fresh.origin)
     expect((await stranger.json("/api/v1/session")).body).toMatchObject({ user: null, firstRun: true })
-    const admin = await signUp(fresh.origin, adminEmail, "Admin")
+    const admin = await signUp(fresh.origin, adminEmail)
     expect((await admin.json("/api/v1/session")).body.user).toMatchObject({ email: adminEmail, role: "admin" })
 
     const member = await signUp(fresh.origin)
@@ -15,20 +15,20 @@ describe("accounts", () => {
   })
 
   test("the admin turns sign-ups off", api, async ({ fresh }) => {
-    const admin = await signUp(fresh.origin, adminEmail, "Admin")
+    const admin = await signUp(fresh.origin, adminEmail)
     const update = await admin.json("/api/v1/admin/settings", { method: "PATCH", body: { signupEnabled: false } })
     expect(update.body).toMatchObject({ signupEnabled: false, signupForcedOff: false })
 
     const stranger = visitor(fresh.origin)
     expect((await stranger.json("/api/v1/session")).body.signupOpen).toBe(false)
-    const refused = await stranger.json("/api/auth/sign-up/email", { method: "POST", body: { email: uniqueEmail("late"), password: "test-password-123", name: "Late" } })
+    const refused = await stranger.json("/api/auth/sign-up/email", { method: "POST", body: { email: uniqueEmail("late"), password: "test-password-123" } })
     expect(refused.status).toBe(403)
   })
 
   test("ARUVI_DISABLE_SIGNUP lets the first account in, then nobody else", api, async () => {
     const aruvi = await startAruvi({ ARUVI_DISABLE_SIGNUP: "true" })
     try {
-      await signUp(aruvi.origin, adminEmail, "Admin")
+      await signUp(aruvi.origin, adminEmail)
       expect(await failure(signUp(aruvi.origin))).toMatch(/403/)
     } finally {
       await aruvi.stop()

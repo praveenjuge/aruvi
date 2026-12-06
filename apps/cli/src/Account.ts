@@ -129,7 +129,7 @@ const whoami = Command.make(
     const { url } = yield* (yield* Session).load
     const { user } = yield* (yield* Aruvi).call((client) => client.session.get())
     if (user === null) return yield* fail("Aruvi didn't accept your sign-in. Run `aruvi login` to sign in again.")
-    yield* print({ url, user }, () => `${user.name} <${user.email}> on ${url}`)
+    yield* print({ url, user }, () => `${user.email} on ${url}`)
   })
 ).pipe(Command.withDescription("Show which Aruvi you're signed in to, and as whom"))
 

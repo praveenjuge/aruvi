@@ -21,10 +21,9 @@ const Secret = Schema.Redacted(Schema.String)
 const [isEmail] = Validation.Rule.email()
 const email = { required: t.emailRequired, rules: [[(value: string) => isEmail(value.trim(), {}), t.emailInvalid] as const] }
 
-// Signing up checks the name and the password's length, as the server does;
+// Signing up checks the password's length, as the server does;
 // signing in only needs something in each field. Both share one form state.
 const SignUpForm = Validation.make({
-  name: { required: t.nameRequired },
   email,
   password: {
     value: Secret,
@@ -34,15 +33,12 @@ const SignUpForm = Validation.make({
 })
 
 const SignInForm = Validation.make({
-  name: {},
   email,
   password: { value: Secret, required: t.passwordRequired }
 })
 
-const FieldName = Schema.Literals(["name", "email"])
-
 export const AuthMessage = UiSchema.TaggedEnum({
-  UpdatedField: { name: FieldName, value: Schema.String },
+  UpdatedEmail: { value: Schema.String },
   // The password travels redacted, so the message log never shows it.
   UpdatedPassword: { value: Secret },
   SubmittedForm: {},
@@ -74,7 +70,7 @@ export class SignIn extends Command.Service<SignIn>()("aruvi/SignIn", {
 }
 
 export class SignUp extends Command.Service<SignUp>()("aruvi/SignUp", {
-  args: { name: Schema.String, email: Schema.String, password: Secret },
+  args: { email: Schema.String, password: Secret },
   success: AuthMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
@@ -94,7 +90,7 @@ class SignInWithPasskey extends Command.Service<SignInWithPasskey>()("aruvi/Sign
   }))
 }
 
-const blank = SignUpForm.init({ name: "", email: "", password: Redacted.make("") })
+const blank = SignUpForm.init({ email: "", password: Redacted.make("") })
 
 export const AuthPage = Html.component({
   name: "AuthPage",
@@ -109,7 +105,7 @@ export const AuthPage = Html.component({
 }).make({
   init: () => ({ form: blank, submitting: false, error: null }),
   update: {
-    UpdatedField: ($, { name, value }) => $.evolve({ form: SignUpForm.change(name, value) }),
+    UpdatedEmail: ($, { value }) => $.evolve({ form: SignUpForm.change("email", value) }),
     UpdatedPassword: ($, { value }) => $.evolve({ form: SignUpForm.change("password", value) }),
     SubmittedForm: ($) => {
       if ($.model.submitting) return $.model
@@ -118,10 +114,10 @@ export const AuthPage = Html.component({
       const checked = signingUp ? SignUpForm.validate(form) : SignInForm.validate(form)
       return Option.match(checked.value, {
         onNone: () => $.evolve({ form: () => form }),
-        onSome: ({ name, email, password }) =>
+        onSome: ({ email, password }) =>
           $.evolve({ form: () => form, submitting: true, error: null }).run(
             signingUp
-              ? SignUp.make({ name: name.trim(), email: email.trim(), password })
+              ? SignUp.make({ email: email.trim(), password })
               : SignIn.make({ email: email.trim(), password })
           )
       })
@@ -149,14 +145,6 @@ export const AuthPage = Html.component({
             onEmit: () => AuthMessage.SubmittedForm(),
             view: (form) =>
               form.root(h.form).children(
-                signingUp && textField(h, {
-                  key: "name",
-                  label: t.name,
-                  value: fields.name.value,
-                  check: fields.name,
-                  autocomplete: "name",
-                  onUpdate: (value) => AuthMessage.UpdatedField({ name: "name", value })
-                }),
                 textField(h, {
                   key: "email",
                   label: t.email,
@@ -164,7 +152,7 @@ export const AuthPage = Html.component({
                   value: fields.email.value,
                   check: fields.email,
                   autocomplete: signingUp ? "email" : "username webauthn",
-                  onUpdate: (value) => AuthMessage.UpdatedField({ name: "email", value })
+                  onUpdate: (value) => AuthMessage.UpdatedEmail({ value })
                 }),
                 // The value is unwrapped only to fill the input, and wrapped again as it leaves.
                 textField(h, {

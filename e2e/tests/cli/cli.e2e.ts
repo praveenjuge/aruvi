@@ -33,7 +33,7 @@ describe("the aruvi command", () => {
       expect(result.stdout).toBe(`Signed in to ${origin} as ${person.email}.`)
       expect(JSON.parse(NodeFs.readFileSync(shell.signInFile, "utf8")).url).toBe(origin)
       expect(NodeFs.statSync(shell.signInFile).mode & 0o777).toBe(0o600)
-      expect(await shell.ok("whoami")).toBe(`${person.name} <${person.email}> on ${origin}`)
+      expect(await shell.ok("whoami")).toBe(`${person.email} on ${origin}`)
     } finally {
       shell.remove()
     }

@@ -12,7 +12,7 @@ const setup = (url: string, apiKey: string) => ({
 
 describe("AI", () => {
   test("the admin's AI summarizes, tags and embeds items, old and new, and finds them by meaning", api, async ({ services, fresh }) => {
-    const admin = await signUp(fresh.origin, adminEmail, "Admin")
+    const admin = await signUp(fresh.origin, adminEmail)
     const refused = await admin.json("/api/v1/admin/ai", { method: "PUT", body: setup(services.ai.url, "wrong-key") })
     expect(refused.status).toBe(400)
     expect(refused.body.message).toContain("API key")

@@ -86,7 +86,7 @@ const signedOut = (h: H, route: AppRoute, session: SessionInfo) => {
 
 const signedIn = (h: H, route: AppRoute, user: NonNullable<SessionInfo["user"]>) =>
   route._tag === "Consent"
-    ? ConsentPage(h, { props: { userName: user.name } })
+    ? ConsentPage(h, { props: { email: user.email } })
     : route._tag === "Device"
     ? DevicePage(h, { props: { userCode: route.search.user_code ?? null } })
     : Workspace(h, {

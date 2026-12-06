@@ -43,8 +43,9 @@ const make = () => {
     // Passwords stay redacted until they're handed to Better Auth.
     signIn: ({ email, password }: { email: string; password: Redacted.Redacted<string> }) =>
       call(() => client.signIn.email({ email, password: Redacted.value(password) })),
-    signUp: ({ name, email, password }: { name: string; email: string; password: Redacted.Redacted<string> }) =>
-      call(() => client.signUp.email({ name, email, password: Redacted.value(password) })),
+    // Aruvi doesn't ask for a name; the server fills in Better Auth's required one.
+    signUp: ({ email, password }: { email: string; password: Redacted.Redacted<string> }) =>
+      call(() => client.signUp.email({ name: "", email, password: Redacted.value(password) })),
     signInWithPasskey: call(() => client.signIn.passkey()),
     signOut: call(() => client.signOut()),
     /** Accepts or denies an OAuth client's request. The response redirects back to the agent. */

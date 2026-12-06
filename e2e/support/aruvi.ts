@@ -29,7 +29,6 @@ type Init = Omit<RequestInit, "body"> & { readonly body?: unknown }
 export interface Person {
   readonly origin: string
   readonly email: string
-  readonly name: string
   /** The session cookie's name and value, to hand to a browser. */
   readonly cookies: ReadonlyArray<{ readonly name: string; readonly value: string }>
   readonly fetch: (path: string, init?: RequestInit) => Promise<Response>
@@ -68,35 +67,34 @@ export const visitor = (origin: string) => {
   return { fetch: doFetch, json, cookies: () => [...jar].map(([name, value]) => ({ name, value })) }
 }
 
-const person = (origin: string, email: string, name: string, client: ReturnType<typeof visitor>): Person => ({
+const person = (origin: string, email: string, client: ReturnType<typeof visitor>): Person => ({
   origin,
   email,
-  name,
   cookies: client.cookies(),
   fetch: client.fetch,
   json: client.json
 })
 
 /** Creates an account and returns its owner, signed in. Fails if Aruvi refuses. */
-export const signUp = async (origin: string, email = uniqueEmail("person"), name = "Test Person"): Promise<Person> => {
+export const signUp = async (origin: string, email = uniqueEmail("person")): Promise<Person> => {
   const client = visitor(origin)
-  const response = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email, password, name } })
+  const response = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email, password } })
   if (response.status !== 200) throw new Error(`Signing up ${email} failed: ${response.status} ${JSON.stringify(response.body)}`)
-  return person(origin, email, name, client)
+  return person(origin, email, client)
 }
 
-export const signIn = async (origin: string, email: string, name = "Test Person"): Promise<Person> => {
+export const signIn = async (origin: string, email: string): Promise<Person> => {
   const client = visitor(origin)
   const response = await client.json("/api/auth/sign-in/email", { method: "POST", body: { email, password } })
   if (response.status !== 200) throw new Error(`Signing in ${email} failed: ${response.status} ${JSON.stringify(response.body)}`)
-  return person(origin, email, name, client)
+  return person(origin, email, client)
 }
 
 /** The instance's admin: the first account, made by whichever test gets there first. */
 export const admin = async (origin: string): Promise<Person> => {
   const client = visitor(origin)
-  const created = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email: adminEmail, password, name: "Admin" } })
-  return created.status === 200 ? person(origin, adminEmail, "Admin", client) : signIn(origin, adminEmail, "Admin")
+  const created = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email: adminEmail, password } })
+  return created.status === 200 ? person(origin, adminEmail, client) : signIn(origin, adminEmail)
 }
 
 const freePort = () =>

@@ -15,7 +15,7 @@ export interface Client {
     path: string,
     init?: Omit<RequestInit, "body"> & { body?: unknown }
   ) => Effect.Effect<{ status: number; body: T }>
-  readonly signUp: (email: string, password?: string, name?: string) => Effect.Effect<HttpClientResponse.HttpClientResponse>
+  readonly signUp: (email: string, password?: string) => Effect.Effect<HttpClientResponse.HttpClientResponse>
   /** A `fetch` for full URLs on the app, such as one to give `FetchHttpClient`. */
   readonly webFetch: typeof globalThis.fetch
 }
@@ -65,8 +65,8 @@ const makeClient = (handler: Handler, number: number) => Effect.sync((): Client 
     webFetch,
     fetch,
     json,
-    signUp: (email, password = testPassword, name = email.split("@")[0]!) =>
-      postJson("/api/auth/sign-up/email", { email, password, name })
+    signUp: (email, password = testPassword) =>
+      postJson("/api/auth/sign-up/email", { email, password })
   }
 })
 

@@ -29,7 +29,6 @@ const clientTable = "oauthClient"
 const decodeTokenUsers = decodeRows(Schema.Struct({
   id: Schema.String,
   email: Schema.String,
-  name: Schema.String,
   role: Schema.NullOr(Schema.String),
   revoked_at: Schema.NullOr(Schema.Finite),
   client_name: Schema.NullOr(Schema.String)
@@ -96,7 +95,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
           const clientId = verified.claims.azp
           const issuedAt = verified.registeredClaims.iat! * 1000
           const [row] = yield* sql`
-            SELECT u.id, u.email, u.name, u.role, a.revoked_at,
+            SELECT u.id, u.email, u.role, a.revoked_at,
               (SELECT c.name FROM ${sql(clientTable)} c WHERE c.clientId = ${clientId}) AS client_name
             FROM user u LEFT JOIN agent_access a ON a.user_id = u.id AND a.client_id = ${clientId}
             WHERE u.id = ${userId}
@@ -115,7 +114,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
             `.pipe(Effect.orDie)
           }
           return {
-            user: { id: row.id, email: row.email, name: row.name, role: row.role === "admin" ? "admin" : "member" },
+            user: { id: row.id, email: row.email, role: row.role === "admin" ? "admin" : "member" },
             actor: { _tag: "Agent", clientId, clientName: row.client_name ?? clientId, source: "mcp" }
           } satisfies AgentIdentity
         })

@@ -51,22 +51,22 @@ const AdminMessage = UiSchema.TaggedEnum({
   ToggledPrivateFetch: { on: Schema.Boolean },
   ClickedDelete: { id: Schema.String },
   CancelledDelete: {},
-  ConfirmedDelete: { id: Schema.String, name: Schema.String },
+  ConfirmedDelete: { id: Schema.String, email: Schema.String },
   FinishedDelete: {}
 })
 
 class DeleteUser extends Command.Service<DeleteUser>()("aruvi/DeleteUser", {
-  args: { id: Schema.String, name: Schema.String },
+  args: { id: Schema.String, email: Schema.String },
   success: AdminMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
     const reactivity = yield* Reactivity.Reactivity
     const changes = yield* ChangeLog
-    return ({ id, name }) =>
+    return ({ id, email }) =>
       api.admin.deleteUser({ params: { id } }).pipe(
         Effect.andThen(reactivity.invalidate(["admin"])),
-        Effect.andThen(changes.notify(t.deleted(name))),
+        Effect.andThen(changes.notify(t.deleted(email))),
         Effect.catch(() => changes.notify(strings.errors.generic, "error")),
         Effect.as(AdminMessage.FinishedDelete())
       )
@@ -89,7 +89,7 @@ export const AdminPage = Html.component({
       ToggledPrivateFetch: ({ on }) => $.run(UpdateAdminSettings.make({ allowPrivateNetworkFetch: on })),
       ClickedDelete: ({ id }) => $.evolve({ confirming: id }),
       CancelledDelete: () => $.model.deleting ? $.model : $.evolve({ confirming: null }),
-      ConfirmedDelete: ({ id, name }) => $.model.deleting ? $.model : $.evolve({ deleting: true }).run(DeleteUser.make({ id, name })),
+      ConfirmedDelete: ({ id, email }) => $.model.deleting ? $.model : $.evolve({ deleting: true }).run(DeleteUser.make({ id, email })),
       FinishedDelete: () => $.evolve({ confirming: null, deleting: false })
     }),
   head: () => [Head.title(t.title)],
@@ -126,7 +126,6 @@ export const AdminPage = Html.component({
           onSuccess: ({ value }) =>
             h.table.class("table").children(
               h.thead(h.tr(
-                h.th.attr("scope", "col").children(strings.auth.name),
                 h.th.attr("scope", "col").children(strings.auth.email),
                 h.th.attr("scope", "col").children(t.role),
                 h.th.attr("scope", "col").children(t.joined),
@@ -134,7 +133,6 @@ export const AdminPage = Html.component({
               )),
               h.tbody(value.map((user) =>
                 h.tr.key(user.id).children(
-                  h.td(user.name),
                   h.td(user.email),
                   h.td(user.role === "admin" ? t.adminRole : t.memberRole),
                   h.td(exactTime(user.createdAt)),
@@ -144,8 +142,8 @@ export const AdminPage = Html.component({
                       : confirmDialog(h, {
                         key: user.id,
                         open: model.confirming === user.id,
-                        trigger: h.button.class("button", "small", "danger").attr("aria-label", t.deleteUser(user.name)).children(icon(h, "trash")),
-                        title: t.deleteTitle(user.name),
+                        trigger: h.button.class("button", "small", "danger").attr("aria-label", t.deleteUser(user.email)).children(icon(h, "trash")),
+                        title: t.deleteTitle(user.email),
                         description: t.deleteDescription,
                         cancelLabel: t.cancel,
                         onOpen: AdminMessage.ClickedDelete({ id: user.id }),
@@ -153,7 +151,7 @@ export const AdminPage = Html.component({
                         confirm: Button(h, {
                           element: h.button.class("button", "danger"),
                           props: { disabled: model.deleting, focusableWhenDisabled: true },
-                          onPress: AdminMessage.ConfirmedDelete({ id: user.id, name: user.name })
+                          onPress: AdminMessage.ConfirmedDelete({ id: user.id, email: user.email })
                         }).children(t.confirmDeleteButton)
                       })
                   )

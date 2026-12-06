@@ -8,7 +8,6 @@ export const strings = {
     signInTitle: "Sign in to Aruvi",
     signUpTitle: "Create your account",
     firstRunTitle: "Create the admin account",
-    name: "Name",
     email: "Email",
     password: "Password",
     signIn: "Sign in",
@@ -21,7 +20,6 @@ export const strings = {
     signupClosed: "Sign-ups are off. Ask the admin for an account.",
     genericError: "Something went wrong. Please try again.",
     signOut: "Sign out",
-    nameRequired: "Enter your name",
     emailRequired: "Enter your email",
     emailInvalid: "That doesn't look like an email address",
     passwordRequired: "Enter your password",
@@ -225,13 +223,13 @@ export const strings = {
     adminRole: "Admin",
     memberRole: "Member",
     actions: "Actions",
-    deleteUser: (name: string) => `Delete ${name}`,
-    deleteTitle: (name: string) => `Delete ${name}?`,
+    deleteUser: (email: string) => `Delete ${email}`,
+    deleteTitle: (email: string) => `Delete ${email}?`,
     deleteDescription: "Their account and their whole library go for good. This can't be undone.",
     confirmDeleteButton: "Delete for good",
     cancel: "Cancel",
     you: "You",
-    deleted: (name: string) => `Deleted ${name} and their library.`
+    deleted: (email: string) => `Deleted ${email} and their library.`
   },
   ai: {
     instanceTitle: "AI",
@@ -292,7 +290,7 @@ export const strings = {
       change: "Save, edit, file, tag and trash items as you.",
       log: "Every change shows in your activity log with its name, and you can undo it."
     },
-    signedInAs: (name: string) => `Signed in as ${name}`,
+    signedInAs: (email: string) => `Signed in as ${email}`,
     allow: "Allow",
     deny: "Deny",
     returning: "Done"

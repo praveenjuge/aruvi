@@ -4,7 +4,7 @@ import { describe, expect, inBrowser, signedIn, test, web } from "../../support/
 
 describe("admin", () => {
   test("the admin sets up AI, and new items get summaries, tags and search by meaning", web, async ({ app, screen, browser, services, fresh }) => {
-    const admin = await signUp(fresh.origin, adminEmail, "Admin")
+    const admin = await signUp(fresh.origin, adminEmail)
     await inBrowser(browser, admin)
     await app.open(`${fresh.origin}/admin`)
     const ai = screen.getByRole("region", { name: "AI", exact: true })
@@ -33,8 +33,8 @@ describe("admin", () => {
   })
 
   test("the admin deletes someone's account and their library", web, async ({ app, screen, browser, admin }) => {
-    const name = `Leaving ${Date.now()}`
-    const leaving = await signUp(admin.origin, uniqueEmail("leaving"), name)
+    const leaving = await signUp(admin.origin, uniqueEmail("leaving"))
+    const name = leaving.email
     await leaving.json("/api/v1/items/notes", { method: "POST", body: { note: "Something of theirs" } })
 
     await inBrowser(browser, admin)

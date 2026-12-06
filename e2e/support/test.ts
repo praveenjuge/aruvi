@@ -52,7 +52,7 @@ export const test = base.extend<{
   },
   admin: async ({ app }, use) => {
     await adminOf(app.baseUrl!)
-    await use(await signIn(app.baseUrl!, adminEmail, "Admin"))
+    await use(await signIn(app.baseUrl!, adminEmail))
   },
   // oxlint-disable-next-line no-empty-pattern -- fixtures name what they use by destructuring, and this uses nothing
   fresh: async ({}, use) => {

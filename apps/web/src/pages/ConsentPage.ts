@@ -66,7 +66,7 @@ class Decide extends Command.Service<Decide>()("aruvi/DecideConsent", {
 
 export const ConsentPage = Html.component({
   name: "ConsentPage",
-  props: Schema.Struct({ userName: Schema.String }),
+  props: Schema.Struct({ email: Schema.String }),
   model: Schema.Struct({
     info: Schema.NullOr(AgentInfo),
     error: Schema.NullOr(Schema.String),
@@ -105,7 +105,7 @@ export const ConsentPage = Html.component({
               h.li(t.can.change),
               h.li(t.can.log)
             ),
-            h.p.class("muted").children(t.signedInAs(h.props.userName)),
+            h.p.class("muted").children(t.signedInAs(h.props.email)),
             model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error),
             model.done
               ? h.p.attr("role", "status").children(t.returning)

@@ -11,7 +11,6 @@ import { requireAdmin } from "./AuthorizationLive.ts"
 const UserRow = Schema.Struct({
   id: Schema.String,
   email: Schema.String,
-  name: Schema.String,
   role: Schema.NullOr(Schema.String),
   createdAt: Schema.Union([Schema.Finite, Schema.String])
 })
@@ -39,13 +38,12 @@ export const AdminHandlers = HttpApiBuilder.group(
         ))
       .handle("users", () =>
         requireAdmin.pipe(
-          Effect.andThen(sql`SELECT id, email, name, role, createdAt FROM user ORDER BY createdAt`),
+          Effect.andThen(sql`SELECT id, email, role, createdAt FROM user ORDER BY createdAt`),
           Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(UserRow))),
           Effect.map((rows) =>
             rows.map((row) => ({
               id: row.id,
               email: row.email,
-              name: row.name,
               role: row.role === "admin" ? "admin" as const : "member" as const,
               createdAt: DateTime.toEpochMillis(DateTime.makeUnsafe(row.createdAt))
             }))

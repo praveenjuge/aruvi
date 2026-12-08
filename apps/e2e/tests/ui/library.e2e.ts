@@ -194,6 +194,35 @@ describe("the library", () => {
     await expect(titles(browser)).toHaveCount(0)
   })
 
+  test("links are fetched again from the right-click menu and the bulk bar, and notes are left out", web, async ({ app, screen, browser, me }) => {
+    await me.json("/api/v1/items/notes", { method: "POST", body: { title: "Recipe notes", note: "Text" } })
+    // Nothing answers there, so the link keeps its address as its title.
+    const link = "http://127.0.0.1:9/masala-dosa"
+    await me.json("/api/v1/items/links", { method: "POST", body: { url: link } })
+    await app.open("/")
+    await expect(titles(browser)).toHaveCount(2)
+
+    // A note has nothing to fetch, so its menu doesn't offer it.
+    await rightClick(browser, "Recipe notes")
+    await expect(screen.getByRole("menuitem", { name: "Archive" })).toBeVisible()
+    await expect(screen.getByRole("menuitem", { name: "Fetch again" })).toHaveCount(0)
+    await browser.keyboard.press("Escape")
+
+    await rightClick(browser, link)
+    await screen.getByRole("menuitem", { name: "Fetch again" }).click()
+    await expect(browser.locator(".toast").filter({ hasText: `Fetching “${link}” again` })).toBeVisible()
+
+    // A selection with a note and a link fetches just the link.
+    await screen.getByRole("button", { name: "Select Recipe notes" }).click()
+    await expect(screen.getByRole("toolbar", { name: "1 selected" }).getByRole("button", { name: "Fetch again" })).toHaveCount(0)
+    await screen.getByRole("button", { name: `Select ${link}` }).click()
+    await screen.getByRole("toolbar", { name: "2 selected" }).getByRole("button", { name: "Fetch again" }).click()
+    await expect(screen.getByRole("toolbar", { name: /selected/ })).toHaveCount(0)
+    await expect.poll(async () =>
+      (await me.json("/api/v1/activity")).body.entries.filter((entry: { action: string }) => entry.action === "refetch").length
+    ).toBe(2)
+  })
+
   test("folders show counts, take dragged items and folders, and undo puts them back", web, async ({ app, screen, browser, me }) => {
     for (const note of ["Fern", "Moss"]) await me.json("/api/v1/items/notes", { method: "POST", body: { note } })
     for (const name of ["Garden", "Shed"]) await me.json("/api/v1/folders", { method: "POST", body: { name } })

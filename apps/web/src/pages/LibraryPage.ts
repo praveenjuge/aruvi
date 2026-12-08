@@ -21,6 +21,7 @@ import {
   CreateFolder,
   DeleteForever,
   EmptyTrash,
+  RefetchItems,
   RestoreItems,
   TrashItems,
   UpdateItems,
@@ -45,7 +46,7 @@ const LibraryEvents = UiSchema.TaggedEnum({
   RequestedPalette: { mode: PaletteMode }
 })
 
-const BulkAction = Schema.Literals(["pin", "unpin", "readLater", "markRead", "archive", "unarchive", "trash", "restore", "deleteForever", "move", "tag"])
+const BulkAction = Schema.Literals(["pin", "unpin", "readLater", "markRead", "archive", "unarchive", "trash", "restore", "deleteForever", "refetch", "move", "tag"])
 
 const LibraryMessage = UiSchema.TaggedEnum({
   UpdatedSearch: { text: Schema.String },
@@ -231,6 +232,9 @@ export const LibraryPage = Html.component({
           return start.run(RestoreItems.make({ ids }).pipe(Command.asNoop))
         case "deleteForever":
           return start.run(DeleteForever.make({ ids }).pipe(Command.asNoop))
+        case "refetch":
+          // The server skips notes and files, and its toast counts only the links.
+          return start.run(RefetchItems.make({ ids }).pipe(Command.asNoop))
         case "move":
         case "tag":
           // The palette acts on the selection it's given; the selection itself stays.
@@ -422,7 +426,13 @@ export const LibraryPage = Html.component({
         }
       }),
       // After the list, so it sticks to the bottom of the screen while you scroll.
-      model.selected.length > 0 && bulkBar(h, route, model.selected.length, AsyncResult.isSuccess(h.queries.items) ? h.queries.items.value.pages[0]?.total ?? 0 : 0)
+      model.selected.length > 0 && bulkBar(
+        h,
+        route,
+        model.selected.length,
+        AsyncResult.isSuccess(h.queries.items) ? h.queries.items.value.pages[0]?.total ?? 0 : 0,
+        hasLinks(AsyncResult.isSuccess(h.queries.items) ? h.queries.items.value.items : [], model.selected)
+      )
     ))
   }
 }).pipe(
@@ -435,6 +445,7 @@ export const LibraryPage = Html.component({
       UpdateItems.layer,
       TrashItems.layer,
       RestoreItems.layer,
+      RefetchItems.layer,
       DeleteForever.layer,
       EmptyTrash.layer,
       UpdateSettings.layer,
@@ -466,6 +477,15 @@ const titleOf = (route: LibraryRoute, folders: ReadonlyArray<{ id: string; name:
     : t.everything
 
 const itemTypes = ["link", "note", "image", "pdf"] as const
+
+/** Whether some of `ids` may be links that can be fetched again. Items not loaded yet, from Select all, might be. */
+const hasLinks = (items: ReadonlyArray<Item>, ids: ReadonlyArray<string>) => {
+  const byId = new Map(items.map((item) => [item.id, item]))
+  return ids.some((id) => {
+    const item = byId.get(id)
+    return item === undefined || (item.type === "link" && item.url !== null)
+  })
+}
 
 /**
  * The header's search: the type to show, the search text, and saving the
@@ -574,11 +594,12 @@ const bulkIcon: Record<typeof BulkAction.Type, IconName> = {
   unarchive: "archiveRestore",
   trash: "trash",
   restore: "restore",
-  deleteForever: "trash"
+  deleteForever: "trash",
+  refetch: "refresh"
 }
 
 /** What you can do with the selected items, floating at the bottom of the screen. */
-const bulkBar = (h: H, route: LibraryRoute, count: number, total: number) => {
+const bulkBar = (h: H, route: LibraryRoute, count: number, total: number, links: boolean) => {
   type Action = readonly [typeof BulkAction.Type, string, boolean]
   const actions: ReadonlyArray<Action> = route._tag === "Trash"
     ? [["restore", t.restore, false], ["deleteForever", t.deleteForever, true]]
@@ -592,6 +613,7 @@ const bulkBar = (h: H, route: LibraryRoute, count: number, total: number) => {
         ? []
         : [["readLater", t.readLater, false] as const]) satisfies ReadonlyArray<Action>,
       route._tag === "Archive" ? ["unarchive", t.unarchive, false] : ["archive", t.archiveAction, false],
+      ...(links ? [["refetch", t.refetch, false] as const] : []) satisfies ReadonlyArray<Action>,
       ["trash", t.trashAction, true]
     ]
   // Arrow keys move along the actions; Tab leaves the bar.
@@ -729,7 +751,8 @@ const menuGroups = (route: LibraryRoute, items: ReadonlyArray<Item>, ids: Readon
       later ? { value: "markRead", label: t.markRead, icon: "bookCheck" } : { value: "readLater", label: t.readLater, icon: "later" },
       { value: "move", label: t.moveToFolder, icon: "folder" },
       { value: "tag", label: t.addTags, icon: "tag" },
-      archived ? { value: "unarchive", label: t.unarchive, icon: "archiveRestore" } : { value: "archive", label: t.archiveAction, icon: "archive" }
+      archived ? { value: "unarchive", label: t.unarchive, icon: "archiveRestore" } : { value: "archive", label: t.archiveAction, icon: "archive" },
+      ...(hasLinks(items, ids) ? [{ value: "refetch", label: t.refetch, icon: "refresh" }] satisfies Array<MenuAction> : [])
     ],
     [{ value: "trash", label: t.trashAction, icon: "trash", danger: true }]
   ]

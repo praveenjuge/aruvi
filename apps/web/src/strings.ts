@@ -91,6 +91,7 @@ export const strings = {
     trashAction: "Trash",
     restore: "Restore",
     deleteForever: "Delete forever",
+    refetch: "Fetch again",
     openOriginal: "Open original",
     open: "Open",
     copyLink: "Copy link",

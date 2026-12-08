@@ -3,7 +3,9 @@ import { decodeRows } from "@aruvi/core/Database"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { AgentTokens } from "./AgentTokens.ts"
-import { CLI_CLIENT_ID } from "@aruvi/api/Authorization"
+import { BUILT_IN_CLIENTS } from "@aruvi/api/Authorization"
+
+const builtIn = new Set(BUILT_IN_CLIENTS.map(({ clientId }) => clientId))
 
 const hostOf = (clientId: string, uri: string | null) => {
   for (const candidate of [clientId, uri]) {
@@ -68,7 +70,7 @@ export class ConnectedAgents extends Context.Service<ConnectedAgents, {
             rows.map((row): ConnectedAgent => ({
               clientId: row.client_id,
               name: row.name ?? hostOf(row.client_id, row.uri) ?? row.client_id,
-              host: row.client_id === CLI_CLIENT_ID ? null : hostOf(row.client_id, row.uri),
+              host: builtIn.has(row.client_id) ? null : hostOf(row.client_id, row.uri),
               icon: row.icon,
               connectedAt: toMs(row.connected_at),
               lastUsedAt: row.last_used_at

@@ -1,0 +1,44 @@
+---
+title: Browser extension
+description: Save the page you're on to Aruvi from Chrome, Edge, Brave, Arc or Firefox.
+---
+
+The extension saves the page you're on with one click, and lets you file, tag and note it before you move on. One build covers Chromium browsers (Chrome, Edge, Brave, Arc, Vivaldi) and Firefox.
+
+## Install
+
+It isn't in the stores yet, so build it from the repository:
+
+```bash
+bun install
+bun run --cwd apps/extension build   # add --zip for store uploads
+```
+
+- **Chromium browsers:** open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick `apps/extension/dist/chromium`.
+- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick `apps/extension/dist/firefox/manifest.json`. Firefox forgets temporary add-ons when it quits.
+
+Pin the button to the toolbar so it's one click away.
+
+## Connect
+
+Click the button, type your Aruvi's address and choose **Connect**. A tab opens on your Aruvi: check it shows the same code as the extension, then choose **Connect**. The tab closes and the page you were on is saved.
+
+Like the [CLI](/cli), the extension signs in with a device code, so it never sees your password. Your Aruvi needs HTTPS, unless it's on `localhost`. Each browser shows up under **Settings → Sign-in & agents** as *Aruvi for Chrome* or *Aruvi for Firefox*, where you can disconnect it.
+
+## Save
+
+- **The button** saves the page at once. The popup then lets you pick a folder, add tags (your existing tags are suggested as you type), write a note, or **Undo**.
+- **Right-click** a page, a link, an image or selected text. Selected text becomes a note, quoted, with a link back to its page.
+- **A shortcut** is off by default. Set one in `chrome://extensions/shortcuts`, or in Firefox under **Manage Extension Shortcuts** in `about:addons`.
+
+The extension sends Aruvi the page's address and title, never its content. Aruvi fetches the page itself, as it does for any link.
+
+## Permissions
+
+| Permission | Why |
+| --- | --- |
+| `activeTab` | Read the address and title of the tab you click the button on, and no other. |
+| `contextMenus` | The right-click items. |
+| `storage` | Keep your Aruvi's address and the sign-in in the browser. |
+
+The extension asks for no access to websites. Aruvi answers the extension's requests because they come with its sign-in.

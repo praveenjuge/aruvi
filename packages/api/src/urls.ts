@@ -1,3 +1,5 @@
+import { Effect, Schema, SchemaIssue, SchemaTransformation } from "effect"
+
 const trackingParams = new Set([
   "fbclid",
   "gclid",
@@ -119,3 +121,19 @@ export const looksLikeUrl = (text: string) => {
 
 /** Where a stored image or PDF is served to its owner. */
 export const fileUrl = (fileId: string) => `/api/v1/files/${encodeURIComponent(fileId)}`
+
+/** An Aruvi's address as its origin. `aruvi.example.com` means HTTPS; `localhost:4100` means plain HTTP. */
+export const InstanceUrl = Schema.String.pipe(Schema.decodeTo(
+  Schema.String,
+  SchemaTransformation.transformEffect({
+    decode: (input, options) => {
+      const host = input.replace(/^[a-z]+:\/\//i, "").split(/[/:]/)[0] ?? ""
+      const withScheme = /^[a-z]+:\/\//i.test(input) ? input : `${isLoopback(host) ? "http" : "https"}://${input}`
+      const url = URL.parse(withScheme)
+      return url !== null && (url.protocol === "http:" || url.protocol === "https:")
+        ? Effect.succeed(url.origin)
+        : Effect.fail(new SchemaIssue.InvalidValue({ message: `${input} doesn't look like a web address.` }, input, options))
+    },
+    encode: Effect.succeed
+  })
+))

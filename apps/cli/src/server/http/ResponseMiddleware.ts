@@ -91,3 +91,34 @@ export const SecurityHeaders = HttpRouter.middleware(
   }),
   { global: true }
 )
+
+/** Browser extensions call Aruvi from their own origin, with a token and never a cookie. */
+const extensionOrigin = /^(chrome-extension|moz-extension):\/\/[a-z0-9-]+$/i
+
+/** What the browser extension calls: signing in through the device flow, and the REST API. */
+const extensionPaths = ["/api/v1/", "/api/auth/device/code", "/api/auth/oauth2/token", "/api/auth/oauth2/revoke"]
+
+const extensionCors = HttpMiddleware.cors({
+  allowedOrigins: (origin) => extensionOrigin.test(origin),
+  allowedMethods: ["GET", "POST", "PATCH", "DELETE"],
+  allowedHeaders: ["authorization", "content-type"],
+  maxAge: 600
+})
+
+/**
+ * Lets the browser extension read Aruvi's answers. Only extension origins
+ * and only the paths it uses; no credentials, so a cookie never rides along
+ * and a token is the only way in.
+ */
+export const ExtensionCors = HttpRouter.middleware(
+  (app) =>
+    Effect.gen(function*() {
+      const request = yield* HttpServerRequest.HttpServerRequest
+      const origin = request.headers["origin"]
+      if (origin === undefined || !extensionOrigin.test(origin) || !extensionPaths.some((path) => request.url.startsWith(path))) {
+        return yield* app
+      }
+      return yield* extensionCors(app)
+    }),
+  { global: true }
+)

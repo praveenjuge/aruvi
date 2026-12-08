@@ -1,15 +1,15 @@
 import type { Folder } from "@aruvi/api/domain/Item"
-import { Layer, Schema } from "effect"
+import { Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema, type View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button, Dialog, Field, Form, Input, Menu, NavigationLinks, Tooltip } from "effect/ui/kit"
 import { icon, type IconName } from "../components/Icons.ts"
-import { folderOptions } from "../components/Folders.ts"
+import { decodeDraggedItems, DragType, folderOptions } from "../components/Folders.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
-import { CreateFolder, DeleteFolder, UpdateFolder } from "../services/Commands.ts"
+import { CreateFolder, DeleteFolder, UpdateFolder, UpdateItems } from "../services/Commands.ts"
 import { ListFolders, ListTags } from "../services/Library.ts"
 import { IconButton, tooltipContent, tooltipProps } from "../components/Tooltip.ts"
 import { strings } from "../strings.ts"
@@ -45,12 +45,26 @@ const SidebarMessage = UiSchema.TaggedEnum({
   },
   ClickedLink: {},
   RequestedTip: { id: Schema.NullOr(Schema.String) },
-  CreatedFolder: { id: Schema.NullOr(Schema.String) }
+  CreatedFolder: { id: Schema.NullOr(Schema.String) },
+  /** A drag over a folder, or over the Folders heading when `target` is `null`. */
+  DraggedOver: { target: Schema.NullOr(Schema.String) },
+  DraggedOut: { target: Schema.NullOr(Schema.String) },
+  Dropped: { target: Schema.NullOr(Schema.String), data: Schema.Record(Schema.String, Schema.String) }
 })
 type SidebarMessage = typeof SidebarMessage.Type
 
-/** `tip` is the folder whose ⋯ button shows its tooltip. */
-const SidebarModel = Schema.Struct({ editing: Editing, menuFor: Schema.NullOr(Schema.String), tip: Schema.NullOr(Schema.String) })
+/**
+ * `tip` is the folder whose ⋯ button shows its tooltip. `dropOn` is the
+ * folder a drag is over, `"top"` for the Folders heading.
+ */
+const SidebarModel = Schema.Struct({
+  editing: Editing,
+  menuFor: Schema.NullOr(Schema.String),
+  tip: Schema.NullOr(Schema.String),
+  dropOn: Schema.NullOr(Schema.String)
+})
+
+const top = "top"
 
 export const Sidebar = Html.component({
   name: "Sidebar",
@@ -63,7 +77,7 @@ export const Sidebar = Html.component({
     tags: { query: ListTags, args: () => ({}) }
   }
 }).make({
-  init: () => ({ editing: { _tag: "None" as const }, menuFor: null, tip: null }),
+  init: () => ({ editing: { _tag: "None" as const }, menuFor: null, tip: null, dropOn: null }),
   update: ($, message) =>
     SidebarMessage.match(message, {
       ClickedNewFolder: ({ parentId }) => $.evolve({ editing: { _tag: "New", parentId, name: "" }, menuFor: null }),
@@ -100,7 +114,26 @@ export const Sidebar = Html.component({
       },
       ClickedLink: () => $.emit(SidebarEvents.Navigated()),
       // A close for another folder's tooltip leaves the one that's open.
-      RequestedTip: ({ id }) => id === null || $.model.tip !== id ? $.evolve({ tip: id }) : $.model
+      RequestedTip: ({ id }) => id === null || $.model.tip !== id ? $.evolve({ tip: id }) : $.model,
+      DraggedOver: ({ target }) => $.evolve({ dropOn: target ?? top }),
+      // A leave from a folder the drag already left for another changes nothing.
+      DraggedOut: ({ target }) => $.model.dropOn === (target ?? top) ? $.evolve({ dropOn: null }) : $.model,
+      // Items move into the folder; a folder moves under it. Both are changes with Undo.
+      Dropped: ({ target, data }) => {
+        const done = $.evolve({ dropOn: null })
+        const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
+        const folderId = data[DragType.folder]
+        if (folderId !== undefined) {
+          const folder = folders.find((f) => f.id === folderId)
+          return folder === undefined || folder.id === target || folder.parentId === target
+            ? done
+            : done.run(UpdateFolder.make({ id: folder.id, parentId: target }).pipe(Command.asNoop))
+        }
+        const ids = Option.getOrElse(decodeDraggedItems(data[DragType.items]), () => [])
+        return ids.length === 0 || target === null
+          ? done
+          : done.run(UpdateItems.make({ ids, patch: { folderId: target } }).pipe(Command.asNoop))
+      }
     }),
   view: (h, model) => {
     const route = h.props.route
@@ -110,9 +143,24 @@ export const Sidebar = Html.component({
     return NavigationLinks(h, {
       props: { orientation: "vertical" },
       view: (nav) => {
-        const anchor: Anchor = (href, iconName, label, current) =>
-          nav.link({ element: h.a.class("nav-link").attr("href", href), active: current })
-            .on("click", SidebarMessage.ClickedLink()).children(icon(h, iconName), h.span.class("nav-label").children(label))
+        // A folder's count describes its link, so the link's name stays the folder's name.
+        const anchor: Anchor = (href, iconName, label, current, folder) => {
+          const counted = folder !== undefined && folder.itemCount > 0
+          const link = h.a.class("nav-link").attr("href", href)
+          return nav.link({
+            element: folder === undefined
+              ? link
+              : link.draggable({ [DragType.folder]: folder.id }, { effectAllowed: "move" })
+                .attrs(counted ? { "aria-describedby": `count-${folder.id}` } : {}),
+            active: current
+          })
+            .on("click", SidebarMessage.ClickedLink()).children(
+              icon(h, iconName),
+              h.span.class("nav-label").children(label),
+              counted && h.span.class("nav-count").attr("aria-hidden", "true").children(folder.itemCount.toLocaleString()),
+              counted && h.span.id(`count-${folder.id}`).attr("hidden", "").children(t.itemCount(folder.itemCount))
+            )
+        }
         const link: Anchor = (href, iconName, label, current) => nav.item(h.li.key(href)).children(anchor(href, iconName, label, current))
         return nav.root(h.nav.class("sidebar-nav").attr("aria-label", s.label)).children(
           nav.list(h.ul.class("nav-list")).children(
@@ -124,7 +172,13 @@ export const Sidebar = Html.component({
             link(AppRoute.Settings.href(), "settings", t.settings, route._tag === "Settings" || route._tag === "SettingsPage")
           ),
           h.div.class("nav-section").attrs({ role: "group", "aria-labelledby": "nav-folders" }).children(
-            h.div.class("nav-heading").children(
+            // Dropping a folder on the heading moves it to the top level.
+            h.div.class("nav-heading", model.dropOn === top && "drop-here")
+              .dropTarget({ accepts: [DragType.folder], dropEffect: "move" })
+              .on("drop", ({ data }) => SidebarMessage.Dropped({ target: null, data }))
+              .on("dragenter", SidebarMessage.DraggedOver({ target: null }))
+              .on("dragleave", SidebarMessage.DraggedOut({ target: null }))
+              .children(
               h.h2.id("nav-folders").children(t.folders),
               IconButton(h, {
                 key: "new-folder",
@@ -149,7 +203,7 @@ export const Sidebar = Html.component({
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(ListFolders.layer, ListTags.layer, CreateFolder.layer, UpdateFolder.layer, DeleteFolder.layer).pipe(
+    Layer.mergeAll(ListFolders.layer, ListTags.layer, CreateFolder.layer, UpdateFolder.layer, UpdateItems.layer, DeleteFolder.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )
@@ -216,15 +270,23 @@ const folderDialog = (h: H, editing: Editing) => {
   })
 }
 
-type Anchor = (href: string, iconName: IconName, label: string, current: boolean) => View.Content<SidebarMessage>
+/** A sidebar link. A folder's link shows its count and drags the folder. */
+type Anchor = (href: string, iconName: IconName, label: string, current: boolean, folder?: Folder) => View.Content<SidebarMessage>
 
 /** Folders as nested rows, each with its ⋯ menu. */
 const folderItems = (h: H, folders: ReadonlyArray<Folder>, route: AppRoute, model: Model, anchor: Anchor) => {
   const currentId = route._tag === "Folder" ? route.params.id : null
   return folderOptions(folders).map(({ folder, depth }) => {
     const current = folder.id === currentId
-    const row = anchor(AppRoute.Folder.href({ params: { id: folder.id } }), folder.query === null ? "folder" : "folderSearch", folder.name, current)
-    return h.li.key(folder.id).class("folder").style({ "--depth": String(depth) }).children(
+    const row = anchor(AppRoute.Folder.href({ params: { id: folder.id } }), folder.query === null ? "folder" : "folderSearch", folder.name, current, folder)
+    const li = h.li.key(folder.id).class("folder", model.dropOn === folder.id && "drop-here").style({ "--depth": String(depth) })
+    // Nothing is filed in a smart folder, so it takes no drops.
+    const target = folder.query !== null ? li : li
+      .dropTarget({ accepts: [DragType.items, DragType.folder], dropEffect: "move" })
+      .on("drop", ({ data }) => SidebarMessage.Dropped({ target: folder.id, data }))
+      .on("dragenter", SidebarMessage.DraggedOver({ target: folder.id }))
+      .on("dragleave", SidebarMessage.DraggedOut({ target: folder.id }))
+    return target.children(
       folderMenu(h, folder, row, current, model.menuFor === folder.id, model.tip === folder.id)
     )
   })

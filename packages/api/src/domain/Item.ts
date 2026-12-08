@@ -6,6 +6,17 @@ export type ItemType = typeof ItemType.Type
 export const ItemState = Schema.Literals(["active", "archived", "trashed"])
 export type ItemState = typeof ItemState.Type
 
+/**
+ * The order of a list: newest or oldest saved, by title, by site, or most
+ * recently changed. Without one, searches rank the best matches first and
+ * everything else lists newest first.
+ */
+export const ItemSort = Schema.Literals(["newest", "oldest", "title", "site", "updated"])
+export type ItemSort = typeof ItemSort.Type
+
+/** The most items one change can act on, and the most ids a search hands back to act on. */
+export const MAX_IDS = 10000
+
 export const ItemSource = Schema.Literals(["web", "rest", "mcp"])
 export type ItemSource = typeof ItemSource.Type
 

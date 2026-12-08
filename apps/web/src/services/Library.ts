@@ -1,6 +1,6 @@
 import { ActivityPage } from "@aruvi/api/LibraryApi"
 import { ConnectedAgent } from "@aruvi/api/MeApi"
-import { Folder, Item, ItemDetail, ItemPage, ItemState, TagCleanup, TagSummary } from "@aruvi/api/domain/Item"
+import { Folder, Item, ItemDetail, ItemPage, ItemSort, ItemState, TagCleanup, TagSummary } from "@aruvi/api/domain/Item"
 import { StorageUsage } from "@aruvi/api/domain/Storage"
 import { UserSettingsData } from "@aruvi/api/domain/UserSettings"
 import { Effect, Option, Schema } from "effect"
@@ -9,9 +9,9 @@ import { ApiClient, Keys } from "./ApiClient.ts"
 
 const pageSize = 60
 
-/** The library, newest first, or matches for a search, a page at a time. */
+/** The library, newest first or in the view's order, or matches for a search, a page at a time. */
 export class SearchItems extends Query.InfiniteService<SearchItems>()("aruvi/SearchItems", {
-  args: { q: Schema.String, folder: Schema.NullOr(Schema.String), state: ItemState },
+  args: { q: Schema.String, folder: Schema.NullOr(Schema.String), state: ItemState, sort: Schema.NullOr(ItemSort) },
   // Each page says which search it answers, so the library can tell a page
   // for older words from one for what's typed now.
   page: Schema.Struct({ ...ItemPage.fields, q: Schema.String }),
@@ -22,12 +22,13 @@ export class SearchItems extends Query.InfiniteService<SearchItems>()("aruvi/Sea
   staleTime: "1 minute",
   reactivityKeys: () => [Keys.items]
 }) {
-  static readonly layer = this.toLayer(Effect.fnUntraced(function*({ q, folder, state }, cursor) {
+  static readonly layer = this.toLayer(Effect.fnUntraced(function*({ q, folder, state, sort }, cursor) {
     const api = yield* ApiClient
     return yield* api.items.search({
       query: {
         q,
         state,
+        ...(sort === null ? {} : { sort }),
         offset: Option.getOrElse(cursor, () => 0),
         limit: pageSize,
         ...(folder === null ? {} : { folder })

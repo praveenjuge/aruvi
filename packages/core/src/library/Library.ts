@@ -2,7 +2,7 @@ import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, type Conflict, NotFound } from "@aruvi/api/Errors"
 import { newId } from "../Database.ts"
-import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type Item, type ItemDetail, type ItemPage, type TagCleanup, type TagSummary } from "@aruvi/api/domain/Item"
+import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type Item, type ItemDetail, type ItemPage, MAX_IDS, type TagCleanup, type TagSummary } from "@aruvi/api/domain/Item"
 import { Ai } from "../ai/Ai.ts"
 import { AiSettings } from "../ai/AiSettings.ts"
 import { queueAi } from "../ai/Queue.ts"
@@ -13,7 +13,7 @@ import { folderFilterRoots, makeFolders } from "./Folders.ts"
 import { relatedItems } from "./Related.ts"
 import { selectItems } from "./Rows.ts"
 import { parseSearch } from "@aruvi/api/domain/SearchQuery"
-import { type QueryVector, type SearchInput, searchItems, toFtsQuery } from "./Search.ts"
+import { type QueryVector, type SearchInput, searchIds, searchItems, toFtsQuery } from "./Search.ts"
 import { reindexItems, unindexItems } from "./SearchIndex.ts"
 import { cleanTags, makeTags } from "./Tags.ts"
 import { normalizeUrl } from "@aruvi/api/urls"
@@ -70,6 +70,8 @@ export class Library extends Context.Service<Library, {
   readonly getItem: (userId: string, id: string) => Effect.Effect<ItemDetail, NotFound>
   readonly getItems: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<Item>>
   readonly search: (userId: string, input: SearchInput) => Effect.Effect<ItemPage, NotFound>
+  /** The ids of every item a search matches, in its order, up to `MAX_IDS`, to act on them all. */
+  readonly searchIds: (userId: string, input: SearchInput) => Effect.Effect<ReadonlyArray<string>, NotFound>
   /** Up to `limit` active items about the same thing as this one, closest first. */
   readonly related: (userId: string, id: string, limit?: number) => Effect.Effect<ReadonlyArray<Item>, NotFound>
   readonly updateItem: (caller: Caller, id: string, patch: ItemPatch) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
@@ -480,8 +482,11 @@ export class Library extends Context.Service<Library, {
     const undo = flipChange(true)
     const redo = flipChange(false)
 
-    /** A smart folder runs its own search, and any words or filters given narrow it. */
-    const search = Effect.fn("Library.search")(function*(userId: string, input: SearchInput) {
+    /**
+     * A search as `searchItems` runs it: a smart folder runs its own search,
+     * and any words or filters given narrow it.
+     */
+    const prepareSearch = Effect.fnUntraced(function*(userId: string, input: SearchInput) {
       const folder = yield* findFolder(userId, input.folderId)
       const smart = folder?.query ?? undefined
       const both = smart === undefined ? input.query : `${smart} ${input.query}`.trim()
@@ -492,7 +497,17 @@ export class Library extends Context.Service<Library, {
       const folderRoots = folderFilters.length === 0 ? undefined : folderFilterRoots(yield* folderRows(userId), folderFilters)
       // Matches by meaning can't promise a smart folder's words, so its words keep the search to keywords.
       const semantic = smart !== undefined && parseSearch(smart).words.length > 0 ? undefined : yield* embedQuery(userId, both)
-      return yield* searchItems(userId, { ...input, scope: smart, folderId, folderRoots }, semantic).pipe(Effect.orDie)
+      return { input: { ...input, scope: smart, folderId, folderRoots }, semantic }
+    })
+
+    const search = Effect.fn("Library.search")(function*(userId: string, input: SearchInput) {
+      const prepared = yield* prepareSearch(userId, input)
+      return yield* searchItems(userId, prepared.input, prepared.semantic).pipe(Effect.orDie)
+    })
+
+    const searchAllIds = Effect.fn("Library.searchIds")(function*(userId: string, input: SearchInput) {
+      const prepared = yield* prepareSearch(userId, input)
+      return yield* searchIds(userId, prepared.input, MAX_IDS, prepared.semantic).pipe(Effect.orDie)
     })
 
     const related = Effect.fn("Library.related")(function*(userId: string, id: string, limit = 5) {
@@ -515,6 +530,7 @@ export class Library extends Context.Service<Library, {
       getItem: p(getItem),
       getItems: p((userId: string, ids: ReadonlyArray<string>) => orDie(selectItems(userId, ids))),
       search: p(search),
+      searchIds: p(searchAllIds),
       related: p(related),
       updateItem: p(updateItem),
       updateItems: p(updateItems),

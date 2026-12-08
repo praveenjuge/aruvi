@@ -39,6 +39,25 @@ describe("library API", () => {
     expect((await me.json(`/api/v1/items/${id}`)).body.state).toBe("trashed")
   })
 
+  test("sorts a list and hands back every id it matches, in order", api, async ({ person: me }) => {
+    for (const title of ["banana", "Apple", "cherry"]) await me.json("/api/v1/items/notes", { method: "POST", body: { title, note: "fruit" } })
+    const list = async (query: Record<string, string>) =>
+      (await me.json(`/api/v1/items?${new URLSearchParams(query)}`)).body.items.map((item: { title: string }) => item.title)
+    expect(await list({})).toEqual(["cherry", "Apple", "banana"])
+    expect(await list({ sort: "oldest" })).toEqual(["banana", "Apple", "cherry"])
+    expect(await list({ q: "fruit", sort: "title" })).toEqual(["Apple", "banana", "cherry"])
+    expect((await me.json("/api/v1/items?sort=sideways")).status).toBe(400)
+
+    const page = await me.json("/api/v1/items?sort=title")
+    const { body } = await me.json("/api/v1/items/ids?sort=title")
+    expect(body.ids).toEqual(page.body.items.map((item: { id: string }) => item.id))
+    // One bulk change acts on all of them, and one undo takes it back.
+    const pinned = await me.json("/api/v1/items/bulk", { method: "POST", body: { ids: body.ids, pinned: true } })
+    expect((await me.json("/api/v1/items/ids?q=is:pinned")).body.ids).toHaveLength(3)
+    await me.json(`/api/v1/activity/${pinned.body.activityId}/undo`, { method: "POST" })
+    expect((await me.json("/api/v1/items/ids?q=is:pinned")).body.ids).toEqual([])
+  })
+
   test("explains bad input", api, async ({ person: me }) => {
     const bad = await me.json("/api/v1/items/links", { method: "POST", body: { url: "not a url" } })
     expect(bad).toMatchObject({ status: 400, body: { message: "That doesn't look like a web address." } })

@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { SqlClient, type Statement } from "effect/sql"
-import type { ItemPage } from "@aruvi/api/domain/Item"
+import type { ItemPage, ItemSort } from "@aruvi/api/domain/Item"
 import { parseSearch, type SearchFilters } from "@aruvi/api/domain/SearchQuery"
 import { nearestItems } from "../ai/Vectors.ts"
 import { decodeItemRows, hydrateItems, itemColumnsSql, itemJoinsSql } from "./Rows.ts"
@@ -18,6 +18,8 @@ export interface SearchInput {
   readonly scope?: string | undefined
   /** Which items to look at when the query has no `is:` filter. Defaults to active. */
   readonly state?: "active" | "archived" | "trashed" | undefined
+  /** The list's order. Without one, words rank the best matches first and browsing lists newest first. */
+  readonly sort?: ItemSort | undefined
   readonly offset?: number | undefined
   readonly limit?: number | undefined
 }
@@ -157,63 +159,90 @@ const hybridIds = Effect.fnUntraced(function*(
   return [...scores].sort((a, b) => b[1] - a[1]).map(([id]) => id)
 })
 
+/** How each sort orders items. Untitled items and notes without a site go last. */
+const orderSql: Record<ItemSort, string> = {
+  newest: "i.saved_at DESC, i.seq DESC",
+  oldest: "i.saved_at ASC, i.seq ASC",
+  title: "i.title = '', i.title COLLATE NOCASE, i.saved_at DESC, i.seq DESC",
+  site: "i.url_key IS NULL, i.url_key, i.saved_at DESC, i.seq DESC",
+  updated: "i.updated_at DESC, i.seq DESC"
+}
+
 /**
- * Browsing (no words) lists items newest first. With words, items are ranked
- * by keyword relevance, with title and tags counting most, merged with
- * matches by meaning when the library has embeddings.
+ * The ids of a list in its order, `limit` from `offset`, and how many match
+ * in all. Browsing (no words) lists items newest first. With words, items
+ * are ranked by keyword relevance, with title and tags counting most, merged
+ * with matches by meaning when the library has embeddings. A `sort` puts the
+ * same matches in its order instead.
  */
-export const searchItems = Effect.fnUntraced(function*(userId: string, input: SearchInput, semantic?: QueryVector) {
+const orderedIds = Effect.fnUntraced(function*(
+  userId: string,
+  input: SearchInput,
+  semantic: QueryVector | undefined,
+  offset: number,
+  limit: number
+) {
   const sql = yield* SqlClient.SqlClient
   const filters = parseSearch(input.query)
-  const limit = Math.min(Math.max(input.limit ?? 50, 1), 200)
-  const offset = Math.max(input.offset ?? 0, 0)
   const conditions = sql.and(filterConditions(sql, userId, filters, input))
   const fts = toFtsQuery(searchWords(filters, input))
+  const order = input.sort === undefined ? undefined : sql.literal(orderSql[input.sort])
 
   if (fts !== "" && semantic !== undefined) {
     const ids = yield* hybridIds(userId, filters, input, semantic)
-    const pageIds = ids.slice(offset, offset + limit)
-    const rows = pageIds.length === 0 ? [] : yield* sql`
-      SELECT ${sql.literal(itemColumnsSql)} FROM items i ${sql.literal(itemJoinsSql)}
-      WHERE i.user_id = ${userId} AND ${sql.in("i.id", pageIds)}
-    `.pipe(Effect.flatMap(decodeItemRows))
-    const order = new Map(pageIds.map((id, index) => [id, index]))
-    const items = yield* hydrateItems([...rows].sort((a, b) => order.get(a.id)! - order.get(b.id)!))
-    return {
-      items,
-      total: ids.length,
-      nextOffset: offset + pageIds.length < ids.length ? offset + pageIds.length : null
-    } satisfies ItemPage
+    if (order === undefined || ids.length === 0) return { ids: ids.slice(offset, offset + limit), total: ids.length }
+    const rows = yield* sql<{ id: string }>`
+      SELECT i.id FROM items i WHERE i.user_id = ${userId} AND ${sql.in("i.id", ids)}
+      ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}
+    `
+    return { ids: rows.map((row) => row.id), total: ids.length }
   }
 
   const [rows, total] = fts === ""
     ? yield* Effect.all([
-      sql`
-        SELECT ${sql.literal(itemColumnsSql)} FROM items i ${sql.literal(itemJoinsSql)}
-        WHERE ${conditions} ORDER BY i.saved_at DESC, i.seq DESC LIMIT ${limit} OFFSET ${offset}
-      `.pipe(Effect.flatMap(decodeItemRows)),
+      sql<{ id: string }>`
+        SELECT i.id FROM items i WHERE ${conditions}
+        ORDER BY ${order ?? sql.literal(orderSql.newest)} LIMIT ${limit} OFFSET ${offset}
+      `,
       sql<{ n: number }>`SELECT COUNT(*) AS n FROM items i WHERE ${conditions}`
     ])
     : yield* Effect.all([
-      sql`
-        SELECT ${sql.literal(itemColumnsSql)} FROM ${sql.literal(matchJoin)}
-        ${sql.literal(itemJoinsSql)}
+      sql<{ id: string }>`
+        SELECT i.id FROM ${sql.literal(matchJoin)}
         WHERE items_fts MATCH ${fts} AND ${conditions}
-        ORDER BY bm25(items_fts, 10.0, 4.0, 4.0, 1.0, 6.0), i.saved_at DESC LIMIT ${limit} OFFSET ${offset}
-      `.pipe(Effect.flatMap(decodeItemRows)),
+        ORDER BY ${order ?? sql.literal("bm25(items_fts, 10.0, 4.0, 4.0, 1.0, 6.0), i.saved_at DESC")}
+        LIMIT ${limit} OFFSET ${offset}
+      `,
       sql<{ n: number }>`
         SELECT COUNT(*) AS n FROM ${sql.literal(matchJoin)}
         WHERE items_fts MATCH ${fts} AND ${conditions}
       `
     ])
-  const items = yield* hydrateItems(rows)
-  const count = total[0]?.n ?? 0
+  return { ids: rows.map((row) => row.id), total: total[0]?.n ?? 0 }
+})
+
+/** A page of a list or search, in the order `orderedIds` describes. */
+export const searchItems = Effect.fnUntraced(function*(userId: string, input: SearchInput, semantic?: QueryVector) {
+  const sql = yield* SqlClient.SqlClient
+  const limit = Math.min(Math.max(input.limit ?? 50, 1), 200)
+  const offset = Math.max(input.offset ?? 0, 0)
+  const { ids, total } = yield* orderedIds(userId, input, semantic, offset, limit)
+  const rows = ids.length === 0 ? [] : yield* sql`
+    SELECT ${sql.literal(itemColumnsSql)} FROM items i ${sql.literal(itemJoinsSql)}
+    WHERE i.user_id = ${userId} AND ${sql.in("i.id", ids)}
+  `.pipe(Effect.flatMap(decodeItemRows))
+  const position = new Map(ids.map((id, index) => [id, index]))
+  const items = yield* hydrateItems([...rows].sort((a, b) => position.get(a.id)! - position.get(b.id)!))
   return {
     items,
-    total: count,
-    nextOffset: offset + items.length < count ? offset + items.length : null
+    total,
+    nextOffset: offset + ids.length < total ? offset + ids.length : null
   } satisfies ItemPage
 })
+
+/** The ids of everything a search matches, in its order, up to `max`. */
+export const searchIds = (userId: string, input: SearchInput, max: number, semantic?: QueryVector) =>
+  orderedIds(userId, input, semantic, 0, max).pipe(Effect.map(({ ids }) => ids))
 
 /** How many items a search matches by keywords and filters, for a smart folder's count. */
 export const countItems = Effect.fnUntraced(function*(userId: string, input: SearchInput) {

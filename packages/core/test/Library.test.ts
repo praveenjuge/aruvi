@@ -416,6 +416,35 @@ describe("Library search", () => {
       expect(yield* titles("a\"b*(")).toEqual([])
     }).pipe(Effect.provide(TestLibrary))))
 
+  it.effect("lists in each order, a page at a time, and hands back every id in that order", () =>
+    Effect.andThen(TestClock.setTime(Date.parse("2026-06-01T00:00:00Z")), Effect.gen(function*() {
+      const library = yield* Library
+      const banana = (yield* library.saveLink(alice, { url: "https://alpha.com/b", title: "Banana", note: "fruit" })).item
+      yield* TestClock.adjust("1 minute")
+      yield* library.saveLink(alice, { url: "https://zeta.com/a", title: "apple", note: "fruit" })
+      yield* TestClock.adjust("1 minute")
+      yield* library.saveNote(alice, { title: "Cherry", note: "fruit" })
+      yield* TestClock.adjust("1 minute")
+      yield* library.updateItem(alice, banana.id, { note: "ripe fruit" })
+
+      const titles = (input: Omit<Parameters<typeof library.search>[1], "query"> & { query?: string }) =>
+        library.search("alice", { query: "", ...input }).pipe(Effect.map((page) => page.items.map((i) => i.title)))
+      expect(yield* titles({})).toEqual(["Cherry", "apple", "Banana"])
+      expect(yield* titles({ sort: "oldest" })).toEqual(["Banana", "apple", "Cherry"])
+      // Case doesn't count: a byte order would put "apple" last.
+      expect(yield* titles({ sort: "title" })).toEqual(["apple", "Banana", "Cherry"])
+      // By the site's address; a note without one goes last.
+      expect(yield* titles({ sort: "site" })).toEqual(["Banana", "apple", "Cherry"])
+      expect(yield* titles({ sort: "updated" })).toEqual(["Banana", "Cherry", "apple"])
+      // A sort beats relevance for words too, and pages follow it.
+      expect(yield* titles({ query: "fruit", sort: "oldest" })).toEqual(["Banana", "apple", "Cherry"])
+      expect(yield* titles({ sort: "title", offset: 1, limit: 1 })).toEqual(["Banana"])
+
+      const all = yield* library.search("alice", { query: "fruit", sort: "title" })
+      expect(yield* library.searchIds("alice", { query: "fruit", sort: "title" })).toEqual(all.items.map((i) => i.id))
+      expect(yield* library.searchIds("bob", { query: "" })).toEqual([])
+    }).pipe(Effect.provide(TestLibrary))))
+
   // Search text goes straight into SQLite's full-text syntax, so no query may break it.
   const token = Schema.Union([
     Schema.Literals(['"', "*", "(", ")", "-", "+", "^", ":", "NOT", "AND", "OR", "NEAR", "NEAR(", "tag:", "folder:\"", "before:2026-13", "type:pdf", "is:trashed", "site:"]),

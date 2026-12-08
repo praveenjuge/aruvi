@@ -187,6 +187,69 @@ describe("the library", () => {
     await expect(titles(browser)).toHaveCount(0)
   })
 
+  test("folders show counts, take dragged items and folders, and undo puts them back", web, async ({ app, screen, browser, me }) => {
+    for (const note of ["Fern", "Moss"]) await me.json("/api/v1/items/notes", { method: "POST", body: { note } })
+    for (const name of ["Garden", "Shed"]) await me.json("/api/v1/folders", { method: "POST", body: { name } })
+    const parentOf = async (name: string) => {
+      const folders: Array<{ id: string; name: string; parentId: string | null }> = (await me.json("/api/v1/folders")).body
+      return folders.find((f) => f.id === folders.find((f) => f.name === name)?.parentId)?.name ?? null
+    }
+    await app.open("/")
+    const sidebar = screen.getByRole("navigation", { name: "Library" })
+    const folder = (name: string) => sidebar.getByRole("link", { name })
+    await expect(titles(browser)).toHaveText(["Moss", "Fern"])
+    await expect(browser.locator(".nav-count")).toHaveCount(0)
+
+    // A selected item carries the whole selection.
+    await screen.getByRole("button", { name: "Select Moss" }).click()
+    await screen.getByRole("button", { name: "Select Fern" }).click()
+    await browser.locator(".item h3").first().dragTo(folder("Garden"))
+    await expect(browser.locator(".toast").filter({ hasText: "Garden" })).toBeVisible()
+    await expect(browser.locator(".nav-count")).toHaveText(["2"])
+    await expect(folder("Garden")).toHaveAttribute("aria-describedby", /^count-/)
+    await expect(screen.getByRole("toolbar", { name: /selected/ })).toHaveCount(0)
+    await focusLibrary(browser)
+    await browser.keyboard.press("ControlOrMeta+z")
+    await expect(browser.locator(".nav-count")).toHaveCount(0)
+
+    // A folder dropped on another nests under it, and on the heading goes back to the top.
+    await folder("Shed").dragTo(folder("Garden"))
+    await expect(browser.locator(".toast").filter({ hasText: "Moved the folder “Shed” into “Garden”" })).toBeVisible()
+    expect(await parentOf("Shed")).toBe("Garden")
+    await folder("Shed").dragTo(sidebar.getByRole("heading", { name: "Folders" }))
+    await expect(browser.locator(".toast").filter({ hasText: "into the top level" })).toBeVisible()
+    expect(await parentOf("Shed")).toBeNull()
+  })
+
+  test("⌘A selects what's loaded, then Select all takes every match", web, async ({ app, screen, browser, me }) => {
+    for (let n = 1; n <= 65; n++) await me.json("/api/v1/items/notes", { method: "POST", body: { note: `Note ${n}` } })
+    await app.open("/")
+    await expect(titles(browser).first()).toHaveText("Note 65")
+    await focusLibrary(browser)
+    await browser.keyboard.press("ControlOrMeta+a")
+    await expect(screen.getByRole("toolbar", { name: "60 selected" })).toBeVisible()
+    await screen.getByRole("button", { name: "Select all 65" }).click()
+    await expect(screen.getByRole("toolbar", { name: "65 selected" })).toBeVisible()
+    await expect(screen.getByRole("button", { name: /^Select all/ })).toHaveCount(0)
+  })
+
+  test("each view remembers its own order", web, async ({ app, screen, browser, me }) => {
+    for (const title of ["banana", "Apple", "cherry"]) await me.json("/api/v1/items/notes", { method: "POST", body: { title, note: title } })
+    await app.open("/")
+    await expect(titles(browser)).toHaveText(["cherry", "Apple", "banana"])
+    await screen.getByRole("combobox", { name: "Sort" }).click()
+    await screen.getByRole("option", { name: "Title" }).click()
+    await expect(titles(browser)).toHaveText(["Apple", "banana", "cherry"])
+    await screen.getByRole("combobox", { name: "Sort" }).click()
+    await screen.getByRole("option", { name: "Oldest" }).click()
+    await expect(titles(browser)).toHaveText(["banana", "Apple", "cherry"])
+    await app.open("/archive")
+    await expect(screen.getByRole("combobox", { name: "Sort" })).toHaveText(/Newest/)
+    await app.open("/")
+    await expect(screen.getByRole("combobox", { name: "Sort" })).toHaveText(/Oldest/)
+    await expect(titles(browser)).toHaveText(["banana", "Apple", "cherry"])
+  })
+
   test("trash with #, undo with ⌘Z, then restore and delete from the trash", web, async ({ app, screen, browser, me }) => {
     for (const note of ["Keep", "Lose", "Toss"]) await me.json("/api/v1/items/notes", { method: "POST", body: { note } })
     await app.open("/")

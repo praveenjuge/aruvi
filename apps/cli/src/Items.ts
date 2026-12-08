@@ -1,4 +1,5 @@
 import { Effect, FileSystem, Option, Path, Stdio, Stream } from "effect"
+import { ItemSort } from "@aruvi/api/domain/Item"
 import { MAX_FILE_SIZE } from "@aruvi/core/files/FileTypes"
 import { MAX_IMPORT_SIZE } from "@aruvi/core/import/Import"
 import { Argument, Command, Flag } from "effect/cli"
@@ -103,15 +104,20 @@ const search = Command.make(
       Flag.withDescription("Look at archived or trashed items instead"),
       Flag.optional
     ),
+    sort: Flag.Literals("sort", ItemSort.literals).pipe(
+      Flag.withDescription("newest or oldest saved, title, site, or updated for recently changed. Searches rank best matches first without it."),
+      Flag.optional
+    ),
     limit: Flag.Int("limit").pipe(Flag.withAlias("n"), Flag.withDescription("How many to show"), Flag.withDefault(20))
   },
-  Effect.fn("aruvi.search")(function*({ folder, limit, query, state }) {
+  Effect.fn("aruvi.search")(function*({ folder, limit, query, sort, state }) {
     const page = yield* (yield* Aruvi).call((client) =>
       client.items.search({
         query: {
           q: query.join(" ") || undefined,
           folder: Option.getOrUndefined(folder),
           state: Option.getOrUndefined(state),
+          sort: Option.getOrUndefined(sort),
           limit
         }
       }))
@@ -127,7 +133,8 @@ const search = Command.make(
     { command: "aruvi search", description: "Your 20 newest items" },
     { command: "aruvi search effect schema tag:typescript", description: "Search with words and a tag filter" },
     { command: "aruvi search is:later", description: "Your Read later queue" },
-    { command: "aruvi search is:pinned", description: "Your pinned items" }
+    { command: "aruvi search is:pinned", description: "Your pinned items" },
+    { command: "aruvi search --folder reading --sort oldest", description: "A folder, oldest saves first" }
   ])
 )
 

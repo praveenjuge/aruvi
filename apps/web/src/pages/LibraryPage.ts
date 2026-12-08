@@ -1,4 +1,5 @@
-import type { Folder, Item } from "@aruvi/api/domain/Item"
+import { type Folder, type Item, ItemSort } from "@aruvi/api/domain/Item"
+import type { UserSettingsData } from "@aruvi/api/domain/UserSettings"
 import { parseSearch, removeFilter, setFilter } from "@aruvi/api/domain/SearchQuery"
 import { Effect, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -7,6 +8,7 @@ import { Html, HtmlSubscription } from "effect/ui/html"
 import { Button, ContextMenu, Input, Toggle, Toolbar, VirtualList } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
 import { emptyState } from "../components/EmptyState.ts"
+import { DragType, encodeDraggedItems } from "../components/Folders.ts"
 import { icon, type IconName } from "../components/Icons.ts"
 import { itemCard, itemRow } from "../components/ItemViews.ts"
 import { SelectMenu } from "../components/SelectMenu.ts"
@@ -50,6 +52,7 @@ const LibraryMessage = UiSchema.TaggedEnum({
   ClickedRemoveFilter: { key: Schema.String, value: Schema.String },
   ClickedTypeFilter: { type: Schema.NullOr(Schema.Literals(["link", "note", "image", "pdf"])) },
   ClickedView: { mode: Schema.Literals(["grid", "list"]) },
+  PickedSort: { value: Schema.String },
   Scrolled: { last: Schema.Finite },
   ClickedItem: { id: Schema.String, shift: Schema.Boolean, toggle: Schema.Boolean },
   ToggledItem: { id: Schema.String },
@@ -59,6 +62,10 @@ const LibraryMessage = UiSchema.TaggedEnum({
   PressedOpen: {},
   PressedEdit: {},
   PressedSelect: {},
+  PressedSelectAll: {},
+  ClickedSelectAll: {},
+  ReceivedAllIds: { ids: Schema.Array(Schema.String) },
+  DroppedItems: {},
   PressedTrash: {},
   PressedPalette: { mode: PaletteMode },
   PressedEscape: {},
@@ -86,6 +93,22 @@ class FocusItem extends Command.Service<FocusItem>()("aruvi/FocusItem", { args: 
   )
 }
 
+/** Every id the list matches, in its order, for selecting all of them. A failure says so and finds none. */
+class ListItemIds extends Command.Service<ListItemIds>()("aruvi/ListItemIds", {
+  args: { q: Schema.String, folder: Schema.NullOr(Schema.String), state: Schema.Literals(["active", "archived", "trashed"]), sort: Schema.NullOr(ItemSort) },
+  success: Schema.Array(Schema.String)
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    const changes = yield* ChangeLog
+    return ({ q, folder, state, sort }) =>
+      api.items.ids({ query: { q, state, ...(folder === null ? {} : { folder }), ...(sort === null ? {} : { sort }) } }).pipe(
+        Effect.map(({ ids }) => ids),
+        Effect.catch(() => changes.notify(strings.errors.generic, "error").pipe(Effect.as([])))
+      )
+  }))
+}
+
 class FocusSearch extends Command.Service<FocusSearch>()("aruvi/FocusSearch", {}) {
   static readonly layer = this.toLayer(() =>
     Effect.sync(() => {
@@ -110,6 +133,10 @@ const scopeOf = (route: LibraryRoute) =>
     : { folder: null, state: "active" as const, viewKey: "all" }
 
 const queryOf = (route: LibraryRoute) => route.search.q ?? ""
+
+/** The view's remembered order, or `null` for the default: newest first, and best match for words. */
+const sortOf = (route: LibraryRoute, settings: UserSettingsData | undefined): ItemSort | null =>
+  settings?.sorts[scopeOf(route).viewKey] ?? null
 
 /** What the server is asked: Pinned and Read later are the library filtered, so search and filters work there too. */
 const searchOf = (route: LibraryRoute) => {
@@ -156,9 +183,11 @@ export const LibraryPage = Html.component({
     items: {
       query: SearchItems,
       debounce: "200 millis",
-      args: ({ props }) => {
+      // Waits for the settings, so a view opens in its own order without loading twice.
+      args: ({ queries, props }) => {
+        if (!AsyncResult.isSuccess(queries.settings)) return undefined
         const { folder, state } = scopeOf(props.route)
-        return { q: searchOf(props.route), folder, state }
+        return { q: searchOf(props.route), folder, state, sort: sortOf(props.route, queries.settings.value) }
       }
     },
     folders: { query: ListFolders, args: () => ({}) },
@@ -217,6 +246,10 @@ export const LibraryPage = Html.component({
       },
       ClickedView: ({ mode }) =>
         $.run(UpdateSettings.make({ patch: { view: { scope: scopeOf($.props.route).viewKey, mode } } })),
+      PickedSort: ({ value }) => {
+        const sort = ItemSort.literals.find((s) => s === value) ?? null
+        return $.run(UpdateSettings.make({ patch: { sort: { scope: scopeOf($.props.route).viewKey, sort } } }))
+      },
       Scrolled: ({ last }) => {
         const result = $.queries.items
         return AsyncResult.isSuccess(result) && result.value.more._tag === "Available" && last >= result.value.items.length - 12
@@ -269,6 +302,20 @@ export const LibraryPage = Html.component({
         mode !== "all" && targets.length === 0
           ? $.model
           : $.emit(LibraryEvents.SelectionChanged({ ids: targets }), LibraryEvents.RequestedPalette({ mode })),
+      // ⌘A takes what's loaded at once; the bar then offers the rest.
+      PressedSelectAll: () => ids.length === 0 ? $.model : select(ids),
+      ClickedSelectAll: () => {
+        const { folder, state } = scopeOf($.props.route)
+        const settings = AsyncResult.isSuccess($.queries.settings) ? $.queries.settings.value : undefined
+        return $.run(
+          ListItemIds.make({ q: searchOf($.props.route), folder, state, sort: sortOf($.props.route, settings) }).pipe(
+            Command.map((all) => LibraryMessage.ReceivedAllIds({ ids: all }))
+          )
+        )
+      },
+      ReceivedAllIds: ({ ids }) => ids.length === 0 ? $.model : select(ids),
+      // Items dropped on a folder have moved, so the selection that carried them is done.
+      DroppedItems: () => $.model.selected.length === 0 ? $.model : select([]),
       PressedEscape: () => $.model.selected.length === 0 ? $.model : select([]),
       PressedSearch: () => $.run(FocusSearch.make()),
       ClickedBulk: ({ action }) => targets.length === 0 ? $.model : bulk(action, targets, true),
@@ -325,6 +372,7 @@ export const LibraryPage = Html.component({
       { key: "o", message: LibraryMessage.PressedOpen() },
       { key: "e", message: LibraryMessage.PressedEdit() },
       { key: "x", message: LibraryMessage.PressedSelect() },
+      { key: "a", mod: true, message: LibraryMessage.PressedSelectAll() },
       { key: "#", message: LibraryMessage.PressedTrash() },
       { key: "t", message: LibraryMessage.PressedPalette({ mode: "tag" }) },
       { key: "m", message: LibraryMessage.PressedPalette({ mode: "move" }) },
@@ -338,6 +386,7 @@ export const LibraryPage = Html.component({
     const folders = AsyncResult.isSuccess(h.queries.folders) ? h.queries.folders.value : []
     const settings = AsyncResult.isSuccess(h.queries.settings) ? h.queries.settings.value : undefined
     const mode = settings?.views[scopeOf(route).viewKey] ?? "grid"
+    const sort = sortOf(route, settings)
     const q = queryOf(route)
     const smart = smartFolderOf(route, folders)
     const title = titleOf(route, folders)
@@ -348,6 +397,7 @@ export const LibraryPage = Html.component({
       actions: [
         route._tag === "Trash" &&
           Button(h, { element: h.button.class("button", "danger", "small"), onPress: LibraryMessage.ClickedEmptyTrash() }).children(t.emptyTrashButton),
+        sortMenu(h, sort, parseSearch(searchOf(route)).words.length > 0),
         viewToggle(h, mode)
       ]
     }), h.section.class("library").attr("aria-labelledby", "library-title").children(
@@ -363,11 +413,11 @@ export const LibraryPage = Html.component({
           const items = narrowed.length === 0 && stale ? value.items : narrowed
           return items.length === 0
             ? emptyView(h, route, q, smart !== undefined)
-            : itemMenu(h, route, items, model, (area) => results(h, items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}`, area))
+            : itemMenu(h, route, items, model, (area) => results(h, items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}:${sort}`, area))
         }
       }),
       // After the list, so it sticks to the bottom of the screen while you scroll.
-      model.selected.length > 0 && bulkBar(h, route, model.selected.length)
+      model.selected.length > 0 && bulkBar(h, route, model.selected.length, AsyncResult.isSuccess(h.queries.items) ? h.queries.items.value.pages[0]?.total ?? 0 : 0)
     ))
   }
 }).pipe(
@@ -385,6 +435,7 @@ export const LibraryPage = Html.component({
       UpdateSettings.layer,
       FocusItem.layer,
       FocusSearch.layer,
+      ListItemIds.layer,
       CopyText.layer
     ).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer))
   )
@@ -446,6 +497,22 @@ const searchBar = (h: H, q: string, place: string, canSave: boolean) => {
   )
 }
 
+/**
+ * The view's order. The default lists newest first, or the best matches
+ * first while searching with words, so it's named for what it does now.
+ */
+const sortMenu = (h: H, sort: ItemSort | null, searching: boolean) => {
+  const items = [
+    { value: "default", label: searching ? t.sorts.bestMatch : t.sorts.newest },
+    ...ItemSort.literals.filter((value) => searching || value !== "newest").map((value) => ({ value, label: t.sorts[value] }))
+  ]
+  return SelectMenu(h, {
+    key: "sort",
+    props: { label: t.sort, hideLabel: true, quiet: true, value: sort === null || (!searching && sort === "newest") ? "default" : sort, items },
+    onEmit: { Picked: ({ value }) => LibraryMessage.PickedSort({ value }) }
+  })
+}
+
 // Pressing the view that is already on keeps it.
 const viewToggle = (h: H, mode: "grid" | "list") =>
   IconToggle(h, {
@@ -498,7 +565,7 @@ const bulkIcon: Record<typeof BulkAction.Type, IconName> = {
 }
 
 /** What you can do with the selected items, floating at the bottom of the screen. */
-const bulkBar = (h: H, route: LibraryRoute, count: number) => {
+const bulkBar = (h: H, route: LibraryRoute, count: number, total: number) => {
   type Action = readonly [typeof BulkAction.Type, string, boolean]
   const actions: ReadonlyArray<Action> = route._tag === "Trash"
     ? [["restore", t.restore, false], ["deleteForever", t.deleteForever, true]]
@@ -516,10 +583,14 @@ const bulkBar = (h: H, route: LibraryRoute, count: number) => {
     ]
   // Arrow keys move along the actions; Tab leaves the bar.
   return Toolbar(h, {
-    props: { items: [...actions.map(([value]) => ({ value })), { value: "clear" }] },
+    props: { items: [...(count < total ? [{ value: "all" }] : []), ...actions.map(([value]) => ({ value })), { value: "clear" }] },
     view: (toolbar) =>
       toolbar.root(h.div.class("bulk-bar").attr("aria-label", t.selected(count))).children(
         h.span.class("bulk-count").attr("aria-live", "polite").children(t.selected(count)),
+        count < total && Button(h, {
+          element: toolbar.button({ element: h.button.class("bulk-button"), value: "all" }),
+          onPress: LibraryMessage.ClickedSelectAll()
+        }).children(t.selectAll(total)),
         toolbar.separator(h.div.class("bulk-sep")),
         actions.map(([action, label, danger]) =>
           Button(h, {
@@ -594,6 +665,9 @@ const results = (
               tabindex: item.id === model.focused || (model.focused === null && index === 0) ? "0" : "-1",
               "data-focused": `${item.id === model.focused}`
             })
+              // A selected item carries the whole selection to a folder.
+              .draggable({ [DragType.items]: encodeDraggedItems(isSelected ? model.selected : [item.id]) }, { effectAllowed: "move" })
+              .on("dragend", ({ dropped }) => dropped && isSelected ? LibraryMessage.DroppedItems() : undefined)
               .on("focus", LibraryMessage.FocusedItem({ id: item.id }))
               .on("pointerdown", LibraryMessage.PressedItem({ id: item.id }))
               .on("click", ({ shift, meta, ctrl }) =>

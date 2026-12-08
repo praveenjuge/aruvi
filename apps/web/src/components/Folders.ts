@@ -9,6 +9,15 @@ import { ListFolders } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 import { icon } from "./Icons.ts"
 
+/**
+ * What a drag carries: items, as a JSON list of ids, or a folder's id. The
+ * sidebar's folders take both.
+ */
+export const DragType = { items: "application/x-aruvi-items", folder: "application/x-aruvi-folder" } as const
+
+export const encodeDraggedItems = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)))
+export const decodeDraggedItems = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)))
+
 /** Where something saved from a folder's page goes: that folder, or no folder when it's a smart one. */
 export const filingFolder = (folderId: string | null, folders: ReadonlyArray<Folder>) =>
   folders.some((folder) => folder.id === folderId && folder.query !== null) ? null : folderId

@@ -20,15 +20,10 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
   const importer = yield* Importer
   const fs = yield* FileSystem.FileSystem
   return handlers
-    .handle("search", ({ query }) =>
-      Effect.flatMap(userId, (id) =>
-        library.search(id, {
-          query: query.q ?? "",
-          folderId: query.folder,
-          state: query.state,
-          offset: query.offset,
-          limit: query.limit
-        })))
+    .handle("search", ({ query: { q, folder, ...rest } }) =>
+      Effect.flatMap(userId, (id) => library.search(id, { ...rest, query: q ?? "", folderId: folder })))
+    .handle("ids", ({ query: { q, folder, ...rest } }) =>
+      Effect.flatMap(userId, (id) => library.searchIds(id, { ...rest, query: q ?? "", folderId: folder })).pipe(Effect.map((ids) => ({ ids }))))
     .handle("saveLink", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveLink(c, input)))
     .handle("findLink", ({ query }) => Effect.flatMap(userId, (id) => library.findLink(id, query.url)).pipe(Effect.map((item) => ({ item }))))
     .handle("saveNote", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveNote(c, input)))

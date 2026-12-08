@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { Multipart } from "effect/http"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
-import { ActivityEntry, ChangeResult, Folder, Item, ItemDetail, ItemPage, ItemState, TagCleanup, TagSummary } from "./domain/Item.ts"
+import { ActivityEntry, ChangeResult, Folder, Item, ItemDetail, ItemPage, ItemSort, ItemState, MAX_IDS, TagCleanup, TagSummary } from "./domain/Item.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Conflict, NotFound } from "./Errors.ts"
 
@@ -12,11 +12,18 @@ const reason = {
   })
 }
 const tagList = Schema.Array(Schema.String.check(Schema.isMaxLength(50))).check(Schema.isMaxLength(50))
-const idList = Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(500))
+const idList = Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_IDS))
 /** A folder by id or by path such as `work/design`; `null` is the top level. Leave it out to keep the folder as it is. */
 const folderId = { folderId: Schema.optionalKey(Schema.NullOr(Schema.String)) }
 /** A smart folder's saved search, in the same syntax as `q`. */
 const smartQuery = { query: Schema.optional(Schema.String.check(Schema.isMaxLength(500))) }
+/** What lists and searches take: the search, the folder, the state and the order. */
+const listQuery = {
+  q: Schema.optional(Schema.String),
+  folder: Schema.optional(Schema.String),
+  state: Schema.optional(ItemState),
+  sort: Schema.optional(ItemSort)
+}
 const tagChanges = { addTags: Schema.optional(tagList), removeTags: Schema.optional(tagList) }
 
 export const SaveLinkPayload = Schema.Struct({
@@ -95,16 +102,15 @@ export const ActivityPage = Schema.Struct({ entries: Schema.Array(ActivityEntry)
 export class ItemsApi extends HttpApiGroup.make("items")
   .add(
     HttpApiEndpoint.get("search", "/", {
-      query: {
-        q: Schema.optional(Schema.String),
-        folder: Schema.optional(Schema.String),
-        state: Schema.optional(ItemState),
-        offset: Schema.optional(Schema.Int),
-        limit: Schema.optional(Schema.Int)
-      },
+      query: { ...listQuery, offset: Schema.optional(Schema.Int), limit: Schema.optional(Schema.Int) },
       success: ItemPage,
       error: NotFound
-    }).annotate(OpenApi.Description, "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later is:pinned site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it. For a smart folder it shows everything its search matches, narrowed by `q`."),
+    }).annotate(
+      OpenApi.Description,
+      "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later is:pinned site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it. For a smart folder it shows everything its search matches, narrowed by `q`. `sort` is `newest` or `oldest` saved, `title`, `site`, or `updated` for the most recently changed; without it, words rank the best matches first and everything else lists newest first."
+    ),
+    HttpApiEndpoint.get("ids", "/ids", { query: listQuery, success: Schema.Struct({ ids: Schema.Array(Schema.String) }), error: NotFound })
+      .annotate(OpenApi.Description, `The ids of every item a search matches, in its order, up to ${MAX_IDS}. Takes what \`/\` takes, to act on all of them at once.`),
     HttpApiEndpoint.post("saveLink", "/links", { payload: SaveLinkPayload, success: SavedLink, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Save a URL. A URL already in the library merges into that item and moves it to the top."),
     HttpApiEndpoint.get("findLink", "/links", { query: { url: Schema.String }, success: FoundLink, error: BadRequest })

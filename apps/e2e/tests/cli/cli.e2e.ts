@@ -46,6 +46,9 @@ describe("the aruvi command", () => {
       const saved = await shell.json("save", "https://example.com/a", "--folder", "work/design", "--tag", "keep", "--tag", "drop")
       const short = saved.item.id.slice(-8)
       expect(await shell.ok("search")).toMatch(new RegExp(`^${short}  https://example\\.com/a\\s+example\\.com\\s+#drop #keep$`))
+      await shell.ok("save", "--note", "Later note", "--title", "Aardvark")
+      expect((await shell.json("search", "--sort", "oldest")).items.map((i: { id: string }) => i.id)[0]).toBe(saved.item.id)
+      expect((await shell.json("search", "--sort", "title")).items[0].title).toBe("Aardvark")
 
       await shell.ok("edit", short, "--title", "Renamed", "--tag", "new", "--untag", "drop")
       const item = await shell.json("get", short)

@@ -1,10 +1,16 @@
 import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import type { ItemSort } from "@aruvi/api/domain/Item"
 import { UserSettingsData, type UserSettingsPatch } from "@aruvi/api/domain/UserSettings"
 
-const defaults: UserSettingsData = { theme: "system", views: {} }
+const defaults: UserSettingsData = { theme: "system", views: {}, sorts: {} }
 
 const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(UserSettingsData))
+
+const sortsWith = (sorts: UserSettingsData["sorts"], scope: string, sort: ItemSort | null) => {
+  const { [scope]: _, ...rest } = sorts
+  return sort === null ? rest : { ...rest, [scope]: sort }
+}
 
 export class UserSettings extends Context.Service<UserSettings, {
   readonly get: (userId: string) => Effect.Effect<UserSettingsData>
@@ -27,7 +33,8 @@ export class UserSettings extends Context.Service<UserSettings, {
           const current = yield* get(userId)
           const next: UserSettingsData = {
             theme: patch.theme ?? current.theme,
-            views: patch.view === undefined ? current.views : { ...current.views, [patch.view.scope]: patch.view.mode }
+            views: patch.view === undefined ? current.views : { ...current.views, [patch.view.scope]: patch.view.mode },
+            sorts: patch.sort === undefined ? current.sorts : sortsWith(current.sorts, patch.sort.scope, patch.sort.sort)
           }
           const now = yield* Clock.currentTimeMillis
           yield* sql`

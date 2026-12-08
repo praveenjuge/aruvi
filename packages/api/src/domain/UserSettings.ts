@@ -15,12 +15,15 @@ export type ViewMode = typeof ViewMode.Type
 export const UserSettingsData = Schema.Struct({
   theme: Theme,
   views: Schema.Record(Schema.String, ViewMode),
-  sorts: Schema.Record(Schema.String, ItemSort)
+  sorts: Schema.Record(Schema.String, ItemSort),
+  /** Whether saving a link also keeps a snapshot of its page. On unless turned off. */
+  snapshots: Schema.Boolean
 })
 export type UserSettingsData = typeof UserSettingsData.Type
 
 export const UserSettingsPatch = Schema.Struct({
   theme: Schema.optional(Theme),
+  snapshots: Schema.optional(Schema.Boolean),
   view: Schema.optional(Schema.Struct({ scope: Schema.String.check(Schema.isMaxLength(64)), mode: ViewMode })),
   /** A view's order; `null` goes back to the default. */
   sort: Schema.optional(Schema.Struct({ scope: Schema.String.check(Schema.isMaxLength(64)), sort: Schema.NullOr(ItemSort) }))

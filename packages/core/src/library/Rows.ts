@@ -51,7 +51,7 @@ export const itemColumnsSql = `
 
 export const itemJoinsSql = `
   LEFT JOIN item_content c ON c.item_id = i.id
-  LEFT JOIN files f ON f.item_id = i.id
+  LEFT JOIN files f ON f.item_id = i.id AND f.kind = 'original'
 `
 
 const toItem = (row: ItemRow, tags: ReadonlyArray<ItemTag>): Item => ({

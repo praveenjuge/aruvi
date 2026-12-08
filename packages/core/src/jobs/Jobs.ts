@@ -4,6 +4,10 @@ import { PersistedQueue } from "effect/persistence"
 export const FetchLinkJob = Schema.Struct({ userId: Schema.String, itemId: Schema.String })
 export type FetchLinkJob = typeof FetchLinkJob.Type
 
+/** Keeps a self-contained copy of a link's page, after its text is read. */
+export const SnapshotJob = Schema.Struct({ userId: Schema.String, itemId: Schema.String })
+export type SnapshotJob = typeof SnapshotJob.Type
+
 export const ExtractFileJob = Schema.Struct({ userId: Schema.String, itemId: Schema.String })
 export type ExtractFileJob = typeof ExtractFileJob.Type
 
@@ -35,6 +39,7 @@ export const JobQueueLive = Layer.mergeAll(
 export class JobQueues extends Context.Service<JobQueues, {
   readonly fetchLink: PersistedQueue.PersistedQueue<FetchLinkJob>
   readonly extractFile: PersistedQueue.PersistedQueue<ExtractFileJob>
+  readonly snapshot: PersistedQueue.PersistedQueue<SnapshotJob>
   readonly ai: PersistedQueue.PersistedQueue<AiJob>
   readonly backfill: PersistedQueue.PersistedQueue<BackfillJob>
 }>()("aruvi/JobQueues") {
@@ -44,6 +49,7 @@ export class JobQueues extends Context.Service<JobQueues, {
       return JobQueues.of({
         fetchLink: yield* PersistedQueue.make({ name: "fetch-link", schema: FetchLinkJob, maxAttempts: 3 }),
         extractFile: yield* PersistedQueue.make({ name: "extract-file", schema: ExtractFileJob, maxAttempts: 3 }),
+        snapshot: yield* PersistedQueue.make({ name: "snapshot", schema: SnapshotJob, maxAttempts: 3 }),
         // Rate limits and outages retry with a growing delay, up to about half an hour.
         ai: yield* PersistedQueue.make({
           name: "ai",
@@ -61,6 +67,7 @@ export class JobQueues extends Context.Service<JobQueues, {
 export class Jobs extends Context.Service<Jobs, {
   readonly fetchLink: (job: FetchLinkJob) => Effect.Effect<void>
   readonly extractFile: (job: ExtractFileJob) => Effect.Effect<void>
+  readonly snapshot: (job: SnapshotJob) => Effect.Effect<void>
   readonly ai: (job: AiJob) => Effect.Effect<void>
   readonly backfill: (userId: string) => Effect.Effect<void>
 }>()("aruvi/Jobs") {
@@ -76,6 +83,11 @@ export class Jobs extends Context.Service<Jobs, {
           ),
         extractFile: (job) =>
           queues.extractFile.offer(job, { id: `extract:${job.itemId}`, deduplicate: "untilExecuted" }).pipe(
+            Effect.asVoid,
+            Effect.orDie
+          ),
+        snapshot: (job) =>
+          queues.snapshot.offer(job, { id: `snapshot:${job.itemId}`, deduplicate: "untilExecuted" }).pipe(
             Effect.asVoid,
             Effect.orDie
           ),

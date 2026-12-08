@@ -76,11 +76,13 @@ const library = Effect.gen(function*() {
     )
   `
 
+  // An item's original image or PDF, or a snapshot: a self-contained HTML copy of a link's page.
   yield* sql`
     CREATE TABLE files (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
       item_id TEXT REFERENCES items(id) ON DELETE SET NULL,
+      kind TEXT NOT NULL DEFAULT 'original' CHECK (kind IN ('original', 'snapshot')),
       -- An image uploaded as a link's cover. Its item keeps it, so undo and redo can switch back to it.
       cover_of TEXT REFERENCES items(id) ON DELETE SET NULL,
       storage_key TEXT NOT NULL,
@@ -91,7 +93,7 @@ const library = Effect.gen(function*() {
       created_at INTEGER NOT NULL
     )
   `
-  yield* sql`CREATE UNIQUE INDEX files_item ON files(item_id) WHERE item_id IS NOT NULL`
+  yield* sql`CREATE UNIQUE INDEX files_item ON files(item_id, kind) WHERE item_id IS NOT NULL`
 
   yield* sql`
     CREATE TABLE tags (

@@ -11,7 +11,8 @@ import { sniffFile } from "../files/FileTypes.ts"
 import { FetchFailed, SafeFetch } from "../extract/SafeFetch.ts"
 import { extractSite } from "../extract/Sites.ts"
 import { Library } from "../library/Library.ts"
-import { type ExtractFileJob, type FetchLinkJob, JobQueues } from "./Jobs.ts"
+import { takeSnapshot } from "../snapshot/Snapshot.ts"
+import { type ExtractFileJob, type FetchLinkJob, JobQueues, Jobs } from "./Jobs.ts"
 
 const decodeLinkRows = decodeRows(Schema.Struct({
   url: Schema.NullOr(Schema.String),
@@ -100,6 +101,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   }).pipe(sql.withTransaction)
   yield* library.itemsChanged(job.userId, [job.itemId])
   yield* queueAi(job.userId, job.itemId, "link")
+  yield* (yield* Jobs).snapshot(job)
 })
 
 /** Reads a PDF's text so it can be searched. Images wait for AI captions. */
@@ -141,6 +143,9 @@ const fetchAttempts = 3
 const fetchWorkers = 8
 /** Links fetched at once from one site, so an import doesn't hammer it. */
 const fetchesPerHost = 2
+/** Snapshots taken at once. Each reads a page and up to a hundred and fifty images, styles and fonts. */
+const snapshotWorkers = 2
+const snapshotAttempts = 3
 const aiAttempts = 8
 /** A short pause between AI requests keeps a backfill under provider rate limits. */
 const aiPause = "400 millis"
@@ -193,6 +198,11 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
     Effect.forever
   )
 
+  const snapshotWorker = queues.snapshot.take((job, { attempts }) => takeSnapshot(job, attempts, snapshotAttempts)).pipe(
+    Effect.catchCause((cause) => Effect.logDebug("Snapshot will be retried", cause)),
+    Effect.forever
+  )
+
   // One AI worker, so a library's backfill goes through one request at a time.
   const aiWorker = queues.ai.take((job, { attempts }) =>
     runAiJob(job, attempts, aiAttempts).pipe(Effect.andThen(Effect.sleep(aiPause)))
@@ -208,6 +218,7 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   )
 
   for (let n = 0; n < fetchWorkers; n++) yield* Effect.forkScoped(fetchWorker)
+  for (let n = 0; n < snapshotWorkers; n++) yield* Effect.forkScoped(snapshotWorker)
   yield* Effect.forkScoped(aiWorker)
   yield* Effect.forkScoped(backfillWorker)
   yield* Effect.forkScoped(extractWorker)

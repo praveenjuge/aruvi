@@ -8,6 +8,8 @@ export const StorageUsage = Schema.Struct({
   items: Usage,
   /** Uploaded images and PDFs, and links that turned out to be files. */
   files: Usage,
+  /** Saved copies of link pages, with their images and styles. */
+  snapshots: Usage,
   /** Text read from pages and files, which search and agents use. */
   text: Usage,
   /** Embeddings for meaning search, when AI is on. */

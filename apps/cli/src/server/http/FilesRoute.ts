@@ -4,8 +4,10 @@ import { HttpRouter, HttpServerResponse } from "effect/http"
 import { authenticate } from "./Authenticate.ts"
 
 /**
- * Serves an image or PDF to its owner. Files are sandboxed so an uploaded
- * SVG or PDF can't run scripts on Aruvi's origin.
+ * Serves an image, PDF or page snapshot to its owner. Files are sandboxed so
+ * an uploaded SVG or PDF, or a saved page, can't run scripts on Aruvi's
+ * origin, and can't load anything from elsewhere: a snapshot's images,
+ * styles and fonts are inside it.
  */
 export const FilesRoute = HttpRouter.add(
   "GET",
@@ -24,7 +26,7 @@ export const FilesRoute = HttpRouter.add(
       contentLength: size,
       headers: {
         "content-disposition": `inline; filename="${filename}"`,
-        "content-security-policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
+        "content-security-policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; font-src data:; sandbox",
         "x-content-type-options": "nosniff",
         "cross-origin-resource-policy": "same-origin",
         "cache-control": "private, max-age=31536000, immutable"

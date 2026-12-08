@@ -17,9 +17,10 @@ import type { Caller } from "../src/library/Changes.ts"
 import { Library } from "../src/library/Library.ts"
 import { PlatformLive } from "../src/Platform.ts"
 import { Secrets } from "../src/Secrets.ts"
+import { UserSettings } from "../src/UserSettings.ts"
 
 const library = (queues: typeof JobQueueLive) => Files.layer.pipe(
-  Layer.provideMerge(Layer.mergeAll(Library.layer, SafeFetch.layer, FileStorage.layer)),
+  Layer.provideMerge(Layer.mergeAll(Library.layer, SafeFetch.layer, FileStorage.layer, UserSettings.layer)),
   Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, InstanceSettings.layer, AiSettings.layer, Ai.layer)),
   Layer.provideMerge(queues),
   Layer.provideMerge(DatabaseLive),

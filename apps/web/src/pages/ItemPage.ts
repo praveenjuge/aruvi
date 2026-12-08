@@ -167,7 +167,7 @@ export const ItemPage = Html.component({
             ],
             onSome: (card) => [
               appBar(h, { title: itemTitle(card), heading: false, crumbs: back }),
-              h.div.attr("aria-busy", "true").children(itemView(h, { ...card, folderPath: null, content: null }, model, [], false))
+              h.div.attr("aria-busy", "true").children(itemView(h, { ...card, folderPath: null, content: null, snapshot: null }, model, [], false))
             ]
           }),
         onFailure: (failure) => [
@@ -365,6 +365,9 @@ const actions = (h: H, item: ItemDetail) =>
       : iconButton(h, "trash", strings.library.trashAction, "trash", ["#"], ItemMessage.ClickedTrash()),
     item.file !== null && h.a.class("button", "small").attrs({ href: fileUrl(item.file.id), download: item.file.name ?? "" })
       .children(icon(h, "download"), t.download),
+    item.snapshot !== null && h.a.class("button", "small")
+      .attrs({ href: fileUrl(item.snapshot.fileId), target: "_blank", rel: "noopener", title: t.snapshotHint(exactTime(item.snapshot.savedAt)) })
+      .children(icon(h, "fileText"), t.snapshot),
     item.url !== null && h.a.class("button", "small", "primary").attrs({ href: item.url, target: "_blank", rel: "noopener noreferrer" })
       .children(icon(h, "externalLink"), strings.library.openOriginal)
   )

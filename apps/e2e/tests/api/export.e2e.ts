@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process"
 import * as NodeFs from "node:fs"
+import { createServer } from "node:http"
+import type * as NodeNet from "node:net"
 import * as NodePath from "node:path"
 import { adminEmail, failure, password, type Person, png, signIn, signUp, untar, upload } from "../../support/aruvi.ts"
 import { api, describe, expect, test } from "../../support/test.ts"
@@ -89,6 +91,52 @@ describe("export", () => {
     const notBookmarks = new FormData()
     notBookmarks.append("file", new File(["hello"], "notes.txt", { type: "text/plain" }))
     expect((await other.fetch("/api/v1/items/import", { method: "POST", body: notBookmarks })).status).toBe(400)
+  })
+})
+
+/** A site with one page that tries to run a script, and its image, until `close`. */
+const site = async () => {
+  const server = createServer((request, response) => {
+    if (request.url === "/kolam.png") return response.writeHead(200, { "content-type": "image/png" }).end(png)
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><html><head><title>Kolam patterns</title>
+      <script>document.title = "ran"</script></head><body><article><h1>Kolam patterns</h1>
+      <p>Rice flour lines drawn at the doorstep every morning, a new pattern each day.</p>
+      <img src="/kolam.png" alt="A kolam"></article></body></html>`)
+  })
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  return { url: `http://127.0.0.1:${(server.address() as NodeNet.AddressInfo).port}/kolam`, close: () => server.close() }
+}
+
+describe("page snapshots", () => {
+  test("a saved link keeps a sandboxed copy of its page, exported next to its Markdown", api, async ({ fresh }) => {
+    const me = await signUp(fresh.origin, adminEmail)
+    await me.json("/api/v1/admin/settings", { method: "PATCH", body: { allowPrivateNetworkFetch: true } })
+    const page = await site()
+    try {
+      const { body: { item } } = await me.json("/api/v1/items/links", { method: "POST", body: { url: page.url } })
+      let detail = (await me.json(`/api/v1/items/${item.id}`)).body
+      for (let tries = 0; detail.snapshot === null && tries < 100; tries++) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        detail = (await me.json(`/api/v1/items/${item.id}`)).body
+      }
+      expect(detail).toMatchObject({ title: "Kolam patterns", snapshot: { fileId: expect.any(String) } })
+
+      const response = await me.fetch(`/api/v1/files/${detail.snapshot.fileId}`)
+      expect(response.headers.get("content-type")).toContain("text/html")
+      expect(response.headers.get("content-security-policy")).toMatch(/^default-src 'none';.*; sandbox$/)
+      const html = await response.text()
+      expect(html).toContain("Rice flour lines")
+      expect(html).toContain(`<img src="data:image/png;base64,${png.toString("base64")}" alt="A kolam">`)
+      expect(html).not.toContain("<script")
+      const other = await signUp(fresh.origin)
+      expect((await other.fetch(`/api/v1/files/${detail.snapshot.fileId}`)).status).toBe(404)
+
+      const files = untar(new Uint8Array(await (await me.fetch("/api/v1/export/markdown")).arrayBuffer()))
+      expect(files.get("aruvi/Kolam patterns.md")!.toString()).toContain('snapshot: "Kolam patterns.html"')
+      expect(files.get("aruvi/Kolam patterns.html")!.toString()).toBe(html)
+    } finally {
+      page.close()
+    }
   })
 })
 

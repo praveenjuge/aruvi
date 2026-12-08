@@ -887,7 +887,8 @@
   .storage-dot { width: 0.5rem; height: 0.5rem; border-radius: 999px; background: var(--bg-hover); }
   .storage-items { background: var(--accent); }
   .storage-files { background: color-mix(in srgb, var(--accent) 60%, var(--bg-raised)); }
-  .storage-text { background: color-mix(in srgb, var(--accent) 35%, var(--bg-raised)); }
+  .storage-snapshots { background: color-mix(in srgb, var(--accent) 45%, var(--bg-raised)); }
+  .storage-text { background: color-mix(in srgb, var(--accent) 30%, var(--bg-raised)); }
   .storage-index { background: var(--border-strong); }
   .storage-list { display: grid; gap: var(--space-2); }
   .storage-row {

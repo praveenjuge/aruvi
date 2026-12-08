@@ -42,13 +42,18 @@ const decodeFileRows = decodeRows(Schema.Struct({
 }))
 const decodeOrphanRows = decodeRows(Schema.Struct({ id: Schema.String, storage_key: Schema.String, backend: StorageBackend }))
 
-/** Images and PDFs: uploads, links that turn out to be files, and serving them back. */
+/** Images and PDFs: uploads, links that turn out to be files, snapshots of pages, and serving them back. */
 export class Files extends Context.Service<Files, {
   readonly save: (caller: Caller, input: SaveFileInput) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
   /** Uploads an image as a link's cover. The link keeps the file, so undo can switch back to it. */
   readonly setCover: (caller: Caller, itemId: string, bytes: Uint8Array, name: string) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
   /** Turns a saved link into an image or PDF item when its URL serves one. */
   readonly attachToLink: (userId: string, itemId: string, bytes: Uint8Array, url: string) => Effect.Effect<boolean>
+  /**
+   * Keeps a snapshot of a link's page, replacing any earlier one. The old
+   * file goes with the next purge. False when the item is gone or not a link.
+   */
+  readonly saveSnapshot: (userId: string, itemId: string, html: Uint8Array) => Effect.Effect<boolean>
   readonly read: (userId: string, fileId: string) => Effect.Effect<StoredFile, NotFound>
   /** Bytes of an item's file, for text extraction and AI. */
   readonly bytesOfItem: (userId: string, itemId: string) => Effect.Effect<{ bytes: Uint8Array; mimeType: string } | undefined>
@@ -179,10 +184,41 @@ export class Files extends Context.Service<Files, {
         return true
       })
 
+      const saveSnapshot = Effect.fn("Files.saveSnapshot")(function*(userId: string, itemId: string, html: Uint8Array) {
+        const fileId = newId()
+        const key = `${userId}/${fileId}.html`
+        yield* storage.put(key, html, "text/html").pipe(orDie)
+        const now = yield* Clock.currentTimeMillis
+        const saved = yield* Effect.gen(function*() {
+          const [item] = yield* sql<{ title: string }>`
+            SELECT title FROM items WHERE id = ${itemId} AND user_id = ${userId} AND type = 'link'
+          `
+          if (item === undefined) return false
+          yield* sql`UPDATE files SET item_id = NULL WHERE item_id = ${itemId} AND user_id = ${userId} AND kind = 'snapshot'`
+          yield* sql`INSERT INTO files ${
+            sql.insert({
+              id: fileId,
+              user_id: userId,
+              item_id: itemId,
+              kind: "snapshot",
+              storage_key: key,
+              backend: storage.backend,
+              mime_type: "text/html",
+              size: html.byteLength,
+              name: `${titleFromName(item.title).slice(0, 80) || "page"}.html`,
+              created_at: now
+            })
+          }`
+          return true
+        }).pipe(sql.withTransaction, orDie)
+        if (!saved) yield* storage.remove(key, storage.backend)
+        return saved
+      })
+
       const fileRow = (userId: string, where: { fileId?: string; itemId?: string }) =>
         sql`
           SELECT f.storage_key, f.backend, f.mime_type, f.name, f.size FROM files f
-          WHERE f.user_id = ${userId} AND ${where.fileId !== undefined ? sql`f.id = ${where.fileId}` : sql`f.item_id = ${where.itemId!}`}
+          WHERE f.user_id = ${userId} AND ${where.fileId !== undefined ? sql`f.id = ${where.fileId}` : sql`f.item_id = ${where.itemId!} AND f.kind = 'original'`}
         `.pipe(orDie, Effect.flatMap(decodeFileRows), Effect.map((rows) => rows[0]))
 
       const read = Effect.fn("Files.read")(function*(userId: string, fileId: string) {
@@ -215,7 +251,7 @@ export class Files extends Context.Service<Files, {
         return rows.length
       })
 
-      return Files.of({ save, setCover, attachToLink, read, bytesOfItem, purgeOrphans })
+      return Files.of({ save, setCover, attachToLink, saveSnapshot, read, bytesOfItem, purgeOrphans })
     })
   )
 }

@@ -74,12 +74,21 @@ export type Item = typeof Item.Type
 export const readingMinutes = (wordCount: number | null): number | null =>
   wordCount === null || wordCount <= 0 ? null : Math.max(1, Math.round(wordCount / 230))
 
+/**
+ * A link's page as it was when saved: one HTML file with its images and
+ * styles inside and no scripts, read from `/api/v1/files/<fileId>`.
+ */
+export const ItemSnapshot = Schema.Struct({ fileId: Schema.String, size: Schema.Finite, savedAt: Schema.Finite })
+export type ItemSnapshot = typeof ItemSnapshot.Type
+
 /** One item with its extracted text, for the reader view and agents. */
 export const ItemDetail = Schema.Struct({
   ...Item.fields,
   /** The item's folder as a path such as `work/design`, or `null` at the top level. */
   folderPath: Schema.NullOr(Schema.String),
-  content: Schema.NullOr(Schema.String)
+  content: Schema.NullOr(Schema.String),
+  /** A saved copy of a link's page, or `null` when there is none. */
+  snapshot: Schema.NullOr(ItemSnapshot)
 })
 export type ItemDetail = typeof ItemDetail.Type
 

@@ -30,7 +30,10 @@ const ExportRow = Schema.Struct({
   file_backend: Schema.NullOr(StorageBackend),
   file_mime: NullableString,
   file_size: Schema.NullOr(Schema.Finite),
-  file_name: NullableString
+  file_name: NullableString,
+  snapshot_key: NullableString,
+  snapshot_backend: Schema.NullOr(StorageBackend),
+  snapshot_size: Schema.NullOr(Schema.Finite)
 })
 type ExportRow = typeof ExportRow.Type
 
@@ -66,7 +69,7 @@ const yamlString = (value: string) => JSON.stringify(value)
 const yamlList = (values: ReadonlyArray<string>) => `[${values.map(yamlString).join(", ")}]`
 const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms))
 
-const frontmatter = (row: ExportRow, folder: string | null, file: string | null) => {
+const frontmatter = (row: ExportRow, folder: string | null, file: string | null, snapshot: string | null) => {
   const lines = [
     `title: ${yamlString(displayTitle(row))}`,
     `type: ${row.type}`,
@@ -79,6 +82,7 @@ const frontmatter = (row: ExportRow, folder: string | null, file: string | null)
     row.read_later_at !== null && "read_later: true",
     row.pinned_at !== null && "pinned: true",
     file !== null && `file: ${yamlString(file)}`,
+    snapshot !== null && `snapshot: ${yamlString(snapshot)}`,
     `saved: ${iso(row.saved_at)}`,
     `updated: ${iso(row.updated_at)}`,
     `aruvi_id: ${row.id}`
@@ -150,8 +154,11 @@ export class Exporter extends Context.Service<Exporter, {
               WHERE it.item_id = i.id AND it.added_by = 'person') AS tags,
             (SELECT group_concat(t.name, char(31)) FROM item_tags it JOIN tags t ON t.id = it.tag_id
               WHERE it.item_id = i.id AND it.added_by = 'ai') AS ai_tags,
-            f.storage_key AS file_key, f.backend AS file_backend, f.mime_type AS file_mime, f.size AS file_size, f.name AS file_name
-          FROM items i LEFT JOIN item_content c ON c.item_id = i.id LEFT JOIN files f ON f.item_id = i.id
+            f.storage_key AS file_key, f.backend AS file_backend, f.mime_type AS file_mime, f.size AS file_size, f.name AS file_name,
+            s.storage_key AS snapshot_key, s.backend AS snapshot_backend, s.size AS snapshot_size
+          FROM items i LEFT JOIN item_content c ON c.item_id = i.id
+          LEFT JOIN files f ON f.item_id = i.id AND f.kind = 'original'
+          LEFT JOIN files s ON s.item_id = i.id AND s.kind = 'snapshot'
           WHERE i.user_id = ${userId} AND i.state != 'trashed' AND i.seq > ${afterSeq}
           ORDER BY i.seq LIMIT ${pageSize}
         `.pipe(Effect.orDie, Effect.flatMap(decodeExportRows))
@@ -169,7 +176,8 @@ export class Exporter extends Context.Service<Exporter, {
               `Exported ${iso(exportedAt)}.`,
               "",
               "Each item is a Markdown file with its details in the frontmatter at the top. Folders are folders.",
-              "Images and PDFs sit next to their Markdown file, named the same. Items in the trash aren't included.",
+              "Images, PDFs and snapshots of pages (.html) sit next to their Markdown file, named the same.",
+              "Items in the trash aren't included.",
               ""
             ].join("\n"),
             { mtime: new Date(exportedAt) }
@@ -186,19 +194,21 @@ export class Exporter extends Context.Service<Exporter, {
             const dir = [root, ...(folder ?? []).map((part) => safeName(part, "Folder"))].join("/")
             const markdownName = unique(dir, safeName(displayTitle(row)), ".md")
             const entries: Array<Tar.Entry> = []
-            let fileName: string | null = null
-            if (row.file_key !== null && row.file_backend !== null && row.file_size !== null) {
-              const name = unique(dir, markdownName.slice(0, -3), `.${extensionFor(row.file_mime ?? "")}`)
-              const stream = yield* storage.get(row.file_key, row.file_backend).pipe(Effect.option)
-              if (stream._tag === "Some") {
-                fileName = name
-                entries.push(Tar.fileStream(`${dir}/${name}`, row.file_size, Stream.orDie(stream.value), { mtime: new Date(row.saved_at) }))
-              }
-            }
+            // A stored file sits next to the Markdown, named the same. One that's missing from storage is left out.
+            const stored = Effect.fnUntraced(function*(key: string | null, backend: "disk" | "s3" | null, size: number | null, extension: string) {
+              if (key === null || backend === null || size === null) return null
+              const name = unique(dir, markdownName.slice(0, -3), extension)
+              const stream = yield* storage.get(key, backend).pipe(Effect.option)
+              if (stream._tag === "None") return null
+              entries.push(Tar.fileStream(`${dir}/${name}`, size, Stream.orDie(stream.value), { mtime: new Date(row.saved_at) }))
+              return name
+            })
+            const fileName = yield* stored(row.file_key, row.file_backend, row.file_size, `.${extensionFor(row.file_mime ?? "")}`)
+            const snapshotName = yield* stored(row.snapshot_key, row.snapshot_backend, row.snapshot_size, ".html")
             const body = markdownBody(row)
             entries.push(Tar.file(
               `${dir}/${markdownName}`,
-              `${frontmatter(row, folder === undefined ? null : folder.join("/"), fileName)}${body === "" ? "" : `\n${body}\n`}`,
+              `${frontmatter(row, folder === undefined ? null : folder.join("/"), fileName, snapshotName)}${body === "" ? "" : `\n${body}\n`}`,
               { mtime: new Date(row.updated_at) }
             ))
             return entries

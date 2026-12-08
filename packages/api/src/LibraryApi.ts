@@ -270,7 +270,7 @@ export class ExportApi extends HttpApiGroup.make("export")
   .add(
     HttpApiEndpoint.get("markdown", "/markdown", {
       success: HttpApiSchema.WithHeaders(HttpApiSchema.StreamUint8Array({ contentType: "application/gzip" }), download)
-    }).annotate(OpenApi.Description, "The whole library as a .tar.gz of Markdown files next to the original images and PDFs. Trash is left out."),
+    }).annotate(OpenApi.Description, "The whole library as a .tar.gz of Markdown files next to the original images and PDFs and snapshots of saved pages. Trash is left out."),
     HttpApiEndpoint.get("bookmarks", "/bookmarks", {
       success: HttpApiSchema.WithHeaders(Schema.String.pipe(HttpApiSchema.asText({ contentType: "text/html; charset=utf-8" })), download)
     }).annotate(OpenApi.Description, "Every link as a bookmarks file any browser imports, in its folders.")

@@ -47,7 +47,7 @@ const loadRow = Effect.fnUntraced(function*(userId: string, itemId: string) {
   const [row] = yield* sql`
     SELECT i.type, i.title, i.url, i.note, i.summary, i.state, c.markdown, c.summarized_hash, c.captioned_hash,
       c.embedded_hash, f.id AS file_id
-    FROM items i LEFT JOIN item_content c ON c.item_id = i.id LEFT JOIN files f ON f.item_id = i.id
+    FROM items i LEFT JOIN item_content c ON c.item_id = i.id LEFT JOIN files f ON f.item_id = i.id AND f.kind = 'original'
     WHERE i.id = ${itemId} AND i.user_id = ${userId}
   `.pipe(Effect.flatMap(decodeContentRows))
   return row

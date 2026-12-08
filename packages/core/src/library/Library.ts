@@ -1,7 +1,7 @@
 import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
-import { newId } from "../Database.ts"
+import { decodeRows, newId } from "../Database.ts"
 import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type Item, type ItemDetail, type ItemPage, MAX_IDS, type TagCleanup, type TagSummary } from "@aruvi/api/domain/Item"
 import { Ai } from "../ai/Ai.ts"
 import { AiSettings } from "../ai/AiSettings.ts"
@@ -20,6 +20,13 @@ import { normalizeUrl } from "@aruvi/api/urls"
 
 export const TRASH_DAYS = 30
 const MAX_BULK = 500
+
+const decodeDetailRows = decodeRows(Schema.Struct({
+  markdown: Schema.NullOr(Schema.String),
+  snapshot_id: Schema.NullOr(Schema.String),
+  snapshot_size: Schema.NullOr(Schema.Finite),
+  snapshot_at: Schema.NullOr(Schema.Finite)
+}))
 const MAX_NOTE = 200_000
 const MAX_TITLE = 500
 
@@ -308,9 +315,21 @@ export class Library extends Context.Service<Library, {
 
     const getItem = Effect.fn("Library.getItem")(function*(userId: string, id: string) {
       const item = yield* loadOne(userId, id)
-      const [content] = yield* orDie(sql<{ markdown: string | null }>`SELECT markdown FROM item_content WHERE item_id = ${item.id}`)
+      const [content] = yield* orDie(sql`
+        SELECT c.markdown, s.id AS snapshot_id, s.size AS snapshot_size, s.created_at AS snapshot_at
+        FROM items i LEFT JOIN item_content c ON c.item_id = i.id
+        LEFT JOIN files s ON s.item_id = i.id AND s.kind = 'snapshot'
+        WHERE i.id = ${item.id} AND i.user_id = ${userId}
+      `).pipe(Effect.flatMap(decodeDetailRows))
       const folderPath = item.folderId === null ? undefined : folderPaths(yield* folderRows(userId)).get(item.folderId)
-      return { ...item, folderPath: folderPath?.join("/") ?? null, content: content?.markdown ?? null } satisfies ItemDetail
+      return {
+        ...item,
+        folderPath: folderPath?.join("/") ?? null,
+        content: content?.markdown ?? null,
+        snapshot: content === undefined || content.snapshot_id === null
+          ? null
+          : { fileId: content.snapshot_id, size: content.snapshot_size ?? 0, savedAt: content.snapshot_at ?? 0 }
+      } satisfies ItemDetail
     })
 
     const updateItem = Effect.fn("Library.updateItem")(function*(caller: Caller, shortOrFullId: string, patch: ItemPatch) {

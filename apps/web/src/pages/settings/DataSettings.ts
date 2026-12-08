@@ -35,6 +35,7 @@ export const DataSettings = Html.component({
             const parts = [
               { key: "items", label: t.storageItems, count: value.items.count, bytes: value.items.bytes },
               { key: "files", label: t.storageFiles, count: value.files.count, bytes: value.files.bytes },
+              { key: "snapshots", label: t.storageSnapshots, count: value.snapshots.count, bytes: value.snapshots.bytes },
               { key: "text", label: t.storageText, count: value.text.count, bytes: value.text.bytes },
               { key: "index", label: t.storageIndex, count: null, bytes: value.searchIndex }
             ].filter((part) => part.key !== "index" || part.bytes > 0)

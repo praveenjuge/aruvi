@@ -1,14 +1,15 @@
 import { Effect, Layer, Option, Redacted, Schema } from "effect"
-import { Reactivity } from "effect/reactivity"
+import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, UiSchema, Validation } from "effect/ui"
 import { Html, HtmlFiles } from "effect/ui/html"
 import { Button, Form } from "effect/ui/kit"
 import { ApiClient, Keys } from "../services/ApiClient.ts"
 import { AuthClient } from "../services/AuthClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
-import { ImportFile } from "../services/Commands.ts"
+import { ImportFile, UpdateSettings } from "../services/Commands.ts"
+import { GetSettings } from "../services/Library.ts"
 import { strings } from "../strings.ts"
-import { confirmDialog, textField } from "./Controls.ts"
+import { confirmDialog, settingSwitch, textField } from "./Controls.ts"
 import { icon } from "./Icons.ts"
 
 const t = strings.settings
@@ -22,6 +23,7 @@ const DeleteForm = Validation.make({
 const blank = DeleteForm.init({ password: Redacted.make("") })
 
 export const DataMessage = UiSchema.TaggedEnum({
+  ToggledSnapshots: { on: Schema.Boolean },
   ClickedImport: {},
   ChoseImportFile: { files: Schema.Array(Schema.instanceOf(File)) },
   ClickedDelete: {},
@@ -49,15 +51,17 @@ export class DeleteAccount extends Command.Service<DeleteAccount>()("aruvi/Delet
   }))
 }
 
-/** Imports, exports of the whole library, and deleting the account with it. */
+/** Page snapshots, imports, exports of the whole library, and deleting the account with it. */
 export const YourData = Html.component({
   name: "YourData",
   model: Schema.Struct({ confirming: Schema.Boolean, form: DeleteForm.State, deleting: Schema.Boolean }),
-  message: DataMessage
+  message: DataMessage,
+  queries: { settings: { query: GetSettings, args: () => ({}) } }
 }).make({
   init: () => ({ confirming: false, form: blank, deleting: false }),
   update: ($, message) =>
     DataMessage.match(message, {
+      ToggledSnapshots: ({ on }) => $.run(UpdateSettings.make({ patch: { snapshots: on } })),
       ClickedImport: () =>
         $.run(HtmlFiles.pick(({ files }) => DataMessage.ChoseImportFile({ files }), { accept: [".html", ".htm", ".csv"] })),
       ChoseImportFile: ({ files: [file] }) => file === undefined ? $.model : $.run(ImportFile.make({ file }).pipe(Command.asNoop)),
@@ -83,6 +87,12 @@ export const YourData = Html.component({
     return h.section.class("card-section").attr("aria-labelledby", "data-title").children(
       h.h2.id("data-title").children(t.data),
       h.div.class("setting-rows").children(
+        AsyncResult.isSuccess(h.queries.settings) && settingSwitch(h, {
+          label: t.snapshotsTitle,
+          hint: t.snapshotsHint,
+          checked: h.queries.settings.value.snapshots,
+          onToggle: (on) => DataMessage.ToggledSnapshots({ on })
+        }),
         h.div.class("setting-row").children(
           h.div.class("setting-text").children(h.span.class("setting-title").children(t.importTitle), h.span.class("setting-hint").children(t.importHint)),
           h.button.class("button", "small").attrs({ type: "button", "aria-busy": `${importing}` }).disabled(importing)
@@ -134,6 +144,6 @@ export const YourData = Html.component({
 }).pipe(
   Component.provide(Layer.mergeAll(
     DeleteAccount.layer.pipe(Layer.provide(AuthClient.layer)),
-    ImportFile.layer.pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer))
+    Layer.mergeAll(ImportFile.layer, GetSettings.layer, UpdateSettings.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer))
   ))
 )

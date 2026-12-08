@@ -3,7 +3,7 @@ import { SqlClient } from "effect/sql"
 import type { ItemSort } from "@aruvi/api/domain/Item"
 import { UserSettingsData, type UserSettingsPatch } from "@aruvi/api/domain/UserSettings"
 
-const defaults: UserSettingsData = { theme: "system", views: {}, sorts: {} }
+const defaults: UserSettingsData = { theme: "system", views: {}, sorts: {}, snapshots: true }
 
 const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(UserSettingsData))
 
@@ -33,6 +33,7 @@ export class UserSettings extends Context.Service<UserSettings, {
           const current = yield* get(userId)
           const next: UserSettingsData = {
             theme: patch.theme ?? current.theme,
+            snapshots: patch.snapshots ?? current.snapshots,
             views: patch.view === undefined ? current.views : { ...current.views, [patch.view.scope]: patch.view.mode },
             sorts: patch.sort === undefined ? current.sorts : sortsWith(current.sorts, patch.sort.scope, patch.sort.sort)
           }

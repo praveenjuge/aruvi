@@ -20,7 +20,13 @@ export class Storage extends Context.Service<Storage, {
         decodeUsage(rows).pipe(Effect.map(([row]) => row ?? { count: 0, bytes: 0 }))
 
       const usage = Effect.fn("Storage.usage")(function*(userId: string) {
-        const [items, files, text, searchIndex, trash] = yield* Effect.all([
+        const files = (kind: "original" | "snapshot") =>
+          sql`
+            SELECT COUNT(*) AS count, COALESCE(SUM(f.size), 0) AS bytes
+            FROM files f JOIN items i ON i.id = COALESCE(f.item_id, f.cover_of) AND i.user_id = f.user_id
+            WHERE f.user_id = ${userId} AND f.kind = ${kind}
+          `.pipe(Effect.flatMap(one))
+        const [items, originals, snapshots, text, searchIndex, trash] = yield* Effect.all([
           sql`
             SELECT COUNT(*) AS count, COALESCE(SUM(
               LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(note AS BLOB))
@@ -29,11 +35,8 @@ export class Storage extends Context.Service<Storage, {
             FROM items WHERE user_id = ${userId}
           `.pipe(Effect.flatMap(one)),
           // Files whose items are gone wait for cleanup, so they aren't counted.
-          sql`
-            SELECT COUNT(*) AS count, COALESCE(SUM(f.size), 0) AS bytes
-            FROM files f JOIN items i ON i.id = COALESCE(f.item_id, f.cover_of) AND i.user_id = f.user_id
-            WHERE f.user_id = ${userId}
-          `.pipe(Effect.flatMap(one)),
+          files("original"),
+          files("snapshot"),
           sql`
             SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(CAST(markdown AS BLOB))), 0) AS bytes
             FROM item_content WHERE user_id = ${userId} AND markdown IS NOT NULL
@@ -50,7 +53,10 @@ export class Storage extends Context.Service<Storage, {
                 + COALESCE(f.size, 0) + COALESCE(LENGTH(CAST(c.markdown AS BLOB)), 0) + COALESCE(e.bytes, 0)
               ), 0) AS bytes
             FROM items i
-            LEFT JOIN files f ON f.item_id = i.id AND f.user_id = i.user_id
+            LEFT JOIN (
+              SELECT COALESCE(item_id, cover_of) AS item_id, SUM(size) AS size FROM files
+              WHERE user_id = ${userId} AND COALESCE(item_id, cover_of) IS NOT NULL GROUP BY 1
+            ) f ON f.item_id = i.id
             LEFT JOIN item_content c ON c.item_id = i.id AND c.user_id = i.user_id
             LEFT JOIN (
               SELECT item_id, SUM(LENGTH(embedding)) AS bytes FROM chunks WHERE user_id = ${userId} GROUP BY item_id
@@ -60,11 +66,12 @@ export class Storage extends Context.Service<Storage, {
         ], { concurrency: "unbounded" })
         return {
           items,
-          files,
+          files: originals,
+          snapshots,
           text,
           searchIndex: searchIndex.bytes,
           trash,
-          total: items.bytes + files.bytes + text.bytes + searchIndex.bytes,
+          total: items.bytes + originals.bytes + snapshots.bytes + text.bytes + searchIndex.bytes,
           backend: storage.backend
         }
       }, Effect.orDie)

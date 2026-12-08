@@ -1,4 +1,4 @@
-import { removeFilter } from "@aruvi/api/domain/SearchQuery"
+import { parseSearch, removeFilter } from "@aruvi/api/domain/SearchQuery"
 import { normalizeUrl } from "@aruvi/api/urls"
 import { describe, expect, it, layer } from "@effect/vitest"
 import { Effect, Schema } from "effect"
@@ -414,6 +414,33 @@ describe("Library search", () => {
       expect(yield* titles("before:2000")).toEqual([])
       expect(yield* titles(`"tokens and"`)).toEqual(["Design systems"])
       expect(yield* titles("a\"b*(")).toEqual([])
+
+      // A `-` leaves out what a filter matches, and is:untagged and is:unfiled find what's missing.
+      yield* library.saveLink(alice, { url: "https://github.com/effect", title: "Effect repo", tags: ["code"] })
+      const sorted = (query: string) => titles(query).pipe(Effect.map((t) => t.toSorted()))
+      expect(yield* sorted("-tag:design")).toEqual(["Effect repo", "Garden"])
+      expect(yield* sorted("-tag:design -tag:code")).toEqual(["Garden"])
+      expect(yield* sorted("-folder:work")).toEqual(["Effect repo", "Garden"])
+      expect(yield* sorted("-site:www.github.com")).toEqual(["Design systems", "Garden"])
+      expect(yield* sorted("-type:note")).toEqual(["Effect repo"])
+      expect(yield* sorted("is:untagged")).toEqual(["Garden"])
+      expect(yield* sorted("-is:untagged")).toEqual(["Design systems", "Effect repo"])
+      expect(yield* sorted("is:unfiled")).toEqual(["Effect repo", "Garden"])
+      expect(yield* sorted("-is:unfiled")).toEqual(["Design systems"])
+      expect(yield* sorted("is:archived is:untagged")).toEqual(["Old design"])
+      // Dates and states can't be turned around, so they're words.
+      expect(yield* titles("-is:archived")).toEqual([])
+      expect(parseSearch("-before:2026").words).toEqual(["-before:2026"])
+      // A smart folder's `-` filters hold too, and a query can't undo them.
+      const notDesign = (yield* library.createFolder(alice, { name: "Not design", query: "-tag:design" })).folder
+      const inFolder = (query: string) =>
+        library.search("alice", { query, folderId: notDesign.id }).pipe(Effect.map((page) => page.items.map((i) => i.title).toSorted()))
+      expect(yield* inFolder("")).toEqual(["Effect repo", "Garden"])
+      expect(yield* inFolder("tag:design")).toEqual([])
+      expect(yield* inFolder("is:untagged")).toEqual(["Garden"])
+      // Removing a chip takes away only its own filter.
+      expect(removeFilter("-tag:code tag:code", "-tag", "code")).toBe("tag:code")
+      expect(removeFilter("a -site:youtu.be site:youtube.com", "-site", "youtube.com")).toBe("a site:youtube.com")
     }).pipe(Effect.provide(TestLibrary))))
 
   it.effect("lists in each order, a page at a time, and hands back every id in that order", () =>
@@ -447,7 +474,7 @@ describe("Library search", () => {
 
   // Search text goes straight into SQLite's full-text syntax, so no query may break it.
   const token = Schema.Union([
-    Schema.Literals(['"', "*", "(", ")", "-", "+", "^", ":", "NOT", "AND", "OR", "NEAR", "NEAR(", "tag:", "folder:\"", "before:2026-13", "type:pdf", "is:trashed", "site:"]),
+    Schema.Literals(['"', "*", "(", ")", "-", "+", "^", ":", "NOT", "AND", "OR", "NEAR", "NEAR(", "tag:", "folder:\"", "before:2026-13", "type:pdf", "is:trashed", "site:", "-tag:a", "-folder:\"", "-site:", "-is:untagged", "is:unfiled", "-type:pdf", "-before:2026"]),
     Schema.String
   ])
   layer(TestLibrary)((it) => {

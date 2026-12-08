@@ -153,10 +153,15 @@ const matchesLocally = (q: string) => {
   const filters = parseSearch(q)
   const words = filters.words.map((word) => word.replaceAll('"', "").toLowerCase()).filter((word) => word !== "")
   return (item: Item) => {
+    const { not } = filters
     if (filters.types.length > 0 && !filters.types.includes(item.type)) return false
+    if (not.types.includes(item.type)) return false
     if (filters.tags.some((tag) => !item.tags.some((t) => t.name === tag))) return false
-    if (filters.later && item.readLaterAt === null) return false
-    if (filters.pinned && item.pinnedAt === null) return false
+    if (not.tags.some((tag) => item.tags.some((t) => t.name === tag))) return false
+    if ((filters.later || not.later) && (item.readLaterAt === null) === filters.later) return false
+    if ((filters.pinned || not.pinned) && (item.pinnedAt === null) === filters.pinned) return false
+    if ((filters.untagged || not.untagged) && (item.tags.length > 0) === filters.untagged) return false
+    if ((filters.unfiled || not.unfiled) && (item.folderId !== null) === filters.unfiled) return false
     if (words.length === 0) return true
     const text = [item.title, item.note, item.summary ?? "", item.url ?? "", item.siteName ?? "", ...item.tags.map((t) => t.name)]
       .join(" ")
@@ -530,13 +535,21 @@ const filterChips = (h: H, q: string) => {
   const chips: Array<[string, string]> = [
     ...filters.tags.map((v): [string, string] => ["tag", v]),
     ...filters.folders.map((v): [string, string] => ["folder", v]),
-    ...filters.sites.map((v): [string, string] => ["site", v])
+    ...filters.sites.map((v): [string, string] => ["site", v]),
+    ...filters.not.tags.map((v): [string, string] => ["-tag", v]),
+    ...filters.not.folders.map((v): [string, string] => ["-folder", v]),
+    ...filters.not.sites.map((v): [string, string] => ["-site", v]),
+    ...filters.not.types.map((v): [string, string] => ["-type", v])
   ]
-  const before = /before:(\S+)/i.exec(q)?.[1]
-  const after = /after:(\S+)/i.exec(q)?.[1]
+  const before = /(?:^|\s)before:(\S+)/i.exec(q)?.[1]
+  const after = /(?:^|\s)after:(\S+)/i.exec(q)?.[1]
   if (before !== undefined) chips.push(["before", before])
   if (after !== undefined) chips.push(["after", after])
   if (filters.state !== undefined) chips.push(["is", filters.state])
+  for (const flag of ["untagged", "unfiled", "pinned", "later"] as const) {
+    if (filters.not[flag]) chips.push(["-is", flag])
+    else if (filters[flag] && (flag === "untagged" || flag === "unfiled")) chips.push(["is", flag])
+  }
   if (chips.length === 0) return null
   return h.ul.class("filter-chips").attr("aria-label", "Filters").children(
     chips.map(([key, value]) =>

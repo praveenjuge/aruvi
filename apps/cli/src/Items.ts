@@ -141,7 +141,8 @@ const search = Command.make(
     { command: "aruvi search effect schema tag:typescript", description: "Search with words and a tag filter" },
     { command: "aruvi search is:later", description: "Your Read later queue" },
     { command: "aruvi search is:pinned", description: "Your pinned items" },
-    { command: "aruvi search --folder reading --sort oldest", description: "A folder, oldest saves first" }
+    { command: "aruvi search --folder reading --sort oldest", description: "A folder, oldest saves first" },
+    { command: "aruvi search -- is:untagged -site:youtube.com", description: "Items with no tags, leaving out YouTube. Put -- before a search with - filters" }
   ])
 )
 

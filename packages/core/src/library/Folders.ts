@@ -44,9 +44,15 @@ export const folderFilterRoots = (folders: ReadonlyArray<Folder>, filters: Reado
 
 /** What a smart folder searches for, narrowed by more words or filters. */
 export const smartSearch = (folders: ReadonlyArray<Folder>, query: string) => {
-  const filters = parseSearch(query).folders
-  return { query, folderRoots: filters.length === 0 ? undefined : folderFilterRoots(folders, filters) }
+  const filters = parseSearch(query)
+  return { query, ...folderRootsOf(folders, filters.folders, filters.not.folders) }
 }
+
+/** The folders that `folder:` and `-folder:` filters name, for a search. */
+export const folderRootsOf = (folders: ReadonlyArray<Folder>, wanted: ReadonlyArray<string>, unwanted: ReadonlyArray<string>) => ({
+  folderRoots: wanted.length === 0 ? undefined : folderFilterRoots(folders, wanted),
+  notFolderRoots: unwanted.length === 0 ? undefined : folderFilterRoots(folders, unwanted)
+})
 
 /**
  * A library's nested folders, and smart folders: saved searches that sit

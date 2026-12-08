@@ -20,9 +20,11 @@ reason you give, and they can undo any of it.
 - \`search\` takes plain words or filters: \`tag:design type:pdf folder:work
   site:example.com before:2026-06 after:2026-01 is:archived\` in \`q\`. With no \`q\` it
   lists the newest items. \`is:later\` lists the person's Read later queue, and
-  \`is:pinned\` the items they pinned as favourites. \`sort\` takes \`newest\`,
-  \`oldest\`, \`title\`, \`site\` or \`updated\`; without it, words rank the best
-  matches first.
+  \`is:pinned\` the items they pinned as favourites. \`is:untagged\` and
+  \`is:unfiled\` find items with no tags or no folder, and a \`-\` in front of a
+  filter leaves out what it matches: \`-tag:design -site:example.com -is:pinned\`.
+  \`sort\` takes \`newest\`, \`oldest\`, \`title\`, \`site\` or \`updated\`;
+  without it, words rank the best matches first.
 - \`update_item\` and \`update_items\` take \`readLater: true\` to queue items
   and \`readLater: false\` to mark them read, and \`pinned: true\` or
   \`pinned: false\` to pin and unpin.

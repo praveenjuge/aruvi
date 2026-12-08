@@ -1,7 +1,7 @@
 import { Effect } from "effect"
 import { SqlClient, type Statement } from "effect/sql"
 import type { ItemPage, ItemSort } from "@aruvi/api/domain/Item"
-import { parseSearch, type SearchFilters } from "@aruvi/api/domain/SearchQuery"
+import { type Matches, parseSearch, type SearchFilters } from "@aruvi/api/domain/SearchQuery"
 import { nearestItems } from "../ai/Vectors.ts"
 import { decodeItemRows, hydrateItems, itemColumnsSql, itemJoinsSql } from "./Rows.ts"
 
@@ -11,6 +11,8 @@ export interface SearchInput {
   readonly folderId?: string | null | undefined
   /** The folders each `folder:` filter names. Items in them or their subfolders match. */
   readonly folderRoots?: ReadonlyArray<ReadonlyArray<string>> | undefined
+  /** The folders each `-folder:` filter names. Items in them or their subfolders are left out. */
+  readonly notFolderRoots?: ReadonlyArray<ReadonlyArray<string>> | undefined
   /**
    * A smart folder's saved search. Its words and filters hold as well as the
    * query's, so a query narrows it and never widens it.
@@ -70,24 +72,36 @@ export const filterConditions = (
   if (input.folderId !== undefined) {
     conditions.push(input.folderId === null ? sql`i.folder_id IS NULL` : sql`i.folder_id = ${input.folderId}`)
   }
-  for (const roots of input.folderRoots ?? []) {
-    conditions.push(roots.length === 0 ? sql`0` : sql`i.folder_id IN (
-      WITH RECURSIVE tree(id) AS (
-        SELECT id FROM folders WHERE user_id = ${userId} AND ${sql.in("id", roots)}
-        UNION ALL SELECT f.id FROM folders f JOIN tree ON f.parent_id = tree.id
-      ) SELECT id FROM tree
-    )`)
+  const tree = (roots: ReadonlyArray<string>) => sql`i.folder_id IN (
+    WITH RECURSIVE tree(id) AS (
+      SELECT id FROM folders WHERE user_id = ${userId} AND ${sql.in("id", roots)}
+      UNION ALL SELECT f.id FROM folders f JOIN tree ON f.parent_id = tree.id
+    ) SELECT id FROM tree
+  )`
+  for (const roots of input.folderRoots ?? []) conditions.push(roots.length === 0 ? sql`0` : tree(roots))
+  for (const roots of input.notFolderRoots ?? []) {
+    if (roots.length > 0) conditions.push(sql`(i.folder_id IS NULL OR NOT ${tree(roots)})`)
   }
   for (const set of scope === undefined ? [filters] : [scope, filters]) conditions.push(...itemFilters(sql, set))
   return conditions
 }
 
-/** Read later, pinned, type, tag, site and date conditions for one set of filters. */
-const itemFilters = (sql: SqlClient.SqlClient, filters: SearchFilters): Array<Statement.Fragment> => {
+/** Date conditions and what one set of filters asks for and leaves out. */
+const itemFilters = (sql: SqlClient.SqlClient, filters: SearchFilters): Array<Statement.Fragment> => [
+  ...matchConditions(sql, filters),
+  ...matchConditions(sql, filters.not).map((condition) => sql`NOT ${condition}`),
+  ...(filters.before === undefined ? [] : [sql`i.saved_at < ${filters.before}`]),
+  ...(filters.after === undefined ? [] : [sql`i.saved_at >= ${filters.after}`])
+]
+
+/** One condition per filter an item has to match: read later, pinned, untagged, unfiled, type, tag and site. */
+const matchConditions = (sql: SqlClient.SqlClient, filters: Matches): Array<Statement.Fragment> => {
   const conditions: Array<Statement.Fragment> = []
-  if (filters.later) conditions.push(sql`i.read_later_at IS NOT NULL`)
-  if (filters.pinned) conditions.push(sql`i.pinned_at IS NOT NULL`)
-  if (filters.types.length > 0) conditions.push(sql.in("i.type", filters.types))
+  if (filters.later) conditions.push(sql`(i.read_later_at IS NOT NULL)`)
+  if (filters.pinned) conditions.push(sql`(i.pinned_at IS NOT NULL)`)
+  if (filters.untagged) conditions.push(sql`NOT EXISTS (SELECT 1 FROM item_tags it WHERE it.item_id = i.id)`)
+  if (filters.unfiled) conditions.push(sql`(i.folder_id IS NULL)`)
+  if (filters.types.length > 0) conditions.push(sql`(${sql.in("i.type", filters.types)})`)
   for (const tag of filters.tags) {
     conditions.push(sql`EXISTS (
       SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id
@@ -95,10 +109,9 @@ const itemFilters = (sql: SqlClient.SqlClient, filters: SearchFilters): Array<St
     )`)
   }
   if (filters.sites.length > 0) {
-    conditions.push(sql.or(filters.sites.map((site) => sql`(i.url_key = ${site} OR i.url_key LIKE ${site + "/%"} OR i.url_key LIKE ${"%." + site + "%"})`)))
+    // Notes have no address, and checking for that first keeps `-site:` from leaving them out.
+    conditions.push(sql`(i.url_key IS NOT NULL AND ${sql.or(filters.sites.map((site) => sql`(i.url_key = ${site} OR i.url_key LIKE ${site + "/%"} OR i.url_key LIKE ${"%." + site + "%"})`))})`)
   }
-  if (filters.before !== undefined) conditions.push(sql`i.saved_at < ${filters.before}`)
-  if (filters.after !== undefined) conditions.push(sql`i.saved_at >= ${filters.after}`)
   return conditions
 }
 

@@ -1,30 +1,40 @@
-import { DateTime } from "effect"
+import { DateTime, Option, Schema, SchemaGetter, SchemaTransformation } from "effect"
 import { siteKey } from "../urls.ts"
+import { ItemState, ItemType } from "./Item.ts"
 
 /**
  * Search accepts plain words or filters such as
  * `tag:design type:pdf folder:work before:2026-06 is:archived is:later is:pinned site:example.com`.
+ * A `-` in front, as in `-tag:design` or `-is:pinned`, leaves out what a filter matches,
+ * and `is:untagged` and `is:unfiled` find items with no tags or no folder.
  * This parser is shared by the server and the web app's filter chips.
  */
-export interface SearchFilters {
+export interface SearchFilters extends Matches {
   readonly words: ReadonlyArray<string>
-  readonly tags: ReadonlyArray<string>
-  readonly types: ReadonlyArray<"link" | "note" | "image" | "pdf">
-  readonly folders: ReadonlyArray<string>
-  readonly sites: ReadonlyArray<string>
   /** Saved before this time, in ms. */
   readonly before: number | undefined
   /** Saved at or after this time, in ms. */
   readonly after: number | undefined
   readonly state: "active" | "archived" | "trashed" | undefined
-  /** `is:later`: only items in the read later queue. */
-  readonly later: boolean
-  /** `is:pinned`: only pinned items. */
-  readonly pinned: boolean
+  /** What the `-` filters leave out: an item matching any one of them is out. */
+  readonly not: Matches
 }
 
-const types = new Set(["link", "note", "image", "pdf"])
-const states = new Set(["active", "archived", "trashed"])
+/** The filters that can be turned around with `-`. */
+export interface Matches {
+  readonly tags: ReadonlyArray<string>
+  readonly types: ReadonlyArray<ItemType>
+  readonly folders: ReadonlyArray<string>
+  readonly sites: ReadonlyArray<string>
+  /** `is:later`: items in the read later queue. */
+  readonly later: boolean
+  /** `is:pinned`: pinned items. */
+  readonly pinned: boolean
+  /** `is:untagged`: items with no tags. */
+  readonly untagged: boolean
+  /** `is:unfiled`: items in no folder. */
+  readonly unfiled: boolean
+}
 
 /** Splits on spaces, keeping `"quoted phrases"` and `key:"quoted values"` together. */
 const tokenize = (query: string) => query.match(/(?:[^\s"]+:)?"[^"]*"?|\S+/g) ?? []
@@ -44,37 +54,75 @@ export const parseDatePeriod = (value: string): { start: number; end: number } |
   return { start: DateTime.toEpochMillis(start), end: DateTime.toEpochMillis(end) }
 }
 
+/** Search only reads queries, so its schemas only decode. */
+const decodeOnly = <T, E>(decode: SchemaGetter.Getter<T, E>) => ({ decode, encode: SchemaGetter.forbidden<E, T>(() => "Search filters only decode") })
+
+const Lowercase = Schema.String.pipe(Schema.decodeTo(Schema.String, SchemaTransformation.toLowerCase()))
+const Tag = Schema.NonEmptyString.pipe(Schema.decodeTo(Schema.String, SchemaTransformation.toLowerCase()))
+/** A site as search compares it, so `youtu.be` and `www.youtube.com` are one site. */
+const Site = Schema.NonEmptyString.pipe(Schema.decodeTo(Schema.String, decodeOnly(SchemaGetter.transform(siteKey))))
+/** The start of a `before:` or `after:` period, in ms. */
+const PeriodStart = Schema.String.pipe(Schema.decodeTo(
+  Schema.Finite,
+  decodeOnly(SchemaGetter.transformOptional((value: Option.Option<string>) =>
+    Option.flatMapNullishOr(value, (v) => parseDatePeriod(v)?.start)
+  ))
+))
+const Flag = Schema.Literals(["later", "pinned", "untagged", "unfiled"])
+
+/** One filter, from its key, its value and whether a `-` turns it around. Dates and states can't be turned around. */
+const Filter = Schema.Union([
+  Schema.Struct({ key: Schema.Literal("tag"), not: Schema.Boolean, value: Tag }),
+  Schema.Struct({ key: Schema.Literal("type"), not: Schema.Boolean, value: Lowercase.pipe(Schema.decodeTo(ItemType, SchemaTransformation.passthrough({ strict: false }))) }),
+  Schema.Struct({ key: Schema.Literal("folder"), not: Schema.Boolean, value: Schema.NonEmptyString }),
+  Schema.Struct({ key: Schema.Literal("site"), not: Schema.Boolean, value: Site }),
+  Schema.Struct({ key: Schema.Literal("before"), not: Schema.Literal(false), value: PeriodStart }),
+  Schema.Struct({ key: Schema.Literal("after"), not: Schema.Literal(false), value: PeriodStart }),
+  Schema.Struct({ key: Schema.Literals(["is", "in"]), not: Schema.Boolean, value: Lowercase.pipe(Schema.decodeTo(Flag, SchemaTransformation.passthrough({ strict: false }))) }),
+  Schema.Struct({ key: Schema.Literals(["is", "in"]), not: Schema.Literal(false), value: Lowercase.pipe(Schema.decodeTo(ItemState, SchemaTransformation.passthrough({ strict: false }))) })
+])
+
+/** A token such as `-tag:"to read"` as a filter. Anything that isn't one is a word. */
+const FilterToken = Schema.String.pipe(Schema.decodeTo(
+  Filter,
+  decodeOnly(SchemaGetter.transform((token: string) => {
+    const match = /^(-?)([a-z]+):(.*)$/is.exec(token)
+    // An unknown key fails to decode, which makes the token a word.
+    return { key: match?.[2]?.toLowerCase() ?? "", not: match?.[1] === "-", value: unquote(match?.[3] ?? "").trim() } as typeof Filter.Encoded
+  }))
+))
+const decodeFilter = Schema.decodeUnknownOption(FilterToken)
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] extends ReadonlyArray<infer A> ? Array<A> : T[K] }
+const noMatches = (): Mutable<Matches> => ({ tags: [], types: [], folders: [], sites: [], later: false, pinned: false, untagged: false, unfiled: false })
+
 export const parseSearch = (query: string): SearchFilters => {
   const words: Array<string> = []
-  const tags: Array<string> = []
-  const found: Array<"link" | "note" | "image" | "pdf"> = []
-  const folders: Array<string> = []
-  const sites: Array<string> = []
+  const yes = noMatches()
+  const no = noMatches()
   let before: number | undefined
   let after: number | undefined
   let state: SearchFilters["state"]
-  let later = false
-  let pinned = false
 
   for (const token of tokenize(query)) {
-    const colon = token.indexOf(":")
-    const key = colon > 0 && !token.startsWith('"') ? token.slice(0, colon).toLowerCase() : ""
-    const value = unquote(token.slice(colon + 1)).trim()
-    if (key === "tag" && value !== "") tags.push(value.toLowerCase())
-    else if (key === "type" && types.has(value.toLowerCase())) found.push(value.toLowerCase() as never)
-    else if (key === "folder" && value !== "") folders.push(value)
-    else if (key === "site" && value !== "") sites.push(siteKey(value))
-    else if (key === "before" && parseDatePeriod(value)) before = parseDatePeriod(value)!.start
-    else if (key === "after" && parseDatePeriod(value)) after = parseDatePeriod(value)!.start
-    else if ((key === "is" || key === "in") && states.has(value.toLowerCase())) state = value.toLowerCase() as never
-    else if ((key === "is" || key === "in") && value.toLowerCase() === "later") later = true
-    else if ((key === "is" || key === "in") && value.toLowerCase() === "pinned") pinned = true
-    else {
+    const filter = decodeFilter(token)
+    if (Option.isNone(filter)) {
       const word = unquote(token).trim()
       if (word !== "") words.push(token.startsWith('"') ? `"${word}"` : word)
+      continue
     }
+    const f = filter.value
+    const into = f.not ? no : yes
+    if (f.key === "tag") into.tags.push(f.value)
+    else if (f.key === "type") into.types.push(f.value)
+    else if (f.key === "folder") into.folders.push(f.value)
+    else if (f.key === "site") into.sites.push(f.value)
+    else if (f.key === "before") before = f.value
+    else if (f.key === "after") after = f.value
+    else if (f.value === "active" || f.value === "archived" || f.value === "trashed") state = f.value
+    else into[f.value] = true
   }
-  return { words, tags, types: found, folders, sites, before, after, state, later, pinned }
+  return { words, ...yes, before, after, state, not: no }
 }
 
 /** Adds or replaces one filter in a query string, for filter chips. */
@@ -84,11 +132,12 @@ export const setFilter = (query: string, key: string, value: string | undefined)
   return [...kept, ...formatted].join(" ")
 }
 
-/** Removes one filter token, such as `tag:design`. `site:` matches the way search does, so `site:youtu.be` removes the `youtube.com` chip. */
+/** Removes one filter token, such as `tag:design` or `-tag:design`. `site:` matches the way search does, so `site:youtu.be` removes the `youtube.com` chip. */
 export const removeFilter = (query: string, key: string, value: string) =>
   tokenize(query)
     .filter((token) => {
-      if (key === "site" && token.toLowerCase().startsWith("site:")) return siteKey(unquote(token.slice(5)).trim()) !== siteKey(value)
+      const site = key.replace(/^-/, "") === "site" && token.toLowerCase().startsWith(`${key}:`.toLowerCase())
+      if (site) return siteKey(unquote(token.slice(key.length + 1)).trim()) !== siteKey(value)
       return token.toLowerCase() !== `${key}:${value}`.toLowerCase() && token.toLowerCase() !== `${key}:"${value}"`.toLowerCase()
     })
     .join(" ")

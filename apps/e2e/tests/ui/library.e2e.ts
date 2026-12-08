@@ -141,6 +141,13 @@ describe("the library", () => {
   test("a search is saved as a smart folder that keeps up and can be edited", web, async ({ app, screen, browser, me }) => {
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Kerning", tags: ["type"] } })
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Groceries" } })
+    // A `-` filter leaves things out, and its chip brings them back.
+    await app.open("/?q=-tag:type")
+    await expect(titles(browser)).toHaveText(["Groceries"])
+    await screen.getByRole("button", { name: "Remove -tag type" }).click()
+    await expect(titles(browser)).toHaveText(["Groceries", "Kerning"])
+    await app.open("/?q=is:untagged")
+    await expect(titles(browser)).toHaveText(["Groceries"])
     await app.open("/?q=tag:type")
     await expect(titles(browser)).toHaveText(["Kerning"])
     await screen.getByRole("button", { name: "Save as smart folder" }).click()

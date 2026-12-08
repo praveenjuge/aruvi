@@ -117,7 +117,7 @@ export class ItemsApi extends HttpApiGroup.make("items")
       error: NotFound
     }).annotate(
       OpenApi.Description,
-      "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later is:pinned site:example.com`. `folder` is a folder id or path, and shows only the items filed directly in it. For a smart folder it shows everything its search matches, narrowed by `q`. `sort` is `newest` or `oldest` saved, `title`, `site`, or `updated` for the most recently changed; without it, words rank the best matches first and everything else lists newest first."
+      "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later is:pinned site:example.com`. `is:untagged` and `is:unfiled` find items with no tags or no folder, and a `-` in front of a filter, as in `-tag:design` or `-site:example.com`, leaves out what it matches. `folder` is a folder id or path, and shows only the items filed directly in it. For a smart folder it shows everything its search matches, narrowed by `q`. `sort` is `newest` or `oldest` saved, `title`, `site`, or `updated` for the most recently changed; without it, words rank the best matches first and everything else lists newest first."
     ),
     HttpApiEndpoint.get("ids", "/ids", { query: listQuery, success: Schema.Struct({ ids: Schema.Array(Schema.String) }), error: NotFound })
       .annotate(OpenApi.Description, `The ids of every item a search matches, in its order, up to ${MAX_IDS}. Takes what \`/\` takes, to act on all of them at once.`),

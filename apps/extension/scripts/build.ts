@@ -50,7 +50,7 @@ const manifest = (target: Target) => ({
         }
       }
     }
-    : { minimum_chrome_version: "121" })
+    : { minimum_chrome_version: "126" })
 })
 
 const bundle = (options: { entrypoints: Array<string>; outdir: string; format: "esm" | "iife"; dev: boolean }) =>

@@ -3,6 +3,7 @@ import { HttpLive } from "./Http.ts"
 import { Aruvi, type PageToSave } from "./Aruvi.ts"
 import { Connection, type Connecting, ConnectionError, isOAuthError, type ReturnTab } from "./Connection.ts"
 import { BackgroundReply, BackgroundRequest } from "./Messages.ts"
+import { badgeColors, showResult } from "./Badge.ts"
 import { savePage, saveSelection } from "./Saves.ts"
 import { strings } from "./strings.ts"
 import { type ContextMenuInfo, type Tab, WebExtension } from "./WebExtension.ts"
@@ -41,21 +42,6 @@ const menus = [
   { id: "selection", title: strings.menu.selection, contexts: ["selection"] }
 ] as const
 
-const green = "#2b7a3b"
-const red = "#c42b1c"
-
-/** A check on the button for a moment after a save, or a `!` that says what went wrong. */
-const showResult = Effect.fnUntraced(function*(tabId: number | undefined, error: ConnectionError | undefined) {
-  const browser = yield* WebExtension
-  if (error === undefined) {
-    yield* browser.badge(tabId, { text: "✓", color: green, title: strings.badge.saved })
-    yield* Effect.sleep(Duration.seconds(3))
-    yield* browser.badge(tabId, { text: "", color: green, title: strings.appName })
-  } else {
-    yield* browser.badge(tabId, { text: "!", color: red, title: strings.badge.failed(error.message) })
-  }
-})
-
 const toPage = (tab: Tab | ReturnTab | undefined, url: string | undefined): PageToSave | undefined =>
   url === undefined ? undefined : { url, title: tab?.url === url ? tab.title : undefined }
 
@@ -65,7 +51,7 @@ const saveFromMenu = Effect.fnUntraced(function*(info: ContextMenuInfo, tab: Tab
   const connection = yield* Connection
   if ((yield* connection.state)._tag !== "Connected") {
     if (!(yield* browser.openPopup)) {
-      yield* browser.badge(tab?.id, { text: "!", color: red, title: strings.badge.connect })
+      yield* browser.badge(tab?.id, { text: "!", color: badgeColors.failed, title: strings.badge.connect })
     }
     return
   }
@@ -131,12 +117,19 @@ const program = Effect.gen(function*() {
   const connection = yield* Connection
   const polling = yield* Ref.make<Fiber.Fiber<void> | undefined>(undefined)
 
+  const stopPolling = Effect.flatMap(Ref.getAndSet(polling, undefined), (fiber) =>
+    fiber === undefined ? Effect.void : Fiber.interrupt(fiber))
+
   const startPolling = (pending: Connecting) =>
     Effect.gen(function*() {
-      const previous = yield* Ref.get(polling)
-      if (previous !== undefined) yield* Fiber.interrupt(previous)
+      yield* stopPolling
       yield* Ref.set(polling, yield* Effect.forkDetach(poll(pending)))
     })
+
+  // Stops a waiting sign-in. The poll stops first, so an answer already on
+  // its way can't sign in after the person cancelled.
+  const cancel = (state: Connecting) =>
+    stopPolling.pipe(Effect.andThen(connection.set({ _tag: "Disconnected", lastUrl: state.url })))
 
   const connect = Effect.fnUntraced(function*(url: string, returnTab: ReturnTab | null) {
     const code = yield* connection.requestCode(url)
@@ -165,7 +158,7 @@ const program = Effect.gen(function*() {
           ? connect(request.url, request.returnTab)
           : Effect.flatMap(connection.state, (state) =>
             state._tag === "Connecting"
-              ? connection.set({ _tag: "Disconnected", lastUrl: state.url }).pipe(
+              ? cancel(state).pipe(
                 Effect.andThen(state.approveTabId === null ? Effect.void : browser.tabs.close(state.approveTabId))
               )
               : Effect.void)
@@ -198,9 +191,7 @@ const program = Effect.gen(function*() {
   yield* browser.tabs.removed.pipe(
     Stream.runForEach((tabId) =>
       Effect.flatMap(connection.state, (state) =>
-        state._tag === "Connecting" && state.approveTabId === tabId
-          ? connection.set({ _tag: "Disconnected", lastUrl: state.url })
-          : Effect.void)
+        state._tag === "Connecting" && state.approveTabId === tabId ? cancel(state) : Effect.void)
     ),
     Effect.forkChild
   )

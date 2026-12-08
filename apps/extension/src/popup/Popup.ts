@@ -7,6 +7,7 @@ import { Html } from "effect/ui/html"
 import { Aruvi, isSaveable } from "../Aruvi.ts"
 import { Connection, type ConnectionState } from "../Connection.ts"
 import { BackgroundReply } from "../Messages.ts"
+import { clearBadge } from "../Badge.ts"
 import { savePage } from "../Saves.ts"
 import { strings } from "../strings.ts"
 import { WebExtension } from "../WebExtension.ts"
@@ -56,7 +57,7 @@ const PopupMessage = UiSchema.TaggedEnum({
   ClickedRemoveTag: { name: Schema.String },
   UpdatedNote: { value: Schema.String },
   ClickedSaveNote: {},
-  SucceededUpdate: { item: Item, noteSaved: Schema.Boolean },
+  SucceededUpdate: { item: Item, sentNote: Schema.NullOr(Schema.String) },
   ClickedDisconnect: {},
   ChangedConnection: { connection: Schema.String }
 })
@@ -99,7 +100,11 @@ class SaveTab extends Command.Service<SaveTab>()("aruvi/extension/SaveTab", { ar
     return () =>
       browser.tabs.active.pipe(
         Effect.orElseSucceed(() => undefined),
-        Effect.flatMap((tab) => savePage({ url: tab?.url ?? "", title: tab?.title })),
+        Effect.flatMap((tab) =>
+          savePage({ url: tab?.url ?? "", title: tab?.title }).pipe(
+            // The popup says how it went; the button just drops an old `!`.
+            Effect.tap(() => clearBadge(tab?.id).pipe(Effect.provideService(WebExtension, browser)))
+          )),
         Effect.match({
           onSuccess: ({ item, merged, change }) => PopupMessage.SucceededSave({ item, merged, activityId: change.activityId }),
           onFailure: (error) => error.signedOut ? PopupMessage.ShowedConnect({ address: "", notice: error.message }) : PopupMessage.FailedSave({ message: error.message })
@@ -183,7 +188,7 @@ class UpdateItem extends Command.Service<UpdateItem>()("aruvi/extension/UpdateIt
     return ({ id, ...patch }) =>
       aruvi.call((client) => client.items.update({ params: { id }, payload: patch })).pipe(
         Effect.match({
-          onSuccess: ({ item }) => PopupMessage.SucceededUpdate({ item, noteSaved: patch.note !== undefined }),
+          onSuccess: ({ item }) => PopupMessage.SucceededUpdate({ item, sentNote: patch.note ?? null }),
           onFailure: (error) => PopupMessage.FailedSave({ message: error.message })
         })
       )
@@ -280,10 +285,11 @@ const PopupNoDeps = Html.component({
       ClickedRemoveTag: ({ name }) => update({ removeTags: [name] }),
       UpdatedNote: ({ value }) => $.evolve({ note: value, noteSaved: false }),
       ClickedSaveNote: () => $.model.note === null ? $.model : update({ note: $.model.note }),
-      SucceededUpdate: ({ item, noteSaved }) =>
+      SucceededUpdate: ({ item, sentNote }) =>
         saved === undefined ? $.model : $.evolve({
           screen: { ...saved, item },
-          ...(noteSaved ? { note: null, noteSaved: true } : {})
+          // Typing went on while it saved: keep the newer draft.
+          ...(sentNote !== null && $.model.note === sentNote ? { note: null, noteSaved: true } : {})
         }),
       ClickedDisconnect: () => $.run(Disconnect.make({})),
       // The sign-in finished or ended in another part of the extension: start over.

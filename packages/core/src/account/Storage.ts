@@ -31,7 +31,7 @@ export class Storage extends Context.Service<Storage, {
           // Files whose items are gone wait for cleanup, so they aren't counted.
           sql`
             SELECT COUNT(*) AS count, COALESCE(SUM(f.size), 0) AS bytes
-            FROM files f JOIN items i ON i.id = f.item_id AND i.user_id = f.user_id
+            FROM files f JOIN items i ON i.id = COALESCE(f.item_id, f.cover_of) AND i.user_id = f.user_id
             WHERE f.user_id = ${userId}
           `.pipe(Effect.flatMap(one)),
           sql`

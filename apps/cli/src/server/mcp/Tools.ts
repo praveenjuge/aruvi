@@ -37,6 +37,7 @@ const exposed = {
   update_items: { group: "items", endpoint: "bulk" },
   trash_items: { group: "items", endpoint: "trash", destructive: true },
   restore_items: { group: "items", endpoint: "restore" },
+  refetch_items: { group: "items", endpoint: "refetch" },
   list_folders: { group: "folders", endpoint: "list", readonly: true, wrap: "folders" },
   create_folder: { group: "folders", endpoint: "create" },
   update_folder: { group: "folders", endpoint: "update" },

@@ -4,10 +4,11 @@ import { BadRequest, NotFound } from "@aruvi/api/Errors"
 import { decodeRows, newId } from "../Database.ts"
 import type { ChangeResult, Item } from "@aruvi/api/domain/Item"
 import { Jobs } from "../jobs/Jobs.ts"
-import type { Caller } from "../library/Changes.ts"
+import { type Caller, itemLabel } from "../library/Changes.ts"
 import { Library } from "../library/Library.ts"
 import { cleanTag } from "../library/Tags.ts"
 import { selectItems } from "../library/Rows.ts"
+import { fileUrl } from "@aruvi/api/urls"
 import { FileStorage, StorageBackend, type StorageError } from "./FileStorage.ts"
 import { extensionFor, MAX_FILE_SIZE, sniffFile, titleFromName } from "./FileTypes.ts"
 
@@ -30,6 +31,7 @@ export interface StoredFile {
 
 const tooLarge = new BadRequest({ message: "Files can be at most 50 MB." })
 const unsupported = new BadRequest({ message: "Aruvi saves images and PDFs. That file is neither." })
+const notImage = new BadRequest({ message: "A cover has to be an image." })
 
 const decodeFileRows = decodeRows(Schema.Struct({
   storage_key: Schema.String,
@@ -43,6 +45,8 @@ const decodeOrphanRows = decodeRows(Schema.Struct({ id: Schema.String, storage_k
 /** Images and PDFs: uploads, links that turn out to be files, and serving them back. */
 export class Files extends Context.Service<Files, {
   readonly save: (caller: Caller, input: SaveFileInput) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
+  /** Uploads an image as a link's cover. The link keeps the file, so undo can switch back to it. */
+  readonly setCover: (caller: Caller, itemId: string, bytes: Uint8Array, name: string) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
   /** Turns a saved link into an image or PDF item when its URL serves one. */
   readonly attachToLink: (userId: string, itemId: string, bytes: Uint8Array, url: string) => Effect.Effect<boolean>
   readonly read: (userId: string, fileId: string) => Effect.Effect<StoredFile, NotFound>
@@ -116,6 +120,34 @@ export class Files extends Context.Service<Files, {
         return { item: item!, change: result.change }
       })
 
+      const setCover = Effect.fn("Files.setCover")(function*(caller: Caller, shortOrFullId: string, bytes: Uint8Array, name: string) {
+        const item = yield* library.getItem(caller.userId, shortOrFullId)
+        if (item.type !== "link") return yield* new BadRequest({ message: "Only links have a cover." })
+        if (sniffFile(bytes)?.kind !== "image") return yield* (bytes.byteLength > MAX_FILE_SIZE ? tooLarge : notImage)
+        const stored = yield* store(caller.userId, bytes)
+        const { change } = yield* library.runChange(caller, "update", (recorder) =>
+          Effect.gen(function*() {
+            yield* sql`INSERT INTO files ${
+              sql.insert({
+                id: stored.fileId,
+                user_id: caller.userId,
+                cover_of: item.id,
+                storage_key: stored.key,
+                backend: storage.backend,
+                mime_type: stored.kind.mimeType,
+                size: bytes.byteLength,
+                name: name.slice(0, 300),
+                created_at: recorder.now
+              })
+            }`
+            yield* recorder.updateItem(item.id, { cover_url: fileUrl(stored.fileId) })
+            return { result: undefined, summary: `Changed the cover of ${itemLabel(item)}` }
+          })
+        ).pipe(Effect.onError(() => storage.remove(stored.key, storage.backend)))
+        const [saved] = yield* orDie(selectItems(caller.userId, [item.id]).pipe(Effect.provideService(SqlClient.SqlClient, sql)))
+        return { item: saved!, change }
+      })
+
       const attachToLink = Effect.fn("Files.attachToLink")(function*(userId: string, itemId: string, bytes: Uint8Array, url: string) {
         const stored = yield* store(userId, bytes).pipe(Effect.option)
         if (stored._tag === "None") return false
@@ -174,7 +206,7 @@ export class Files extends Context.Service<Files, {
 
       const purgeOrphans = Effect.gen(function*() {
         const rows = yield* orDie(sql`
-          SELECT id, storage_key, backend FROM files WHERE item_id IS NULL LIMIT 500
+          SELECT id, storage_key, backend FROM files WHERE item_id IS NULL AND cover_of IS NULL LIMIT 500
         `).pipe(Effect.flatMap(decodeOrphanRows))
         for (const row of rows) {
           yield* storage.remove(row.storage_key, row.backend)
@@ -183,7 +215,7 @@ export class Files extends Context.Service<Files, {
         return rows.length
       })
 
-      return Files.of({ save, attachToLink, read, bytesOfItem, purgeOrphans })
+      return Files.of({ save, setCover, attachToLink, read, bytesOfItem, purgeOrphans })
     })
   )
 }

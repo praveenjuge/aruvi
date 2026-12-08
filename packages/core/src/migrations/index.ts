@@ -35,6 +35,8 @@ const library = Effect.gen(function*() {
       summary TEXT,
       note TEXT NOT NULL DEFAULT '',
       preview_image_url TEXT,
+      -- A cover the person chose for a link: a web address or an uploaded image. It wins over the page's own image.
+      cover_url TEXT,
       favicon_url TEXT,
       site_name TEXT,
       state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'archived', 'trashed')),
@@ -79,6 +81,8 @@ const library = Effect.gen(function*() {
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
       item_id TEXT REFERENCES items(id) ON DELETE SET NULL,
+      -- An image uploaded as a link's cover. Its item keeps it, so undo and redo can switch back to it.
+      cover_of TEXT REFERENCES items(id) ON DELETE SET NULL,
       storage_key TEXT NOT NULL,
       backend TEXT NOT NULL CHECK (backend IN ('disk', 's3')),
       mime_type TEXT NOT NULL,

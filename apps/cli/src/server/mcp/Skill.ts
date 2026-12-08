@@ -36,6 +36,9 @@ reason you give, and they can undo any of it.
 - \`save_link\` saves a URL. Saving a URL that's already in the library merges
   into the existing item and moves it to the top, so you don't need to check first.
 - \`save_note\` saves text as a note. Notes are markdown.
+- \`update_item\` takes \`url\` to move a link to a new address, which fetches
+  it again, and \`coverUrl\` to set its cover from one of the page's images.
+  \`refetch_items\` retries links whose fetch failed.
 - Always pass \`reason\`: one short sentence on why you saved or changed something.
 
 ## Organizing

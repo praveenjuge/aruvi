@@ -89,6 +89,34 @@ describe("files", () => {
         expect(detail).toMatchObject({ type: "pdf", title: "monsoon study", fetchStatus: "ok", file: { mimeType: "application/pdf" } })
       }))
 
+    it.effect("uploads a link's cover, keeps it through undo and redo, and removes it with the link", () =>
+      Effect.gen(function*() {
+        const files = yield* Files
+        const library = yield* Library
+        const alice = person("alice")
+        const { item } = yield* library.saveLink(alice, { url: "https://example.com/kaveri" })
+        const { item: covered, change } = yield* files.setCover(alice, item.id, png, "kaveri.png")
+        expect(change.summary).toBe("Changed the cover of “https://example.com/kaveri”")
+        expect(covered.file).toBeNull()
+        const fileId = covered.coverUrl!.replace("/api/v1/files/", "")
+        expect(yield* Stream.mkUint8Array((yield* files.read("alice", fileId)).stream)).toEqual(png)
+        yield* library.undo(alice, change.activityId!)
+        expect((yield* library.getItem("alice", item.id)).coverUrl).toBeNull()
+        // An undone cover stays stored, so redo can bring it back.
+        expect(yield* files.purgeOrphans).toBe(0)
+        yield* library.redo(alice, change.activityId!)
+        expect((yield* library.getItem("alice", item.id)).coverUrl).toBe(covered.coverUrl)
+
+        expect((yield* Effect.flip(files.setCover(alice, item.id, pdf, "paper.pdf"))).message).toBe("A cover has to be an image.")
+        const { item: note } = yield* library.saveNote(alice, { note: "Pack a towel" })
+        expect((yield* Effect.flip(files.setCover(alice, note.id, png, "dot.png"))).message).toBe("Only links have a cover.")
+
+        yield* library.trashItems(alice, [item.id])
+        yield* library.deleteForever(alice, [item.id])
+        expect(yield* files.purgeOrphans).toBe(1)
+        expect((yield* Effect.flip(files.read("alice", fileId)))._tag).toBe("NotFound")
+      }))
+
     it.effect("removes stored files when their items are deleted for good", () =>
       Effect.gen(function*() {
         const files = yield* Files

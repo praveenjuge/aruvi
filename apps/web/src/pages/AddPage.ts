@@ -1,5 +1,5 @@
 import { looksLikeUrl } from "@aruvi/api/urls"
-import { ByteSize, Effect, Layer, Schema, Stream } from "effect"
+import { ByteSize, Layer, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard } from "effect/ui/html"
@@ -11,7 +11,7 @@ import { itemRow } from "../components/ItemViews.ts"
 import { keycaps, modKey } from "../components/Shortcuts.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
-import { SaveLink, SaveNote, UploadFiles } from "../services/Commands.ts"
+import { Notify, SaveLink, SaveNote, UploadFiles } from "../services/Commands.ts"
 import { GetItem } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
@@ -30,13 +30,6 @@ const AddMessage = UiSchema.TaggedEnum({
   SavedFiles: { ids: Schema.Array(Schema.String) }
 })
 type AddMessage = typeof AddMessage.Type
-
-class Notify extends Command.Service<Notify>()("aruvi/AddNotify", { args: { message: Schema.String } }) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const changes = yield* ChangeLog
-    return ({ message }) => changes.notify(message, "error")
-  }))
-}
 
 const isSavable = (file: File) => /^image\/|^application\/pdf$/.test(file.type)
 

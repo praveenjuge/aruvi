@@ -32,6 +32,7 @@ export const ItemColumns = [
   "summary",
   "note",
   "preview_image_url",
+  "cover_url",
   "favicon_url",
   "site_name",
   "state",

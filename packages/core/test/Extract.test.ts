@@ -62,6 +62,70 @@ describe("fetching links", () => {
         expect(found.items.map((i) => i.id)).toEqual([item.id])
       }))
 
+    it.effect("fetches a link again, keeping the title and cover chosen for it", () =>
+      Effect.gen(function*() {
+        let page = article
+        const server = yield* fakeServer(Effect.sync(() => HttpServerResponse.text(page, { contentType: "text/html" })))
+        const library = yield* Library
+        yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
+        const { item } = yield* library.saveLink(person("alice"), { url: `${server}/article` })
+        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
+        yield* library.updateItem(person("alice"), item.id, { title: "Falls to visit", coverUrl: "https://images.example/kaveri.jpg" })
+        page = article.replace("Hogenakkal sits on the Kaveri river", "Mettur dam holds back the Kaveri").replace("/images/cover.jpg", "/images/dam.jpg")
+        const change = yield* library.refetchItems(person("alice"), [item.id])
+        expect(change).toEqual({ activityId: null, summary: "Fetching “Falls to visit” again" })
+        expect((yield* library.getItem("alice", item.id)).fetchStatus).toBe("pending")
+        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
+        const detail = yield* library.getItem("alice", item.id)
+        expect(detail).toMatchObject({
+          fetchStatus: "ok",
+          title: "Falls to visit",
+          coverUrl: "https://images.example/kaveri.jpg",
+          previewImageUrl: `${server}/images/dam.jpg`
+        })
+        expect(detail.content).toContain("Mettur dam")
+        expect(detail.content).not.toContain("Hogenakkal")
+        const [entry] = (yield* library.listActivity("alice", {})).entries
+        expect(entry).toMatchObject({ action: "refetch", canUndo: false, itemIds: [item.id] })
+        const { item: note } = yield* library.saveNote(person("alice"), { note: "Pack a towel" })
+        expect((yield* Effect.flip(library.refetchItems(person("alice"), [note.id]))).message).toBe("Only links can be fetched again.")
+      }))
+
+    it.effect("changing a link's address fetches the new page, and undo brings the old one back", () =>
+      Effect.gen(function*() {
+        const server = yield* fakeServer(Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
+          HttpServerResponse.text(
+            request.url.startsWith("/moved") ? article.replace("Courtallam is known as", "Athirappilly is called") : article,
+            { contentType: "text/html" }
+          )))
+        const library = yield* Library
+        const alice = person("alice")
+        yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
+        const { item } = yield* library.saveLink(alice, { url: `${server}/article` })
+        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
+        const moved = yield* library.updateItem(alice, item.id, { url: `${server}/moved?utm_source=mail` })
+        expect(moved.change.summary).toBe("Changed the address of “Waterfalls of Tamil Nadu”")
+        expect(moved.item).toMatchObject({ url: `${server}/moved`, fetchStatus: "pending", siteName: null, previewImageUrl: null })
+        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
+        expect((yield* library.getItem("alice", item.id)).content).toContain("Athirappilly")
+        // The address now finds this item, and nothing else can take it.
+        expect((yield* library.findLink("alice", `${server}/moved`))?.id).toBe(item.id)
+        const { item: other } = yield* library.saveLink(alice, { url: `${server}/other` })
+        const taken = yield* Effect.flip(library.updateItem(alice, other.id, { url: `${server}/moved/` }))
+        expect(taken).toMatchObject({ _tag: "Conflict", message: "That address is already saved as “Waterfalls of Tamil Nadu”." })
+
+        yield* library.undo(alice, moved.change.activityId!)
+        const back = yield* library.getItem("alice", item.id)
+        expect(back).toMatchObject({ url: `${server}/article`, siteName: "Travel Notes", fetchStatus: "pending" })
+        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
+        expect((yield* library.getItem("alice", item.id)).content).toContain("Courtallam")
+        expect(yield* library.findLink("alice", `${server}/moved`)).toBeNull()
+
+        const { item: note } = yield* library.saveNote(alice, { note: "Pack a towel" })
+        expect((yield* Effect.flip(library.updateItem(alice, note.id, { url: "https://example.com" }))).message).toBe("Only links have an address and a cover.")
+        expect((yield* Effect.flip(library.updateItem(alice, item.id, { coverUrl: "javascript:alert(1)" }))).message).toBe("A cover needs the web address of an image.")
+      }))
+
     it.effect("marks the item when the page is on a private network", () =>
       Effect.gen(function*() {
         const server = yield* serve

@@ -116,3 +116,6 @@ export const looksLikeUrl = (text: string) => {
   const trimmed = text.trim()
   return /^https?:\/\/\S+$/i.test(trimmed) || /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(trimmed)
 }
+
+/** Where a stored image or PDF is served to its owner. */
+export const fileUrl = (fileId: string) => `/api/v1/files/${encodeURIComponent(fileId)}`

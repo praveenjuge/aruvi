@@ -1,13 +1,12 @@
 import { type Item, readingMinutes } from "@aruvi/api/domain/Item"
-import { hostOf } from "@aruvi/api/urls"
+import { fileUrl, hostOf } from "@aruvi/api/urls"
 import type { Html } from "effect/ui/html"
 import { AppRoute } from "../routes.ts"
 import { strings } from "../strings.ts"
 import { icon, type IconName } from "./Icons.ts"
 import { timeView } from "./Time.ts"
 
-/** Where the browser loads an item's stored file from. */
-export const fileUrl = (fileId: string) => `/api/v1/files/${encodeURIComponent(fileId)}`
+export { fileUrl }
 
 const typeIcon: Record<Item["type"], IconName> = {
   link: "link",
@@ -74,13 +73,15 @@ const readingTime = <M>(h: Html.H<M>, item: Item) => {
   return minutes === null ? null : h.span.class("reading-time").children(strings.library.minutes(minutes))
 }
 
-/** The item's picture: its own image, the page's share image, or nothing. */
-const pictureOf = (item: Item) =>
-  item.type === "image" && item.file !== null
-    ? { src: fileUrl(item.file.id), remote: false }
-    : item.previewImageUrl !== null
-    ? { src: item.previewImageUrl, remote: true }
-    : null
+/** A link's cover: the one chosen for it, else the page's share image. */
+export const coverOf = (item: Item) => item.coverUrl ?? item.previewImageUrl
+
+/** The item's picture: its own image, its cover, or nothing. */
+const pictureOf = (item: Item) => {
+  if (item.type === "image" && item.file !== null) return { src: fileUrl(item.file.id), remote: false }
+  const cover = coverOf(item)
+  return cover === null ? null : { src: cover, remote: !cover.startsWith("/") }
+}
 
 const picture = <M>(h: Html.H<M>, src: { src: string; remote: boolean }) =>
   h.img.attrs({ src: src.src, alt: "", loading: "lazy", decoding: "async", ...(src.remote ? { referrerpolicy: "no-referrer" } : {}) })

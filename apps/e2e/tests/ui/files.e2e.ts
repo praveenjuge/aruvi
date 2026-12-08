@@ -21,6 +21,32 @@ describe("images and PDFs", () => {
     await expect(screen.getByRole("toolbar", { name: "Item actions" }).getByRole("link", { name: "Download" })).toHaveAttribute("download", "delta-notes.pdf")
   })
 
+  signedIn("a link's cover is picked from the page, uploaded, and undone", web, async ({ app, screen, browser, me }) => {
+    const { body: { item } } = await me.json<{ item: { id: string } }>("/api/v1/items/links", { method: "POST", body: { url: "http://127.0.0.1:9/kaveri" } })
+    const logo = "https://images.example/kaveri.jpg"
+    await me.json(`/api/v1/items/${item.id}`, { method: "PATCH", body: { coverUrl: logo } })
+    await app.open(`/items/${item.id}`)
+    await expect(browser.locator(".item-hero")).toHaveAttribute("src", logo)
+
+    // The page is on a private network, so its fetch fails and can be tried again.
+    await screen.getByRole("button", { name: "Try again" }).click()
+    await expect(browser.locator(".toast").filter({ hasText: "Fetching “http://127.0.0.1:9/kaveri” again" })).toBeVisible()
+
+    await screen.getByRole("button", { name: "Change cover" }).click()
+    const dialog = screen.getByRole("dialog", { name: "Cover" })
+    await expect(dialog.getByRole("button", { name: "Image 1" })).toHaveAttribute("aria-pressed", "true")
+    await dialog.getByRole("button", { name: "Upload image" }).setInputFiles([{ name: "kaveri.png", mimeType: "image/png", buffer: png }])
+    await expect(dialog).toHaveCount(0)
+    await expect(browser.locator(".item-hero")).toHaveAttribute("src", /^\/api\/v1\/files\//)
+    await expect(browser.locator(".toast").filter({ hasText: "Changed the cover of" })).toBeVisible()
+    await browser.locator(".toast").filter({ hasText: "Changed the cover of" }).getByRole("button", { name: "Undo" }).click()
+    await expect(browser.locator(".item-hero")).toHaveAttribute("src", logo)
+
+    await screen.getByRole("button", { name: "Change cover" }).click()
+    await screen.getByRole("dialog", { name: "Cover" }).getByRole("button", { name: "Remove cover" }).click()
+    await expect(browser.locator(".item-hero")).toHaveCount(0)
+  })
+
   signedIn("refuses files that aren't images or PDFs", web, async ({ app, screen, browser }) => {
     await app.open("/add")
     await screen.getByRole("button", { name: "Add files" }).setInputFiles([{ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") }])

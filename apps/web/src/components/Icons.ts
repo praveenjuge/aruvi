@@ -43,6 +43,7 @@ import PanelLeft from "vadivam/icons/panel-left"
 import Pencil from "vadivam/icons/pencil"
 import Plug from "vadivam/icons/plug"
 import Plus from "vadivam/icons/plus"
+import RefreshCw from "vadivam/icons/refresh-cw"
 import RotateCcw from "vadivam/icons/rotate-ccw"
 import Search from "vadivam/icons/search"
 import Settings from "vadivam/icons/settings"
@@ -113,6 +114,7 @@ const icons = {
   pencil: Pencil,
   plug: Plug,
   plus: Plus,
+  refresh: RefreshCw,
   restore: RotateCcw,
   search: Search,
   settings: Settings,

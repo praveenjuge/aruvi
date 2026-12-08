@@ -80,6 +80,23 @@ describe("the aruvi command", () => {
     }
   })
 
+  test("changes a link's address and cover, and fetches it again", api, async ({ person }) => {
+    const shell = await signedIn(person)
+    try {
+      const saved = await shell.json("save", "https://example.com/dosa")
+      const short = saved.item.id.slice(-8)
+      expect(await shell.ok("edit", short, "--url", "https://example.com/masala-dosa")).toBe("Changed the address of “https://example.com/dosa”")
+      const image = NodePath.join(shell.config, "dosa.png")
+      NodeFs.writeFileSync(image, png)
+      expect(await shell.ok("edit", short, "--cover", image)).toBe("Changed the cover of “https://example.com/masala-dosa”")
+      expect((await shell.json("get", short)).coverUrl).toMatch(/^\/api\/v1\/files\//)
+      expect(await shell.ok("edit", short, "--cover", "none")).toBe("Removed the cover of “https://example.com/masala-dosa”")
+      expect(await shell.ok("refetch", short)).toBe("Fetching “https://example.com/masala-dosa” again")
+    } finally {
+      shell.remove()
+    }
+  })
+
   test("uploads an image, and refuses files over the server's limits before reading them", api, async ({ person }) => {
     const shell = await signedIn(person)
     try {

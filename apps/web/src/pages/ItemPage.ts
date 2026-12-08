@@ -1,12 +1,12 @@
 import { Item, type ItemDetail, readingMinutes } from "@aruvi/api/domain/Item"
-import { Layer, Option, Schema } from "effect"
+import { ByteSize, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
-import { Button, Input } from "effect/ui/kit"
+import { Button, Dialog, FileDrop, Input } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
 import { icon, type IconName } from "../components/Icons.ts"
-import { favicon, fileUrl, itemTitle, siteOf } from "../components/ItemViews.ts"
+import { coverOf, favicon, fileUrl, itemTitle, siteOf } from "../components/ItemViews.ts"
 import { segmented } from "../components/Controls.ts"
 import { FolderPicker } from "../components/Folders.ts"
 import { markdownView } from "../components/MarkdownView.ts"
@@ -15,7 +15,7 @@ import { exactTime, timeView } from "../components/Time.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
-import { RestoreItems, TrashItems, UpdateItem } from "../services/Commands.ts"
+import { Notify, RefetchItems, RestoreItems, TrashItems, UpdateItem, UploadCover } from "../services/Commands.ts"
 import { GetItem, RelatedItems } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
@@ -24,7 +24,9 @@ const t = strings.item
 const ItemMessage = UiSchema.TaggedEnum({
   ClickedRename: {},
   UpdatedTitle: { value: Schema.String },
+  UpdatedUrl: { value: Schema.String },
   SubmittedTitle: {},
+  SavedTitle: { ok: Schema.Boolean },
   CancelledTitle: {},
   UpdatedNote: { value: Schema.String },
   ClickedSaveNote: {},
@@ -40,12 +42,22 @@ const ItemMessage = UiSchema.TaggedEnum({
   ClickedPin: { pinned: Schema.Boolean },
   ClickedTrash: {},
   ClickedRestore: {},
+  ClickedRefetch: {},
+  OpenedCover: {},
+  ClosedCover: {},
+  /** An image's address, or `null` for the page's own. */
+  PickedCover: { url: Schema.NullOr(Schema.String) },
+  PickedCoverFile: { files: Schema.Array(Schema.instanceOf(File)) },
+  RejectedCoverFile: {},
   SavedNote: { ok: Schema.Boolean }
 })
 type ItemMessage = typeof ItemMessage.Type
 
 const ItemModel = Schema.Struct({
   title: Schema.NullOr(Schema.String),
+  /** A link's address while its title is being edited. */
+  url: Schema.NullOr(Schema.String),
+  coverOpen: Schema.Boolean,
   note: Schema.NullOr(Schema.String),
   noteTab: Schema.Literals(["write", "preview"]),
   tagInput: Schema.String
@@ -64,7 +76,7 @@ export const ItemPage = Html.component({
     related: { query: RelatedItems, args: ({ props }) => ({ id: props.id }) }
   },
 }).make({
-  init: ($) => $.set({ title: null, note: null, noteTab: "write" as const, tagInput: "" }),
+  init: ($) => $.set({ title: null, url: null, coverOpen: false, note: null, noteTab: "write" as const, tagInput: "" }),
   // The navigation settles once the item is here, so the router announces its
   // title and focuses the editor when the page was opened to write.
   subscriptions: ({ queries }) => {
@@ -89,13 +101,19 @@ export const ItemPage = Html.component({
     const save = (patch: Parameters<typeof UpdateItem.make>[0]["patch"]) =>
       UpdateItem.make({ id, patch, quiet: false }).pipe(Command.asNoop)
     return ItemMessage.match(message, {
-      ClickedRename: () => $.evolve({ title: item.title }),
+      ClickedRename: () => $.evolve({ title: item.title, url: item.type === "link" ? item.url : null }),
       UpdatedTitle: ({ value }) => $.evolve({ title: value }),
-      SubmittedTitle: () =>
-        $.model.title === null || $.model.title.trim() === item.title
-          ? $.evolve({ title: null })
-          : $.evolve({ title: null }).run(save({ title: $.model.title })),
-      CancelledTitle: () => $.evolve({ title: null }),
+      UpdatedUrl: ({ value }) => $.evolve({ url: value }),
+      // The form stays open until the change lands, so a refused address can be fixed.
+      SubmittedTitle: () => {
+        const title = $.model.title !== null && $.model.title.trim() !== item.title ? { title: $.model.title } : {}
+        const url = $.model.url !== null && $.model.url.trim() !== "" && $.model.url.trim() !== item.url ? { url: $.model.url.trim() } : {}
+        return Object.keys({ ...title, ...url }).length === 0
+          ? $.evolve({ title: null, url: null })
+          : $.run(UpdateItem.make({ id, patch: { ...title, ...url }, quiet: false }).pipe(Command.map((ok) => ItemMessage.SavedTitle({ ok }))))
+      },
+      SavedTitle: ({ ok }) => ok ? $.evolve({ title: null, url: null }) : $.model,
+      CancelledTitle: () => $.evolve({ title: null, url: null }),
       UpdatedNote: ({ value }) => $.evolve({ note: value }),
       ClickedSaveNote: () =>
         $.model.note === null || $.model.note === item.note
@@ -123,7 +141,15 @@ export const ItemPage = Html.component({
       ClickedReadLater: ({ readLater }) => $.run(save({ readLater })),
       ClickedPin: ({ pinned }) => $.run(save({ pinned })),
       ClickedTrash: () => $.run(TrashItems.make({ ids: [id] }).pipe(Command.asNoop)),
-      ClickedRestore: () => $.run(RestoreItems.make({ ids: [id] }).pipe(Command.asNoop))
+      ClickedRestore: () => $.run(RestoreItems.make({ ids: [id] }).pipe(Command.asNoop)),
+      ClickedRefetch: () => $.run(RefetchItems.make({ ids: [id] }).pipe(Command.asNoop)),
+      OpenedCover: () => $.evolve({ coverOpen: true }),
+      ClosedCover: () => $.evolve({ coverOpen: false }),
+      PickedCover: ({ url }) =>
+        url === item.coverUrl ? $.evolve({ coverOpen: false }) : $.evolve({ coverOpen: false }).run(save({ coverUrl: url })),
+      PickedCoverFile: ({ files: [file] }) =>
+        file === undefined ? $.model : $.evolve({ coverOpen: false }).run(UploadCover.make({ id, file }).pipe(Command.asNoop)),
+      RejectedCoverFile: () => $.run(Notify.make({ message: t.coverRejected }))
     })
   },
   head: ($) => [Head.title(AsyncResult.isSuccess($.queries.item) ? itemTitle($.queries.item.value) : t.loading)],
@@ -150,14 +176,24 @@ export const ItemPage = Html.component({
         ],
         onSuccess: ({ value }) => [
           appBar(h, { title: itemTitle(value), heading: false, crumbs: back, actions: [actions(h, value)] }),
-          itemView(h, value, model, related, h.props.edit)
+          itemView(h, value, model, related, h.props.edit),
+          value.type === "link" && coverDialog(h, value, model.coverOpen)
         ]
       })
     )
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetItem.layer, RelatedItems.layer, UpdateItem.layer, TrashItems.layer, RestoreItems.layer).pipe(
+    Layer.mergeAll(
+      GetItem.layer,
+      RelatedItems.layer,
+      UpdateItem.layer,
+      TrashItems.layer,
+      RestoreItems.layer,
+      RefetchItems.layer,
+      UploadCover.layer,
+      Notify.layer
+    ).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )
@@ -178,10 +214,14 @@ const itemView = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<I
         titleBlock(h, item, model)
       ),
       item.state === "trashed" && item.trashedAt !== null && h.p.class("notice").children(t.inTrash(exactTime(item.trashedAt))),
-      item.fetchStatus === "failed" && h.p.class("notice").attr("role", "status").children(`${t.fetchFailed} ${item.fetchError ?? ""}`),
+      item.fetchStatus === "failed" && h.div.class("notice", "notice-row").attr("role", "status").children(
+        h.p(`${t.fetchFailed} ${item.fetchError ?? ""}`),
+        item.type === "link" && Button(h, { element: h.button.class("button", "small"), onPress: ItemMessage.ClickedRefetch() })
+          .children(icon(h, "refresh"), t.tryAgain)
+      ),
       item.fetchStatus === "pending" && h.p.class("notice").attr("role", "status").children(t.fetching),
-      item.type === "link" && item.previewImageUrl !== null &&
-        h.img.class("item-hero").attrs({ src: item.previewImageUrl, alt: "", decoding: "async", loading: "lazy" }),
+      item.type === "link" && coverOf(item) !== null &&
+        h.img.class("item-hero").attrs({ src: coverOf(item)!, alt: "", decoding: "async", loading: "lazy", referrerpolicy: "no-referrer" }),
       item.type === "image" && item.file !== null && h.figure.class("image-viewer").children(
         h.a.attrs({ href: fileUrl(item.file.id), target: "_blank", rel: "noopener" }).children(
           h.img.attrs({ src: fileUrl(item.file.id), alt: item.title, decoding: "async" })
@@ -233,6 +273,14 @@ const titleBlock = (h: H, item: ItemDetail, model: Model) =>
         props: { value: model.title },
         onUpdate: ({ value }) => ItemMessage.UpdatedTitle({ value })
       }).on("keydown", HtmlKeyboard.shortcuts([{ key: "Escape", message: ItemMessage.CancelledTitle(), whileTyping: true }])),
+      model.url !== null && [
+        h.label.class("visually-hidden").attr("for", "item-url").children(t.address),
+        Input(h, {
+          element: h.input.class("input").id("item-url").attrs({ type: "url", placeholder: t.address, autocomplete: "off", spellcheck: "false" }),
+          props: { value: model.url },
+          onUpdate: ({ value }) => ItemMessage.UpdatedUrl({ value })
+        }).on("keydown", HtmlKeyboard.shortcuts([{ key: "Escape", message: ItemMessage.CancelledTitle(), whileTyping: true }]))
+      ],
       h.div.class("row-actions").children(
         Button(h, { element: h.button.class("button", "quiet", "small"), onPress: ItemMessage.CancelledTitle() }).children(t.cancel),
         Button(h, { element: h.button.class("button", "primary", "small"), props: { type: "submit" } }).children(t.save)
@@ -290,6 +338,10 @@ const iconButton = (h: H, key: string, label: string, name: IconName, keys: Read
 /** The item's state changes as quiet icon buttons, then download and open as labelled ones. */
 const actions = (h: H, item: ItemDetail) =>
   h.div.class("item-actions").attrs({ role: "toolbar", "aria-label": t.actions }).children(
+    item.type === "link" && item.state !== "trashed" && [
+      iconButton(h, "refetch", t.refetch, "refresh", [], ItemMessage.ClickedRefetch()),
+      iconButton(h, "cover", t.cover, "image", [], ItemMessage.OpenedCover())
+    ],
     item.state !== "trashed" && iconButton(
       h,
       "pin",
@@ -376,4 +428,65 @@ const noteSection = (h: H, item: ItemDetail, model: Model, editing: boolean) => 
       Button(h, { element: h.button.class("button", "quiet", "small"), onPress: ItemMessage.ClickedDiscardNote() }).children(t.discard)
     )
   )
+}
+
+/**
+ * Images a link's cover can be: the one chosen now, the page's share image,
+ * then the images in its saved text.
+ */
+const coverChoices = (item: ItemDetail) => {
+  const inText = [...(item.content ?? "").matchAll(/!\[[^\]]*\]\(\s*<?(https?:\/\/[^)\s>]+)/g)].map((match) => match[1]!)
+  const all = [item.coverUrl, item.previewImageUrl, ...inText].filter((src): src is string => src !== null)
+  return [...new Set(all)].slice(0, 24)
+}
+
+/** Picks a link's cover from the page's images, or takes an uploaded or dropped one. */
+const coverDialog = (h: H, item: ItemDetail, open: boolean) => {
+  const current = coverOf(item)
+  const choices = coverChoices(item)
+  return Dialog(h, {
+    key: "cover",
+    props: { open },
+    onEmit: {
+      RequestedOpen: () => ItemMessage.OpenedCover(),
+      RequestedClose: () => ItemMessage.ClosedCover(),
+      Settled: () => undefined
+    },
+    view: (dialog) =>
+      h.div.class("dialog-root").children(dialog.portal(h.div)?.children(
+        dialog.backdrop(h.div.class("dialog-backdrop")),
+        dialog.viewport(h.div.class("dialog-viewport")).children(
+          FileDrop(h, {
+            props: { accept: ["image/*"], multiple: false, maxSize: ByteSize.mebibytes(50) },
+            onEmit: {
+              Picked: ({ files }) => ItemMessage.PickedCoverFile({ files }),
+              Rejected: () => ItemMessage.RejectedCoverFile()
+            },
+            view: (drop) =>
+              drop.root(dialog.popup(h.div.class("dialog", "cover-dialog"))).children(
+                dialog.title(h.h2).children(t.coverTitle),
+                dialog.description(h.p.class("muted")).children(choices.length === 0 ? t.noImages : t.coverHint),
+                choices.length > 0 && h.ul.class("cover-grid").children(choices.map((src, n) =>
+                  h.li.key(src).children(
+                    h.button.class("cover-choice").attrs({
+                      type: "button",
+                      "aria-pressed": src === current ? "true" : "false",
+                      "aria-label": src === item.previewImageUrl ? t.pageImage : t.coverOption(n + 1)
+                    }).on("click", ItemMessage.PickedCover({ url: src === item.previewImageUrl ? null : src })).children(
+                      h.img.attrs({ src, alt: "", loading: "lazy", decoding: "async", ...(src.startsWith("/") ? {} : { referrerpolicy: "no-referrer" }) })
+                    )
+                  )
+                )),
+                h.div.class("dialog-actions").children(
+                  drop.trigger(h.button.class("button", "cover-upload")).children(icon(h, "upload"), t.uploadCover),
+                  item.coverUrl !== null &&
+                    Button(h, { element: h.button.class("button", "quiet"), onPress: ItemMessage.PickedCover({ url: null }) })
+                      .children(item.previewImageUrl === null ? t.removeCover : t.usePageImage),
+                  dialog.close(h.button.class("button")).children(t.cancel)
+                )
+              )
+          })
+        )
+      ))
+  })
 }

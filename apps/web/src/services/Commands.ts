@@ -100,6 +100,37 @@ export class RestoreItems extends Command.Service<RestoreItems>()("aruvi/Restore
   }))
 }
 
+/** Fetches links again. The toast says so; the item shows its new text once the fetch lands. */
+export class RefetchItems extends Command.Service<RefetchItems>()("aruvi/RefetchItems", {
+  args: { ids: Ids },
+  success: Schema.Boolean
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    const changes = yield* ChangeLog
+    return ({ ids }) =>
+      changes.run(api.items.refetch({ payload: { ids } }), { keys: itemKeys, change: (r) => r }).pipe(Effect.map((r) => r !== undefined))
+  }))
+}
+
+/** Uploads an image as a link's cover, with the usual toast and Undo. */
+export class UploadCover extends Command.Service<UploadCover>()("aruvi/UploadCover", {
+  args: { id: Schema.String, file: Schema.instanceOf(File) },
+  success: Schema.Boolean
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    const changes = yield* ChangeLog
+    return ({ id, file }) => {
+      const form = new FormData()
+      form.append("file", file, file.name)
+      return changes.run(api.items.cover({ params: { id }, payload: form }), { keys: itemKeys, change: (r) => r.change }).pipe(
+        Effect.map((r) => r !== undefined)
+      )
+    }
+  }))
+}
+
 export class DeleteForever extends Command.Service<DeleteForever>()("aruvi/DeleteForever", {
   args: { ids: Ids },
   success: Schema.Boolean
@@ -294,6 +325,14 @@ export class UpdateSettings extends Command.Service<UpdateSettings>()("aruvi/Upd
         Effect.andThen(reactivity.invalidate([Keys.settings])),
         Effect.ignore
       )
+  }))
+}
+
+/** Shows an error in a toast, such as a file that was refused. */
+export class Notify extends Command.Service<Notify>()("aruvi/Notify", { args: { message: Schema.String } }) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const changes = yield* ChangeLog
+    return ({ message }) => changes.notify(message, "error")
   }))
 }
 

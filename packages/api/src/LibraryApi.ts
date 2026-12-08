@@ -46,6 +46,10 @@ export const SaveNotePayload = Schema.Struct({
 export const UpdateItemPayload = Schema.Struct({
   title: Schema.optional(Schema.String),
   note: Schema.optional(Schema.String),
+  /** A link's new address. The page is fetched again. */
+  url: Schema.optional(Schema.String.check(Schema.isMaxLength(4000))),
+  /** A link's cover, as an image's web address. `null` goes back to the page's own image. */
+  coverUrl: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(4000)))),
   ...folderId,
   ...tagChanges,
   archived: Schema.optional(Schema.Boolean),
@@ -79,6 +83,12 @@ export const UploadPayload = Schema.Struct({
   folderId: Schema.optional(Schema.String),
   ...reason
 }).pipe(HttpApiSchema.asMultipart({ maxFileSize: "50 MB", maxParts: 8, maxFieldSize: "1 MB" }))
+
+/** An image to use as a link's cover. */
+export const CoverPayload = Schema.Struct({
+  file: Multipart.SingleFileSchema,
+  ...reason
+}).pipe(HttpApiSchema.asMultipart({ maxFileSize: "50 MB", maxParts: 2, maxFieldSize: "1 MB" }))
 
 /** A browser's bookmarks file, or a CSV export from Pocket, Instapaper, Raindrop or similar. */
 export const ImportPayload = Schema.Struct({
@@ -148,11 +158,19 @@ export class ItemsApi extends HttpApiGroup.make("items")
       params: { id: Schema.String },
       payload: UpdateItemPayload,
       success: SavedItem,
-      error: [BadRequest, NotFound]
+      error: [BadRequest, NotFound, Conflict]
     }).annotate(
       OpenApi.Description,
-      "Change an item's title, note, folder, tags, archive state, Read later state or pin. Adding a tag AI added makes it one of your own. `folderId: null` takes it out of its folder."
+      "Change an item's title, note, folder, tags, archive state, Read later state or pin, or a link's address (`url`, which fetches the page again) or cover (`coverUrl`, an image's web address; `null` for the page's own). Adding a tag AI added makes it one of your own. `folderId: null` takes it out of its folder."
     ),
+    HttpApiEndpoint.post("cover", "/:id/cover", {
+      params: { id: Schema.String },
+      payload: CoverPayload,
+      success: SavedItem,
+      error: [BadRequest, NotFound]
+    }).annotate(OpenApi.Description, "Upload an image, up to 50 MB, as a link's cover, as multipart form data with a `file` field. To use an image on the web instead, set `coverUrl` with update."),
+    HttpApiEndpoint.post("refetch", "/refetch", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })
+      .annotate(OpenApi.Description, "Fetch links again, to retry a failed fetch or pick up a page that changed. Their text, image and site details are replaced when the fetch finishes; titles and covers you set stay."),
     HttpApiEndpoint.post("bulk", "/bulk", { payload: BulkPayload, success: ChangeResult, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Move, tag, untag, archive or unarchive many items in one change, or add them to Read later (`readLater: true`) and mark them read (`readLater: false`), or pin them (`pinned: true`) and unpin them (`pinned: false`)."),
     HttpApiEndpoint.post("trash", "/trash", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })

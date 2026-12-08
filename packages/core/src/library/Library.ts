@@ -1,6 +1,6 @@
 import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { BadRequest, type Conflict, NotFound } from "@aruvi/api/Errors"
+import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
 import { newId } from "../Database.ts"
 import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type Item, type ItemDetail, type ItemPage, MAX_IDS, type TagCleanup, type TagSummary } from "@aruvi/api/domain/Item"
 import { Ai } from "../ai/Ai.ts"
@@ -57,6 +57,10 @@ export interface BulkPatch {
 export interface ItemPatch extends BulkPatch {
   readonly title?: string | undefined
   readonly note?: string | undefined
+  /** A link's new address. The page is fetched again. */
+  readonly url?: string | undefined
+  /** A link's cover, as a web address; `null` goes back to the page's own image. */
+  readonly coverUrl?: string | null | undefined
 }
 
 export class Library extends Context.Service<Library, {
@@ -74,7 +78,9 @@ export class Library extends Context.Service<Library, {
   readonly searchIds: (userId: string, input: SearchInput) => Effect.Effect<ReadonlyArray<string>, NotFound>
   /** Up to `limit` active items about the same thing as this one, closest first. */
   readonly related: (userId: string, id: string, limit?: number) => Effect.Effect<ReadonlyArray<Item>, NotFound>
-  readonly updateItem: (caller: Caller, id: string, patch: ItemPatch) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
+  readonly updateItem: (caller: Caller, id: string, patch: ItemPatch) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound | Conflict>
+  /** Fetches links again, to retry a failed fetch or pick up a page that changed. */
+  readonly refetchItems: (caller: Caller, ids: ReadonlyArray<string>) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly updateItems: (caller: Caller, ids: ReadonlyArray<string>, patch: BulkPatch) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly trashItems: (caller: Caller, ids: ReadonlyArray<string>) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly restoreItems: (caller: Caller, ids: ReadonlyArray<string>) => Effect.Effect<ChangeResult, BadRequest | NotFound>
@@ -198,6 +204,17 @@ export class Library extends Context.Service<Library, {
         Effect.flatMap(([item]) => item === undefined ? Effect.fail(new NotFound({ message: "That item doesn't exist." })) : Effect.succeed(item))
       )
 
+    /** Marks links as waiting and queues their fetch. The fetch replaces their text and the page's details. */
+    const queueFetch = Effect.fnUntraced(function*(userId: string, ids: ReadonlyArray<string>) {
+      if (ids.length === 0) return
+      yield* orDie(sql`
+        UPDATE item_content SET fetch_status = 'pending', fetch_error = NULL
+        WHERE user_id = ${userId} AND ${sql.in("item_id", ids)}
+      `)
+      for (const itemId of ids) yield* jobs.fetchLink({ userId, itemId })
+      yield* events.publish(userId, { kind: "items", ids })
+    })
+
     const checkText = (input: { title?: string | undefined; note?: string | undefined }) =>
       (input.title?.length ?? 0) > MAX_TITLE
         ? Effect.fail(new BadRequest({ message: `Titles can be at most ${MAX_TITLE} characters.` }))
@@ -300,6 +317,22 @@ export class Library extends Context.Service<Library, {
       const item = yield* loadOne(caller.userId, shortOrFullId)
       const id = item.id
       yield* checkText(patch)
+      if ((patch.url !== undefined || patch.coverUrl !== undefined) && item.type !== "link") {
+        return yield* new BadRequest({ message: "Only links have an address and a cover." })
+      }
+      const address = patch.url === undefined ? undefined : normalizeUrl(patch.url)
+      if (patch.url !== undefined && address === undefined) return yield* new BadRequest({ message: "That doesn't look like a web address." })
+      if (address !== undefined) {
+        const [other] = yield* orDie(sql<{ id: string; title: string; url: string | null }>`
+          SELECT id, title, url FROM items WHERE user_id = ${caller.userId} AND url_key = ${address.key} AND id != ${id}
+        `)
+        if (other !== undefined) return yield* new Conflict({ message: `That address is already saved as ${itemLabel(other)}.` })
+      }
+      const coverUrl = patch.coverUrl?.trim()
+      if (coverUrl !== undefined && normalizeUrl(coverUrl) === undefined) {
+        return yield* new BadRequest({ message: "A cover needs the web address of an image." })
+      }
+      const moved = address !== undefined && address.url !== item.url ? address : undefined
       if (patch.readLater === true && !("read_later_at" in readLaterFields(item, patch, 0))) {
         return yield* new BadRequest({ message: "Only items in your library can go in Read later. Unarchive or restore it first." })
       }
@@ -309,6 +342,9 @@ export class Library extends Context.Service<Library, {
           const fields: { -readonly [K in keyof ItemFields]: ItemFields[K] } = {}
           if (patch.title !== undefined) fields.title = patch.title.trim()
           if (patch.note !== undefined) fields.note = patch.note
+          // A new address clears what came from the old page; the fetch fills it in again.
+          if (moved !== undefined) Object.assign(fields, { url: moved.url, url_key: moved.key, preview_image_url: null, favicon_url: null, site_name: null })
+          if (patch.coverUrl !== undefined) fields.cover_url = coverUrl ?? null
           if (folderId !== undefined) fields.folder_id = folderId
           if (patch.archived !== undefined && item.state !== "trashed") fields.state = patch.archived ? "archived" : "active"
           Object.assign(fields, readLaterFields(item, patch, recorder.now), pinFields(item, patch, recorder.now))
@@ -316,6 +352,7 @@ export class Library extends Context.Service<Library, {
           yield* setTags(recorder, id, cleanTags(patch.addTags), cleanTags(patch.removeTags))
           return { result: undefined, summary: describeUpdate(item, patch) }
         }))
+      if (moved !== undefined) yield* queueFetch(caller.userId, [id])
       if (patch.note !== undefined && item.type === "note") yield* queue(caller.userId, id, item.type)
       else if (patch.note !== undefined || patch.title !== undefined) yield* queue(caller.userId, id, item.type, ["embed"])
       return { item: yield* loadOne(caller.userId, id), change: changeResult }
@@ -351,6 +388,21 @@ export class Library extends Context.Service<Library, {
           ].filter((part) => part !== undefined)
           return { result: undefined, summary: parts.join(". ") || `Changed ${what}` }
         }))
+      return result
+    })
+
+    const refetchItems = Effect.fn("Library.refetchItems")(function*(caller: Caller, ids: ReadonlyArray<string>) {
+      const links = (yield* requireItems(caller.userId, ids)).filter((item) => item.type === "link" && item.url !== null)
+      if (links.length === 0) return yield* new BadRequest({ message: "Only links can be fetched again." })
+      const linkIds = links.map((item) => item.id)
+      // The page's old text can't be brought back, so this is logged but not undoable.
+      const { change: result } = yield* change(caller, "refetch", () =>
+        Effect.succeed({
+          result: undefined,
+          summary: `Fetching ${links.length === 1 ? itemLabel(links[0]!) : plural(links.length, "link")} again`,
+          itemIds: linkIds
+        }), { undoable: false })
+      yield* queueFetch(caller.userId, linkIds)
       return result
     })
 
@@ -477,6 +529,8 @@ export class Library extends Context.Service<Library, {
         if (!undone && row.undone_at === null) return yield* new BadRequest({ message: "That change isn't undone." })
         const plan = yield* Schema.decodeEffect(Schema.fromJsonString(UndoPlan))(row.undo).pipe(Effect.orDie)
         yield* runner.flip(caller.userId, activityId, plan, undone)
+        // An address that changed back needs its page again.
+        yield* queueFetch(caller.userId, plan.items.filter((entry) => "url_key" in entry.fields).map((entry) => entry.id))
         return { activityId: null, summary: `${undone ? "Undid" : "Redid"}: ${row.summary}` }
       })
     const undo = flipChange(true)
@@ -534,6 +588,7 @@ export class Library extends Context.Service<Library, {
       related: p(related),
       updateItem: p(updateItem),
       updateItems: p(updateItems),
+      refetchItems: p(refetchItems),
       trashItems: p(setState("trash", (what) => `Moved ${what} to the trash`, "trashed")),
       restoreItems: p(setState("restore", (what) => `Restored ${what}`, "active")),
       deleteForever: p(deleteForever),
@@ -594,6 +649,8 @@ const describeUpdate = (item: Item, patch: ItemPatch) => {
   if (only("folderId")) return `Moved ${label}`
   if (only("addTags", "removeTags")) return `Changed the tags on ${label}`
   if (only("note")) return `Edited the note on ${label}`
+  if (only("url")) return `Changed the address of ${label}`
+  if (only("coverUrl")) return patch.coverUrl === null ? `Removed the cover of ${label}` : `Changed the cover of ${label}`
   if (patch.title !== undefined && only("title")) return `Renamed ${label} to ${quote(patch.title.trim())}`
   return `Edited ${label}`
 }

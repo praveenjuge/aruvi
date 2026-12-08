@@ -58,6 +58,34 @@ describe("library API", () => {
     expect((await me.json("/api/v1/items/ids?q=is:pinned")).body.ids).toEqual([])
   })
 
+  test("changes a link's address and cover, and fetches it again, all through the activity log", api, async ({ person: me }) => {
+    const save = async (url: string) => (await me.json("/api/v1/items/links", { method: "POST", body: { url } })).body.item
+    const dosa = await save("http://127.0.0.1:9/recipes/dosa")
+    await save("http://127.0.0.1:9/recipes/idli")
+    const patch = (body: object) => me.json(`/api/v1/items/${dosa.id}`, { method: "PATCH", body })
+
+    const taken = await patch({ url: "127.0.0.1:9/recipes/idli/" })
+    expect(taken).toMatchObject({ status: 409, body: { message: "That address is already saved as “http://127.0.0.1:9/recipes/idli”." } })
+    const moved = await patch({ url: "http://127.0.0.1:9/recipes/masala-dosa" })
+    expect(moved.body).toMatchObject({ item: { url: "http://127.0.0.1:9/recipes/masala-dosa" }, change: { summary: "Changed the address of “http://127.0.0.1:9/recipes/dosa”" } })
+
+    expect((await patch({ coverUrl: "https://images.example/dosa.jpg" })).body.item.coverUrl).toBe("https://images.example/dosa.jpg")
+    const body = new FormData()
+    body.append("file", new File([new Uint8Array(png)], "dosa.png", { type: "image/png" }))
+    const response = await me.fetch(`/api/v1/items/${dosa.id}/cover`, { method: "POST", body })
+    expect(response.status).toBe(200)
+    const uploaded = { body: await response.json() }
+    const cover = await me.fetch(uploaded.body.item.coverUrl)
+    expect(cover.headers.get("content-type")).toBe("image/png")
+    await me.json(`/api/v1/activity/${uploaded.body.change.activityId}/undo`, { method: "POST" })
+    expect((await me.json(`/api/v1/items/${dosa.id}`)).body.coverUrl).toBe("https://images.example/dosa.jpg")
+
+    const refetched = await me.json("/api/v1/items/refetch", { method: "POST", body: { ids: [dosa.id] } })
+    expect(refetched.body).toEqual({ activityId: null, summary: "Fetching “http://127.0.0.1:9/recipes/masala-dosa” again" })
+    const log = await me.json("/api/v1/activity?limit=4")
+    expect(log.body.entries.map((entry: { action: string }) => entry.action)).toEqual(["refetch", "update", "update", "update"])
+  })
+
   test("explains bad input", api, async ({ person: me }) => {
     const bad = await me.json("/api/v1/items/links", { method: "POST", body: { url: "not a url" } })
     expect(bad).toMatchObject({ status: 400, body: { message: "That doesn't look like a web address." } })

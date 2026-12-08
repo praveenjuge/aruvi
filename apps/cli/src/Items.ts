@@ -30,6 +30,13 @@ const readUpload = (file: string, maxBytes: number, tooLarge: string) =>
 
 const megabytes = (bytes: number) => `${bytes / 1024 / 1024} MB`
 
+/** The flags of `edit` that change one item at a time. */
+const one = (input: { title: Option.Option<string>; note: Option.Option<string>; url: Option.Option<string> }) => ({
+  title: Option.getOrUndefined(input.title),
+  note: Option.getOrUndefined(input.note),
+  url: Option.getOrUndefined(input.url)
+})
+
 const save = Command.make(
   "save",
   {
@@ -168,6 +175,11 @@ const edit = Command.make(
     ids,
     title: Flag.String("title").pipe(Flag.withDescription("A new title"), Flag.optional),
     note: Flag.String("note").pipe(Flag.withDescription("Replace the note"), Flag.optional),
+    url: Flag.String("url").pipe(Flag.withDescription("A link's new address. The page is fetched again."), Flag.optional),
+    cover: Flag.String("cover").pipe(
+      Flag.withDescription("A link's cover: an image's web address, an image file to upload, or none for the page's own"),
+      Flag.optional
+    ),
     tag: repeated("tag", "Add a tag. Repeat it for more."),
     untag: repeated("untag", "Remove a tag. Repeat it for more."),
     folder: folder("Move to this folder, or / for none"),
@@ -187,13 +199,24 @@ const edit = Command.make(
       removeTags: input.untag.length > 0 ? input.untag : undefined,
       reason: Option.getOrUndefined(input.reason)
     }
-    if (Option.isSome(input.title) || Option.isSome(input.note)) {
-      if (input.ids.length > 1) return yield* fail("--title and --note change one item at a time.")
-      const saved = yield* aruvi.call((client) =>
-        client.items.update({
-          params: { id: input.ids[0]! },
-          payload: { ...patch, title: Option.getOrUndefined(input.title), note: Option.getOrUndefined(input.note) }
-        }))
+    const cover = Option.getOrUndefined(input.cover)
+    const coverFile = cover === undefined || cover === "none"
+      ? false
+      : yield* (yield* FileSystem.FileSystem).stat(cover).pipe(Effect.map((info) => info.type === "File"), Effect.orElseSucceed(() => false))
+    if ([input.title, input.note, input.url, input.cover].some(Option.isSome)) {
+      if (input.ids.length > 1) return yield* fail("--title, --note, --url and --cover change one item at a time.")
+      const id = input.ids[0]!
+      if (coverFile) {
+        // The cover is its own upload, after any other changes. An update with none changes nothing.
+        yield* aruvi.call((client) => client.items.update({ params: { id }, payload: { ...patch, ...one(input) } }))
+        const form = new FormData()
+        form.append("file", yield* readUpload(cover!, MAX_FILE_SIZE, `Files can be at most ${megabytes(MAX_FILE_SIZE)}.`))
+        if (patch.reason !== undefined) form.append("reason", patch.reason)
+        const covered = yield* aruvi.call((client) => client.items.cover({ params: { id }, payload: form }))
+        return yield* print(covered, (s) => s.change.summary)
+      }
+      const coverUrl = cover === undefined ? {} : { coverUrl: cover === "none" ? null : cover }
+      const saved = yield* aruvi.call((client) => client.items.update({ params: { id }, payload: { ...patch, ...coverUrl, ...one(input) } }))
       return yield* print(saved, (s) => s.change.summary)
     }
     if (Option.isNone(input.folder) && patch.archived === undefined && patch.readLater === undefined && patch.pinned === undefined && patch.addTags === undefined && patch.removeTags === undefined) {
@@ -203,14 +226,28 @@ const edit = Command.make(
     yield* print(change, (c) => c.summary)
   })
 ).pipe(
-  Command.withDescription("Change the title, note, tags or folder of items, archive or pin them, or add them to Read later"),
+  Command.withDescription("Change the title, note, tags or folder of items, a link's address or cover, archive or pin them, or add them to Read later"),
   Command.withExamples([
     { command: "aruvi edit 3f9c0a12 --tag reading --untag later", description: "Change an item's tags" },
     { command: "aruvi edit 3f9c0a12 7b1e44d0 --folder work/design", description: "Move two items" },
     { command: "aruvi edit 3f9c0a12 --archive", description: "Archive an item" },
     { command: "aruvi edit 3f9c0a12 --later", description: "Add an item to Read later" },
-    { command: "aruvi edit 3f9c0a12 --pin", description: "Pin an item" }
+    { command: "aruvi edit 3f9c0a12 --pin", description: "Pin an item" },
+    { command: "aruvi edit 3f9c0a12 --url https://example.com/moved", description: "Change a link's address and fetch it again" },
+    { command: "aruvi edit 3f9c0a12 --cover ~/Pictures/cover.png", description: "Upload a cover for a link" }
   ])
+)
+
+const refetch = Command.make(
+  "refetch",
+  { ids, reason },
+  Effect.fn("aruvi.refetch")(function*({ ids, reason }) {
+    const change = yield* (yield* Aruvi).call((client) => client.items.refetch({ payload: { ids, reason: Option.getOrUndefined(reason) } }))
+    yield* print(change, (c) => c.summary)
+  })
+).pipe(
+  Command.withDescription("Fetch links again, to retry a failed fetch or pick up a page that changed"),
+  Command.withExamples([{ command: "aruvi refetch 3f9c0a12", description: "Fetch a link's page again" }])
 )
 
 const trash = Command.make(
@@ -295,4 +332,4 @@ const importFile = Command.make(
   ])
 )
 
-export const itemCommands = [save, importFile, search, get, related, edit, trash, restore, deleteForever, emptyTrash, context] as const
+export const itemCommands = [save, importFile, search, get, related, edit, refetch, trash, restore, deleteForever, emptyTrash, context] as const

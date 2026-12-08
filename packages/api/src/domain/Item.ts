@@ -45,7 +45,10 @@ export const Item = Schema.Struct({
   title: Schema.String,
   summary: Schema.NullOr(Schema.String),
   note: Schema.String,
+  /** The page's own share image, as fetched. */
   previewImageUrl: Schema.NullOr(Schema.String),
+  /** A cover chosen for a link, shown instead of `previewImageUrl`: a web address, or an uploaded image under `/api/v1/files/`. */
+  coverUrl: Schema.NullOr(Schema.String),
   faviconUrl: Schema.NullOr(Schema.String),
   siteName: Schema.NullOr(Schema.String),
   state: ItemState,

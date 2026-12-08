@@ -6,6 +6,8 @@
     { "path": "apps/cli" },
     { "path": "apps/web" },
     { "path": "apps/web/scripts" },
+    { "path": "apps/extension" },
+    { "path": "apps/extension/scripts" },
     { "path": "apps/docs/scripts" },
     { "path": "apps/e2e" },
     { "path": "tooling/scripts" }

@@ -1,0 +1,106 @@
+/* The app's tokens and primitives, so the popup looks like Aruvi. */
+@import "../../../web/src/styles.css";
+
+/* The popup's own layout. Only tokens, like the app. */
+@layer components {
+  body { min-height: 0; }
+
+  .popup {
+    display: grid;
+    gap: var(--space-4);
+    width: 22rem;
+    padding: var(--space-4);
+  }
+
+  .popup-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    & .button { margin-inline-start: auto; }
+  }
+  .popup-logo { width: var(--space-5); height: var(--space-5); }
+  .popup-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-lg);
+  }
+  .status-icon { color: var(--accent); width: var(--text-lg); height: var(--text-lg); }
+
+  .popup-hint { color: var(--text-muted); }
+  .popup-form { display: grid; gap: var(--space-3); }
+  .popup-code {
+    font-family: var(--font-mono);
+    font-size: var(--text-xl);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+  }
+  .popup-actions { display: flex; gap: var(--space-2); }
+
+  .popup-page {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+  .popup-page-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .popup-page-host { color: var(--text-muted); font-size: var(--text-xs); }
+
+  .popup-fields { display: grid; gap: var(--space-3); }
+  .popup-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    & .tag-list { display: contents; }
+  }
+  .popup-tag-form { flex: 1 1 8rem; }
+  .tag-ai { background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); }
+  .popup-note { min-height: 0; font-family: var(--font-sans); font-size: var(--text-md); }
+  .popup-note-actions { display: flex; justify-content: flex-end; }
+
+  .popup-open {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    justify-self: start;
+    text-decoration: none;
+    font-weight: 500;
+    &:hover { text-decoration: underline; }
+  }
+
+  .popup-empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-1);
+    padding: var(--space-5) 0;
+    text-align: center;
+  }
+  .empty-icon { width: var(--space-5); height: var(--space-5); color: var(--text-muted); margin-block-end: var(--space-2); }
+  .popup-empty-title { font-weight: 600; }
+
+  .popup-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-block-start: var(--space-3);
+    border-top: 1px solid var(--border);
+  }
+  .popup-account {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}

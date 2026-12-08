@@ -46,6 +46,18 @@
         "e2e": "0.26.1",
       },
     },
+    "apps/extension": {
+      "name": "@aruvi/extension",
+      "version": "0.1.0",
+      "dependencies": {
+        "@aruvi/api": "workspace:*",
+        "effect": "4.2.0",
+        "vadivam": "0.0.83",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "4.2.0",
+      },
+    },
     "apps/web": {
       "name": "@aruvi/web",
       "dependencies": {
@@ -108,6 +120,8 @@
     "@aruvi/docs": ["@aruvi/docs@workspace:apps/docs"],
 
     "@aruvi/e2e": ["@aruvi/e2e@workspace:apps/e2e"],
+
+    "@aruvi/extension": ["@aruvi/extension@workspace:apps/extension"],
 
     "@aruvi/scripts": ["@aruvi/scripts@workspace:tooling/scripts"],
 

@@ -15,7 +15,7 @@ import { getMigrations } from "better-auth/db/migration"
 import { jwt } from "better-auth/plugins/jwt"
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { CLI_CLIENT_ID } from "@aruvi/api/Authorization"
+import { BUILT_IN_CLIENTS } from "@aruvi/api/Authorization"
 import { effectSqliteDialect } from "./AuthDatabase.ts"
 import { clientIpHeader } from "./http/AuthRoutes.ts"
 
@@ -158,10 +158,11 @@ const makeAuth = (options: MakeAuthOptions) => {
 export type BetterAuth = ReturnType<typeof makeAuth>
 
 /**
- * Creates the built-in public client that scripts use with the device flow,
- * linked to both the MCP and REST resources. Safe to run on every start.
+ * Creates the built-in public clients that the CLI, scripts and the browser
+ * extension use with the device flow, linked to both the MCP and REST
+ * resources. Safe to run on every start.
  */
-const seedCliClient = async (auth: BetterAuth, { mcpResource, apiResource }: AgentUrls) => {
+const seedBuiltInClients = async (auth: BetterAuth, { mcpResource, apiResource }: AgentUrls) => {
   const { adapter } = await auth.$context
   const now = new Date()
   const resources = [{ identifier: mcpResource, name: "Aruvi MCP" }, { identifier: apiResource, name: "Aruvi API" }]
@@ -171,34 +172,36 @@ const seedCliClient = async (auth: BetterAuth, { mcpResource, apiResource }: Age
       await adapter.create({ model: "oauthResource", data: { identifier, name, disabled: false, createdAt: now, updatedAt: now } })
     }
   }
-  const existing = await adapter.findOne({ model: "oauthClient", where: [{ field: "clientId", value: CLI_CLIENT_ID }] })
-  if (existing === null) {
-    await adapter.create({
-      model: "oauthClient",
-      data: {
-        clientId: CLI_CLIENT_ID,
-        name: "Aruvi CLI",
-        tokenEndpointAuthMethod: "none",
-        applicationType: "native",
-        grantTypes: [DEVICE_CODE_GRANT_TYPE, "refresh_token"],
-        responseTypes: [],
-        redirectUris: [],
-        scopes: agentScopes,
-        clientCredentialsScopes: [],
-        disabled: false,
-        skipConsent: true,
-        dpopBoundAccessTokens: false,
-        createdAt: now,
-        updatedAt: now
-      }
-    })
-  }
-  for (const { identifier: resourceId } of resources) {
-    const link = await adapter.findOne({
-      model: "oauthClientResource",
-      where: [{ field: "clientId", value: CLI_CLIENT_ID }, { field: "resourceId", value: resourceId }]
-    })
-    if (link === null) await adapter.create({ model: "oauthClientResource", data: { clientId: CLI_CLIENT_ID, resourceId, createdAt: now } })
+  for (const { clientId, name } of BUILT_IN_CLIENTS) {
+    const existing = await adapter.findOne({ model: "oauthClient", where: [{ field: "clientId", value: clientId }] })
+    if (existing === null) {
+      await adapter.create({
+        model: "oauthClient",
+        data: {
+          clientId,
+          name,
+          tokenEndpointAuthMethod: "none",
+          applicationType: "native",
+          grantTypes: [DEVICE_CODE_GRANT_TYPE, "refresh_token"],
+          responseTypes: [],
+          redirectUris: [],
+          scopes: agentScopes,
+          clientCredentialsScopes: [],
+          disabled: false,
+          skipConsent: true,
+          dpopBoundAccessTokens: false,
+          createdAt: now,
+          updatedAt: now
+        }
+      })
+    }
+    for (const { identifier: resourceId } of resources) {
+      const link = await adapter.findOne({
+        model: "oauthClientResource",
+        where: [{ field: "clientId", value: clientId }, { field: "resourceId", value: resourceId }]
+      })
+      if (link === null) await adapter.create({ model: "oauthClientResource", data: { clientId, resourceId, createdAt: now } })
+    }
   }
 }
 
@@ -254,7 +257,7 @@ export class Auth extends Context.Service<Auth, {
       })
 
       if (config.agents.enabled) {
-        yield* Effect.tryPromise({ try: () => seedCliClient(auth, config.agents), catch: (cause) => new AuthError({ cause }) })
+        yield* Effect.tryPromise({ try: () => seedBuiltInClients(auth, config.agents), catch: (cause) => new AuthError({ cause }) })
       }
 
       const handler = (request: Request) => Effect.promise(() => auth.handler(request))

@@ -1,6 +1,6 @@
 import { CLI_CLIENT_ID } from "@aruvi/api/Authorization"
-import { isLoopback } from "@aruvi/api/urls"
-import { Console, Duration, Effect, Option, Redacted, Schedule, Schema, SchemaIssue, SchemaTransformation } from "effect"
+import { InstanceUrl } from "@aruvi/api/urls"
+import { Console, Duration, Effect, Option, Redacted, Schedule, Schema } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -15,22 +15,6 @@ const DeviceCode = Schema.Struct({
   expires_in: Schema.Finite,
   interval: Schema.optional(Schema.Finite)
 })
-
-/** An Aruvi's address as its origin. `aruvi.example.com` means HTTPS; `localhost:4100` means plain HTTP. */
-export const InstanceUrl = Schema.String.pipe(Schema.decodeTo(
-  Schema.String,
-  SchemaTransformation.transformEffect({
-    decode: (input, options) => {
-      const host = input.replace(/^[a-z]+:\/\//i, "").split(/[/:]/)[0] ?? ""
-      const withScheme = /^[a-z]+:\/\//i.test(input) ? input : `${isLoopback(host) ? "http" : "https"}://${input}`
-      const url = URL.parse(withScheme)
-      return url !== null && (url.protocol === "http:" || url.protocol === "https:")
-        ? Effect.succeed(url.origin)
-        : Effect.fail(new SchemaIssue.InvalidValue({ message: `${input} doesn't look like a web address.` }, input, options))
-    },
-    encode: Effect.succeed
-  })
-))
 
 /** Opens a page in the default browser, quietly doing nothing when there isn't one. */
 const openBrowser = Effect.fnUntraced(function*(url: string) {

@@ -9,6 +9,7 @@ import { extractPdf } from "../extract/Pdf.ts"
 import { Files } from "../files/Files.ts"
 import { sniffFile } from "../files/FileTypes.ts"
 import { FetchFailed, SafeFetch } from "../extract/SafeFetch.ts"
+import { extractSite } from "../extract/Sites.ts"
 import { Library } from "../library/Library.ts"
 import { type ExtractFileJob, type FetchLinkJob, JobQueues } from "./Jobs.ts"
 
@@ -39,7 +40,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
       Effect.andThen(library.itemsChanged(job.userId, [job.itemId]))
     )
 
-  const outcome = yield* Effect.gen(function*() {
+  const fetchPage = Effect.gen(function*() {
     const page = yield* fetcher.get(item.url!, { maxBytes: 50 * 1024 * 1024 })
     // A link to an image or a PDF becomes that kind of item, with the file saved.
     if (sniffFile(page.body) !== undefined && !/html/i.test(page.contentType)) {
@@ -51,9 +52,20 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
     return { page, extracted: yield* extractPage(decodeHtml(page.body, page.contentType), page.url, { videoFetch: fetcher.videoFetch }).pipe(
       Effect.mapError(() => new FetchFailed({ message: "The page couldn't be read.", retryable: false }))
     ) }
-  }).pipe(Effect.result)
+  })
+  // A site Aruvi knows is read through its API; when that fails, the page is read instead.
+  const fromSite = extractSite(item.url, fetcher.get)
+  const outcome = yield* (fromSite === undefined ? fetchPage : fromSite.pipe(
+    Effect.map((extracted) => ({ page: undefined, extracted })),
+    Effect.catch((siteError) =>
+      fetchPage.pipe(Effect.mapError((error) =>
+        // Many of these sites refuse page fetches; when their API was only busy, try it again later.
+        siteError.retryable && !error.retryable ? new FetchFailed({ message: error.message, retryable: true }) : error
+      ))
+    )
+  )).pipe(Effect.result)
 
-  if (outcome._tag === "Success" && outcome.success.extracted === undefined) {
+  if (outcome._tag === "Success" && outcome.success.extracted === undefined && outcome.success.page !== undefined) {
     const attached = yield* files.attachToLink(job.userId, job.itemId, outcome.success.page.body, outcome.success.page.url)
     if (!attached) return yield* fail("That file couldn't be saved.")
     yield* sql`UPDATE item_content SET fetch_status = 'pending', fetch_error = NULL WHERE item_id = ${job.itemId}`

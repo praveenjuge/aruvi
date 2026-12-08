@@ -1,0 +1,10 @@
+{
+ "url": "https://doi.org/10.1038/nature14539",
+ "responses": {
+  "https://api.crossref.org/works/10.1038%2Fnature14539": {
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"status\": \"ok\", \"message-type\": \"work\", \"message-version\": \"1.0.0\", \"message\": {\"title\": [\"Deep learning\"], \"author\": [{\"given\": \"Yann\", \"family\": \"LeCun\"}, {\"given\": \"Yoshua\", \"family\": \"Bengio\"}, {\"given\": \"Geoffrey\", \"family\": \"Hinton\"}], \"container-title\": [\"Nature\"], \"publisher\": \"Springer Science and Business Media LLC\", \"published\": {\"date-parts\": [[2015, 5, 27]]}, \"URL\": \"https://doi.org/10.1038/nature14539\"}}"
+  }
+ }
+}

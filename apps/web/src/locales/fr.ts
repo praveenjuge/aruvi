@@ -75,7 +75,7 @@ const fr: Translation = {
     newFolder: "Nouveau dossier",
     folderName: "Nom du dossier",
     loadMore: "Charger plus",
-    empty: { title: "Rien d’enregistré pour l’instant", hint: "Collez un lien n’importe où pour l’enregistrer." },
+    empty: { title: "Rien d’enregistré pour l’instant", hint: "Collez un lien n’importe où pour l’enregistrer.", start: "Ou commencez ici", importBookmarks: "Importer des favoris", extension: "Enregistrer depuis le navigateur", agent: "Connecter un agent IA" },
     noResults: "Aucun résultat",
     noResultsHint: "Essayez avec moins de mots ou de filtres.",
     emptyFolder: "Dossier vide",

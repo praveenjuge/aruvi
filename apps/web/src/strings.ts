@@ -76,7 +76,7 @@ export const strings = {
     newFolder: "New folder",
     folderName: "Folder name",
     loadMore: "Load more",
-    empty: { title: "Nothing saved yet", hint: "Paste a link anywhere to save it." },
+    empty: { title: "Nothing saved yet", hint: "Paste a link anywhere to save it.", start: "Or start here", importBookmarks: "Import bookmarks", extension: "Save from your browser", agent: "Connect an AI agent" },
     noResults: "No matches",
     noResultsHint: "Try fewer words or filters.",
     emptyFolder: "Empty folder",

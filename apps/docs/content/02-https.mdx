@@ -61,6 +61,16 @@ volumes:
   aruvi-data:
 ```
 
+## Tailscale
+
+To reach Aruvi only from your own devices, [Tailscale](https://tailscale.com/docs/reference/tailscale-cli/serve) gives it an HTTPS address on your tailnet with no ports open to the internet:
+
+```bash
+tailscale serve --bg 4100
+```
+
+Set `ARUVI_PUBLIC_URL` to the address it prints, such as `https://aruvi-box.your-tailnet.ts.net`, and restart Aruvi. Agents and the extension work from any device signed in to the tailnet.
+
 ## Check it
 
 `https://aruvi.example.com/.well-known/oauth-protected-resource/mcp` should show your address in `resource`, not `localhost`.

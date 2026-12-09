@@ -75,7 +75,7 @@ const pt: Translation = {
     newFolder: "Nova pasta",
     folderName: "Nome da pasta",
     loadMore: "Carregar mais",
-    empty: { title: "Nada salvo ainda", hint: "Cole um link em qualquer lugar para salvá-lo." },
+    empty: { title: "Nada salvo ainda", hint: "Cole um link em qualquer lugar para salvá-lo.", start: "Ou comece por aqui", importBookmarks: "Importar favoritos", extension: "Salvar pelo navegador", agent: "Conectar um agente de IA" },
     noResults: "Nenhum resultado",
     noResultsHint: "Tente menos palavras ou filtros.",
     emptyFolder: "Pasta vazia",

@@ -1,0 +1,52 @@
+---
+title: Agent recipes
+description: Things to ask an agent connected to Aruvi, from sorting a messy library to drafting from what you've read.
+---
+
+Once an agent is [connected](/agents), ask it in plain words. These work as written; change the names to yours. Every change an agent makes shows in **Settings → Activity** with its reason, and **Undo** takes it back. Want an agent that can only look? Set it to **Read only**.
+
+## File what came in bare
+
+> Find my items that are `is:unfiled` or `is:untagged`. Group them, suggest a folder from my existing ones and two or three of my existing tags for each group, and show me the plan. Only make the changes after I say yes.
+
+Good after an [import](/move-in). The built-in `tidy_recent` prompt does the same for your 30 newest saves, and `suggest_folders` asks Aruvi's own AI for new folders.
+
+## Clear the reading list
+
+> Look at my Read later list. Sort it into: worth reading this week (pick five, with one line each on why), fine to archive, and broken links. Archive the second group after I agree.
+
+Ask it every Friday, or use `shuffle` for old saves: "Show me ten old saves from `shuffle` and tell me which ones still look useful."
+
+## Brief me on a topic
+
+> Use `context_pack` on `tag:pricing` with a budget of 8,000 tokens. Write me a one-page brief: the main ideas, where the sources disagree, and the three links I should reread.
+
+`context_pack` bundles items, notes and highlights to fit the budget, so the agent reads the library, not the open web. The `find_topic` and `summarize_folder` prompts are shortcuts for this.
+
+## Draft from your highlights
+
+> List my recent highlights (`list_highlights`). Group them by theme and draft an outline for a post on the strongest theme, quoting each highlight with its link.
+
+## Keep a research trail
+
+> While we work on this, save every source you find useful to Aruvi in the folder `Research/Search engines`, tagged `search`, with a one-line note on why it mattered. At the end, write a summary note in the same folder.
+
+Agents keep their own notes in `Agents/<agent name>`. Ask one to "remember" something and it lands there, where you can read, edit or remove it.
+
+## Set up rules
+
+> I save a lot from GitHub and arXiv. Make rules so that GitHub links get the tag `code` and arXiv papers go into `Reading/Papers`. Show me what each rule would match first.
+
+Rules then run on every new save, from the app, the extension, feeds and agents alike.
+
+## Fix broken links
+
+> Find `is:broken` items. For each, try `refetch_items` with the Wayback Machine, and tell me which ones came back and which have no copy.
+
+## Tidy tags
+
+> Run `tag_cleanup`. Merge the look-alike tags into the more common spelling, and show me the tags used once before removing any.
+
+## Watch new saves
+
+Aruvi doesn't start agents itself, but a [webhook](/api#webhooks) can. Each save arrives as a `change` with `"action": "save"`, so a small receiver can hand the new link to an agent run. `aruvi search --json` gives a script the same results an agent gets.

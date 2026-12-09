@@ -75,7 +75,7 @@ const ja: Translation = {
     newFolder: "新しいフォルダ",
     folderName: "フォルダ名",
     loadMore: "さらに読み込む",
-    empty: { title: "まだ何も保存していません", hint: "どこでもリンクを貼り付けると保存できます。" },
+    empty: { title: "まだ何も保存していません", hint: "どこでもリンクを貼り付けると保存できます。", start: "または、ここから始めましょう", importBookmarks: "ブックマークを読み込む", extension: "ブラウザから保存する", agent: "AI エージェントをつなぐ" },
     noResults: "一致するものがありません",
     noResultsHint: "言葉やフィルターを減らしてみてください。",
     emptyFolder: "空のフォルダ",

@@ -75,7 +75,7 @@ const de: Translation = {
     newFolder: "Neuer Ordner",
     folderName: "Ordnername",
     loadMore: "Mehr laden",
-    empty: { title: "Noch nichts gespeichert", hint: "Füge irgendwo einen Link ein, um ihn zu speichern." },
+    empty: { title: "Noch nichts gespeichert", hint: "Füge irgendwo einen Link ein, um ihn zu speichern.", start: "Oder fang hier an", importBookmarks: "Lesezeichen importieren", extension: "Aus dem Browser speichern", agent: "KI-Agenten verbinden" },
     noResults: "Keine Treffer",
     noResultsHint: "Versuche es mit weniger Wörtern oder Filtern.",
     emptyFolder: "Leerer Ordner",

@@ -75,7 +75,7 @@ const es: Translation = {
     newFolder: "Nueva carpeta",
     folderName: "Nombre de la carpeta",
     loadMore: "Cargar más",
-    empty: { title: "Aún no has guardado nada", hint: "Pega un enlace en cualquier sitio para guardarlo." },
+    empty: { title: "Aún no has guardado nada", hint: "Pega un enlace en cualquier sitio para guardarlo.", start: "O empieza aquí", importBookmarks: "Importar marcadores", extension: "Guardar desde el navegador", agent: "Conectar un agente de IA" },
     noResults: "Sin resultados",
     noResultsHint: "Prueba con menos palabras o filtros.",
     emptyFolder: "Carpeta vacía",

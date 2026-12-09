@@ -688,9 +688,19 @@ const emptyView = (h: H, route: LibraryRoute, q: string, smart: boolean) => {
     case "Trash":
       return emptyState(h, { icon: "trash", title: t.emptyTrash })
     case "Library":
-      return emptyState(h, { icon: "inbox", title: t.empty.title, hint: t.empty.hint })
+      return emptyState(h, { icon: "inbox", title: t.empty.title, hint: t.empty.hint, action: firstSteps(h) })
   }
 }
+
+/** Ways in for a new library, which go away with the empty state once anything is saved. */
+const firstSteps = (h: H) =>
+  h.nav.class("first-steps").attr("aria-label", t.empty.start).children(
+    h.span.class("first-steps-title").children(t.empty.start),
+    h.a.attr("href", AppRoute.SettingsPage.href({ params: { section: "data" } })).children(icon(h, "upload"), t.empty.importBookmarks),
+    h.a.attr("href", "https://aruvi.praveenjuge.com/extension").attr("target", "_blank").attr("rel", "noopener")
+      .children(icon(h, "download"), t.empty.extension),
+    h.a.attr("href", AppRoute.SettingsPage.href({ params: { section: "connections" } })).children(icon(h, "bot"), t.empty.agent)
+  )
 
 const results = (
   h: H,

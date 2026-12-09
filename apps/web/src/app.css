@@ -321,6 +321,16 @@
   .empty-hint { max-width: 22rem; font-size: var(--text-md); }
   .empty-state > :last-child:not(.empty-hint, .empty-title) { margin-top: var(--space-3); }
   .card-section .empty-state { padding: var(--space-3) var(--space-4); }
+  /* An empty library's ways in: quiet links in a column. */
+  .first-steps {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-1);
+    & a { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius); color: var(--text); text-decoration: none; transition: background-color 120ms; }
+    & a:hover { background: var(--bg-hover); }
+    & svg { color: var(--text-muted); }
+  }
+  .first-steps-title { padding-inline: var(--space-2); font-size: var(--text-xs); }
 
   .item-grid {
     display: grid;

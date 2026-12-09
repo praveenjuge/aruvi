@@ -78,9 +78,21 @@ aruvi redo [change-id]                # your last undo if left out
 ```bash
 aruvi export markdown
 aruvi export bookmarks -o bookmarks.html
+aruvi export logseq                       # pages for a Logseq graph
+aruvi export csv                          # one row an item, for Notion or a spreadsheet
+aruvi export epub --folder reading        # Read later, or a folder, as an e-book
 aruvi search tag:reading --json | jq -r '.items[].url'
 aruvi --completions zsh > "${fpath[1]}/_aruvi"   # also bash, fish
 ```
+
+## Sync to a Markdown folder
+
+```bash
+aruvi sync ~/Notes/Aruvi           # write or update the folder once
+aruvi sync ~/Notes/Aruvi --watch   # keep it in sync, every 5 minutes (--every 10)
+```
+
+`aruvi sync` keeps your library as Markdown files in a folder, such as an Obsidian vault, with folders as folders and details in the frontmatter. After the first run it only writes what changed, moves files when items move, and removes items you've trashed. Aruvi's side wins: an edit made in the folder is replaced the next time that item changes. It keeps what it wrote in `.aruvi-sync.json` and never touches other files.
 
 Every command takes `--json`. Scripts must pass `--yes` to `delete` and `empty-trash`. Errors go to standard error with exit code 1. `aruvi --help` lists every flag, and `aruvi --wizard` builds a command interactively.
 

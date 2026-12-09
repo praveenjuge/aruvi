@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process"
 import * as NodeFs from "node:fs"
+import * as NodeOs from "node:os"
 import { createServer } from "node:http"
 import type * as NodeNet from "node:net"
 import * as NodePath from "node:path"
@@ -106,6 +107,74 @@ describe("export", () => {
       .toMatchObject({ imported: 2, merged: 1 })
     const pinned = (await other.json("/api/v1/items?q=tag:saved")).body.items
     expect(pinned.map((i: { title: string; savedAt: number }) => [i.title, i.savedAt])).toEqual([["From Pinboard", Date.parse("2020-01-02T00:00:00Z")]])
+  })
+
+  test("exports CSV, Logseq pages and e-books, and serves Read later to e-reader apps over OPDS", api, async ({ app, person: me }) => {
+    await fill(me)
+    const csv = await me.fetch("/api/v1/export/csv")
+    expect(csv.headers.get("content-disposition")).toMatch(/filename="aruvi-\d{4}-\d{2}-\d{2}\.csv"/)
+    const table = await csv.text()
+    expect(table.split("\r\n")[0]).toBe("Title,URL,Type,Tags,Folder,Note,Summary,Status,Pinned,Saved")
+    expect(table).toContain("Dosa batter")
+    expect(table).not.toContain("Gone soon")
+
+    const logseq = untar(new Uint8Array(await (await me.fetch("/api/v1/export/markdown?style=logseq")).arrayBuffer()))
+    const page = [...logseq.entries()].find(([name]) => name.startsWith("aruvi/pages/Dosa batter"))
+    expect(String(page?.[1])).toMatch(/^title:: Dosa batter\n(.+\n)*folder:: Recipes\/South Indian\ntags:: \[\[food\]\]$/m)
+
+    const dosa = (await me.json("/api/v1/items?q=dosa type:note")).body.items[0]
+    await me.json(`/api/v1/items/${dosa.id}`, { method: "PATCH", body: { readLater: true } })
+    const book = await me.fetch("/api/v1/export/epub")
+    expect(book.headers.get("content-type")).toBe("application/epub+zip")
+    const bytes = new Uint8Array(await book.arrayBuffer())
+    expect(new TextDecoder().decode(bytes.slice(30, 58))).toBe("mimetypeapplication/epub+zip")
+    const epubFile = NodePath.join(NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-epub-")), "book.epub")
+    NodeFs.writeFileSync(epubFile, bytes)
+    const listing = execFileSync("unzip", ["-t", epubFile], { encoding: "utf8" })
+    expect(listing).toContain("No errors detected")
+    expect(listing).toContain("OEBPS/content.opf")
+    const smart = (await me.json("/api/v1/folders", { method: "POST", body: { name: "Food", query: "tag:food" } })).body.folder
+    expect((await me.fetch(`/api/v1/export/epub?folder=${smart.id}`)).status).toBe(404)
+    expect((await me.fetch("/api/v1/export/epub?folder=Recipes/South%20Indian")).status).toBe(200)
+
+    // E-reader apps sign in with a personal token as the password.
+    const origin = app.baseUrl!
+    const asked = await fetch(`${origin}/opds`)
+    expect(asked.status).toBe(401)
+    expect(asked.headers.get("www-authenticate")).toContain("Basic")
+    const { body: { secret } } = await me.json("/api/v1/me/tokens", { method: "POST", body: { name: "KOReader", access: "read" } })
+    const basic = { authorization: `Basic ${btoa(`me:${secret}`)}` }
+    expect((await fetch(`${origin}/opds`, { headers: { authorization: `Basic ${btoa("me:wrong")}` } })).status).toBe(401)
+    const catalog = await fetch(`${origin}/opds`, { headers: basic })
+    expect(catalog.headers.get("content-type")).toContain("opds-catalog")
+    const xml = await catalog.text()
+    expect(xml).toContain("<title>Read later</title>")
+    expect(xml).toContain("<title>Recipes / South Indian</title>")
+    expect(xml).not.toContain("<title>Food</title>")
+    const hrefs = [...xml.matchAll(/href="([^"]+\.epub)"/g)].map((match) => match[1]!)
+    for (const href of hrefs) {
+      const response = await fetch(href.replace(/^https?:\/\/[^/]+/, origin), { headers: basic })
+      expect(response.status, href).toBe(200)
+      expect(response.headers.get("content-type")).toBe("application/epub+zip")
+    }
+    const other = await signUp(origin)
+    const theirs = (await other.json("/api/v1/me/tokens", { method: "POST", body: { name: "Mine", access: "read" } })).body.secret
+    const someone = { authorization: `Basic ${btoa(`x:${theirs}`)}` }
+    const folderHref = hrefs.find((href) => href.includes("/folders/"))!
+    expect((await fetch(folderHref.replace(/^https?:\/\/[^/]+/, origin), { headers: someone })).status).toBe(404)
+  })
+
+  test("sync hands out each item's Markdown with a version that changes with it", api, async ({ person: me }) => {
+    await fill(me)
+    const index = (await me.json("/api/v1/export/sync")).body.items as Array<{ id: string; version: string }>
+    expect(index).toHaveLength(5)
+    const { body: { files } } = await me.json("/api/v1/export/sync", { method: "POST", body: { ids: index.map((entry) => entry.id) } })
+    const dosa = files.find((file: { name: string }) => file.name === "Dosa batter")
+    expect(dosa).toMatchObject({ folder: ["Recipes", "South Indian"] })
+    expect(dosa.text).toContain("Soak rice")
+    await me.json(`/api/v1/items/${dosa.id}`, { method: "PATCH", body: { note: "# Dosa batter\n\nSoak for 6 hours." } })
+    const after = (await me.json("/api/v1/export/sync")).body.items as Array<{ id: string; version: string }>
+    expect(after.find((entry) => entry.id === dosa.id)?.version).not.toBe(dosa.version)
   })
 })
 

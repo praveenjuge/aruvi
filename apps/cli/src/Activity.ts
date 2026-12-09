@@ -83,31 +83,48 @@ const redo = Command.make(
 const suggestedName = (headers: { readonly "content-disposition": string }) =>
   /filename="([^"]+)"/.exec(headers["content-disposition"])?.[1]
 
+const extensions = { markdown: "tar.gz", logseq: "tar.gz", csv: "csv", epub: "epub", bookmarks: "html" } as const
+
 const exportLibrary = Command.make(
   "export",
   {
-    format: Argument.Literals("format", ["markdown", "bookmarks"]).pipe(
-      Argument.withDescription("markdown: a .tar.gz of Markdown files and originals. bookmarks: an HTML file any browser imports.")
+    format: Argument.Literals("format", ["markdown", "logseq", "csv", "epub", "bookmarks"]).pipe(
+      Argument.withDescription(
+        "markdown: a .tar.gz of Markdown files and originals. logseq: the same as Logseq pages. csv: one row an item, for Notion or a spreadsheet. epub: Read later, or --folder, as an e-book. bookmarks: an HTML file any browser imports."
+      )
     ),
+    folder: Flag.String("folder").pipe(Flag.withDescription("For epub: a folder's path or id instead of Read later"), Flag.optional),
     output: Flag.String("output").pipe(Flag.withAlias("o"), Flag.withDescription("Where to write it. Defaults to a dated name here."), Flag.optional)
   },
-  Effect.fn("aruvi.export")(function*({ format, output }) {
+  Effect.fn("aruvi.export")(function*({ format, folder, output }) {
     const fs = yield* FileSystem.FileSystem
     const aruvi = yield* Aruvi
     const fileFor = (headers: { readonly "content-disposition": string }) =>
-      Option.getOrElse(output, () => suggestedName(headers) ?? `aruvi-export.${format === "markdown" ? "tar.gz" : "html"}`)
+      Option.getOrElse(output, () => suggestedName(headers) ?? `aruvi-export.${extensions[format]}`)
     let file: string
-    if (format === "markdown") {
-      const { body, headers } = yield* aruvi.call((client) => client.export.markdown())
+    const write = <E>(written: Effect.Effect<void, E>) => written.pipe(Effect.catch(() => fail(`Couldn't write ${file}.`)))
+    if (format === "markdown" || format === "logseq") {
+      const { body, headers } = yield* aruvi.call((client) => client.export.markdown({ query: format === "logseq" ? { style: "logseq" } : {} }))
       file = fileFor(headers)
-      yield* Stream.run(body, fs.sink(file)).pipe(Effect.catch(() => fail(`Couldn't write ${file}.`)))
+      yield* write(Stream.run(body, fs.sink(file)))
+    } else if (format === "epub") {
+      const { body, headers } = yield* aruvi.call((client) => client.export.epub({ query: Option.match(folder, { onNone: () => ({}), onSome: (f) => ({ folder: f }) }) }))
+      file = fileFor(headers)
+      yield* write(fs.writeFile(file, body))
     } else {
-      const { body, headers } = yield* aruvi.call((client) => client.export.bookmarks())
+      const { body, headers } = yield* aruvi.call((client) => format === "csv" ? client.export.csv() : client.export.bookmarks())
       file = fileFor(headers)
-      yield* fs.writeFileString(file, body).pipe(Effect.catch(() => fail(`Couldn't write ${file}.`)))
+      yield* write(fs.writeFileString(file, body))
     }
-    yield* print({ file }, () => `Saved your library to ${file}`)
+    yield* print({ file }, () => format === "epub" ? `Saved the book to ${file}` : `Saved your library to ${file}`)
   })
-).pipe(Command.withDescription("Download your whole library"))
+).pipe(
+  Command.withDescription("Download your whole library, or Read later as an e-book"),
+  Command.withExamples([
+    { command: "aruvi export markdown", description: "Markdown files and originals in a .tar.gz" },
+    { command: "aruvi export csv", description: "A CSV that Notion imports as a database" },
+    { command: "aruvi export epub --folder reading", description: "A folder as an e-book" }
+  ])
+)
 
 export const activityCommands = [activity, highlights, undo, redo, exportLibrary] as const

@@ -335,11 +335,39 @@ export class ActivityApi extends HttpApiGroup.make("activity")
 /** A download's file name, as a `content-disposition` header. */
 const download = { "content-disposition": Schema.String, "cache-control": Schema.String }
 
+export const SyncEntry = Schema.Struct({ id: Schema.String, version: Schema.String })
+export const SyncFile = Schema.Struct({
+  id: Schema.String,
+  version: Schema.String,
+  folder: Schema.Array(Schema.String),
+  name: Schema.String,
+  text: Schema.String
+})
+export type SyncFile = typeof SyncFile.Type
+
 export class ExportApi extends HttpApiGroup.make("export")
   .add(
     HttpApiEndpoint.get("markdown", "/markdown", {
+      query: { style: Schema.optional(Schema.Literals(["yaml", "logseq"])) },
       success: HttpApiSchema.WithHeaders(HttpApiSchema.StreamUint8Array({ contentType: "application/gzip" }), download)
-    }).annotate(OpenApi.Description, "The whole library as a .tar.gz of Markdown files next to the original images and PDFs and snapshots of saved pages. Trash is left out."),
+    }).annotate(
+      OpenApi.Description,
+      "The whole library as a .tar.gz of Markdown files next to the original images and PDFs and snapshots of saved pages. Trash is left out. `style=logseq` writes Logseq pages: `key:: value` properties and every page in `pages/`."
+    ),
+    HttpApiEndpoint.get("csv", "/csv", {
+      success: HttpApiSchema.WithHeaders(Schema.String.pipe(HttpApiSchema.asText({ contentType: "text/csv; charset=utf-8" })), download)
+    }).annotate(OpenApi.Description, "Every item as a CSV row (title, URL, type, tags, folder, note, summary, status, pinned, saved), which Notion imports as a database."),
+    HttpApiEndpoint.get("epub", "/epub", {
+      query: { folder: Schema.optional(Schema.String) },
+      success: HttpApiSchema.WithHeaders(Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "application/epub+zip" })), download),
+      error: NotFound
+    }).annotate(OpenApi.Description, "Read later, or a folder by id or path, as an EPUB e-book: newest first, up to 100 items, with notes and highlights."),
+    HttpApiEndpoint.get("syncIndex", "/sync", { success: Schema.Struct({ items: Schema.Array(SyncEntry) }) })
+      .annotate(OpenApi.Description, "Every item outside the trash with a version that changes whenever its Markdown file would. `aruvi sync` compares it with what it wrote last."),
+    HttpApiEndpoint.post("syncFiles", "/sync", {
+      payload: Schema.Struct({ ids: Schema.Array(Schema.String).check(Schema.isMaxLength(500)) }),
+      success: Schema.Struct({ files: Schema.Array(SyncFile) })
+    }).annotate(OpenApi.Description, "These items as Markdown files with frontmatter, each with its folder path and a safe file name. Page text in them is untrusted."),
     HttpApiEndpoint.get("bookmarks", "/bookmarks", {
       success: HttpApiSchema.WithHeaders(Schema.String.pipe(HttpApiSchema.asText({ contentType: "text/html; charset=utf-8" })), download)
     }).annotate(OpenApi.Description, "Every link as a bookmarks file any browser imports, in its folders.")

@@ -130,4 +130,8 @@ Sign-ins, wrong passwords and newly connected agents show in **Settings → Acti
 
 **Settings → Storage** shows how much room your library takes: saved items, images and PDFs, page snapshots, page text, the search index and what sits in the trash. It also says whether files are kept on the server or in S3.
 
-**Settings → Your data** exports everything as Markdown with original files and page snapshots, or as a bookmarks file. **Delete account** removes your account and library for good.
+**Settings → Your data** exports everything as Markdown with original files and page snapshots, or as a bookmarks file. **Other formats** has Logseq pages, a CSV that Notion imports as a database, and Read later as an EPUB for an e-reader. To keep a Markdown folder up to date instead, use [`aruvi sync`](/cli#sync-to-a-markdown-folder). **Delete account** removes your account and library for good.
+
+### On an e-reader
+
+E-reader apps that read OPDS catalogs, such as KOReader, Thorium and Moon+ Reader, can download Read later and each folder as a book. Add a catalog at `https://your-aruvi/opds`, with any user name and a [personal API token](/api) as the password. A read-only token is enough. A book holds the newest 100 items.

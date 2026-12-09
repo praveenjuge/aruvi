@@ -106,6 +106,17 @@ export const YourData = Html.component({
           )
         ),
         h.div.class("setting-row").children(
+          h.div.class("setting-text").children(
+            h.span.class("setting-title").children(t.moreFormatsTitle),
+            h.span.class("setting-hint").children(t.moreFormatsHint(`${globalThis.location.origin}/opds`))
+          ),
+          h.div.class("row-actions").children(
+            h.a.class("button", "small", "quiet").attrs({ href: "/api/v1/export/markdown?style=logseq", download: "" }).children(t.exportLogseq),
+            h.a.class("button", "small", "quiet").attrs({ href: "/api/v1/export/csv", download: "" }).children(t.exportCsv),
+            h.a.class("button", "small", "quiet").attrs({ href: "/api/v1/export/epub", download: "" }).children(t.exportEpub)
+          )
+        ),
+        h.div.class("setting-row").children(
           h.div.class("setting-text").children(h.span.class("setting-title").children(t.deleteAccount), h.span.class("setting-hint").children(t.deleteHint)),
           // Deleting asks for the password in a dialog, so it never happens by accident.
           h.div(confirmDialog(h, {

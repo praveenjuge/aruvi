@@ -5,6 +5,7 @@ import { decodeRows } from "../Database.ts"
 import { folderPaths, ItemState, ItemType } from "@aruvi/api/domain/Item"
 import { FileStorage, StorageBackend } from "../files/FileStorage.ts"
 import { extensionFor } from "../files/FileTypes.ts"
+import { epub } from "./Epub.ts"
 
 const NullableString = Schema.NullOr(Schema.String)
 
@@ -70,6 +71,30 @@ const yamlString = (value: string) => JSON.stringify(value)
 const yamlList = (values: ReadonlyArray<string>) => `[${values.map(yamlString).join(", ")}]`
 const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms))
 
+/** How Markdown files carry an item's details: YAML frontmatter, or Logseq's `key:: value` lines. */
+export type MarkdownStyle = "yaml" | "logseq"
+
+/** A property value on one line, for Logseq. */
+const flat = (value: string) => value.replace(/\s+/g, " ").trim()
+
+const logseqProperties = (row: ExportRow, folder: string | null) => {
+  const tags = [...(row.tags === null ? [] : row.tags.split("\u001f")), ...(row.ai_tags === null ? [] : row.ai_tags.split("\u001f"))]
+  const lines = [
+    `title:: ${flat(displayTitle(row))}`,
+    `type:: ${row.type}`,
+    row.url !== null && `url:: ${row.url}`,
+    folder !== null && `folder:: ${flat(folder)}`,
+    tags.length > 0 && `tags:: ${tags.map((tag) => `[[${flat(tag)}]]`).join(", ")}`,
+    row.summary !== null && `summary:: ${flat(row.summary)}`,
+    row.state === "archived" && "archived:: true",
+    row.read_later_at !== null && "read-later:: true",
+    row.pinned_at !== null && "pinned:: true",
+    `saved:: ${iso(row.saved_at)}`,
+    `aruvi-id:: ${row.id}`
+  ].filter((line): line is string => typeof line === "string")
+  return `${lines.join("\n")}\n`
+}
+
 const frontmatter = (row: ExportRow, folder: string | null, file: string | null, snapshot: string | null) => {
   const lines = [
     `title: ${yamlString(displayTitle(row))}`,
@@ -101,6 +126,13 @@ const highlightsMarkdown = (joined: string | null) =>
       return note.trim() === "" ? quoted : `${quoted}\n\n${note.trim()}`
     })
   ].join("\n\n")
+
+/** One item as a Markdown file: its details, then its note, highlights and saved text. */
+const markdownFile = (row: ExportRow, folder: string | null, style: MarkdownStyle, file: string | null = null, snapshot: string | null = null) => {
+  const body = markdownBody(row)
+  const head = style === "logseq" ? logseqProperties(row, folder) : frontmatter(row, folder, file, snapshot)
+  return `${head}${body === "" ? "" : `\n${body}\n`}`
+}
 
 const markdownBody = (row: ExportRow) =>
   [
@@ -139,6 +171,30 @@ const gzip = <E, R>(input: Stream.Stream<Uint8Array, E, R>): Stream.Stream<Uint8
     return Stream.merge(output, Stream.fromEffectDrain(feed))
   }))
 
+const csvCell = (value: string) => /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+/** Cells that a spreadsheet would run as a formula start with a quote mark instead. */
+const csvSafe = (value: string) => csvCell(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value)
+
+/** What `aruvi sync` compares to know a file needs writing again. */
+export interface SyncEntry {
+  readonly id: string
+  readonly version: string
+}
+
+/** One item for `aruvi sync`: where it goes, a name for it, and its whole file. */
+export interface SyncFile {
+  readonly id: string
+  readonly version: string
+  /** Its folder's path, top first; empty at the top level. */
+  readonly folder: ReadonlyArray<string>
+  /** A file name without `.md`, safe on every system. */
+  readonly name: string
+  readonly text: string
+}
+
+/** Up to how many items go in one e-book. */
+export const EPUB_ITEMS = 100
+
 /**
  * A person's whole library, outside Aruvi: Markdown files with frontmatter
  * next to the original images and PDFs, or a bookmarks file any browser imports.
@@ -148,6 +204,16 @@ export class Exporter extends Context.Service<Exporter, {
   readonly markdown: (userId: string) => Effect.Effect<Stream.Stream<Uint8Array>>
   /** Netscape bookmark HTML with folders, for importing links into a browser. */
   readonly bookmarks: (userId: string) => Effect.Effect<string>
+  /** A .tar.gz of Markdown in a style other tools read, such as Logseq's. */
+  readonly markdownStyled: (userId: string, style: MarkdownStyle) => Effect.Effect<Stream.Stream<Uint8Array>>
+  /** Every item as one CSV row, which Notion and spreadsheets import. */
+  readonly csv: (userId: string) => Effect.Effect<string>
+  /** Read later, or one folder, as an e-book: newest first, up to `EPUB_ITEMS`. */
+  readonly epub: (userId: string, folder: { readonly id: string; readonly path: string } | null) => Effect.Effect<Uint8Array>
+  /** Each item outside the trash with a version that changes when its file would. */
+  readonly syncIndex: (userId: string) => Effect.Effect<ReadonlyArray<SyncEntry>>
+  /** These items' Markdown files. Ids that aren't the person's, or are in the trash, are left out. */
+  readonly syncFiles: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<SyncFile>>
 }>()("aruvi/Exporter") {
   static readonly layer = Layer.effect(
     Exporter,
@@ -178,7 +244,104 @@ export class Exporter extends Context.Service<Exporter, {
           ORDER BY i.seq LIMIT ${pageSize}
         `.pipe(Effect.orDie, Effect.flatMap(decodeExportRows))
 
-      const markdown = (userId: string) =>
+      const columns = sql`
+          i.seq, i.id, i.type, i.url, i.title, i.summary, i.note, i.state, i.read_later_at, i.pinned_at, i.folder_id, i.created_at, i.updated_at, i.saved_at,
+            c.markdown,
+            (SELECT group_concat(t.name, char(31)) FROM item_tags it JOIN tags t ON t.id = it.tag_id
+              WHERE it.item_id = i.id AND it.added_by = 'person') AS tags,
+            (SELECT group_concat(t.name, char(31)) FROM item_tags it JOIN tags t ON t.id = it.tag_id
+              WHERE it.item_id = i.id AND it.added_by = 'ai') AS ai_tags,
+            (SELECT group_concat(h.quote || char(30) || h.note, char(31)) FROM
+              (SELECT quote, note FROM highlights WHERE item_id = i.id ORDER BY created_at, id) h) AS highlights,
+            NULL AS file_key, NULL AS file_backend, NULL AS file_mime, NULL AS file_size, NULL AS file_name,
+            NULL AS snapshot_key, NULL AS snapshot_backend, NULL AS snapshot_size`
+
+      /** A version for each item's file: it changes with the item, its text and its highlights. */
+      const version = sql`i.updated_at || '.' || COALESCE(c.fetched_at, 0) || '.' ||
+        (SELECT COUNT(*) || '.' || COALESCE(MAX(h.updated_at), 0) FROM highlights h WHERE h.item_id = i.id)`
+
+      const syncIndex = (userId: string) =>
+        sql<{ id: string; version: string }>`
+          SELECT i.id, ${version} AS version FROM items i LEFT JOIN item_content c ON c.item_id = i.id
+          WHERE i.user_id = ${userId} AND i.state != 'trashed' ORDER BY i.seq
+        `.pipe(Effect.orDie, Effect.map((rows) => rows.map((row) => ({ id: row.id, version: String(row.version) }))))
+
+      const syncFiles = (userId: string, ids: ReadonlyArray<string>) =>
+        Effect.gen(function*() {
+          if (ids.length === 0) return []
+          const paths = folderPaths((yield* folders(userId)).map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id })))
+          const rows = yield* sql`
+            SELECT ${columns}, ${version} AS version FROM items i LEFT JOIN item_content c ON c.item_id = i.id
+            WHERE i.user_id = ${userId} AND i.state != 'trashed' AND ${sql.in("i.id", ids.slice(0, 500))}
+          `.pipe(Effect.orDie)
+          const decoded = yield* decodeExportRows(rows)
+          return decoded.map((row, n): SyncFile => {
+            const folder = row.folder_id === null ? [] : paths.get(row.folder_id) ?? []
+            return {
+              id: row.id,
+              version: String((rows[n] as { version: unknown }).version),
+              folder: folder.map((part) => safeName(part, "Folder")),
+              name: safeName(displayTitle(row)),
+              text: markdownFile(row, folder.length === 0 ? null : folder.join("/"), "yaml")
+            }
+          })
+        })
+
+      const csv = (userId: string) =>
+        Effect.gen(function*() {
+          const paths = folderPaths((yield* folders(userId)).map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id })))
+          const rows = yield* sql`
+            SELECT ${columns} FROM items i LEFT JOIN item_content c ON c.item_id = i.id
+            WHERE i.user_id = ${userId} AND i.state != 'trashed' ORDER BY i.saved_at DESC
+          `.pipe(Effect.orDie, Effect.flatMap(decodeExportRows))
+          const header = ["Title", "URL", "Type", "Tags", "Folder", "Note", "Summary", "Status", "Pinned", "Saved"]
+          const lines = rows.map((row) => [
+            displayTitle(row),
+            row.url ?? "",
+            row.type,
+            [...(row.tags?.split("\u001f") ?? []), ...(row.ai_tags?.split("\u001f") ?? [])].join(", "),
+            row.folder_id === null ? "" : (paths.get(row.folder_id) ?? []).join("/"),
+            row.note,
+            row.summary ?? "",
+            row.state === "archived" ? "Archived" : row.read_later_at !== null ? "Read later" : "Library",
+            row.pinned_at === null ? "No" : "Yes",
+            iso(row.saved_at)
+          ].map(csvSafe).join(","))
+          // A byte order mark, so spreadsheet apps read it as UTF-8.
+          return `\uFEFF${[header.join(","), ...lines].join("\r\n")}\r\n`
+        })
+
+      const epubOf = (userId: string, folder: { readonly id: string; readonly path: string } | null) =>
+        Effect.gen(function*() {
+          const rows = yield* sql`
+            SELECT ${columns}, i.site_name FROM items i LEFT JOIN item_content c ON c.item_id = i.id
+            WHERE i.user_id = ${userId} AND ${folder === null ? sql`i.state = 'active' AND i.read_later_at IS NOT NULL` : sql`i.state != 'trashed' AND i.folder_id = ${folder.id}`}
+            ORDER BY ${folder === null ? sql`i.read_later_at DESC` : sql`i.saved_at DESC`} LIMIT ${EPUB_ITEMS}
+          `.pipe(Effect.orDie)
+          const decoded = yield* decodeExportRows(rows)
+          const now = yield* Clock.currentTimeMillis
+          return yield* epub({
+            id: `urn:aruvi:${userId}:${folder === null ? "read-later" : folder.id}`,
+            title: folder === null ? "Read later" : folder.path,
+            at: new Date(now),
+            chapters: decoded.map((row, n) => ({
+              id: row.id,
+              title: displayTitle(row),
+              url: row.url,
+              site: (rows[n] as { site_name?: string | null }).site_name ?? null,
+              note: row.note,
+              markdown: row.type === "note" ? "" : row.markdown ?? row.summary ?? "",
+              highlights: row.highlights === null ? [] : row.highlights.split("\u001f").map((entry) => {
+                const [quote = "", note = ""] = entry.split("\u001e")
+                return { quote, note }
+              })
+            }))
+          })
+        })
+
+      const markdown = (userId: string) => markdownStyled(userId, "yaml")
+
+      const markdownStyled = (userId: string, style: MarkdownStyle) =>
         Effect.gen(function*() {
           const paths = folderPaths((yield* folders(userId)).map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id })))
           const exportedAt = yield* Clock.currentTimeMillis
@@ -206,7 +369,10 @@ export class Exporter extends Context.Service<Exporter, {
           }
           const entriesFor = Effect.fnUntraced(function*(row: ExportRow) {
             const folder = row.folder_id === null ? undefined : paths.get(row.folder_id)
-            const dir = [root, ...(folder ?? []).map((part) => safeName(part, "Folder"))].join("/")
+            // Logseq keeps every page in one folder; the folder is a property instead.
+            const dir = style === "logseq"
+              ? `${root}/pages`
+              : [root, ...(folder ?? []).map((part) => safeName(part, "Folder"))].join("/")
             const markdownName = unique(dir, safeName(displayTitle(row)), ".md")
             const entries: Array<Tar.Entry> = []
             // A stored file sits next to the Markdown, named the same. One that's missing from storage is left out.
@@ -220,10 +386,9 @@ export class Exporter extends Context.Service<Exporter, {
             })
             const fileName = yield* stored(row.file_key, row.file_backend, row.file_size, `.${extensionFor(row.file_mime ?? "")}`)
             const snapshotName = yield* stored(row.snapshot_key, row.snapshot_backend, row.snapshot_size, ".html")
-            const body = markdownBody(row)
             entries.push(Tar.file(
               `${dir}/${markdownName}`,
-              `${frontmatter(row, folder === undefined ? null : folder.join("/"), fileName, snapshotName)}${body === "" ? "" : `\n${body}\n`}`,
+              markdownFile(row, folder === undefined ? null : folder.join("/"), style, fileName, snapshotName),
               { mtime: new Date(row.updated_at) }
             ))
             return entries
@@ -287,7 +452,7 @@ export class Exporter extends Context.Service<Exporter, {
           ].join("\n")
         })
 
-      return Exporter.of({ markdown, bookmarks })
+      return Exporter.of({ markdown, markdownStyled, bookmarks, csv, epub: epubOf, syncIndex, syncFiles })
     })
   )
 }

@@ -77,6 +77,23 @@ describe("the aruvi command", () => {
       const archive = NodePath.join(shell.config, "library.tar.gz")
       await shell.ok("export", "markdown", "-o", archive)
       expect([...untar(NodeFs.readFileSync(archive)).keys()]).toContain("aruvi/README.md")
+      const book = NodePath.join(shell.config, "design.epub")
+      expect(await shell.ok("export", "epub", "--folder", "work/design", "-o", book)).toBe(`Saved the book to ${book}`)
+      expect(NodeFs.readFileSync(book).subarray(30, 58).toString()).toBe("mimetypeapplication/epub+zip")
+
+      // Sync writes the folder once, then only what changed; a move moves the file and tidies empty folders.
+      const vault = NodePath.join(shell.config, "vault")
+      const markdownFiles = () => NodeFs.readdirSync(vault, { recursive: true }).map(String).filter((name) => name.endsWith(".md")).toSorted()
+      expect(await shell.ok("sync", vault)).toBe("Wrote 3 files. 3 items in all.")
+      expect(await shell.ok("sync", vault)).toBe("Up to date: 3 items.")
+      expect(markdownFiles().filter((name) => name.startsWith(NodePath.join("work", "design")))).toHaveLength(1)
+      await shell.ok("edit", short, "--title", "Moved", "--folder", "/")
+      expect(await shell.ok("sync", vault)).toBe("Wrote 1 file. 3 items in all.")
+      expect(NodeFs.existsSync(NodePath.join(vault, "work"))).toBe(false)
+      expect(NodeFs.readFileSync(NodePath.join(vault, "Moved.md"), "utf8")).toContain("https://example.com/a")
+      await shell.ok("trash", sibling.item.id.slice(-8))
+      expect(await shell.ok("sync", vault)).toBe("Wrote 0 files, removed 1. 2 items in all.")
+      expect(markdownFiles()).toEqual(["Aardvark.md", "Moved.md"])
     } finally {
       shell.remove()
     }

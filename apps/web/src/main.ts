@@ -3,8 +3,12 @@ import { FetchHttpClient } from "effect/http"
 import { AtomRegistry, Reactivity } from "effect/reactivity"
 import { Router } from "effect/ui"
 import { BrowserHost, BrowserRouter } from "effect/ui/html"
-import { App } from "./App.ts"
+import { loadLanguage } from "./i18n.ts"
 import { AppRoute } from "./routes.ts"
+
+// The words go in before any screen module loads, since some keep strings at load.
+await loadLanguage()
+const { App } = await import("./App.ts")
 
 /** The Effect UI inspector, connected to the MCP server that `bun run dev` starts for agents. */
 const DevTools = import.meta.env.DEV

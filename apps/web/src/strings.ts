@@ -1,4 +1,7 @@
-/** Every string the web app shows, in one place so translation is easy later. */
+/**
+ * Every string the web app shows, in English. Translations in `locales/`
+ * have the same keys; `i18n.ts` fills these in place before the app renders.
+ */
 export const strings = {
   appName: "Aruvi",
   appDescription: "Your bookmarks, notes, images and PDFs, shared with your AI agents.",
@@ -8,6 +11,8 @@ export const strings = {
   skipToContent: "Skip to content",
   offline: "You're offline. Read later and pages you've opened still work.",
   breadcrumb: "Breadcrumb",
+  justNow: "just now",
+  bytes: (n: number) => n === 1 ? "1 byte" : `${n} bytes`,
   auth: {
     signInTitle: "Sign in to Aruvi",
     signUpTitle: "Create your account",
@@ -411,6 +416,9 @@ export const strings = {
     appearance: "Appearance",
     appearanceHint: "System matches your device.",
     themes: { system: "System", light: "Light", dark: "Dark" },
+    language: "Language",
+    languageHint: "For this browser. Machine-translated, so some words may be off.",
+    languageAuto: "Same as the browser",
     passkeys: "Passkeys",
     noPasskeys: "No passkeys yet",
     noPasskeysHint: "Sign in with your face, fingerprint or key.",

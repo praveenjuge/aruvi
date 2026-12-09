@@ -1,10 +1,12 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Component, UiSchema } from "effect/ui"
+import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { makeRadioGroup } from "effect/ui/kit"
 import { Layer } from "effect"
 import { icon } from "../../components/Icons.ts"
+import { SelectMenu } from "../../components/SelectMenu.ts"
+import { LANGUAGES, type Language, pickLanguage, pickedLanguage } from "../../i18n.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
 import { UpdateSettings } from "../../services/Commands.ts"
@@ -20,8 +22,24 @@ const themes = [
   { value: "dark", icon: "moon" }
 ] as const
 
+/** Switches the app's language on this browser, which reloads the page. */
+class PickLanguage extends Command.Service<PickLanguage>()("aruvi/PickLanguage", {
+  args: { code: Schema.String }
+}) {
+  static readonly layer = this.toLayer(Effect.succeed(({ code }) =>
+    Effect.sync(() => pickLanguage(LANGUAGES.some((language) => language.code === code) ? code as Language : null))
+  ))
+}
+
+const AUTO = "auto"
+const languageItems = () => [
+  { value: AUTO, label: t.languageAuto },
+  ...LANGUAGES.map((language) => ({ value: language.code, label: language.name }))
+]
+
 const GeneralMessage = UiSchema.TaggedEnum({
   PickedTheme: { theme: Theme },
+  PickedLanguage: { code: Schema.String },
   ClickedSignOut: {}
 })
 
@@ -39,6 +57,7 @@ export const GeneralSettings = Html.component({
   init: () => null,
   update: {
     PickedTheme: ($, { theme }) => $.run(UpdateSettings.make({ patch: { theme } })),
+    PickedLanguage: ($, { code }) => code === (pickedLanguage() ?? AUTO) ? $.model : $.run(PickLanguage.make({ code })),
     ClickedSignOut: ($) => $.emit(GeneralEvents.RequestedSignOut())
   },
   view: (h) => {
@@ -79,11 +98,26 @@ export const GeneralSettings = Html.component({
               )
             )
         })
+      ),
+      h.section.class("card-section").attr("aria-labelledby", "language-title").children(
+        h.div.class("setting-rows").children(
+          h.div.class("setting-row").children(
+            h.div.class("setting-text").children(
+              h.h2.class("setting-title").id("language-title").children(t.language),
+              h.span.class("setting-hint").children(t.languageHint)
+            ),
+            SelectMenu(h, {
+              key: "language",
+              props: { label: t.language, hideLabel: true, value: pickedLanguage() ?? AUTO, items: languageItems() },
+              onEmit: { Picked: ({ value }) => GeneralMessage.PickedLanguage({ code: value }) }
+            })
+          )
+        )
       )
     )
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetSettings.layer, UpdateSettings.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer))
+    Layer.mergeAll(GetSettings.layer, UpdateSettings.layer, PickLanguage.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer))
   )
 )

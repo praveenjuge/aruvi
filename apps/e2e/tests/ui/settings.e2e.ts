@@ -2,6 +2,19 @@ import { deviceTokens, password, requestDeviceCode } from "../../support/aruvi.t
 import { asNewVisitor, describe, expect, signedIn, test, web } from "../../support/test.ts"
 
 describe("settings", () => {
+  signedIn("a person switches the app to German, then back to the browser's language", web, async ({ app, screen, browser }) => {
+    await app.open("/settings")
+    await screen.getByRole("combobox", { name: "Language" }).click()
+    await screen.getByRole("option", { name: "Deutsch" }).click()
+    await expect(screen.getByRole("link", { name: "Einstellungen" }).first()).toBeVisible()
+    expect(await browser.evaluate(() => document.documentElement.lang)).toBe("de")
+
+    await screen.getByRole("combobox", { name: "Sprache" }).click()
+    await screen.getByRole("option", { name: "Wie der Browser" }).click()
+    await expect(screen.getByRole("link", { name: "Settings" }).first()).toBeVisible()
+    expect(await browser.evaluate(() => document.documentElement.lang)).toBe("en")
+  })
+
   signedIn("a person imports their browser's bookmarks, then undoes it", web, async ({ app, screen, browser }) => {
     await app.open("/settings/data")
     const bookmarks = [

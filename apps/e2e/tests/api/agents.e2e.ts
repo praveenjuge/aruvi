@@ -97,6 +97,7 @@ describe("agents", () => {
       "tag_cleanup", "merge_tags", "delete_tags",
       "list_highlights", "add_highlight", "update_highlight", "delete_highlight",
       "list_rules", "create_rule", "update_rule", "delete_rule", "run_rule",
+      "list_feeds", "follow_feed", "update_feed", "unfollow_feed", "check_feed",
       "undo", "redo", "context_pack"
     ]))
 
@@ -110,6 +111,9 @@ describe("agents", () => {
     expect((await mcp.call("run_rule", { id: rule.structuredContent.id })).structuredContent).toEqual({ items: 1 })
     expect((await mcp.call("list_rules", {})).structuredContent.rules).toHaveLength(1)
     await mcp.call("delete_rule", { id: rule.structuredContent.id })
+    expect((await mcp.call("list_feeds", {})).structuredContent).toMatchObject({ feeds: [], contentNotice: expect.any(String) })
+    // Shared links publish part of the library, so agents can't make them.
+    expect(tools.map((tool: { name: string }) => tool.name).some((name: string) => name.includes("share"))).toBe(false)
 
     const folder = await mcp.call("create_folder", { name: "Agent finds", reason: "Grouping test notes" })
     expect(JSON.stringify((await mcp.call("search", { q: "CLI" })))).toContain("From the CLI")

@@ -6,6 +6,7 @@ import { Importer } from "@aruvi/core/import/Import"
 import type { Caller } from "@aruvi/core/library/Changes"
 import { Library } from "@aruvi/core/library/Library"
 import { Rules } from "@aruvi/core/rules/Rules"
+import { Feeds } from "@aruvi/core/feeds/Feeds"
 import { Effect, FileSystem, Layer } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -116,4 +117,14 @@ const RulesHandlers = HttpApiBuilder.group(Api, "rules", Effect.fn(function*(han
     .handle("run", ({ params }) => Effect.flatMap(userId, (id) => rules.run(id, params.id)))
 }))
 
-export const LibraryHandlers = Layer.mergeAll(ItemsHandlers, FoldersHandlers, TagsHandlers, HighlightsHandlers, ActivityHandlers, RulesHandlers)
+const FeedsHandlers = HttpApiBuilder.group(Api, "feeds", Effect.fn(function*(handlers) {
+  const feeds = yield* Feeds
+  return handlers
+    .handle("list", () => Effect.flatMap(userId, feeds.list))
+    .handle("create", ({ payload }) => Effect.flatMap(userId, (id) => feeds.add(id, payload)))
+    .handle("update", ({ params, payload }) => Effect.flatMap(userId, (id) => feeds.update(id, params.id, payload)))
+    .handle("delete", ({ params }) => Effect.flatMap(userId, (id) => feeds.remove(id, params.id)))
+    .handle("check", ({ params }) => Effect.flatMap(userId, (id) => feeds.check(id, params.id)))
+}))
+
+export const LibraryHandlers = Layer.mergeAll(ItemsHandlers, FoldersHandlers, TagsHandlers, HighlightsHandlers, ActivityHandlers, RulesHandlers, FeedsHandlers)

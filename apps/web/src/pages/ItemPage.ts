@@ -8,6 +8,7 @@ import { appBar } from "../components/AppBar.ts"
 import { icon, type IconName } from "../components/Icons.ts"
 import { coverOf, favicon, fileUrl, itemTitle, siteOf } from "../components/ItemViews.ts"
 import { segmented } from "../components/Controls.ts"
+import { ShareDialog } from "../components/ShareDialog.ts"
 import { FolderPicker } from "../components/Folders.ts"
 import { markdownView } from "../components/MarkdownView.ts"
 import { IconButton } from "../components/Tooltip.ts"
@@ -56,6 +57,8 @@ const ItemMessage = UiSchema.TaggedEnum({
   ClickedRefetch: {},
   OpenedCover: {},
   ClosedCover: {},
+  OpenedShare: {},
+  ClosedShare: {},
   /** An image's address, or `null` for the page's own. */
   PickedCover: { url: Schema.NullOr(Schema.String) },
   PickedCoverFile: { files: Schema.Array(Schema.instanceOf(File)) },
@@ -82,6 +85,7 @@ const ItemModel = Schema.Struct({
   /** A link's address while its title is being edited. */
   url: Schema.NullOr(Schema.String),
   coverOpen: Schema.Boolean,
+  shareOpen: Schema.Boolean,
   note: Schema.NullOr(Schema.String),
   noteTab: Schema.Literals(["write", "preview"]),
   tagInput: Schema.String,
@@ -110,6 +114,7 @@ export const ItemPage = Html.component({
       title: null,
       url: null,
       coverOpen: false,
+      shareOpen: false,
       note: null,
       noteTab: "write" as const,
       tagInput: "",
@@ -185,6 +190,8 @@ export const ItemPage = Html.component({
       ClickedRefetch: () => $.run(RefetchItems.make({ ids: [id] }).pipe(Command.asNoop)),
       OpenedCover: () => $.evolve({ coverOpen: true }),
       ClosedCover: () => $.evolve({ coverOpen: false }),
+      OpenedShare: () => $.evolve({ shareOpen: true }),
+      ClosedShare: () => $.evolve({ shareOpen: false }),
       PickedCover: ({ url }) =>
         url === item.coverUrl ? $.evolve({ coverOpen: false }) : $.evolve({ coverOpen: false }).run(save({ coverUrl: url })),
       PickedCoverFile: ({ files: [file] }) =>
@@ -253,7 +260,12 @@ export const ItemPage = Html.component({
         onSuccess: ({ value }) => [
           appBar(h, { title: itemTitle(value), heading: false, crumbs: back, actions: [actions(h, value)] }),
           itemView(h, value, model, related, h.props.edit),
-          value.type === "link" && coverDialog(h, value, model.coverOpen)
+          value.type === "link" && coverDialog(h, value, model.coverOpen),
+          value.state !== "trashed" && ShareDialog(h, {
+            key: "share",
+            props: { kind: "item", target: value.id, label: itemTitle(value), open: model.shareOpen },
+            onEmit: { Closed: () => ItemMessage.ClosedShare() }
+          })
         ]
       })
     )
@@ -505,6 +517,7 @@ const actions = (h: H, item: ItemDetail) =>
     ),
     item.state === "active" && iconButton(h, "archive", strings.library.archiveAction, "archive", ["A"], ItemMessage.ClickedArchive({ archived: true })),
     item.state === "archived" && iconButton(h, "unarchive", strings.library.unarchive, "archiveRestore", ["A"], ItemMessage.ClickedArchive({ archived: false })),
+    item.state !== "trashed" && iconButton(h, "share", strings.shareLinks.share, "share", [], ItemMessage.OpenedShare()),
     item.state === "trashed"
       ? iconButton(h, "restore", strings.library.restore, "restore", [], ItemMessage.ClickedRestore())
       : iconButton(h, "trash", strings.library.trashAction, "trash", ["#"], ItemMessage.ClickedTrash()),

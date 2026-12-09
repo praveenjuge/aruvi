@@ -64,6 +64,8 @@ import Upload from "vadivam/icons/upload"
 import Users from "vadivam/icons/users"
 import X from "vadivam/icons/x"
 import Zap from "vadivam/icons/zap"
+import Rss from "vadivam/icons/rss"
+import Share from "vadivam/icons/share"
 import Highlighter from "vadivam/icons/highlighter"
 import Headphones from "vadivam/icons/headphones"
 import MessageSquare from "vadivam/icons/message-square"
@@ -81,6 +83,8 @@ const icons = {
   later: BookOpen,
   pin: Pin,
   zap: Zap,
+  rss: Rss,
+  share: Share,
   highlighter: Highlighter,
   headphones: Headphones,
   comment: MessageSquare,

@@ -281,9 +281,56 @@ const highlights = Effect.gen(function*() {
   yield* sql`CREATE INDEX highlights_user ON highlights(user_id, created_at)`
 })
 
+/**
+ * Feeds a person follows, whose new entries are saved as links, and links
+ * that show a folder, a tag or one item to anyone who has them.
+ */
+const feeds = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`
+    CREATE TABLE feeds (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      url TEXT NOT NULL,
+      title TEXT NOT NULL,
+      folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL,
+      read_later INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      checked_at INTEGER,
+      last_error TEXT,
+      UNIQUE (user_id, url)
+    )
+  `
+  // Entries already seen, so each is saved once, even after it's deleted from the library.
+  yield* sql`
+    CREATE TABLE feed_entries (
+      feed_id TEXT NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+      entry_key TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      saved INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (feed_id, entry_key)
+    )
+  `
+  yield* sql`
+    CREATE TABLE shares (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      token TEXT NOT NULL UNIQUE,
+      kind TEXT NOT NULL CHECK (kind IN ('item', 'folder', 'tag')),
+      target TEXT NOT NULL,
+      expires_at INTEGER,
+      created_at INTEGER NOT NULL,
+      viewed_at INTEGER
+    )
+  `
+  yield* sql`CREATE INDEX shares_user ON shares(user_id, kind, target)`
+})
+
 export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
   "0001_library": library,
   "0002_access": access,
   "0003_rules": rules,
-  "0004_highlights": highlights
+  "0004_highlights": highlights,
+  "0005_feeds": feeds
 }

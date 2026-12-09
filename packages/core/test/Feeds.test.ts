@@ -1,0 +1,143 @@
+import { describe, expect, it as test, layer } from "@effect/vitest"
+import { Effect, Ref } from "effect"
+import { HttpServerRequest, HttpServerResponse } from "effect/http"
+import { Feeds } from "../src/feeds/Feeds.ts"
+import { discoverFeed, parseFeed } from "../src/feeds/Parse.ts"
+import { InstanceSettings } from "../src/InstanceSettings.ts"
+import { Library } from "../src/library/Library.ts"
+import { Shares } from "../src/shares/Shares.ts"
+import { fakeServer } from "./FakeServer.ts"
+import { person, TestLibrary } from "./layers.ts"
+
+const alice = person("alice")
+
+const rss = (entries: ReadonlyArray<number>) => `<?xml version="1.0"?>
+<rss version="2.0"><channel><title>Tom &amp; Co</title><link>https://example.com/</link>
+<atom:link href="https://example.com/feed" rel="self"/>
+${entries.map((n) => `<item><title><![CDATA[Post <b>${n}</b> & more]]></title><link>https://example.com/post-${n}</link><guid isPermaLink="false">post-${n}</guid></item>`).join("\n")}
+</channel></rss>`
+
+describe("parseFeed", () => {
+  test("reads RSS, Atom and RDF entries, and finds a site's feed", () => {
+    const parsed = parseFeed(rss([2, 1]), "https://example.com/feed")
+    expect(parsed).toEqual({
+      title: "Tom & Co",
+      entries: [
+        { key: "post-2", url: "https://example.com/post-2", title: "Post 2 & more" },
+        { key: "post-1", url: "https://example.com/post-1", title: "Post 1 & more" }
+      ]
+    })
+
+    const atom = parseFeed(`<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title type="text">Notes</title>
+      <entry><title>One &#8212; two</title><id>tag:x,1</id><link rel="edit" href="/edit/1"/><link rel="alternate" href="/notes/1"/>
+        <source><title>Elsewhere</title></source></entry>
+      <entry><title>Bad</title><id>tag:x,2</id><link href="javascript:alert(1)"/></entry>
+    </feed>`, "https://notes.example/atom.xml")
+    expect(atom).toEqual({ title: "Notes", entries: [{ key: "tag:x,1", url: "https://notes.example/notes/1", title: "One — two" }] })
+
+    const rdf = parseFeed(`<rdf:RDF><channel><title>Old</title></channel><item rdf:about="https://old.example/a"><title>A</title></item></rdf:RDF>`, "https://old.example/")
+    expect(rdf?.entries).toEqual([{ key: "https://old.example/a", url: "https://old.example/a", title: "A" }])
+
+    expect(parseFeed("<html><body>Hi</body></html>", "https://example.com/")).toBeUndefined()
+    expect(discoverFeed(`<head><link rel="stylesheet" href="/a.css"><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head>`, "https://example.com/blog/"))
+      .toBe("https://example.com/feed.xml")
+  })
+})
+
+layer(TestLibrary, { buildPerTest: true })("Feeds", (it) => {
+  it.effect("following a feed saves its latest entries, later checks save new ones once, and saves can be undone", () =>
+    Effect.gen(function*() {
+      const posts = yield* Ref.make([5, 4, 3, 2, 1])
+      const server = yield* fakeServer(Effect.gen(function*() {
+        const request = yield* HttpServerRequest.HttpServerRequest
+        const path = new URL(request.url, "http://localhost").pathname
+        if (path === "/") return HttpServerResponse.text(`<link rel="alternate" type="application/atom+xml" href="/feed">`, { contentType: "text/html" })
+        return HttpServerResponse.text(rss(yield* Ref.get(posts)), { contentType: "application/rss+xml" })
+      }))
+      yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
+      const feeds = yield* Feeds
+      const library = yield* Library
+      yield* library.createFolder(alice, { name: "news" })
+
+      const { feed, saved } = yield* feeds.add("alice", { url: `${server}/`, folder: "news", readLater: true })
+      expect(saved).toBe(3)
+      expect(feed).toMatchObject({ url: `${server}/feed`, title: "Tom & Co", readLater: true, saved: 3, lastError: null })
+      expect((yield* Effect.flip(feeds.add("alice", { url: `${server}/feed` })))._tag).toBe("Conflict")
+
+      const page = yield* library.search("alice", { query: "" })
+      expect(page.items.map((item) => item.url)).toEqual([5, 4, 3].map((n) => `https://example.com/post-${n}`))
+      expect(page.items.every((item) => item.folderId === feed.folderId && item.readLaterAt !== null)).toBe(true)
+      const { entries } = yield* library.listActivity("alice", {})
+      expect(entries[0]).toMatchObject({ actorKind: "system", clientName: "Feed “Tom & Co”", summary: "Saved 3 links from “Tom & Co”" })
+
+      // Nothing new: nothing saved. Older entries skipped at first don't come back.
+      expect((yield* feeds.check("alice", feed.id)).saved).toBe(0)
+      yield* Ref.set(posts, [7, 6, 5, 4, 3, 2, 1])
+      const second = yield* feeds.check("alice", feed.id)
+      expect(second.saved).toBe(2)
+      expect(second.feed.saved).toBe(5)
+
+      // Undone, the saves stay gone.
+      const [latest] = (yield* library.listActivity("alice", {})).entries
+      yield* library.undo(alice, latest!.id)
+      expect((yield* feeds.check("alice", feed.id)).saved).toBe(0)
+      expect((yield* library.search("alice", { query: "" })).total).toBe(3)
+
+      // A feed that breaks keeps its error; another person can't see it.
+      yield* Ref.set(posts, [])
+      expect(yield* feeds.list("bob")).toEqual([])
+      expect((yield* Effect.flip(feeds.check("bob", feed.id)))._tag).toBe("NotFound")
+      yield* feeds.remove("alice", feed.id)
+      expect(yield* feeds.list("alice")).toEqual([])
+      expect((yield* library.search("alice", { query: "" })).total).toBe(3)
+    }))
+
+  it.effect("a site with no feed is refused", () =>
+    Effect.gen(function*() {
+      const server = yield* fakeServer(Effect.succeed(HttpServerResponse.text("<p>Hello</p>", { contentType: "text/html" })))
+      yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
+      const error = yield* Effect.flip((yield* Feeds).add("alice", { url: server }))
+      expect(error).toMatchObject({ _tag: "BadRequest", message: "Aruvi couldn't find a feed there." })
+    }))
+})
+
+layer(TestLibrary, { buildPerTest: true })("Shares", (it) => {
+  it.effect("a link shows an item, a folder or a tag to anyone until it's deleted or runs out", () =>
+    Effect.gen(function*() {
+      const shares = yield* Shares
+      const library = yield* Library
+      const { folder } = yield* library.createFolder(alice, { name: "reading" })
+      const { item } = yield* library.saveLink(alice, { url: "https://example.com/a", title: "A post", note: "Worth it", folderId: folder.id, tags: ["Design"] })
+      yield* library.saveLink(alice, { url: "https://example.com/b", title: "Not shared" })
+
+      const one = yield* shares.create("alice", { kind: "item", target: item.id })
+      expect(one).toMatchObject({ kind: "item", target: item.id, label: "A post", expiresAt: null, viewedAt: null })
+      expect(one.url).toMatch(/\/s\/[\w-]{24}$/)
+      const token = one.url.split("/s/")[1]!
+      expect(yield* shares.view(token)).toMatchObject({ _tag: "Item", title: "A post", url: "https://example.com/a", note: "Worth it", highlights: [] })
+      expect((yield* shares.list("alice"))[0]?.viewedAt).not.toBeNull()
+
+      const byFolder = yield* shares.create("alice", { kind: "folder", target: "reading", days: 7 })
+      expect(byFolder).toMatchObject({ target: folder.id, label: "reading" })
+      expect(byFolder.expiresAt).toBe(byFolder.createdAt + 7 * 24 * 60 * 60 * 1000)
+      const list = yield* shares.view(byFolder.url.split("/s/")[1]!)
+      expect(list).toMatchObject({ _tag: "List", kind: "folder", title: "reading", items: [{ title: "A post", url: "https://example.com/a" }] })
+
+      const byTag = yield* shares.create("alice", { kind: "tag", target: "#design" })
+      expect(yield* shares.view(byTag.url.split("/s/")[1]!)).toMatchObject({ _tag: "List", kind: "tag", items: [{ title: "A post" }] })
+      expect((yield* Effect.flip(shares.create("alice", { kind: "tag", target: "nope" })))._tag).toBe("NotFound")
+      expect((yield* Effect.flip(shares.create("bob", { kind: "item", target: item.id })))._tag).toBe("NotFound")
+
+      expect(yield* shares.list("alice", { kind: "item", target: item.id })).toHaveLength(1)
+      expect(yield* shares.list("bob")).toEqual([])
+      expect((yield* Effect.flip(shares.remove("bob", one.id)))._tag).toBe("NotFound")
+
+      // A trashed item and a deleted link stop working.
+      yield* library.trashItems(alice, [item.id])
+      expect((yield* Effect.flip(shares.view(token)))._tag).toBe("NotFound")
+      yield* library.restoreItems(alice, [item.id])
+      yield* shares.remove("alice", one.id)
+      expect((yield* Effect.flip(shares.view(token)))._tag).toBe("NotFound")
+      expect((yield* Effect.flip(shares.view("short")))._tag).toBe("NotFound")
+    }))
+})

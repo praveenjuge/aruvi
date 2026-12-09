@@ -789,6 +789,18 @@
   .field-label { font-size: var(--text-md); font-weight: 500; }
   .rule-toggles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); & .spacer { flex: 1; } }
   .button.toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); & .icon { color: var(--accent); } }
+  /* Feeds: the form that follows one, and a check that failed. */
+  .feed-form { display: grid; gap: var(--space-3); padding-top: var(--space-1); }
+  .feed-error { color: var(--danger); }
+  a.setting-title { color: var(--text); text-decoration: none; overflow-wrap: anywhere; &:hover { text-decoration: underline; } }
+  /* Sharing: the links that work for one thing, then a new one with how long it lasts. */
+  .share-dialog { width: min(100%, 34rem); }
+  .share-links { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+  .share-link { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  .share-url { flex: 1 1 14rem; min-width: 0; font-family: var(--font-mono); font-size: var(--text-sm); }
+  .share-meta { flex-basis: 100%; order: 1; color: var(--text-muted); font-size: var(--text-sm); }
+  .share-create { align-items: center; & .share-expiry { margin-inline-end: auto; display: flex; align-items: center; gap: var(--space-2); } }
+  .share-expiry .select-menu { display: flex; align-items: center; gap: var(--space-2); }
   .ai-instructions { min-height: 4.5rem; font-family: inherit; font-size: var(--text-md); }
   /* A setting you turn on or off: what it is on the left, the switch on the right. */
   .switch-row {

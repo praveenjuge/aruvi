@@ -7,6 +7,8 @@ import { SafeFetch } from "@aruvi/core/extract/SafeFetch"
 import { ApiTokens } from "@aruvi/core/account/ApiTokens"
 import { Storage } from "@aruvi/core/account/Storage"
 import { Rules } from "@aruvi/core/rules/Rules"
+import { Feeds } from "@aruvi/core/feeds/Feeds"
+import { Shares } from "@aruvi/core/shares/Shares"
 import { Webhooks } from "@aruvi/core/hooks/Webhooks"
 import { Exporter } from "@aruvi/core/export/Export"
 import { FileStorage } from "@aruvi/core/files/FileStorage"
@@ -39,6 +41,7 @@ import { MeHandlers } from "./http/MeHandlers.ts"
 import { ProxyHeaders } from "./http/ProxyHeaders.ts"
 import { ApiEtags, Compression, ExtensionCors, SecurityHeaders } from "./http/ResponseMiddleware.ts"
 import { SessionHandlers } from "./http/SessionHandlers.ts"
+import { SharedRoute } from "./http/SharedRoute.ts"
 import { WebRoutes } from "./http/WebRoutes.ts"
 import { McpRoutes } from "./mcp/Mcp.ts"
 
@@ -50,7 +53,7 @@ const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/v1/openapi.json
 const DocsRoute = HttpApiScalar.layer(Api, { path: "/api/v1/docs" })
 
 /** Every HTTP route Aruvi serves. */
-export const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, FilesRoute, HealthRoute, McpRoutes, WebRoutes, ProxyHeaders, ApiEtags, Compression, ExtensionCors, SecurityHeaders)
+export const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, FilesRoute, HealthRoute, McpRoutes, SharedRoute, WebRoutes, ProxyHeaders, ApiEtags, Compression, ExtensionCors, SecurityHeaders)
 
 /** The library and everything it leans on. */
 const LibraryLive = Library.layer.pipe(
@@ -60,7 +63,7 @@ const LibraryLive = Library.layer.pipe(
 /** The services behind the routes, given an `AppConfig`. */
 export const Services = Layer.mergeAll(ConnectedAgents.layer, Sessions.layer, WorkerLive, Exporter.layer, Importer.layer, AiAdmin.layer, Storage.layer).pipe(
   Layer.provideMerge(AgentTokens.layer),
-  Layer.provideMerge(Layer.mergeAll(Webhooks.layer, ApiTokens.layer, Rules.layer)),
+  Layer.provideMerge(Layer.mergeAll(Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer, Shares.layer)),
   Layer.provideMerge(Auth.layer),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),

@@ -13,6 +13,7 @@ import { DataSettings } from "./settings/DataSettings.ts"
 import { GeneralSettings } from "./settings/GeneralSettings.ts"
 import { KeyboardSettings } from "./settings/KeyboardSettings.ts"
 import { RulesSettings } from "./settings/RulesSettings.ts"
+import { FeedsSettings } from "./settings/FeedsSettings.ts"
 import { TagsSettings } from "./settings/TagsSettings.ts"
 
 const t = strings.settings
@@ -29,6 +30,7 @@ const pages = (isAdmin: boolean): ReadonlyArray<Page> => [
   { section: "activity", label: t.sections.activity, icon: "activity" },
   { section: "tags", label: t.sections.tags, icon: "hash" },
   { section: "rules", label: t.sections.rules, icon: "zap" },
+  { section: "feeds", label: t.sections.feeds, icon: "rss" },
   { section: "keyboard", label: t.sections.keyboard, icon: "keyboard" },
   ...(isAdmin ? [{ section: "admin" as const, label: t.sections.admin, icon: "shield" as const }] : [])
 ]
@@ -91,6 +93,8 @@ const sectionView = (h: Html.H<typeof SettingsMessage.Type>, section: SettingsSe
       return TagsSettings(h, {})
     case "rules":
       return RulesSettings(h, {})
+    case "feeds":
+      return FeedsSettings(h, {})
     case "keyboard":
       return KeyboardSettings(h)
     case "admin":

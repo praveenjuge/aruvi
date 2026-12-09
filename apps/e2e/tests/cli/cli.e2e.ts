@@ -134,6 +134,8 @@ describe("the aruvi command", () => {
       expect((await shell.run(["rules", "delete", short])).stderr).toContain("Add --yes")
       await shell.ok("rules", "delete", short, "--yes")
       expect(await shell.ok("rules", "ls")).toBe("No rules yet.")
+      expect(await shell.ok("feeds", "ls")).toBe("You don't follow any feeds yet.")
+      expect((await shell.run(["feeds", "add", "http://127.0.0.1:9/feed"])).stderr).toContain("private network")
     } finally {
       shell.remove()
     }

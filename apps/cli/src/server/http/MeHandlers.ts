@@ -1,6 +1,7 @@
 import { ApiTokens } from "@aruvi/core/account/ApiTokens"
 import { Storage } from "@aruvi/core/account/Storage"
 import { Webhooks } from "@aruvi/core/hooks/Webhooks"
+import { Shares } from "@aruvi/core/shares/Shares"
 import { Api } from "@aruvi/api/Api"
 import { CurrentUser } from "@aruvi/api/Authorization"
 import { Forbidden, NotFound } from "@aruvi/api/Errors"
@@ -20,6 +21,7 @@ export const MeHandlers = HttpApiBuilder.group(Api, "me", Effect.fn(function*(ha
   const auth = yield* Auth
   const apiTokens = yield* ApiTokens
   const webhooks = yield* Webhooks
+  const shares = yield* Shares
 
   /** The person and the browser session making this request. Agents are turned away. */
   const signedIn = Effect.gen(function*() {
@@ -56,6 +58,11 @@ export const MeHandlers = HttpApiBuilder.group(Api, "me", Effect.fn(function*(ha
     .handle("createWebhook", ({ payload }) => Effect.flatMap(signedIn, ({ userId }) => webhooks.create(userId, payload.url)))
     .handle("deleteWebhook", ({ params }) => Effect.flatMap(signedIn, ({ userId }) => webhooks.remove(userId, params.id)))
     .handle("testWebhook", ({ params }) => Effect.flatMap(signedIn, ({ userId }) => webhooks.test(userId, params.id)))
+    .handle("shares", ({ query }) =>
+      Effect.flatMap(signedIn, ({ userId }) =>
+        shares.list(userId, query.kind === undefined || query.target === undefined ? undefined : { kind: query.kind, target: query.target })))
+    .handle("createShare", ({ payload }) => Effect.flatMap(signedIn, ({ userId }) => shares.create(userId, payload)))
+    .handle("deleteShare", ({ params }) => Effect.flatMap(signedIn, ({ userId }) => shares.remove(userId, params.id)))
     .handle("sessions", () => Effect.flatMap(signedIn, ({ userId, sessionId }) => sessions.list(userId, sessionId)))
     .handle("signOutSession", ({ params }) =>
       Effect.gen(function*() {

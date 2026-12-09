@@ -3,6 +3,7 @@ import { AdminApi } from "./AdminApi.ts"
 import { ActivityApi, ExportApi, FoldersApi, HighlightsApi, ItemsApi, TagsApi } from "./LibraryApi.ts"
 import { MeApi } from "./MeApi.ts"
 import { RulesApi } from "./RulesApi.ts"
+import { FeedsApi } from "./FeedsApi.ts"
 import { SessionApi } from "./SessionApi.ts"
 
 export class Api extends HttpApi.make("aruvi")
@@ -13,6 +14,7 @@ export class Api extends HttpApi.make("aruvi")
   .add(HighlightsApi)
   .add(ActivityApi)
   .add(RulesApi)
+  .add(FeedsApi)
   .add(ExportApi)
   .add(MeApi)
   .add(AdminApi)

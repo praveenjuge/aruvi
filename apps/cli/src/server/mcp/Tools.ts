@@ -57,6 +57,11 @@ const exposed = {
   update_rule: { group: "rules", endpoint: "update" },
   delete_rule: { group: "rules", endpoint: "delete", destructive: true },
   run_rule: { group: "rules", endpoint: "run" },
+  list_feeds: { group: "feeds", endpoint: "list", readonly: true, untrusted: true, wrap: "feeds" },
+  follow_feed: { group: "feeds", endpoint: "create" },
+  update_feed: { group: "feeds", endpoint: "update" },
+  unfollow_feed: { group: "feeds", endpoint: "delete" },
+  check_feed: { group: "feeds", endpoint: "check" },
   undo: { group: "activity", endpoint: "undo" },
   redo: { group: "activity", endpoint: "redo" }
 } as const satisfies Record<string, {
@@ -108,7 +113,7 @@ const makeTool = (name: string, spec: Spec): ApiTool => {
   const { parts, success, description } = endpointOf(spec)
   const fields = Object.entries({ ...parts.params, ...parts.query, ...parts.payload })
   const result = "untrusted" in spec
-    ? Schema.Struct({ ...fieldsOf(success), contentNotice: Schema.String })
+    ? Schema.Struct({ ...("wrap" in spec ? { [spec.wrap]: success } : fieldsOf(success)), contentNotice: Schema.String })
     : "wrap" in spec
     ? Schema.Struct({ [spec.wrap]: success })
     : success
@@ -197,7 +202,7 @@ export const AruviToolkitLive = AruviToolkit.toLayer(Effect.gen(function*() {
         Effect.catch((error) => Effect.flip(toToolError(error)))
       )
       return "untrusted" in spec
-        ? { ...(value as object), contentNotice: UNTRUSTED_NOTICE }
+        ? { ...("wrap" in spec ? { [spec.wrap]: value } : value as object), contentNotice: UNTRUSTED_NOTICE }
         : "wrap" in spec
         ? { [spec.wrap]: value }
         : value

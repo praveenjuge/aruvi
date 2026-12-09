@@ -12,6 +12,7 @@ import { DragType, encodeDraggedItems } from "../components/Folders.ts"
 import { icon, type IconName } from "../components/Icons.ts"
 import { itemCard, itemRow } from "../components/ItemViews.ts"
 import { SelectMenu } from "../components/SelectMenu.ts"
+import { ShareDialog } from "../components/ShareDialog.ts"
 import { IconButton, IconToggle } from "../components/Tooltip.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
@@ -77,6 +78,8 @@ const LibraryMessage = UiSchema.TaggedEnum({
   PickedItemAction: { value: Schema.String },
   ClickedClearSelection: {},
   ClickedEmptyTrash: {},
+  OpenedShare: {},
+  ClosedShare: {},
   ClickedSaveSmartFolder: {},
   CreatedSmartFolder: { id: Schema.NullOr(Schema.String) }
 })
@@ -181,7 +184,8 @@ export const LibraryPage = Html.component({
     scrollRequest: Schema.Finite,
     /** The right-click menu: whether it's open and the items it acts on. */
     menuOpen: Schema.Boolean,
-    menuFor: Schema.Array(Schema.String)
+    menuFor: Schema.Array(Schema.String),
+    shareOpen: Schema.Boolean
   }),
   message: LibraryMessage,
   events: LibraryEvents,
@@ -200,7 +204,7 @@ export const LibraryPage = Html.component({
     settings: { query: GetSettings, args: () => ({}) }
   }
 }).make({
-  init: () => ({ selected: [], focused: null, anchor: null, scrollRequest: 0, menuOpen: false, menuFor: [] }),
+  init: () => ({ selected: [], focused: null, anchor: null, scrollRequest: 0, menuOpen: false, menuFor: [], shareOpen: false }),
   update: ($, message) => {
     const items: ReadonlyArray<Item> = AsyncResult.isSuccess($.queries.items) ? $.queries.items.value.items : []
     const ids = items.map((item) => item.id)
@@ -352,6 +356,8 @@ export const LibraryPage = Html.component({
       },
       ClickedClearSelection: () => select([]),
       ClickedEmptyTrash: () => $.run(EmptyTrash.make().pipe(Command.asNoop)),
+      OpenedShare: () => $.evolve({ shareOpen: true }),
+      ClosedShare: () => $.evolve({ shareOpen: false }),
       // The search becomes the smart folder's name too; it can be renamed from the sidebar.
       ClickedSaveSmartFolder: () => {
         const query = queryOf($.props.route).trim()
@@ -399,6 +405,7 @@ export const LibraryPage = Html.component({
     const q = queryOf(route)
     const smart = smartFolderOf(route, folders)
     const title = titleOf(route, folders)
+    const sharing = shareTargetOf(route, folders)
     return h.div.class("screen").children(appBar(h, {
       title,
       titleId: "library-title",
@@ -406,9 +413,18 @@ export const LibraryPage = Html.component({
       actions: [
         route._tag === "Trash" &&
           Button(h, { element: h.button.class("button", "danger", "small"), onPress: LibraryMessage.ClickedEmptyTrash() }).children(t.emptyTrashButton),
+        sharing !== undefined && IconButton(h, {
+          key: "share",
+          props: { label: strings.shareLinks.share, icon: "share" },
+          onEmit: { Pressed: () => LibraryMessage.OpenedShare() }
+        }),
         sortMenu(h, sort, parseSearch(searchOf(route)).words.length > 0),
         viewToggle(h, mode)
       ]
+    }), sharing !== undefined && ShareDialog(h, {
+      key: `share-${sharing.kind}-${sharing.target}`,
+      props: { ...sharing, open: model.shareOpen },
+      onEmit: { Closed: () => LibraryMessage.ClosedShare() }
     }), h.section.class("library").attr("aria-labelledby", "library-title").children(
       smart !== undefined && h.p.class("smart-query").children(icon(h, "folderSearch"), t.smartQuery(smart)),
       filterChips(h, q),
@@ -462,6 +478,18 @@ type H = Html.H<LibraryMessage>
 /** The search a smart folder shows, when the route is one. */
 const smartFolderOf = (route: LibraryRoute, folders: ReadonlyArray<Folder>) =>
   route._tag === "Folder" ? folders.find((f) => f.id === route.params.id)?.query ?? undefined : undefined
+
+/** What the share button shares: the folder shown, or the one tag searched for. */
+const shareTargetOf = (route: LibraryRoute, folders: ReadonlyArray<Folder>) => {
+  if (route._tag === "Folder") {
+    const folder = folders.find((f) => f.id === route.params.id)
+    return folder === undefined ? undefined : { kind: "folder" as const, target: folder.id, label: folder.name }
+  }
+  if (route._tag !== "Library") return undefined
+  const tag = /^tag:(?:"([^"]+)"|(\S+))$/.exec(queryOf(route).trim())
+  const name = tag?.[1] ?? tag?.[2]
+  return name === undefined ? undefined : { kind: "tag" as const, target: name.toLowerCase(), label: `#${name.toLowerCase()}` }
+}
 
 const titleOf = (route: LibraryRoute, folders: ReadonlyArray<{ id: string; name: string }>) =>
   route._tag === "Folder"

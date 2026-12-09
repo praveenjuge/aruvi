@@ -14,6 +14,7 @@ import { Webhooks } from "../hooks/Webhooks.ts"
 import { Library } from "../library/Library.ts"
 import { queueRules } from "../rules/Queue.ts"
 import { Rules } from "../rules/Rules.ts"
+import { Feeds } from "../feeds/Feeds.ts"
 import { takeSnapshot } from "../snapshot/Snapshot.ts"
 import { type ExtractFileJob, type FetchLinkJob, JobQueues, Jobs } from "./Jobs.ts"
 
@@ -168,6 +169,7 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   const files = yield* Files
   const webhooks = yield* Webhooks
   const rules = yield* Rules
+  const feeds = yield* Feeds
 
   // A permit count per site, dropped a minute after its last fetch.
   const sql = yield* SqlClient.SqlClient
@@ -252,6 +254,15 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
     files.purgeOrphans.pipe(
       Effect.catchCause((cause) => Effect.logError("Removing deleted files failed", cause)),
       Effect.repeat(Schedule.spaced("10 minutes"))
+    )
+  )
+  // Each feed is checked about once an hour; a quarter-hour tick spreads them out.
+  yield* Effect.forkScoped(
+    feeds.checkDue.pipe(
+      Effect.tap((count) => count > 0 ? Effect.logInfo(`Saved ${count} links from feeds`) : Effect.void),
+      Effect.catchCause((cause) => Effect.logError("Checking feeds failed", cause)),
+      Effect.delay("30 seconds"),
+      Effect.repeat(Schedule.spaced("15 minutes"))
     )
   )
   yield* Effect.forkScoped(

@@ -21,6 +21,8 @@ Download a binary from [Releases](https://github.com/praveenjuge/aruvi/releases/
 docker run -d -p 4100:4100 -v aruvi-data:/data ghcr.io/praveenjuge/aruvi:latest
 ```
 
+The image is also on Docker Hub as [`praveenjuge/aruvi`](https://hub.docker.com/r/praveenjuge/aruvi).
+
 Open http://localhost:4100 and sign up; the first account is the admin. See the [docs](https://aruvi.praveenjuge.com) for HTTPS, agents and the CLI.
 
 ## Develop

@@ -34,7 +34,12 @@ WantedBy=multi-user.target
 
 ## With Docker
 
-The image (GHCR and Docker Hub, amd64 and arm64) keeps its data in `/data`.
+The same image is on two registries, for amd64 and arm64. Use whichever you like:
+
+- GitHub: [`ghcr.io/praveenjuge/aruvi`](https://github.com/praveenjuge/aruvi/pkgs/container/aruvi)
+- Docker Hub: [`praveenjuge/aruvi`](https://hub.docker.com/r/praveenjuge/aruvi)
+
+`latest` is the newest release. To stay on one version, use a tag like `0.1.0`, or `0.1` for its fixes. The image keeps its data in `/data`.
 
 ```yaml compose.yaml
 services:

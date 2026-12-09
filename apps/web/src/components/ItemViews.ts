@@ -8,7 +8,7 @@ import { timeView } from "./Time.ts"
 
 export { fileUrl }
 
-const typeIcon: Record<Item["type"], IconName> = {
+export const typeIcon: Record<Item["type"], IconName> = {
   link: "link",
   note: "note",
   image: "image",

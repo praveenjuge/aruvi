@@ -54,6 +54,9 @@ reason you give, and they can undo any of it.
   folder also takes its path, such as \`work/design\`.
 - Tags are lowercase words joined with hyphens, such as \`design-systems\`. Call
   \`list_tags\` and reuse existing tags before inventing new ones.
+  A \`/\` nests a tag in another, as in \`dev/rust\`; \`tag:dev\` finds both.
+- Notes link to other items with \`[[Their title]]\`. \`get_item\` returns an
+  item's \`links\` and its \`backlinks\` (notes that link to it).
 - The person's own tags and the tags AI added are separate. \`update_item\` takes
   \`addTags\` and \`removeTags\`; adding a tag AI added makes it the person's own.
 - To move, tag or archive many items, use \`update_items\` once rather than

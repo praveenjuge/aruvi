@@ -99,6 +99,19 @@ export const Highlight = Schema.Struct({
 })
 export type Highlight = typeof Highlight.Type
 
+/** Another item, as a link to it shows it. */
+export const LinkedItem = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  type: ItemType,
+  url: Schema.NullOr(Schema.String)
+})
+export type LinkedItem = typeof LinkedItem.Type
+
+/** A link in a note: `[[Title]]` or a link to an item's page, and the item it found, if any. */
+export const ItemLink = Schema.Struct({ label: Schema.String, item: Schema.NullOr(LinkedItem) })
+export type ItemLink = typeof ItemLink.Type
+
 export const ItemDetail = Schema.Struct({
   ...Item.fields,
   /** Passages marked in the page's text, in reading order as they were made. */
@@ -109,7 +122,11 @@ export const ItemDetail = Schema.Struct({
   /** A saved copy of a link's page, or `null` when there is none. */
   snapshot: Schema.NullOr(ItemSnapshot),
   /** The Wayback Machine copy the text was read from, or `null` when it came from the page itself. */
-  archiveUrl: Schema.NullOr(Schema.String)
+  archiveUrl: Schema.NullOr(Schema.String),
+  /** What the note links to, with `[[Title]]` or a link to an item's page. */
+  links: Schema.Array(ItemLink),
+  /** Items whose notes link here. */
+  backlinks: Schema.Array(LinkedItem)
 })
 export type ItemDetail = typeof ItemDetail.Type
 

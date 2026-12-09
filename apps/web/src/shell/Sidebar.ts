@@ -192,8 +192,10 @@ export const Sidebar = Html.component({
           tags.length > 0 && h.div.class("nav-section").attrs({ role: "group", "aria-labelledby": "nav-tags" }).children(
             h.div.class("nav-heading").children(h.h2.id("nav-tags").children(t.tags)),
             nav.list(h.ul.class("nav-list")).children(
-              tags.map((tag) =>
-                link(AppRoute.Library.href({ search: { q: `tag:${tag.name}` } }), tag.personCount > 0 ? "hash" : "sparkles", tag.name, q === `tag:${tag.name}`)
+              tagTree(tags).map(({ tag, label, depth }) =>
+                nav.item(h.li.key(`tag:${tag.name}`).class("folder").style({ "--depth": String(depth) })).children(
+                  anchor(AppRoute.Library.href({ search: { q: `tag:${tag.name}` } }), tag.personCount > 0 ? "hash" : "sparkles", label, q === `tag:${tag.name}`)
+                )
               )
             )
           ),
@@ -210,6 +212,35 @@ export const Sidebar = Html.component({
     )
   )
 )
+
+/**
+ * Tags in tree order: `dev/rust` sits under `dev`, labelled `rust`. A nested
+ * tag whose parent isn't a tag itself shows its whole name at the top.
+ */
+const tagTree = <T extends { readonly name: string }>(tags: ReadonlyArray<T>) => {
+  const names = new Set(tags.map((tag) => tag.name))
+  const sorted = [...tags].sort((a, b) => {
+    const left = a.name.split("/")
+    const right = b.name.split("/")
+    for (let i = 0; i < Math.min(left.length, right.length); i++) {
+      if (left[i] !== right[i]) return left[i]!.localeCompare(right[i]!)
+    }
+    return left.length - right.length
+  })
+  return sorted.map((tag) => {
+    const parts = tag.name.split("/")
+    let depth = 0
+    let parent = ""
+    for (let i = 1; i < parts.length; i++) {
+      const prefix = parts.slice(0, i).join("/")
+      if (names.has(prefix)) {
+        depth++
+        parent = prefix
+      }
+    }
+    return { tag, label: parent === "" ? tag.name : tag.name.slice(parent.length + 1), depth }
+  })
+}
 
 type H = Html.H<SidebarMessage>
 type Model = typeof SidebarModel.Type

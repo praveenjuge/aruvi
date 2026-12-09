@@ -1,4 +1,4 @@
-import { Item, type ItemDetail, readingMinutes } from "@aruvi/api/domain/Item"
+import { Item, type ItemDetail, type LinkedItem, readingMinutes } from "@aruvi/api/domain/Item"
 import { ByteSize, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Mount, Router, UiSchema } from "effect/ui"
@@ -6,12 +6,12 @@ import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { Button, Dialog, FileDrop, Input } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
 import { icon, type IconName } from "../components/Icons.ts"
-import { coverOf, favicon, fileUrl, itemTitle, siteOf } from "../components/ItemViews.ts"
+import { coverOf, favicon, fileUrl, itemTitle, siteOf, typeIcon } from "../components/ItemViews.ts"
 import { segmented } from "../components/Controls.ts"
 import { ShareDialog } from "../components/ShareDialog.ts"
 import { SelectMenu } from "../components/SelectMenu.ts"
 import { FolderPicker } from "../components/Folders.ts"
-import { markdownView } from "../components/MarkdownView.ts"
+import { markdownView, withItemLinks } from "../components/MarkdownView.ts"
 import { IconButton } from "../components/Tooltip.ts"
 import { exactTime, timeView } from "../components/Time.ts"
 import { AppRoute } from "../routes.ts"
@@ -260,7 +260,7 @@ export const ItemPage = Html.component({
             ],
             onSome: (card) => [
               appBar(h, { title: itemTitle(card), heading: false, crumbs: back }),
-              h.div.attr("aria-busy", "true").children(itemView(h, { ...card, folderPath: null, content: null, snapshot: null, archiveUrl: null, highlights: [] }, model, [], false))
+              h.div.attr("aria-busy", "true").children(itemView(h, { ...card, folderPath: null, content: null, snapshot: null, archiveUrl: null, highlights: [], links: [], backlinks: [] }, model, [], false))
             ]
           }),
         onFailure: (failure) => [
@@ -522,7 +522,27 @@ const details = (h: H, item: ItemDetail, model: Model, minutes: number | null, r
       h.div.class("fact").children(h.dt(t.saved), h.dd(timeView(h, item.savedAt))),
       minutes !== null && h.div.class("fact").children(h.dt(t.readingTime), h.dd(t.minutes(minutes)))
     ),
+    linkedFromSection(h, item.backlinks),
     relatedSection(h, related)
+  )
+
+const itemHrefs = {
+  item: (id: string) => AppRoute.Item.href({ params: { id } }),
+  search: (q: string) => AppRoute.Library.href({ search: { q } })
+}
+
+/** Items whose notes link here, with `[[Title]]` or a link to this page. Hidden when there are none. */
+const linkedFromSection = (h: H, items: ReadonlyArray<LinkedItem>) =>
+  items.length > 0 && h.section.class("related").attr("aria-labelledby", "linked-heading").children(
+    h.h2.id("linked-heading").children(t.linkedFrom),
+    h.ul.class("related-list").children(items.map((item) =>
+      h.li.key(item.id).children(
+        h.a.class("related-link").attr("href", AppRoute.Item.href({ params: { id: item.id } })).children(
+          h.span.class("favicon", "favicon-fallback").children(icon(h, typeIcon[item.type])),
+          h.span.class("related-text").children(h.span.class("related-title").children(item.title || item.url || strings.library.untitled))
+        )
+      )
+    ))
   )
 
 /** Other items about the same thing, as a short list of titles. Hidden when there are none. */
@@ -635,7 +655,7 @@ const noteSection = (h: H, item: ItemDetail, model: Model, editing: boolean) => 
           ]))
       ),
       h.div.class("note-preview").attr("aria-label", t.preview).children(
-        text.trim() === "" ? h.p.class("muted").children(t.nothingYet) : markdownView(h, text)
+        text.trim() === "" ? h.p.class("muted").children(t.nothingYet) : markdownView(h, withItemLinks(text, item.links, itemHrefs))
       )
     ),
     dirty && h.div.class("note-actions").children(

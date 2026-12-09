@@ -13,6 +13,7 @@ import { Jobs } from "../jobs/Jobs.ts"
 import { type Caller, type ItemFields, itemLabel, makeChangeRunner, orDie, plural, quote, type Recorder, UndoPlan } from "./Changes.ts"
 import { LibraryEvents } from "./Events.ts"
 import { folderRootsOf, makeFolders } from "./Folders.ts"
+import { makeLinks } from "./Links.ts"
 import { makeHighlights, type NewHighlight } from "./Highlights.ts"
 import { relatedItems } from "./Related.ts"
 import { selectItems } from "./Rows.ts"
@@ -203,6 +204,7 @@ export class Library extends Context.Service<Library, {
     const { change } = runner
     const { listFolders, folderRows, findFolder, resolveFolder, folderName, createFolder, updateFolder, deleteFolder } = makeFolders(sql, change)
     const tags = makeTags(sql, runner)
+    const links = makeLinks(sql)
 
     /**
      * Turns a short id, the last 8 characters of an id as the CLI shows them,
@@ -376,7 +378,9 @@ export class Library extends Context.Service<Library, {
         snapshot: content === undefined || content.snapshot_id === null
           ? null
           : { fileId: content.snapshot_id, size: content.snapshot_size ?? 0, savedAt: content.snapshot_at ?? 0 },
-        archiveUrl: content?.archive_url ?? null
+        archiveUrl: content?.archive_url ?? null,
+        links: yield* links.outgoing(userId, item.id, item.note),
+        backlinks: yield* links.incoming(userId, item)
       } satisfies ItemDetail
     })
 

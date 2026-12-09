@@ -105,10 +105,11 @@ const matchConditions = (sql: SqlClient.SqlClient, filters: Matches): Array<Stat
   if (filters.untagged) conditions.push(sql`NOT EXISTS (SELECT 1 FROM item_tags it WHERE it.item_id = i.id)`)
   if (filters.unfiled) conditions.push(sql`(i.folder_id IS NULL)`)
   if (filters.types.length > 0) conditions.push(sql`(${sql.in("i.type", filters.types)})`)
+  // A tag finds the tags nested in it too: `tag:dev` finds `dev/rust`.
   for (const tag of filters.tags) {
     conditions.push(sql`EXISTS (
       SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id
-      WHERE it.item_id = i.id AND t.name = ${tag}
+      WHERE it.item_id = i.id AND (t.name = ${tag} OR substr(t.name, 1, ${tag.length + 1}) = ${`${tag}/`})
     )`)
   }
   if (filters.sites.length > 0) {

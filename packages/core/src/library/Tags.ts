@@ -10,8 +10,13 @@ import { reindexItems } from "./SearchIndex.ts"
 const decodeTagCounts = decodeRows(Schema.Struct({ name: Schema.String, person_count: Schema.Finite, ai_count: Schema.Finite }))
 const decodeTaggedItems = decodeRows(Schema.Struct({ item_id: Schema.String, added_by: TagOrigin }))
 
-/** Tags are lowercase, trimmed and at most 50 characters. */
-export const cleanTag = (tag: string) => tag.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 50)
+/**
+ * Tags are lowercase, trimmed and at most 50 characters. A `/` nests one
+ * tag in another, as in `dev/rust`, without spaces or empty parts around it.
+ */
+export const cleanTag = (tag: string) =>
+  tag.trim().toLowerCase().replace(/\s+/g, " ").split("/").map((part) => part.trim()).filter((part) => part !== "").join("/").slice(0, 50)
+    .replace(/\/+$/, "")
 export const cleanTags = (tags: ReadonlyArray<string> | undefined) =>
   [...new Set((tags ?? []).map(cleanTag).filter((tag) => tag !== ""))]
 
@@ -110,21 +115,33 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
       if (from.length > 0) yield* taggedItems(caller.userId, cleanTag(from[0]!))
       return { activityId: null, summary: "Nothing changed" }
     }
-    const moving = yield* Effect.forEach(sources, (name) => Effect.map(taggedItems(caller.userId, name), (rows) => ({ name, rows })))
+    // Renaming one tag takes its nested tags along: `dev` to `code` makes `dev/rust` into `code/rust`.
+    const nested = sources.length === 1 && !target.startsWith(`${sources[0]}/`)
+      ? (yield* listTags(caller.userId)).map((tag) => tag.name).filter((name) => name.startsWith(`${sources[0]}/`))
+      : []
+    const pairs = [
+      ...sources.map((name) => ({ name, into: target })),
+      ...nested.map((name) => ({ name, into: cleanTag(`${target}${name.slice(sources[0]!.length)}`) }))
+    ]
+    const moving = yield* Effect.forEach(pairs, (pair) => Effect.map(taggedItems(caller.userId, pair.name), (rows) => ({ ...pair, rows })))
     // Merging into a tag an item already has: it stays the person's own if any one was.
-    const existing = yield* orDie(sql`
-      SELECT it.item_id, it.added_by FROM item_tags it JOIN tags t ON t.id = it.tag_id
-      WHERE t.user_id = ${caller.userId} AND t.name = ${target}
-    `).pipe(Effect.flatMap(decodeTaggedItems))
-    const origin = new Map(existing.map((row) => [row.item_id, row.added_by]))
-    for (const { rows } of moving) {
+    const origins = new Map<string, Map<string, "person" | "ai">>()
+    for (const into of new Set(pairs.map((pair) => pair.into))) {
+      const existing = yield* orDie(sql`
+        SELECT it.item_id, it.added_by FROM item_tags it JOIN tags t ON t.id = it.tag_id
+        WHERE t.user_id = ${caller.userId} AND t.name = ${into}
+      `).pipe(Effect.flatMap(decodeTaggedItems))
+      origins.set(into, new Map(existing.map((row) => [row.item_id, row.added_by])))
+    }
+    for (const { into, rows } of moving) {
+      const origin = origins.get(into)!
       for (const row of rows) if (origin.get(row.item_id) !== "person") origin.set(row.item_id, row.added_by)
     }
     const { change: result } = yield* change(caller, sources.length === 1 ? "rename-tag" : "merge-tags", (recorder) =>
       Effect.gen(function*() {
-        for (const { name, rows } of moving) {
+        for (const { name, into, rows } of moving) {
           for (const row of rows) {
-            yield* recorder.setTag(row.item_id, target, origin.get(row.item_id)!)
+            yield* recorder.setTag(row.item_id, into, origins.get(into)!.get(row.item_id)!)
             yield* recorder.setTag(row.item_id, name, null)
           }
         }

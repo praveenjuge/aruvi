@@ -2,7 +2,8 @@ import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { Console, Effect, FileSystem, Path, Schema, Stream } from "effect"
 import { Command, Flag } from "effect/cli"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import packageJson from "../package.json" with { type: "json" }
+// The extension shares the app's version, which Release Please keeps in the root package.json.
+import packageJson from "../../../package.json" with { type: "json" }
 import { strings } from "../src/strings.ts"
 
 /**
@@ -103,7 +104,7 @@ const build = (options: { dev: boolean; zip: boolean }) =>
         yield* fs.copyFile(path.join(root, `icons/icon-${size}.png`), path.join(outdir, `icons/icon-${size}.png`))
       }
       yield* fs.writeFileString(path.join(outdir, "manifest.json"), `${JSON.stringify(manifest(target), null, 2)}\n`)
-      if (options.zip) yield* zip(outdir, path.join(dist, `aruvi-${target}-${packageJson.version}.zip`))
+      if (options.zip) yield* zip(outdir, path.join(dist, `aruvi-extension-${target}-${packageJson.version}.zip`))
     }
     yield* fs.remove(shared, { recursive: true })
     yield* Console.log(`extension: built ${targets.map((target) => `dist/${target}`).join(" and ")}`)

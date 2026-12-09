@@ -48,7 +48,6 @@
     },
     "apps/extension": {
       "name": "@aruvi/extension",
-      "version": "0.1.0",
       "dependencies": {
         "@aruvi/api": "workspace:*",
         "effect": "4.2.0",

@@ -23,6 +23,15 @@ export type AiJob = typeof AiJob.Type
 export const BackfillJob = Schema.Struct({ userId: Schema.String, at: Schema.Finite })
 export type BackfillJob = typeof BackfillJob.Type
 
+/** Sends one change to one webhook. A retry sends the same delivery id, so receivers can skip repeats. */
+export const WebhookJob = Schema.Struct({
+  userId: Schema.String,
+  webhookId: Schema.String,
+  activityId: Schema.String,
+  event: Schema.Literals(["change", "undo", "redo"])
+})
+export type WebhookJob = typeof WebhookJob.Type
+
 /**
  * Durable job queues stored in the same SQLite file. Completed jobs are kept
  * for a week so de-duplication holds across replays; failed jobs stay as the
@@ -42,6 +51,7 @@ export class JobQueues extends Context.Service<JobQueues, {
   readonly snapshot: PersistedQueue.PersistedQueue<SnapshotJob>
   readonly ai: PersistedQueue.PersistedQueue<AiJob>
   readonly backfill: PersistedQueue.PersistedQueue<BackfillJob>
+  readonly webhook: PersistedQueue.PersistedQueue<WebhookJob>
 }>()("aruvi/JobQueues") {
   static readonly layer = Layer.effect(
     JobQueues,
@@ -57,7 +67,14 @@ export class JobQueues extends Context.Service<JobQueues, {
           maxAttempts: 8,
           retrySchedule: Schedule.min([Schedule.exponential("15 seconds"), Schedule.spaced("30 minutes")])
         }),
-        backfill: yield* PersistedQueue.make({ name: "backfill", schema: BackfillJob, maxAttempts: 3 })
+        backfill: yield* PersistedQueue.make({ name: "backfill", schema: BackfillJob, maxAttempts: 3 }),
+        // A receiver that's down gets a few more tries over about an hour.
+        webhook: yield* PersistedQueue.make({
+          name: "webhook",
+          schema: WebhookJob,
+          maxAttempts: 6,
+          retrySchedule: Schedule.min([Schedule.exponential("30 seconds"), Schedule.spaced("30 minutes")])
+        })
       })
     })
   )
@@ -70,6 +87,7 @@ export class Jobs extends Context.Service<Jobs, {
   readonly snapshot: (job: SnapshotJob) => Effect.Effect<void>
   readonly ai: (job: AiJob) => Effect.Effect<void>
   readonly backfill: (userId: string) => Effect.Effect<void>
+  readonly webhook: (job: WebhookJob) => Effect.Effect<void>
 }>()("aruvi/Jobs") {
   static readonly layer = Layer.effect(
     Jobs,
@@ -96,6 +114,11 @@ export class Jobs extends Context.Service<Jobs, {
         backfill: (userId) =>
           Clock.currentTimeMillis.pipe(
             Effect.flatMap((at) => queues.backfill.offer({ userId, at }, { id: `backfill:${userId}`, deduplicate: "untilExecuted" })),
+            Effect.asVoid,
+            Effect.orDie
+          ),
+        webhook: (job) =>
+          queues.webhook.offer(job, { id: `webhook:${job.webhookId}:${job.activityId}:${job.event}`, deduplicate: "untilExecuted" }).pipe(
             Effect.asVoid,
             Effect.orDie
           )

@@ -1,9 +1,10 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
+import { Access, ApiToken, NewApiToken, NewWebhook, Webhook } from "./domain/Access.ts"
 import { StorageUsage } from "./domain/Storage.ts"
 import { UserSettingsData, UserSettingsPatch } from "./domain/UserSettings.ts"
 import { Authorization } from "./Authorization.ts"
-import { Forbidden, NotFound } from "./Errors.ts"
+import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
 
 /** An agent the person signed in with OAuth. */
 export const ConnectedAgent = Schema.Struct({
@@ -13,7 +14,9 @@ export const ConnectedAgent = Schema.Struct({
   host: Schema.NullOr(Schema.String),
   icon: Schema.NullOr(Schema.String),
   connectedAt: Schema.NullOr(Schema.Finite),
-  lastUsedAt: Schema.NullOr(Schema.Finite)
+  lastUsedAt: Schema.NullOr(Schema.Finite),
+  /** `read` when the person limited the agent to reading. */
+  access: Access
 })
 export type ConnectedAgent = typeof ConnectedAgent.Type
 
@@ -37,6 +40,27 @@ export class MeApi extends HttpApiGroup.make("me")
     HttpApiEndpoint.get("storage", "/storage", { success: StorageUsage }),
     HttpApiEndpoint.get("agents", "/agents", { success: Schema.Array(ConnectedAgent) }),
     HttpApiEndpoint.delete("disconnectAgent", "/agents/:clientId", { params: { clientId: Schema.String }, error: NotFound }),
+    // Tokens, agent access and webhooks are for the person; agents can't widen their own access.
+    HttpApiEndpoint.patch("setAgentAccess", "/agents/:clientId", {
+      params: { clientId: Schema.String },
+      payload: Schema.Struct({ access: Access }),
+      error: [NotFound, Forbidden]
+    }),
+    HttpApiEndpoint.get("tokens", "/tokens", { success: Schema.Array(ApiToken), error: Forbidden }),
+    HttpApiEndpoint.post("createToken", "/tokens", {
+      payload: Schema.Struct({ name: Schema.String.check(Schema.isMaxLength(100)), access: Access }),
+      success: NewApiToken,
+      error: [BadRequest, Forbidden]
+    }),
+    HttpApiEndpoint.delete("deleteToken", "/tokens/:id", { params: { id: Schema.String }, error: [NotFound, Forbidden] }),
+    HttpApiEndpoint.get("webhooks", "/webhooks", { success: Schema.Array(Webhook), error: Forbidden }),
+    HttpApiEndpoint.post("createWebhook", "/webhooks", {
+      payload: Schema.Struct({ url: Schema.String.check(Schema.isMaxLength(2000)) }),
+      success: NewWebhook,
+      error: [BadRequest, Forbidden]
+    }),
+    HttpApiEndpoint.delete("deleteWebhook", "/webhooks/:id", { params: { id: Schema.String }, error: [NotFound, Forbidden] }),
+    HttpApiEndpoint.post("testWebhook", "/webhooks/:id/test", { params: { id: Schema.String }, success: Webhook, error: [NotFound, Forbidden] }),
     // Sessions are for the person in their browser; agents can't see or end them.
     HttpApiEndpoint.get("sessions", "/sessions", { success: Schema.Array(ActiveSession), error: Forbidden }),
     HttpApiEndpoint.delete("signOutSession", "/sessions/:id", { params: { id: Schema.String }, error: [NotFound, Forbidden] }),

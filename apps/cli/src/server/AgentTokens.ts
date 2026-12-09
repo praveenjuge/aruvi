@@ -33,6 +33,7 @@ const decodeTokenUsers = decodeRows(Schema.Struct({
   role: Schema.NullOr(Schema.String),
   revoked_at: Schema.NullOr(Schema.Finite),
   last_used_at: Schema.NullOr(Schema.Finite),
+  access: Schema.NullOr(Schema.Literals(["read", "write"])),
   client_name: Schema.NullOr(Schema.String)
 }))
 
@@ -46,6 +47,10 @@ export class AgentTokens extends Context.Service<AgentTokens, {
   readonly authenticate: (authorization: string | undefined) => Effect.Effect<AgentIdentity, TokenRejected>
   /** Stops a client's tokens for a user at once, and records when. */
   readonly revoke: (userId: string, clientId: string) => Effect.Effect<void>
+  /** Limits an agent to reading, or lets it change things again. Takes effect on its next request. */
+  readonly setAccess: (userId: string, clientId: string, access: "read" | "write") => Effect.Effect<void>
+  /** A user by id, for tokens that carry only the id. */
+  readonly user: (userId: string) => Effect.Effect<User | undefined>
 }>()("aruvi/AgentTokens") {
   static readonly layer = Layer.effect(
     AgentTokens,
@@ -98,7 +103,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
           const clientId = verified.claims.azp
           const issuedAt = verified.registeredClaims.iat! * 1000
           const [row] = yield* sql`
-            SELECT u.id, u.email, u.role, a.revoked_at, a.last_used_at,
+            SELECT u.id, u.email, u.role, a.revoked_at, a.last_used_at, a.access,
               (SELECT c.name FROM ${sql(clientTable)} c WHERE c.clientId = ${clientId}) AS client_name
             FROM user u LEFT JOIN agent_access a ON a.user_id = u.id AND a.client_id = ${clientId}
             WHERE u.id = ${userId}
@@ -122,7 +127,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
           }
           return {
             user: { id: row.id, email: row.email, role: row.role === "admin" ? "admin" : "member" },
-            actor: { _tag: "Agent", clientId, clientName: row.client_name ?? clientId, source: "mcp" }
+            actor: { _tag: "Agent", clientId, clientName: row.client_name ?? clientId, source: "mcp", readOnly: row.access === "read" }
           } satisfies AgentIdentity
         })
 
@@ -136,7 +141,21 @@ export class AgentTokens extends Context.Service<AgentTokens, {
       const challenge = (error?: string) =>
         `Bearer resource_metadata="${metadataUrl}"${error === undefined ? "" : `, error="${error}"`}`
 
-      return AgentTokens.of({ challenge, authenticate, revoke })
+      const setAccess = (userId: string, clientId: string, access: "read" | "write") =>
+        sql`
+          INSERT INTO agent_access (user_id, client_id, access) VALUES (${userId}, ${clientId}, ${access})
+          ON CONFLICT (user_id, client_id) DO UPDATE SET access = excluded.access
+        `.pipe(Effect.asVoid, Effect.orDie)
+
+      const decodeUsers = decodeRows(Schema.Struct({ id: Schema.String, email: Schema.String, role: Schema.NullOr(Schema.String) }))
+      const user = (userId: string) =>
+        sql`SELECT id, email, role FROM user WHERE id = ${userId}`.pipe(
+          Effect.flatMap(decodeUsers),
+          Effect.map(([row]): User | undefined => row === undefined ? undefined : { id: row.id, email: row.email, role: row.role === "admin" ? "admin" : "member" }),
+          Effect.orDie
+        )
+
+      return AgentTokens.of({ challenge, authenticate, revoke, setAccess, user })
     })
   )
 }

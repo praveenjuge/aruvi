@@ -16,7 +16,9 @@ export const Actor = Schema.Union([
   Schema.TaggedStruct("Agent", {
     clientId: Schema.String,
     clientName: Schema.String,
-    source: Schema.Literals(["rest", "mcp"])
+    source: Schema.Literals(["rest", "mcp"]),
+    /** Limited to reading: any change is refused. */
+    readOnly: Schema.optional(Schema.Boolean)
   })
 ])
 export type Actor = typeof Actor.Type

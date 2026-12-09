@@ -26,7 +26,8 @@ const decodeAgentRows = decodeRows(Schema.Struct({
   uri: Schema.NullOr(Schema.String),
   icon: Schema.NullOr(Schema.String),
   connected_at: Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])),
-  last_used_at: Schema.NullOr(Schema.Finite)
+  last_used_at: Schema.NullOr(Schema.Finite),
+  access: Schema.NullOr(Schema.Literals(["read", "write"]))
 }))
 
 const toMs = (value: string | number | null) => value === null ? null : DateTime.toEpochMillis(DateTime.makeUnsafe(value))
@@ -39,6 +40,7 @@ const toMs = (value: string | number | null) => value === null ? null : DateTime
 export class ConnectedAgents extends Context.Service<ConnectedAgents, {
   readonly list: (userId: string) => Effect.Effect<ReadonlyArray<ConnectedAgent>>
   readonly disconnect: (userId: string, clientId: string) => Effect.Effect<boolean>
+  readonly setAccess: (userId: string, clientId: string, access: "read" | "write") => Effect.Effect<boolean>
 }>()("aruvi/ConnectedAgents") {
   static readonly layer = Layer.effect(
     ConnectedAgents,
@@ -61,7 +63,8 @@ export class ConnectedAgents extends Context.Service<ConnectedAgents, {
           ids AS (SELECT client_id FROM grants UNION SELECT client_id FROM used)
           SELECT ids.client_id, c.name, c.uri, c.icon,
             (SELECT MIN(created_at) FROM grants g WHERE g.client_id = ids.client_id) AS connected_at,
-            (SELECT last_used_at FROM used u WHERE u.client_id = ids.client_id) AS last_used_at
+            (SELECT last_used_at FROM used u WHERE u.client_id = ids.client_id) AS last_used_at,
+            (SELECT access FROM agent_access a WHERE a.user_id = ${userId} AND a.client_id = ids.client_id) AS access
           FROM ids LEFT JOIN oauthClient c ON c.clientId = ids.client_id
           ORDER BY last_used_at DESC
         `).pipe(
@@ -73,7 +76,8 @@ export class ConnectedAgents extends Context.Service<ConnectedAgents, {
               host: builtIn.has(row.client_id) ? null : hostOf(row.client_id, row.uri),
               icon: row.icon,
               connectedAt: toMs(row.connected_at),
-              lastUsedAt: row.last_used_at
+              lastUsedAt: row.last_used_at,
+              access: row.access ?? "write"
             }))
           ),
           Effect.orDie
@@ -93,7 +97,15 @@ export class ConnectedAgents extends Context.Service<ConnectedAgents, {
           return true
         })
 
-      return ConnectedAgents.of({ list, disconnect })
+      const setAccess = (userId: string, clientId: string, access: "read" | "write") =>
+        Effect.gen(function*() {
+          const known = (yield* list(userId)).some((agent) => agent.clientId === clientId)
+          if (!known) return false
+          yield* tokens.setAccess(userId, clientId, access)
+          return true
+        })
+
+      return ConnectedAgents.of({ list, disconnect, setAccess })
     })
   )
 }

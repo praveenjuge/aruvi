@@ -91,6 +91,11 @@ const checkHost = Effect.fnUntraced(function*(dns: Dns.Dns["Service"], url: URL,
 export class SafeFetch extends Context.Service<SafeFetch, {
   readonly get: (url: string, options?: { readonly maxBytes?: number; readonly accept?: string }) => Effect.Effect<FetchedPage, FetchFailed>
   /**
+   * Sends JSON to an address with the same network checks, for webhooks.
+   * Redirects aren't followed. Answers with the response's status.
+   */
+  readonly postJson: (url: string, body: string, headers: Record<string, string>) => Effect.Effect<number, FetchFailed>
+  /**
    * A `fetch` that reaches only YouTube, for reading a video's captions.
    * Redirects are handed back, not followed, so it never leaves YouTube.
    */
@@ -157,6 +162,28 @@ export class SafeFetch extends Context.Service<SafeFetch, {
         return yield* new FetchFailed({ message: "The page redirected too many times.", retryable: false })
       })
 
+      const postJson = Effect.fn("SafeFetch.postJson")(function*(input: string, body: string, headers: Record<string, string>) {
+        const { allowPrivateNetworkFetch } = yield* settings.get
+        const url = yield* Effect.try({
+          try: () => new URL(input),
+          catch: () => new FetchFailed({ message: "That isn't a web address.", retryable: false })
+        })
+        yield* checkHost(dns, url, allowPrivateNetworkFetch)
+        const request = HttpClientRequest.post(url, { headers }).pipe(HttpClientRequest.bodyText(body, "application/json"))
+        const response = yield* client.execute(request).pipe(
+          Effect.timeout("10 seconds"),
+          Effect.mapError((error) =>
+            new FetchFailed({
+              message: error._tag === "TimeoutError" ? "The address took too long to answer." : "The address couldn't be reached.",
+              retryable: true
+            })
+          )
+        )
+        // The body isn't needed; read a little so the connection can be reused.
+        yield* readBody(response.stream, 64 * 1024).pipe(Effect.ignore)
+        return response.status
+      })
+
       const services = yield* Effect.context<never>()
       const run = Effect.runPromiseWith(services)
       const videoFetch = (input: string | URL | Request, init?: RequestInit) => {
@@ -186,7 +213,7 @@ export class SafeFetch extends Context.Service<SafeFetch, {
         )
       }
 
-      return SafeFetch.of({ get, videoFetch: videoFetch as typeof globalThis.fetch })
+      return SafeFetch.of({ get, postJson, videoFetch: videoFetch as typeof globalThis.fetch })
     })
   ).pipe(
     Layer.provide(FetchHttpClient.layer),

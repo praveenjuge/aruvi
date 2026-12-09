@@ -195,6 +195,46 @@ const library = Effect.gen(function*() {
   `
 })
 
+/**
+ * Personal API tokens, read-only access for agents, and webhooks.
+ * Tokens are stored only as a SHA-256 hash; the person sees a token once.
+ */
+const access = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+
+  yield* sql`
+    CREATE TABLE api_tokens (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      access TEXT NOT NULL CHECK (access IN ('read', 'write')),
+      created_at INTEGER NOT NULL,
+      last_used_at INTEGER
+    )
+  `
+  yield* sql`CREATE INDEX api_tokens_user ON api_tokens(user_id, created_at)`
+
+  // What an agent signed in with OAuth may do. Agents can write unless the person limits them.
+  yield* sql`ALTER TABLE agent_access ADD COLUMN access TEXT NOT NULL DEFAULT 'write' CHECK (access IN ('read', 'write'))`
+
+  // Addresses that get every change to the library as a signed POST.
+  yield* sql`
+    CREATE TABLE webhooks (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      url TEXT NOT NULL,
+      secret TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      last_at INTEGER,
+      last_status INTEGER,
+      last_error TEXT
+    )
+  `
+  yield* sql`CREATE INDEX webhooks_user ON webhooks(user_id)`
+})
+
 export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
-  "0001_library": library
+  "0001_library": library,
+  "0002_access": access
 }

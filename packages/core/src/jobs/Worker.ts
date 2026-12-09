@@ -10,6 +10,7 @@ import { Files } from "../files/Files.ts"
 import { sniffFile } from "../files/FileTypes.ts"
 import { FetchFailed, SafeFetch } from "../extract/SafeFetch.ts"
 import { extractSite } from "../extract/Sites.ts"
+import { Webhooks } from "../hooks/Webhooks.ts"
 import { Library } from "../library/Library.ts"
 import { takeSnapshot } from "../snapshot/Snapshot.ts"
 import { type ExtractFileJob, type FetchLinkJob, JobQueues, Jobs } from "./Jobs.ts"
@@ -147,6 +148,7 @@ const fetchesPerHost = 2
 const snapshotWorkers = 2
 const snapshotAttempts = 3
 const aiAttempts = 8
+const webhookAttempts = 6
 /** A short pause between AI requests keeps a backfill under provider rate limits. */
 const aiPause = "400 millis"
 
@@ -155,6 +157,7 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   const queues = yield* JobQueues
   const library = yield* Library
   const files = yield* Files
+  const webhooks = yield* Webhooks
 
   // A permit count per site, dropped a minute after its last fetch.
   const sql = yield* SqlClient.SqlClient
@@ -212,6 +215,11 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
     Effect.forever
   )
 
+  const webhookWorker = queues.webhook.take((job, { attempts }) => webhooks.deliver(job, attempts >= webhookAttempts)).pipe(
+    Effect.catchCause((cause) => Effect.logInfo("A webhook delivery will be retried", cause)),
+    Effect.forever
+  )
+
   const backfillWorker = queues.backfill.take((job) => runBackfill(job)).pipe(
     Effect.catchCause((cause) => Effect.logWarning("AI backfill will be retried", cause)),
     Effect.forever
@@ -221,6 +229,7 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   for (let n = 0; n < snapshotWorkers; n++) yield* Effect.forkScoped(snapshotWorker)
   yield* Effect.forkScoped(aiWorker)
   yield* Effect.forkScoped(backfillWorker)
+  yield* Effect.forkScoped(webhookWorker)
   yield* Effect.forkScoped(extractWorker)
   yield* Effect.forkScoped(
     files.purgeOrphans.pipe(

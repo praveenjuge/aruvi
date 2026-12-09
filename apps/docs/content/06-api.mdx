@@ -7,7 +7,9 @@ The API is under `/api/v1`. Your instance serves its reference at `/api/v1/docs`
 
 ## Sign in
 
-Use the OAuth device flow with the public client `aruvi-cli`:
+The quickest way is a personal token. In **Settings → Sign-in & agents → API tokens**, name it, choose **Can change** or **Read only**, and copy it; it shows once. Send it as `Authorization: Bearer aruvi_…`. Deleting it stops it at once.
+
+For an app that signs in on its own, use the OAuth device flow with the public client `aruvi-cli`:
 
 ```bash
 curl -s https://aruvi.example.com/api/auth/device/code \
@@ -41,3 +43,22 @@ curl -s https://aruvi.example.com/api/v1/items/import \
 `PATCH /api/v1/items/{id}` with `url` moves a link to a new address and fetches it, and `coverUrl` sets its cover (`null` for the page's own). `POST /api/v1/items/{id}/cover` uploads a cover image, and `POST /api/v1/items/refetch` fetches links again.
 
 Import takes a bookmarks file or a CSV with a `url` column, up to 20 MB and 10,000 links. `GET /api/v1/export/markdown` and `/export/bookmarks` export your library.
+
+## Webhooks
+
+In **Settings → Sign-in & agents → Webhooks**, add an address. Each change to your library, and each undo and redo, arrives there as a JSON `POST`:
+
+```json
+{
+  "id": "0193…",
+  "event": "change",
+  "action": "save",
+  "summary": "Saved “Kaveri river”",
+  "reason": null,
+  "actor": { "kind": "person", "name": null },
+  "items": [{ "id": "0193…", "type": "link", "title": "Kaveri river", "url": "https://example.com/kaveri", "state": "active" }],
+  "createdAt": 1765281600000
+}
+```
+
+`x-aruvi-signature` is `sha256=` and the HMAC-SHA256 of the body with the webhook's secret, in hex. A receiver that's down is tried again for about an hour with the same `x-aruvi-delivery`, so skip one you've seen. **Test** sends `"event": "test"`. Addresses on your own network need **Fetch links on private networks** on the Admin page.

@@ -754,6 +754,8 @@
   .card-section > .plain-list:last-child { border-bottom: 0; margin-bottom: calc(var(--space-4) * -1); }
   .plain-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-5); & + & { border-top: 1px solid var(--border); } }
   .row-icon { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: var(--radius); background: var(--bg-sunken); color: var(--text-muted); }
+  .secret-box { display: grid; gap: var(--space-1); }
+  .secret-value { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-sunken); }
   .inline-form { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-2); & .field { flex: 1; min-width: 12rem; } }
   /* A setting you turn on or off: what it is on the left, the switch on the right. */
   .switch-row {

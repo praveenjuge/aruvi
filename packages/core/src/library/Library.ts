@@ -6,6 +6,7 @@ import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type I
 import { Ai } from "../ai/Ai.ts"
 import { AiSettings } from "../ai/AiSettings.ts"
 import { queueAi } from "../ai/Queue.ts"
+import { queueWebhooks } from "../hooks/Queue.ts"
 import { Jobs } from "../jobs/Jobs.ts"
 import { type Caller, type ItemFields, itemLabel, makeChangeRunner, orDie, plural, quote, type Recorder, UndoPlan } from "./Changes.ts"
 import { LibraryEvents } from "./Events.ts"
@@ -172,7 +173,7 @@ export class Library extends Context.Service<Library, {
         Effect.catchCause((cause) => Effect.logDebug("Searching by keywords only", cause).pipe(Effect.as(undefined)))
       )
 
-    const runner = makeChangeRunner(sql, events)
+    const runner = makeChangeRunner(sql, events, queueWebhooks(sql, jobs))
     const { change } = runner
     const { listFolders, folderRows, findFolder, resolveFolder, folderName, createFolder, updateFolder, deleteFolder } = makeFolders(sql, change)
     const tags = makeTags(sql, runner)

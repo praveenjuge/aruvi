@@ -4,7 +4,9 @@ import { AiSettings } from "@aruvi/core/ai/AiSettings"
 import { Api } from "@aruvi/api/Api"
 import { DatabaseLive } from "@aruvi/core/Database"
 import { SafeFetch } from "@aruvi/core/extract/SafeFetch"
+import { ApiTokens } from "@aruvi/core/account/ApiTokens"
 import { Storage } from "@aruvi/core/account/Storage"
+import { Webhooks } from "@aruvi/core/hooks/Webhooks"
 import { Exporter } from "@aruvi/core/export/Export"
 import { FileStorage } from "@aruvi/core/files/FileStorage"
 import { Files } from "@aruvi/core/files/Files"
@@ -57,6 +59,7 @@ const LibraryLive = Library.layer.pipe(
 /** The services behind the routes, given an `AppConfig`. */
 export const Services = Layer.mergeAll(ConnectedAgents.layer, Sessions.layer, WorkerLive, Exporter.layer, Importer.layer, AiAdmin.layer, Storage.layer).pipe(
   Layer.provideMerge(AgentTokens.layer),
+  Layer.provideMerge(Layer.mergeAll(Webhooks.layer, ApiTokens.layer)),
   Layer.provideMerge(Auth.layer),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),

@@ -2,7 +2,7 @@ import { BunDns, BunFileSystem, BunHttpServer, BunPath, BunRuntime, BunServices 
 import { SqliteClient } from "@effect/sql-sqlite-bun"
 import { Effect, Layer, Redacted, Stream } from "effect"
 import type { SqlClient, SqlError } from "effect/sql"
-import { Aead, Digest, Kdf, SecureRandom } from "effect/crypto"
+import { Aead, Digest, Kdf, Mac, SecureRandom } from "effect/crypto"
 import { S3, S3Error } from "./files/S3.ts"
 
 /**
@@ -41,7 +41,8 @@ export const PlatformLive = Layer.mergeAll(
   S3Live,
   Digest.layerWebCrypto,
   Kdf.layerWebCrypto,
-  Aead.layerWebCrypto
+  Aead.layerWebCrypto,
+  Mac.layerWebCrypto
 ).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto))
 
 /** The SQLite connection for a database file, or `:memory:`. */

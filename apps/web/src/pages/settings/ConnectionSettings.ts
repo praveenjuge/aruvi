@@ -12,6 +12,8 @@ import { ChangeLog } from "../../services/ChangeLog.ts"
 import { ListAgents } from "../../services/Library.ts"
 import { ListPasskeys } from "../../services/Passkeys.ts"
 import { strings } from "../../strings.ts"
+import { SelectMenu } from "../../components/SelectMenu.ts"
+import { TokensSection, WebhooksSection } from "./AccessSections.ts"
 import { SessionsSection } from "./SessionsSection.ts"
 
 const t = strings.settings
@@ -21,7 +23,8 @@ const ConnectionMessage = UiSchema.TaggedEnum({
   ClickedAddPasskey: {},
   ClickedDeletePasskey: { id: Schema.String },
   FinishedPasskey: { error: Schema.NullOr(Schema.String) },
-  ClickedDisconnect: { clientId: Schema.String }
+  ClickedDisconnect: { clientId: Schema.String },
+  PickedAccess: { clientId: Schema.String, value: Schema.String }
 })
 
 const passkeyResult = Effect.match({
@@ -67,6 +70,22 @@ class DisconnectAgent extends Command.Service<DisconnectAgent>()("aruvi/Disconne
   }))
 }
 
+class SetAgentAccess extends Command.Service<SetAgentAccess>()("aruvi/SetAgentAccess", {
+  args: { clientId: Schema.String, access: Schema.Literals(["read", "write"]) }
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    const reactivity = yield* Reactivity.Reactivity
+    const changes = yield* ChangeLog
+    return ({ clientId, access }) =>
+      api.me.setAgentAccess({ params: { clientId }, payload: { access } }).pipe(
+        Effect.andThen(changes.notify(t.accessChanged)),
+        Effect.catch(() => changes.notify(strings.errors.generic, "error")),
+        Effect.ensuring(reactivity.invalidate(["agents"]))
+      )
+  }))
+}
+
 /** The agents that can use the library, the passkeys that sign in to it, and where you're signed in. */
 export const ConnectionSettings = Html.component({
   name: "ConnectionSettings",
@@ -84,7 +103,8 @@ export const ConnectionSettings = Html.component({
       $.evolve({ passkeyError: null }).run(AddPasskey.make({ name: $.model.passkeyName.trim() || t.defaultPasskeyName })),
     ClickedDeletePasskey: ($, { id }) => $.run(DeletePasskey.make({ id })),
     FinishedPasskey: ($, { error }) => $.evolve({ passkeyError: error, passkeyName: error === null ? "" : $.model.passkeyName }),
-    ClickedDisconnect: ($, { clientId }) => $.run(DisconnectAgent.make({ clientId }))
+    ClickedDisconnect: ($, { clientId }) => $.run(DisconnectAgent.make({ clientId })),
+    PickedAccess: ($, { clientId, value }) => $.run(SetAgentAccess.make({ clientId, access: value === "read" ? "read" : "write" }))
   },
   view: (h, model) => {
     const busy = h.isRunning(AddPasskey) || h.isRunning(DeletePasskey)
@@ -104,6 +124,17 @@ export const ConnectionSettings = Html.component({
                     h.span.class("setting-title").children(agent.name),
                     agent.lastUsedAt !== null && h.span.class("setting-hint").children(t.lastUsed, " ", timeView(h, agent.lastUsedAt))
                   ),
+                  SelectMenu(h, {
+                    key: `access-${agent.clientId}`,
+                    props: {
+                      label: t.accessFor(agent.name),
+                      hideLabel: true,
+                      quiet: true,
+                      value: agent.access,
+                      items: [{ value: "write", label: t.accessWrite }, { value: "read", label: t.accessRead }]
+                    },
+                    onEmit: { Picked: ({ value }) => ConnectionMessage.PickedAccess({ clientId: agent.clientId, value }) }
+                  }),
                   h.button.class("button", "small", "danger").attrs({ type: "button", "aria-label": t.disconnectAgent(agent.name) })
                     .on("click", ConnectionMessage.ClickedDisconnect({ clientId: agent.clientId })).children(t.disconnect)
                 )
@@ -143,12 +174,14 @@ export const ConnectionSettings = Html.component({
         ),
         model.passkeyError !== null && h.p.class("notice", "error").attr("role", "alert").children(model.passkeyError)
       ),
+      TokensSection(h, {}),
+      WebhooksSection(h, {}),
       SessionsSection(h, {})
     )
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(ListPasskeys.layer, AddPasskey.layer, DeletePasskey.layer, ListAgents.layer, DisconnectAgent.layer).pipe(
+    Layer.mergeAll(ListPasskeys.layer, AddPasskey.layer, DeletePasskey.layer, ListAgents.layer, DisconnectAgent.layer, SetAgentAccess.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(Layer.mergeAll(ApiClient.layer, AuthClient.layer))
     )

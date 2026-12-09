@@ -29,6 +29,8 @@ export const deleteLibrary = Effect.fn("Account.deleteLibrary")(function*(userId
     yield* sql`DELETE FROM user_settings WHERE user_id = ${userId}`
     yield* sql`DELETE FROM ai_usage WHERE user_id = ${userId}`
     yield* sql`DELETE FROM agent_access WHERE user_id = ${userId}`
+    yield* sql`DELETE FROM api_tokens WHERE user_id = ${userId}`
+    yield* sql`DELETE FROM webhooks WHERE user_id = ${userId}`
   }).pipe(sql.withTransaction)
   // Stored files go once their rows are gone, so a failure here leaves no item pointing at a missing file.
   for (const file of files) yield* storage.remove(file.storage_key, file.backend)

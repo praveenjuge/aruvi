@@ -1,4 +1,6 @@
+import { ApiTokens } from "@aruvi/core/account/ApiTokens"
 import { Storage } from "@aruvi/core/account/Storage"
+import { Webhooks } from "@aruvi/core/hooks/Webhooks"
 import { Api } from "@aruvi/api/Api"
 import { CurrentUser } from "@aruvi/api/Authorization"
 import { Forbidden, NotFound } from "@aruvi/api/Errors"
@@ -16,6 +18,8 @@ export const MeHandlers = HttpApiBuilder.group(Api, "me", Effect.fn(function*(ha
   const storage = yield* Storage
   const sessions = yield* Sessions
   const auth = yield* Auth
+  const apiTokens = yield* ApiTokens
+  const webhooks = yield* Webhooks
 
   /** The person and the browser session making this request. Agents are turned away. */
   const signedIn = Effect.gen(function*() {
@@ -24,7 +28,7 @@ export const MeHandlers = HttpApiBuilder.group(Api, "me", Effect.fn(function*(ha
     const session = actor._tag === "Person"
       ? yield* auth.sessionUser(new Headers(request.headers as Record<string, string>))
       : undefined
-    if (session === undefined) return yield* new Forbidden({ message: "Only you can see your sign-ins, from Aruvi itself." })
+    if (session === undefined) return yield* new Forbidden({ message: "Only you can do this, from Aruvi itself." })
     return { userId: user.id, sessionId: session.sessionId }
   })
 
@@ -39,6 +43,19 @@ export const MeHandlers = HttpApiBuilder.group(Api, "me", Effect.fn(function*(ha
         const done = yield* agents.disconnect(user.id, params.clientId)
         if (!done) return yield* new NotFound({ message: "That agent isn't connected." })
       }))
+    .handle("setAgentAccess", ({ params, payload }) =>
+      Effect.gen(function*() {
+        const { userId } = yield* signedIn
+        const done = yield* agents.setAccess(userId, params.clientId, payload.access)
+        if (!done) return yield* new NotFound({ message: "That agent isn't connected." })
+      }))
+    .handle("tokens", () => Effect.flatMap(signedIn, ({ userId }) => apiTokens.list(userId)))
+    .handle("createToken", ({ payload }) => Effect.flatMap(signedIn, ({ userId }) => apiTokens.create(userId, payload.name, payload.access)))
+    .handle("deleteToken", ({ params }) => Effect.flatMap(signedIn, ({ userId }) => apiTokens.remove(userId, params.id)))
+    .handle("webhooks", () => Effect.flatMap(signedIn, ({ userId }) => webhooks.list(userId)))
+    .handle("createWebhook", ({ payload }) => Effect.flatMap(signedIn, ({ userId }) => webhooks.create(userId, payload.url)))
+    .handle("deleteWebhook", ({ params }) => Effect.flatMap(signedIn, ({ userId }) => webhooks.remove(userId, params.id)))
+    .handle("testWebhook", ({ params }) => Effect.flatMap(signedIn, ({ userId }) => webhooks.test(userId, params.id)))
     .handle("sessions", () => Effect.flatMap(signedIn, ({ userId, sessionId }) => sessions.list(userId, sessionId)))
     .handle("signOutSession", ({ params }) =>
       Effect.gen(function*() {

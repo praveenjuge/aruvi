@@ -1,5 +1,6 @@
 import { Authorization, CurrentUser } from "@aruvi/api/Authorization"
 import { Forbidden, Unauthorized } from "@aruvi/api/Errors"
+import { ApiTokens } from "@aruvi/core/account/ApiTokens"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { Effect, Layer } from "effect"
 import { HttpServerRequest } from "effect/http"
@@ -15,7 +16,8 @@ export const AuthorizationLive = Layer.effect(
     const config = yield* AppConfig
     const services = Layer.mergeAll(
       Layer.succeed(Auth, yield* Auth),
-      Layer.succeed(AgentTokens, yield* AgentTokens)
+      Layer.succeed(AgentTokens, yield* AgentTokens),
+      Layer.succeed(ApiTokens, yield* ApiTokens)
     )
     const origin = new URL(config.publicUrl).origin
 
@@ -29,6 +31,10 @@ export const AuthorizationLive = Layer.effect(
         // A cookie session can only change things from Aruvi's own pages.
         if (who.cookie && !safeMethods.has(request.method) && request.headers["origin"] !== origin) {
           return yield* new Forbidden({ message: "This request came from another site." })
+        }
+        // A read-only token or agent can look but not change anything.
+        if (who.actor._tag === "Agent" && who.actor.readOnly === true && !safeMethods.has(request.method)) {
+          return yield* new Forbidden({ message: `${who.actor.clientName} can only read this library. Allow changes in Settings › Sign-in & agents.` })
         }
         return yield* Effect.provideService(httpEffect, CurrentUser, { user: who.user, actor: who.actor })
       })

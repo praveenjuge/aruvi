@@ -312,7 +312,12 @@ const actorColumns = (actor: Actor) =>
  * records it in the activity log with its undo plan, re-indexes what it
  * touched and tells open tabs.
  */
-export const makeChangeRunner = (sql: SqlClient.SqlClient, events: LibraryEvents["Service"]) => {
+export const makeChangeRunner = (
+  sql: SqlClient.SqlClient,
+  events: LibraryEvents["Service"],
+  /** Runs after a logged change commits, such as to tell webhooks. */
+  afterLog: (userId: string, activityId: string, event: "change" | "undo" | "redo") => Effect.Effect<void> = () => Effect.void
+) => {
   const notify = (userId: string, recorder: Recorder) =>
     Effect.gen(function*() {
       const items = recorder.changedItems()
@@ -355,10 +360,11 @@ export const makeChangeRunner = (sql: SqlClient.SqlClient, events: LibraryEvents
       }
       yield* reindexItems(recorder.changedItems())
       const change: ChangeResult = { activityId: options.undoable === false ? null : activityId, summary }
-      return { result, change, recorder }
+      return { result, change, recorder, logged: activityId }
     }).pipe(
       sql.withTransaction,
       Effect.tap(({ recorder }) => notify(caller.userId, recorder)),
+      Effect.tap(({ logged }) => logged === null ? Effect.void : afterLog(caller.userId, logged, "change")),
       Effect.map(({ result, change }) => ({ result, change })),
       orDie
     )
@@ -381,6 +387,7 @@ export const makeChangeRunner = (sql: SqlClient.SqlClient, events: LibraryEvents
     }).pipe(
       sql.withTransaction,
       Effect.tap((recorder) => notify(userId, recorder)),
+      Effect.tap(() => afterLog(userId, activityId, undone ? "undo" : "redo")),
       Effect.asVoid,
       orDie
     )

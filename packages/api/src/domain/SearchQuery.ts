@@ -4,7 +4,7 @@ import { ItemState, ItemType } from "./Item.ts"
 
 /**
  * Search accepts plain words or filters such as
- * `tag:design type:pdf folder:work before:2026-06 is:archived is:later is:pinned is:highlighted site:example.com`.
+ * `tag:design type:pdf folder:work before:2026-06 is:archived is:later is:pinned is:highlighted is:reminder site:example.com`.
  * A `-` in front, as in `-tag:design` or `-is:pinned`, leaves out what a filter matches,
  * and `is:untagged` and `is:unfiled` find items with no tags or no folder.
  * This parser is shared by the server and the web app's filter chips.
@@ -32,6 +32,8 @@ export interface Matches {
   readonly pinned: boolean
   /** `is:highlighted`: items with passages marked in them. */
   readonly highlighted: boolean
+  /** `is:reminder`: items with a reminder set. */
+  readonly reminder: boolean
   /** `is:untagged`: items with no tags. */
   readonly untagged: boolean
   /** `is:unfiled`: items in no folder. */
@@ -70,7 +72,7 @@ const PeriodStart = Schema.String.pipe(Schema.decodeTo(
     Option.flatMapNullishOr(value, (v) => parseDatePeriod(v)?.start)
   ))
 ))
-const Flag = Schema.Literals(["later", "pinned", "highlighted", "untagged", "unfiled"])
+const Flag = Schema.Literals(["later", "pinned", "highlighted", "reminder", "untagged", "unfiled"])
 
 /** One filter, from its key, its value and whether a `-` turns it around. Dates and states can't be turned around. */
 const Filter = Schema.Union([
@@ -96,7 +98,7 @@ const FilterToken = Schema.String.pipe(Schema.decodeTo(
 const decodeFilter = Schema.decodeUnknownOption(FilterToken)
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] extends ReadonlyArray<infer A> ? Array<A> : T[K] }
-const noMatches = (): Mutable<Matches> => ({ tags: [], types: [], folders: [], sites: [], later: false, pinned: false, highlighted: false, untagged: false, unfiled: false })
+const noMatches = (): Mutable<Matches> => ({ tags: [], types: [], folders: [], sites: [], later: false, pinned: false, highlighted: false, reminder: false, untagged: false, unfiled: false })
 
 export const parseSearch = (query: string): SearchFilters => {
   const words: Array<string> = []

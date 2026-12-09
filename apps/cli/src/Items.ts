@@ -170,6 +170,38 @@ const related = Command.make(
   Command.withExamples([{ command: "aruvi related 3f9c2a1b", description: "Five items closest to this one" }])
 )
 
+/** `none`, a number of days, or a date, as the time a reminder comes due: 9 in the morning, local time. */
+const reminderTime = (text: string) => {
+  if (text === "none") return Effect.succeed(null)
+  const at = new Date()
+  if (/^\d{1,4}$/.test(text)) at.setDate(at.getDate() + Number(text))
+  else if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    const [year, month, day] = text.split("-").map(Number)
+    at.setFullYear(year!, month! - 1, day!)
+  } else return fail("--remind takes a number of days, a date such as 2026-12-24, or none.")
+  at.setHours(9, 0, 0, 0)
+  return Effect.succeed(at.getTime())
+}
+
+const shuffle = Command.make(
+  "shuffle",
+  { limit: Flag.Int("limit").pipe(Flag.withAlias("n"), Flag.withDescription("How many to show"), Flag.withDefault(1)) },
+  Effect.fn("aruvi.shuffle")(function*({ limit }) {
+    const picked = yield* (yield* Aruvi).call((client) => client.items.shuffle({ query: { limit: Math.min(Math.max(limit, 1), 20) } }))
+    yield* print(picked, ({ items, left }) =>
+      items.length === 0 ? "Nothing old to look at. Saves older than two weeks come up here." : `${itemLines(items)}\n\n${left} old saves to look at. Keep one with aruvi keep <id>.`)
+  })
+).pipe(Command.withDescription("Show old saves at random, to keep or let go"))
+
+const keep = Command.make(
+  "keep",
+  { ids },
+  Effect.fn("aruvi.keep")(function*(input) {
+    yield* (yield* Aruvi).call((client) => client.items.keep({ payload: { ids: input.ids } }))
+    yield* print({ kept: input.ids }, () => "Kept. It won't come up in shuffle for three months.")
+  })
+).pipe(Command.withDescription("Keep old saves that came up in shuffle"))
+
 const edit = Command.make(
   "edit",
   {
@@ -187,11 +219,17 @@ const edit = Command.make(
     archive: Flag.Boolean("archive").pipe(Flag.withDescription("Archive, or --no-archive to bring back"), Flag.optional),
     later: Flag.Boolean("later").pipe(Flag.withDescription("Add to Read later, or --no-later to mark as read"), Flag.optional),
     pin: Flag.Boolean("pin").pipe(Flag.withDescription("Pin, or --no-pin to unpin"), Flag.optional),
+    remind: Flag.String("remind").pipe(
+      Flag.withDescription("Bring it back to Read later in so many days or on a date such as 2026-12-24, at 9 in the morning, or none to clear it"),
+      Flag.optional
+    ),
     reason
   },
   Effect.fn("aruvi.edit")(function*(input) {
     const aruvi = yield* Aruvi
+    const remindAt = Option.isNone(input.remind) ? undefined : yield* reminderTime(input.remind.value)
     const patch = {
+      ...(remindAt === undefined ? {} : { remindAt }),
       ...inFolder(input.folder),
       archived: Option.getOrUndefined(input.archive),
       readLater: Option.getOrUndefined(input.later),
@@ -220,7 +258,7 @@ const edit = Command.make(
       const saved = yield* aruvi.call((client) => client.items.update({ params: { id }, payload: { ...patch, ...coverUrl, ...one(input) } }))
       return yield* print(saved, (s) => s.change.summary)
     }
-    if (Option.isNone(input.folder) && patch.archived === undefined && patch.readLater === undefined && patch.pinned === undefined && patch.addTags === undefined && patch.removeTags === undefined) {
+    if (Option.isNone(input.folder) && patch.archived === undefined && patch.readLater === undefined && patch.pinned === undefined && remindAt === undefined && patch.addTags === undefined && patch.removeTags === undefined) {
       return yield* fail("Nothing to change. See `aruvi edit --help`.")
     }
     const change = yield* aruvi.call((client) => client.items.bulk({ payload: { ...patch, ids: input.ids } }))
@@ -333,4 +371,4 @@ const importFile = Command.make(
   ])
 )
 
-export const itemCommands = [save, importFile, search, get, related, edit, refetch, trash, restore, deleteForever, emptyTrash, context] as const
+export const itemCommands = [save, importFile, search, get, related, edit, refetch, trash, restore, deleteForever, emptyTrash, context, shuffle, keep] as const

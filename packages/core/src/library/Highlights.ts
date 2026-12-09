@@ -126,7 +126,7 @@ export const makeHighlights = (
   /** Highlights across the library, newest first, with their items. Trashed items are left out. */
   const list = Effect.fn("Library.listHighlights")(function*(
     userId: string,
-    input: { itemId?: string | undefined; offset?: number | undefined; limit?: number | undefined }
+    input: { itemId?: string | undefined; offset?: number | undefined; limit?: number | undefined; random?: boolean | undefined }
   ) {
     const offset = Math.max(input.offset ?? 0, 0)
     const limit = Math.min(Math.max(input.limit ?? 50, 1), 200)
@@ -135,12 +135,12 @@ export const makeHighlights = (
       SELECT h.id, h.item_id, h.quote, h.prefix, h.note, h.created_at, i.title, i.url, i.type
       FROM highlights h JOIN items i ON i.id = h.item_id
       WHERE h.user_id = ${userId} AND i.state != 'trashed' ${itemId === undefined ? sql`` : sql`AND h.item_id = ${itemId}`}
-      ORDER BY h.created_at DESC, h.id
-      LIMIT ${limit + 1} OFFSET ${offset}
+      ORDER BY ${input.random === true ? sql`random()` : sql`h.created_at DESC, h.id`}
+      LIMIT ${limit + 1} OFFSET ${input.random === true ? 0 : offset}
     `.pipe(Effect.flatMap(decodeWithItems)))
     return {
       highlights: rows.slice(0, limit).map((row) => ({ ...toHighlight(row), item: { title: row.title, url: row.url, type: row.type } })),
-      nextOffset: rows.length > limit ? offset + limit : null
+      nextOffset: rows.length > limit && input.random !== true ? offset + limit : null
     } satisfies HighlightPage
   })
 

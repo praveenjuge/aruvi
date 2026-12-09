@@ -135,6 +135,11 @@ describe("the aruvi command", () => {
       await shell.ok("rules", "delete", short, "--yes")
       expect(await shell.ok("rules", "ls")).toBe("No rules yet.")
       expect(await shell.ok("feeds", "ls")).toBe("You don't follow any feeds yet.")
+      const { item: bank } = await shell.json("save", "--note", "Call the bank")
+      expect(await shell.ok("edit", bank.id, "--remind", "3")).toBe("Set a reminder for “Call the bank”")
+      expect((await shell.json("search", "is:reminder")).total).toBe(1)
+      expect((await shell.run(["edit", bank.id, "--remind", "soon"])).stderr).toContain("--remind takes")
+      expect(await shell.ok("shuffle")).toContain("Nothing old to look at")
       expect((await shell.run(["feeds", "add", "http://127.0.0.1:9/feed"])).stderr).toContain("private network")
     } finally {
       shell.remove()

@@ -39,6 +39,7 @@ export const ItemColumns = [
   "trashed_at",
   "read_later_at",
   "pinned_at",
+  "remind_at",
   "folder_id",
   "saved_at"
 ] as const

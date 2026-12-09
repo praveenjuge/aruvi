@@ -9,6 +9,7 @@ import { appBar } from "../components/AppBar.ts"
 import { icon } from "../components/Icons.ts"
 import { filingFolder } from "../components/Folders.ts"
 import { AddPage } from "../pages/AddPage.ts"
+import { ShufflePage } from "../pages/ShufflePage.ts"
 import { ItemPage } from "../pages/ItemPage.ts"
 import { LibraryPage, PaletteMode } from "../pages/LibraryPage.ts"
 import { SettingsPage } from "../pages/SettingsPage.ts"
@@ -171,6 +172,7 @@ const WorkspaceBody = Html.component({
       Later: none,
       Archive: none,
       Trash: none,
+      Shuffle: none,
       Item: (route) => [Router.page(ItemPage, { id: route.params.id, edit: route.search.edit === "note" })],
       Add: none,
       Settings: none,
@@ -270,6 +272,8 @@ const page = (
       return ItemPage(h, { key: route.params.id, props: { id: route.params.id, edit: route.search.edit === "note", preview } })
     case "Add":
       return AddPage(h, {})
+    case "Shuffle":
+      return ShufflePage(h, {})
     case "Settings":
     case "SettingsPage":
       return SettingsPage(h, {

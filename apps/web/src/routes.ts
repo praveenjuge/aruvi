@@ -15,6 +15,8 @@ export const AppRoute = Route.union(
     Later: Route.make("/later", { search }),
     Archive: Route.make("/archive", { search }),
     Trash: Route.make("/trash", { search }),
+    /** Old saves to keep or let go, one at a time, and highlights to look back on. */
+    Shuffle: Route.make("/shuffle"),
     Item: Route.make("/items/:id", { params: { id: Schema.String }, search: { edit: Schema.optional(Schema.Literal("note")) } }),
     Add: Route.make("/add"),
     Settings: Route.make("/settings"),

@@ -327,10 +327,22 @@ const feeds = Effect.gen(function*() {
   yield* sql`CREATE INDEX shares_user ON shares(user_id, kind, target)`
 })
 
+/**
+ * Resurfacing: a reminder brings an item back to Read later at a set time,
+ * and Shuffle remembers when an old item was last kept, so it rests a while.
+ */
+const resurface = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`ALTER TABLE items ADD COLUMN remind_at INTEGER`
+  yield* sql`ALTER TABLE items ADD COLUMN reviewed_at INTEGER`
+  yield* sql`CREATE INDEX items_remind ON items(remind_at) WHERE remind_at IS NOT NULL`
+})
+
 export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
   "0001_library": library,
   "0002_access": access,
   "0003_rules": rules,
   "0004_highlights": highlights,
-  "0005_feeds": feeds
+  "0005_feeds": feeds,
+  "0006_resurface": resurface
 }

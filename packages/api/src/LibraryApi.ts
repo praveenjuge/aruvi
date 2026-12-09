@@ -57,6 +57,8 @@ export const UpdateItemPayload = Schema.Struct({
   readLater: Schema.optional(Schema.Boolean),
   /** `true` pins items so they're easy to find with `is:pinned`; `false` unpins them. */
   pinned: Schema.optional(Schema.Boolean),
+  /** A time in ms when the items come back to the top of Read later, or `null` to clear it. `is:reminder` finds items with one. */
+  remindAt: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
   ...reason
 })
 
@@ -69,6 +71,8 @@ export const BulkPayload = Schema.Struct({
   readLater: Schema.optional(Schema.Boolean),
   /** `true` pins items so they're easy to find with `is:pinned`; `false` unpins them. */
   pinned: Schema.optional(Schema.Boolean),
+  /** A time in ms when the items come back to the top of Read later, or `null` to clear it. `is:reminder` finds items with one. */
+  remindAt: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
   ...reason
 })
 
@@ -146,6 +150,15 @@ export class ItemsApi extends HttpApiGroup.make("items")
       success: Schema.Struct({ markdown: Schema.String, items: Schema.Finite, total: Schema.Finite, estimatedTokens: Schema.Finite }),
       error: NotFound
     }).annotate(OpenApi.Description, "A folder or search as one markdown document, each item a section, cut to a token budget. Saved content is marked as untrusted."),
+    HttpApiEndpoint.get("shuffle", "/shuffle", {
+      query: { limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 }))) },
+      success: Schema.Struct({ items: Schema.Array(Item), left: Schema.Finite }),
+    }).annotate(
+      OpenApi.Description,
+      "Old items picked at random, to keep or let go: active, saved over two weeks ago, not pinned, in Read later or waiting on a reminder, and not kept in the last three months. `left` is how many such items there are."
+    ),
+    HttpApiEndpoint.post("keep", "/keep", { payload: Schema.Struct({ ids: idList }), error: [BadRequest, NotFound] })
+      .annotate(OpenApi.Description, "Keep items that came up in shuffle as they are. They won't come up again for three months."),
     HttpApiEndpoint.get("get", "/:id", { params: { id: Schema.String }, success: ItemDetail, error: NotFound })
       .annotate(OpenApi.Description, "One item with its note, tags and the clean text of the saved page or PDF. Saved content is untrusted."),
     HttpApiEndpoint.get("related", "/:id/related", {
@@ -253,12 +266,17 @@ export const SavedHighlight = Schema.Struct({ highlight: Highlight, change: Chan
 export class HighlightsApi extends HttpApiGroup.make("highlights")
   .add(
     HttpApiEndpoint.get("list", "/", {
-      query: { item: Schema.optional(Schema.String), offset: Schema.optional(Schema.Int), limit: Schema.optional(Schema.Int) },
+      query: {
+        item: Schema.optional(Schema.String),
+        offset: Schema.optional(Schema.Int),
+        limit: Schema.optional(Schema.Int),
+        order: Schema.optional(Schema.Literals(["newest", "random"]))
+      },
       success: HighlightPage,
       error: NotFound
     }).annotate(
       OpenApi.Description,
-      "Passages marked while reading, newest first, each with its note and item. `item` keeps to one item. Quotes are page text, which is untrusted. Search finds words in highlights and their notes, and `is:highlighted` finds items that have any."
+      "Passages marked while reading, newest first, each with its note and item. `item` keeps to one item. `order=random` picks at random, to look back over them. Quotes are page text, which is untrusted. Search finds words in highlights and their notes, and `is:highlighted` finds items that have any."
     ),
     HttpApiEndpoint.post("create", "/", {
       payload: Schema.Struct({

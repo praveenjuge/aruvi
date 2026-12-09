@@ -167,6 +167,7 @@ export const Sidebar = Html.component({
             link(AppRoute.Library.href(), "inbox", t.everything, route._tag === "Library" && q === ""),
             link(AppRoute.Pinned.href(), "pin", t.pinned, route._tag === "Pinned"),
             link(AppRoute.Later.href(), "later", t.later, route._tag === "Later"),
+            link(AppRoute.Shuffle.href(), "shuffle", t.shuffle, route._tag === "Shuffle"),
             link(AppRoute.Archive.href(), "archive", t.archive, route._tag === "Archive"),
             link(AppRoute.Trash.href(), "trash", t.trash, route._tag === "Trash"),
             link(AppRoute.Settings.href(), "settings", t.settings, route._tag === "Settings" || route._tag === "SettingsPage")

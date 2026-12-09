@@ -63,6 +63,8 @@ export interface BulkPatch {
   readonly readLater?: boolean | undefined
   /** Pins items, or unpins them. An item keeps its pin when it's archived. */
   readonly pinned?: boolean | undefined
+  /** When a reminder brings the items back to Read later, in ms, or `null` to clear it. */
+  readonly remindAt?: number | null | undefined
 }
 
 export interface ItemPatch extends BulkPatch {
@@ -100,6 +102,12 @@ export class Library extends Context.Service<Library, {
   readonly deleteForever: (caller: Caller, ids: ReadonlyArray<string>) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly emptyTrash: (caller: Caller) => Effect.Effect<ChangeResult>
   readonly purgeExpiredTrash: Effect.Effect<number>
+  /** Brings items whose reminder is due back to Read later. Run by the worker; safe to run twice. */
+  readonly resurfaceDue: Effect.Effect<number>
+  /** A few old items at random, to keep or let go, and how many are left to go through. */
+  readonly shuffle: (userId: string, limit?: number) => Effect.Effect<{ items: ReadonlyArray<Item>; left: number }>
+  /** Marks items as kept in Shuffle, so they don't come up again for three months. */
+  readonly keepItems: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<void, BadRequest | NotFound>
   readonly listFolders: (userId: string) => Effect.Effect<ReadonlyArray<Folder>>
   /** Any folder, smart ones too, by id or path. An empty path or `/` is the top level, `null`; `undefined` stays as it is. */
   readonly findFolder: (userId: string, ref: string | null | undefined) => Effect.Effect<Folder | null | undefined, NotFound>
@@ -147,7 +155,7 @@ export class Library extends Context.Service<Library, {
   readonly updateHighlight: (caller: Caller, id: string, input: { note: string }) => Effect.Effect<{ highlight: Highlight; change: ChangeResult }, BadRequest | NotFound>
   readonly deleteHighlight: (caller: Caller, id: string) => Effect.Effect<ChangeResult, NotFound>
   /** Highlights across the library, or one item's, newest first. */
-  readonly listHighlights: (userId: string, input: { itemId?: string | undefined; offset?: number | undefined; limit?: number | undefined }) => Effect.Effect<HighlightPage, NotFound>
+  readonly listHighlights: (userId: string, input: { itemId?: string | undefined; offset?: number | undefined; limit?: number | undefined; random?: boolean | undefined }) => Effect.Effect<HighlightPage, NotFound>
   /** Re-indexes items and tells open tabs, after a background job changed them. */
   readonly itemsChanged: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<void>
 }>()("aruvi/Library") {
@@ -237,6 +245,16 @@ export class Library extends Context.Service<Library, {
       for (const itemId of ids) yield* jobs.fetchLink({ userId, itemId })
       yield* events.publish(userId, { kind: "items", ids })
     })
+
+    /** A reminder is for a real time in the next ten years. */
+    const checkRemind = (patch: BulkPatch) =>
+      patch.remindAt === undefined || patch.remindAt === null
+        ? Effect.void
+        : Clock.currentTimeMillis.pipe(Effect.flatMap((now) =>
+          Number.isFinite(patch.remindAt) && patch.remindAt! > 0 && patch.remindAt! < now + 10 * 365 * 24 * 60 * 60 * 1000
+            ? Effect.void
+            : Effect.fail(new BadRequest({ message: "Pick a time in the next ten years for the reminder." }))
+        ))
 
     const checkText = (input: { title?: string | undefined; note?: string | undefined }) =>
       (input.title?.length ?? 0) > MAX_TITLE
@@ -355,6 +373,7 @@ export class Library extends Context.Service<Library, {
       const item = yield* loadOne(caller.userId, shortOrFullId)
       const id = item.id
       yield* checkText(patch)
+      yield* checkRemind(patch)
       if ((patch.url !== undefined || patch.coverUrl !== undefined) && item.type !== "link") {
         return yield* new BadRequest({ message: "Only links have an address and a cover." })
       }
@@ -385,7 +404,7 @@ export class Library extends Context.Service<Library, {
           if (patch.coverUrl !== undefined) fields.cover_url = coverUrl ?? null
           if (folderId !== undefined) fields.folder_id = folderId
           if (patch.archived !== undefined && item.state !== "trashed") fields.state = patch.archived ? "archived" : "active"
-          Object.assign(fields, readLaterFields(item, patch, recorder.now), pinFields(item, patch, recorder.now))
+          Object.assign(fields, readLaterFields(item, patch, recorder.now), pinFields(item, patch, recorder.now), remindFields(patch))
           yield* recorder.updateItem(id, fields)
           yield* setTags(recorder, id, cleanTags(patch.addTags), cleanTags(patch.removeTags))
           return { result: undefined, summary: describeUpdate(item, patch) }
@@ -397,6 +416,7 @@ export class Library extends Context.Service<Library, {
     })
 
     const updateItems = Effect.fn("Library.updateItems")(function*(caller: Caller, ids: ReadonlyArray<string>, patch: BulkPatch) {
+      yield* checkRemind(patch)
       const items = yield* requireItems(caller.userId, ids)
       if (patch.readLater === true && items.every((item) => !("read_later_at" in readLaterFields(item, patch, 0)))) {
         return yield* new BadRequest({ message: "Only items in your library can go in Read later. Unarchive or restore them first." })
@@ -411,7 +431,7 @@ export class Library extends Context.Service<Library, {
             const fields: { -readonly [K in keyof ItemFields]: ItemFields[K] } = {}
             if (folderId !== undefined) fields.folder_id = folderId
             if (patch.archived !== undefined && item.state !== "trashed") fields.state = patch.archived ? "archived" : "active"
-            Object.assign(fields, readLaterFields(item, patch, recorder.now), pinFields(item, patch, recorder.now))
+            Object.assign(fields, readLaterFields(item, patch, recorder.now), pinFields(item, patch, recorder.now), remindFields(patch))
             yield* recorder.updateItem(item.id, fields)
             yield* setTags(recorder, item.id, addTags, removeTags)
           }
@@ -422,7 +442,8 @@ export class Library extends Context.Service<Library, {
             removeTags.length > 0 ? `Removed ${removeTags.join(", ")} from ${what}` : undefined,
             patch.archived === true ? `Archived ${what}` : patch.archived === false ? `Unarchived ${what}` : undefined,
             patch.readLater === true ? `Added ${what} to Read later` : patch.readLater === false ? `Marked ${what} as read` : undefined,
-            patch.pinned === true ? `Pinned ${what}` : patch.pinned === false ? `Unpinned ${what}` : undefined
+            patch.pinned === true ? `Pinned ${what}` : patch.pinned === false ? `Unpinned ${what}` : undefined,
+            patch.remindAt === null ? `Cleared the reminder on ${what}` : patch.remindAt !== undefined ? `Set a reminder for ${what}` : undefined
           ].filter((part) => part !== undefined)
           return { result: undefined, summary: parts.join(". ") || `Changed ${what}` }
         }))
@@ -512,6 +533,60 @@ export class Library extends Context.Service<Library, {
         yield* events.publish(userId, { kind: "items", ids })
       }
       return rows.length
+    })
+
+    /**
+     * Brings items whose reminder is due back to the top of Read later, out of
+     * the archive if need be, as one change per person that can be undone.
+     * Items in the trash keep their reminder until they're restored.
+     */
+    const resurfaceDue = Effect.gen(function*() {
+      const now = yield* Clock.currentTimeMillis
+      const rows = yield* orDie(sql<{ id: string; user_id: string }>`
+        SELECT id, user_id FROM items WHERE remind_at IS NOT NULL AND remind_at <= ${now} AND state != 'trashed' LIMIT 1000
+      `)
+      for (const [userId, due] of Map.groupBy(rows, (row) => row.user_id)) {
+        const items = yield* orDie(selectItems(userId, due.map((row) => row.id)))
+        if (items.length === 0) continue
+        yield* change({ userId, actor: { _tag: "System", name: "Reminder", source: "reminders" } }, "remind", (recorder) =>
+          Effect.gen(function*() {
+            for (const item of items) {
+              yield* recorder.updateItem(item.id, { remind_at: null, state: "active", read_later_at: recorder.now })
+            }
+            const what = items.length === 1 ? itemLabel(items[0]!) : plural(items.length, "item")
+            return { result: undefined, summary: `Brought ${what} back to Read later` }
+          }))
+      }
+      return rows.length
+    })
+
+    /**
+     * A few old items picked at random, to keep or let go: active, saved more
+     * than two weeks ago, not pinned or waiting in Read later, and not kept in
+     * the last three months.
+     */
+    const shuffle = Effect.fn("Library.shuffle")(function*(userId: string, limit = 1) {
+      const now = yield* Clock.currentTimeMillis
+      const day = 24 * 60 * 60 * 1000
+      const rows = yield* orDie(sql<{ id: string }>`
+        SELECT id FROM items
+        WHERE user_id = ${userId} AND state = 'active' AND pinned_at IS NULL AND read_later_at IS NULL AND remind_at IS NULL
+          AND saved_at < ${now - 14 * day} AND (reviewed_at IS NULL OR reviewed_at < ${now - 90 * day})
+        ORDER BY random() LIMIT ${Math.min(Math.max(Math.round(limit), 1), 20)}
+      `)
+      const [left] = yield* orDie(sql<{ n: number }>`
+        SELECT COUNT(*) AS n FROM items
+        WHERE user_id = ${userId} AND state = 'active' AND pinned_at IS NULL AND read_later_at IS NULL AND remind_at IS NULL
+          AND saved_at < ${now - 14 * day} AND (reviewed_at IS NULL OR reviewed_at < ${now - 90 * day})
+      `)
+      return { items: yield* orDie(selectItems(userId, rows.map((row) => row.id))), left: left?.n ?? 0 }
+    })
+
+    /** Marks items as kept in Shuffle, so they rest for three months. Not a change to the library, so it isn't logged. */
+    const keepItems = Effect.fn("Library.keepItems")(function*(userId: string, ids: ReadonlyArray<string>) {
+      const items = yield* requireItems(userId, ids)
+      const now = yield* Clock.currentTimeMillis
+      yield* orDie(sql`UPDATE items SET reviewed_at = ${now} WHERE user_id = ${userId} AND ${sql.in("id", items.map((item) => item.id))}`)
     })
 
     const ActivityRow = Schema.Struct({
@@ -643,6 +718,9 @@ export class Library extends Context.Service<Library, {
       deleteForever: p(deleteForever),
       emptyTrash: p(emptyTrash),
       purgeExpiredTrash: Effect.provideService(purgeExpiredTrash, SqlClient.SqlClient, sql),
+      resurfaceDue: Effect.provideService(resurfaceDue, SqlClient.SqlClient, sql),
+      shuffle: p(shuffle),
+      keepItems: p(keepItems),
       listFolders: p(listFolders),
       findFolder: p(findFolder),
       resolveFolder: p(resolveFolder),
@@ -691,6 +769,10 @@ const readLaterFields = (item: Item, patch: BulkPatch, now: number): ItemFields 
 const pinFields = (item: Item, patch: BulkPatch, now: number): ItemFields =>
   patch.pinned === true ? { pinned_at: item.pinnedAt ?? now } : patch.pinned === false ? { pinned_at: null } : {}
 
+/** The reminder fields a patch sets. */
+const remindFields = (patch: BulkPatch): ItemFields =>
+  patch.remindAt === undefined ? {} : { remind_at: patch.remindAt === null ? null : Math.round(patch.remindAt) }
+
 const describeUpdate = (item: Item, patch: ItemPatch) => {
   const label = itemLabel(item)
   const changed = Object.entries(patch).filter(([, value]) => value !== undefined).map(([key]) => key)
@@ -699,6 +781,7 @@ const describeUpdate = (item: Item, patch: ItemPatch) => {
   if (patch.archived === false) return `Unarchived ${label}`
   if (only("readLater")) return patch.readLater ? `Added ${label} to Read later` : `Marked ${label} as read`
   if (only("pinned")) return patch.pinned ? `Pinned ${label}` : `Unpinned ${label}`
+  if (only("remindAt")) return patch.remindAt === null ? `Cleared the reminder on ${label}` : `Set a reminder for ${label}`
   if (only("folderId")) return `Moved ${label}`
   if (only("addTags", "removeTags")) return `Changed the tags on ${label}`
   if (only("note")) return `Edited the note on ${label}`

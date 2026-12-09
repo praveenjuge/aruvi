@@ -9,6 +9,7 @@ import { icon, type IconName } from "../components/Icons.ts"
 import { coverOf, favicon, fileUrl, itemTitle, siteOf } from "../components/ItemViews.ts"
 import { segmented } from "../components/Controls.ts"
 import { ShareDialog } from "../components/ShareDialog.ts"
+import { SelectMenu } from "../components/SelectMenu.ts"
 import { FolderPicker } from "../components/Folders.ts"
 import { markdownView } from "../components/MarkdownView.ts"
 import { IconButton } from "../components/Tooltip.ts"
@@ -49,6 +50,8 @@ const ItemMessage = UiSchema.TaggedEnum({
   ClickedRemoveTag: { name: Schema.String },
   ClickedKeepTag: { name: Schema.String },
   ChangedFolder: { folderId: Schema.NullOr(Schema.String) },
+  /** Days from now, or `none` to clear it; `current` keeps the one set. */
+  PickedReminder: { value: Schema.String },
   ClickedArchive: { archived: Schema.Boolean },
   ClickedReadLater: { readLater: Schema.Boolean },
   ClickedPin: { pinned: Schema.Boolean },
@@ -182,6 +185,8 @@ export const ItemPage = Html.component({
       // Adding an AI tag as your own turns it into one of your tags.
       ClickedKeepTag: ({ name }) => $.run(save({ addTags: [name] })),
       ChangedFolder: ({ folderId }) => $.run(save({ folderId })),
+      PickedReminder: ({ value }) =>
+        value === "current" ? $.model : value === "none" ? $.run(save({ remindAt: null })) : $.run(save({ remindAt: reminderTime(Number(value)) })),
       ClickedArchive: ({ archived }) => $.run(save({ archived })),
       ClickedReadLater: ({ readLater }) => $.run(save({ readLater })),
       ClickedPin: ({ pinned }) => $.run(save({ pinned })),
@@ -445,6 +450,21 @@ const titleBlock = (h: H, item: ItemDetail, model: Model) =>
     )
 
 /** The quiet column beside the content: where it's filed, its tags, a few facts, and related items. */
+const reminderChoices = [
+  { value: "1", label: t.remindTomorrow },
+  { value: "3", label: t.remindDays(3) },
+  { value: "7", label: t.remindWeek },
+  { value: "30", label: t.remindMonth }
+]
+
+/** Nine in the morning, so many days from today, on this device's clock. */
+const reminderTime = (days: number) => {
+  const at = new Date()
+  at.setDate(at.getDate() + days)
+  at.setHours(9, 0, 0, 0)
+  return at.getTime()
+}
+
 const details = (h: H, item: ItemDetail, model: Model, minutes: number | null, related: ReadonlyArray<Item>) =>
   h.aside.class("item-details").attr("aria-label", t.details).children(
     h.dl.class("detail-list").children(
@@ -458,7 +478,24 @@ const details = (h: H, item: ItemDetail, model: Model, minutes: number | null, r
             onEmit: { Picked: ({ folderId }) => ItemMessage.ChangedFolder({ folderId }) }
           }))
       ),
-      h.div.class("detail").children(h.dt(strings.library.tags), h.dd(tagsSection(h, item, model)))
+      h.div.class("detail").children(h.dt(strings.library.tags), h.dd(tagsSection(h, item, model))),
+      item.state !== "trashed" && h.div.class("detail").children(
+        h.dt(t.reminder),
+        h.dd.class("reminder-select").children(SelectMenu(h, {
+          key: "reminder",
+          props: {
+            label: t.reminder,
+            hideLabel: true,
+            value: item.remindAt === null ? "none" : "current",
+            items: [
+              ...(item.remindAt === null ? [] : [{ value: "current", label: exactTime(item.remindAt) }]),
+              { value: "none", label: item.remindAt === null ? t.noReminder : t.clearReminder },
+              ...reminderChoices
+            ]
+          },
+          onEmit: { Picked: ({ value }) => ItemMessage.PickedReminder({ value }) }
+        }))
+      )
     ),
     h.dl.class("fact-list").children(
       h.div.class("fact").children(

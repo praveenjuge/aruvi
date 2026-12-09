@@ -100,6 +100,7 @@ const matchConditions = (sql: SqlClient.SqlClient, filters: Matches): Array<Stat
   if (filters.later) conditions.push(sql`(i.read_later_at IS NOT NULL)`)
   if (filters.pinned) conditions.push(sql`(i.pinned_at IS NOT NULL)`)
   if (filters.highlighted) conditions.push(sql`EXISTS (SELECT 1 FROM highlights h WHERE h.item_id = i.id)`)
+  if (filters.reminder) conditions.push(sql`(i.remind_at IS NOT NULL)`)
   if (filters.untagged) conditions.push(sql`NOT EXISTS (SELECT 1 FROM item_tags it WHERE it.item_id = i.id)`)
   if (filters.unfiled) conditions.push(sql`(i.folder_id IS NULL)`)
   if (filters.types.length > 0) conditions.push(sql`(${sql.in("i.type", filters.types)})`)

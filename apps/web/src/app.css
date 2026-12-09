@@ -789,6 +789,19 @@
   .field-label { font-size: var(--text-md); font-weight: 500; }
   .rule-toggles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); & .spacer { flex: 1; } }
   .button.toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); & .icon { color: var(--accent); } }
+  .reminder-select { display: flex; }
+  /* Shuffle: one old save or highlight at a time, with what to do about it. */
+  .shuffle { display: grid; gap: var(--space-4); width: min(100%, 40rem); margin: 0 auto; padding: var(--space-8) var(--space-5); }
+  .shuffle-left { margin: 0; text-align: center; }
+  .shuffle-card { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); }
+  .shuffle-source { display: flex; align-items: center; gap: var(--space-1); margin: 0; font-size: var(--text-sm); }
+  .shuffle-title { margin: 0; font-size: var(--text-lg); font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; & a { color: var(--text); text-decoration: none; } & a:hover { text-decoration: underline; } }
+  .shuffle-text { margin: 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .shuffle-quote blockquote { margin: 0; padding-inline-start: var(--space-3); border-inline-start: 2px solid var(--accent); font-size: var(--text-lg); white-space: pre-wrap; }
+  .shuffle-note { margin: 0; color: var(--text-muted); }
+  .shuffle-quote figcaption { font-size: var(--text-sm); }
+  .shuffle-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); & .keycap { margin-inline-start: var(--space-1); } }
+  .shuffle-hint { margin: 0; text-align: center; }
   /* Feeds: the form that follows one, and a check that failed. */
   .feed-form { display: grid; gap: var(--space-3); padding-top: var(--space-1); }
   .feed-error { color: var(--danger); }

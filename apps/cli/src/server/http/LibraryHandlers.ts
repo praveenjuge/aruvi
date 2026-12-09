@@ -26,6 +26,8 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
       Effect.flatMap(userId, (id) => library.search(id, { ...rest, query: q ?? "", folderId: folder })))
     .handle("ids", ({ query: { q, folder, ...rest } }) =>
       Effect.flatMap(userId, (id) => library.searchIds(id, { ...rest, query: q ?? "", folderId: folder })).pipe(Effect.map((ids) => ({ ids }))))
+    .handle("shuffle", ({ query }) => Effect.flatMap(userId, (id) => library.shuffle(id, query.limit)))
+    .handle("keep", ({ payload }) => Effect.flatMap(userId, (id) => library.keepItems(id, payload.ids)))
     .handle("saveLink", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveLink(c, input)))
     .handle("findLink", ({ query }) => Effect.flatMap(userId, (id) => library.findLink(id, query.url)).pipe(Effect.map((item) => ({ item }))))
     .handle("saveNote", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveNote(c, input)))
@@ -101,7 +103,8 @@ const ActivityHandlers = HttpApiBuilder.group(Api, "activity", Effect.fn(functio
 const HighlightsHandlers = HttpApiBuilder.group(Api, "highlights", Effect.fn(function*(handlers) {
   const library = yield* Library
   return handlers
-    .handle("list", ({ query: { item, ...rest } }) => Effect.flatMap(userId, (id) => library.listHighlights(id, { ...rest, itemId: item })))
+    .handle("list", ({ query: { item, order, ...rest } }) =>
+      Effect.flatMap(userId, (id) => library.listHighlights(id, { ...rest, itemId: item, random: order === "random" })))
     .handle("create", ({ payload: { reason, itemId, ...input } }) => Effect.flatMap(caller(reason), (c) => library.addHighlight(c, itemId, input)))
     .handle("update", ({ params, payload: { reason, note } }) => Effect.flatMap(caller(reason), (c) => library.updateHighlight(c, params.id, { note })))
     .handle("delete", ({ params, query }) => Effect.flatMap(caller(query.reason), (c) => library.deleteHighlight(c, params.id)))

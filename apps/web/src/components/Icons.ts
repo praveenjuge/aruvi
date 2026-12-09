@@ -65,6 +65,8 @@ import Users from "vadivam/icons/users"
 import X from "vadivam/icons/x"
 import Zap from "vadivam/icons/zap"
 import Rss from "vadivam/icons/rss"
+import Bell from "vadivam/icons/bell"
+import Shuffle from "vadivam/icons/shuffle"
 import Share from "vadivam/icons/share"
 import Highlighter from "vadivam/icons/highlighter"
 import Headphones from "vadivam/icons/headphones"
@@ -84,6 +86,8 @@ const icons = {
   pin: Pin,
   zap: Zap,
   rss: Rss,
+  bell: Bell,
+  shuffle: Shuffle,
   share: Share,
   highlighter: Highlighter,
   headphones: Headphones,

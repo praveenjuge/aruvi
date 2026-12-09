@@ -33,6 +33,7 @@ export const strings = {
     add: "Add",
     pinned: "Pinned",
     later: "Read later",
+    shuffle: "Shuffle",
     archive: "Archive",
     trash: "Trash",
     activity: "Activity",
@@ -103,6 +104,13 @@ export const strings = {
     commandPalette: "Commands"
   },
   item: {
+    reminder: "Reminder",
+    noReminder: "None",
+    clearReminder: "Clear reminder",
+    remindTomorrow: "Tomorrow morning",
+    remindDays: (n: number) => `In ${n} days`,
+    remindWeek: "Next week",
+    remindMonth: "In a month",
     loading: "Loading…",
     notFound: "This item isn't in your library",
     rename: "Rename",
@@ -287,6 +295,20 @@ export const strings = {
     aiExistingOnlyHint: "AI picks from tags you already have and never makes new ones.",
     aiSave: "Save",
     aiSaved: "Instructions saved"
+  },
+  shuffle: {
+    title: "Shuffle",
+    items: "Old saves",
+    highlights: "Highlights",
+    keep: "Keep",
+    saved: "Saved",
+    left: (n: number) => n === 1 ? "1 old save to look at" : `${n.toLocaleString()} old saves to look at`,
+    hint: "Kept items rest for three months. Everything else can be undone.",
+    another: "Another",
+    empty: "All caught up",
+    emptyHint: "Saves older than two weeks come up here, one at a time.",
+    noHighlights: "No highlights yet",
+    noHighlightsHint: "Select text while you read to highlight it."
   },
   feeds: {
     title: "Feeds",

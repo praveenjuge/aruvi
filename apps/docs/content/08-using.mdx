@@ -27,7 +27,7 @@ Words match titles, notes, tags and saved page text. Quote a phrase to match it 
 | `folder:` | `folder:work/design`, including subfolders |
 | `site:` | `site:github.com` |
 | `before:`, `after:` | `before:2026-06` |
-| `is:` | `is:archived`, `is:trashed`, `is:later`, `is:pinned`, `is:highlighted` |
+| `is:` | `is:archived`, `is:trashed`, `is:later`, `is:pinned`, `is:highlighted`, `is:reminder` |
 | `is:untagged`, `is:unfiled` | items with no tags, or in no folder |
 
 Put `-` in front of a filter to leave out what it matches: `-tag:design`, `-site:github.com`, `-folder:work`, `-type:pdf`, `-is:pinned`.
@@ -39,6 +39,14 @@ Pin the things you come back to with **Pin** on an item, in its right-click menu
 ## Read later
 
 Press **Read later** on any item, or on a selection, to queue it. **Read later** in the sidebar lists the queue, and links show about how many minutes they take to read. **Mark read** or **Archive** takes an item out.
+
+## Remind me
+
+Set **Reminder** on an item's page to tomorrow morning, a few days, a week or a month from now. At 9 that morning it comes back to the top of Read later, out of the archive if you'd archived it. The change shows in Activity as Reminder, so you can undo it. `is:reminder` finds items waiting on one.
+
+## Shuffle
+
+**Shuffle** in the sidebar shows one old save at a time, from more than two weeks ago, so you can decide what to do with it: **Keep** (K), **Read later** (L), **Archive** (A) or **Trash** (#). Pinned items and ones in Read later don't come up, and kept ones rest for three months. Switch to **Highlights** to look back at a passage you marked, at random; **Another** (N) shows the next.
 
 ## Read and highlight
 

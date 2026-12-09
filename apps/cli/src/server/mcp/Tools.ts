@@ -30,6 +30,7 @@ const exposed = {
   get_item: { group: "items", endpoint: "get", readonly: true, untrusted: true },
   related_items: { group: "items", endpoint: "related", readonly: true, wrap: "items" },
   find_link: { group: "items", endpoint: "findLink", readonly: true },
+  shuffle: { group: "items", endpoint: "shuffle", readonly: true },
   context_pack: { group: "items", endpoint: "contextPack", readonly: true },
   save_link: { group: "items", endpoint: "saveLink" },
   save_note: { group: "items", endpoint: "saveNote" },

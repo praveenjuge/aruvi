@@ -57,6 +57,8 @@ export const Item = Schema.Struct({
   readLaterAt: Schema.NullOr(Schema.Finite),
   /** When it was pinned, or `null` when it isn't. */
   pinnedAt: Schema.NullOr(Schema.Finite),
+  /** When a reminder brings it back to Read later, or `null` when there's none. */
+  remindAt: Schema.NullOr(Schema.Finite),
   folderId: Schema.NullOr(Schema.String),
   source: ItemSource,
   createdAt: Schema.Finite,

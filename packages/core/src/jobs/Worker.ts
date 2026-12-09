@@ -256,6 +256,13 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
       Effect.repeat(Schedule.spaced("10 minutes"))
     )
   )
+  // Reminders come due to the minute.
+  yield* Effect.forkScoped(
+    library.resurfaceDue.pipe(
+      Effect.catchCause((cause) => Effect.logError("Bringing back reminded items failed", cause)),
+      Effect.repeat(Schedule.spaced("1 minute"))
+    )
+  )
   // Each feed is checked about once an hour; a quarter-hour tick spreads them out.
   yield* Effect.forkScoped(
     feeds.checkDue.pipe(

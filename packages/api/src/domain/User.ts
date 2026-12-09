@@ -21,7 +21,7 @@ export const Actor = Schema.Union([
     readOnly: Schema.optional(Schema.Boolean)
   }),
   /** Aruvi itself, acting on the person's behalf: a rule they made, or a feed they follow. */
-  Schema.TaggedStruct("System", { name: Schema.String, source: Schema.Literals(["rules", "feeds"]) })
+  Schema.TaggedStruct("System", { name: Schema.String, source: Schema.Literals(["rules", "feeds", "reminders"]) })
 ])
 export type Actor = typeof Actor.Type
 

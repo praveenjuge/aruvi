@@ -9,7 +9,7 @@ Self-hosted bookmarking app for people and AI agents. One Bun process, one SQLit
 - `apps/cli`: the `aruvi` command and release binary. `src/server` is `aruvi serve`: HTTP, MCP, Better Auth, job worker, and the web build. Other commands call REST via `packages/api`.
 - `apps/web`: Effect UI app. Imports `packages/api`, never `packages/core`. The logo is `src/favicon.svg`; `bun run --cwd apps/web brand` redraws the icons and the docs' copies from it.
 - `apps/extension`: the browser extension, one codebase for Chromium and Firefox (no Safari). Imports `packages/api`, never `packages/core`; signs in with the device flow as `aruvi-extension-*`. `bun run --cwd apps/extension build` writes `dist/chromium` and `dist/firefox`.
-- `apps/docs`: Blume docs site. `bun run --cwd apps/docs screenshots` retakes its screenshots.
+- `apps/docs`: Blume docs site. Cloudflare Workers Builds deploys it on every push to main, so never deploy it by hand. `bun run --cwd apps/docs screenshots` retakes its screenshots.
 - `apps/e2e`: [e2e.com](https://e2e.com) suite (`tests/ui`, `tests/api`, `tests/cli`).
 - `tooling/scripts`: the release build and the dev seed, run from the root as `bun run build` and `bun run seed`.
 

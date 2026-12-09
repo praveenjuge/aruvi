@@ -95,8 +95,14 @@ describe("agents", () => {
       "search", "get_item", "related_items", "find_link", "save_link", "save_note", "update_item", "update_items", "trash_items", "restore_items", "refetch_items",
       "list_folders", "list_tags", "create_folder", "update_folder", "delete_folder", "rename_tag", "delete_tag",
       "tag_cleanup", "merge_tags", "delete_tags",
+      "list_rules", "create_rule", "update_rule", "delete_rule", "run_rule",
       "undo", "redo", "context_pack"
     ]))
+
+    const rule = await mcp.call("create_rule", { name: "Pin notes", query: "type:note", actions: { pin: true } })
+    expect((await mcp.call("run_rule", { id: rule.structuredContent.id })).structuredContent).toEqual({ items: 1 })
+    expect((await mcp.call("list_rules", {})).structuredContent.rules).toHaveLength(1)
+    await mcp.call("delete_rule", { id: rule.structuredContent.id })
 
     const folder = await mcp.call("create_folder", { name: "Agent finds", reason: "Grouping test notes" })
     expect(JSON.stringify((await mcp.call("search", { q: "CLI" })))).toContain("From the CLI")

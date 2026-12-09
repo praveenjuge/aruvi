@@ -10,7 +10,7 @@ export const User = Schema.Struct({
 })
 export type User = typeof User.Type
 
-/** Who made a change: the person themselves, or an agent they signed in. */
+/** Who made a change: the person themselves, an agent they signed in, or Aruvi for them. */
 export const Actor = Schema.Union([
   Schema.TaggedStruct("Person", { source: Schema.Literals(["web", "rest"]) }),
   Schema.TaggedStruct("Agent", {
@@ -19,6 +19,12 @@ export const Actor = Schema.Union([
     source: Schema.Literals(["rest", "mcp"]),
     /** Limited to reading: any change is refused. */
     readOnly: Schema.optional(Schema.Boolean)
-  })
+  }),
+  /** Aruvi itself, acting on the person's behalf: a rule they made, or a feed they follow. */
+  Schema.TaggedStruct("System", { name: Schema.String, source: Schema.Literals(["rules", "feeds"]) })
 ])
 export type Actor = typeof Actor.Type
+
+/** Where an item came from, as items record it: agents' and Aruvi's own saves count as the API's. */
+export const itemSource = (actor: Actor): "web" | "rest" | "mcp" =>
+  actor._tag === "System" ? "rest" : actor.source

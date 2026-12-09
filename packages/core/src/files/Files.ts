@@ -1,3 +1,4 @@
+import { itemSource } from "@aruvi/api/domain/User"
 import { Clock, Context, Effect, Layer, Schema, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
@@ -94,7 +95,7 @@ export class Files extends Context.Service<Files, {
               title,
               note: input.note ?? "",
               folderId,
-              source: caller.actor.source
+              source: itemSource(caller.actor)
             })
             yield* sql`INSERT INTO files ${
               sql.insert({

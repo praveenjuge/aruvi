@@ -66,7 +66,7 @@ const entryView = (h: Html.H<ActivityMessage>, entry: ActivityEntry) =>
     h.div.class("activity-main").children(
       h.p.class("activity-summary").children(entry.summary),
       h.p.class("meta").children(
-        h.span(entry.actorKind === "agent" ? entry.clientName ?? t.agent : entry.actorKind === "system" ? t.system : t.you),
+        h.span(entry.actorKind === "agent" ? entry.clientName ?? t.agent : entry.actorKind === "system" ? entry.clientName ?? t.system : t.you),
         h.span.class("reading-time").children(timeView(h, entry.createdAt)),
         entry.undoneAt !== null && h.span.class("status").children(t.undone, " ", timeView(h, entry.undoneAt))
       ),

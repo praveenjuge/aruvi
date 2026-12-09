@@ -1,6 +1,6 @@
 import { Clock, Effect, Schema } from "effect"
 import { Digest } from "effect/crypto"
-import { SqlClient } from "effect/sql"
+import { SqlClient, type SqlError } from "effect/sql"
 import { estimateTokens } from "../agents/ContextPack.ts"
 import { decodeRows } from "../Database.ts"
 import { ItemType } from "@aruvi/api/domain/Item"
@@ -8,6 +8,8 @@ import { Files } from "../files/Files.ts"
 import type { AiJob, BackfillJob } from "../jobs/Jobs.ts"
 import { Jobs } from "../jobs/Jobs.ts"
 import { Library } from "../library/Library.ts"
+import { UserSettings } from "../UserSettings.ts"
+import { queueRules } from "../rules/Queue.ts"
 import { Ai, type AiFailed } from "./Ai.ts"
 import { AiSettings, type ResolvedAi } from "./AiSettings.ts"
 import { chunkText, replaceChunks } from "./Vectors.ts"
@@ -85,7 +87,9 @@ const enrich = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Cont
   if (row.summarized_hash === hash) return
   const library = yield* Library
   const existingTags = (yield* library.listTags(job.userId)).map((tag) => tag.name)
-  const result = yield* (yield* Ai).enrich(ai, { title: row.title, url: row.url, text, existingTags }, {
+  const settings = yield* (yield* UserSettings).get(job.userId)
+  const input = { title: row.title, url: row.url, text, existingTags, instructions: settings.aiInstructions, existingTagsOnly: settings.aiExistingTagsOnly }
+  const result = yield* (yield* Ai).enrich(ai, input, {
     summary: ai.jobs.summaries,
     tags: ai.jobs.tags
   })
@@ -97,7 +101,11 @@ const enrich = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Cont
     }
     yield* sql`UPDATE item_content SET summarized_hash = ${hash}, tagged_hash = ${hash} WHERE item_id = ${job.itemId}`
   }).pipe(sql.withTransaction)
-  if (result.tags.length > 0) yield* library.addAiTags(job.userId, job.itemId, result.tags)
+  if (result.tags.length > 0) {
+    yield* library.addAiTags(job.userId, job.itemId, result.tags)
+    // A rule may look for a tag AI just added.
+    yield* queueRules(sql, yield* Jobs)(job.userId, [job.itemId], `tagged:${job.itemId}`)
+  }
   yield* (yield* Ai).recordUsage(job.userId, "summary", result.tokens)
   yield* library.itemsChanged(job.userId, [job.itemId])
   // The summary is part of what search embeds.
@@ -134,7 +142,8 @@ export const runAiJob = Effect.fn("AiWork.run")(function*(job: AiJob, attempt: n
   if (ai === undefined) return
   const row = yield* loadRow(job.userId, job.itemId)
   if (row === undefined || row.state === "trashed") return
-  const step = job.kind === "caption" ? caption(ai, job, row) : job.kind === "enrich" ? enrich(ai, job, row) : embed(ai, job, row)
+  const step: Effect.Effect<void, AiFailed | SqlError.SqlError, Ai | Digest.Digest | Files | Jobs | Library | SqlClient.SqlClient | UserSettings> =
+    job.kind === "caption" ? caption(ai, job, row) : job.kind === "enrich" ? enrich(ai, job, row) : embed(ai, job, row)
   yield* step.pipe(
     Effect.catchTag("AiFailed", (error: AiFailed) =>
       error.retryable && attempt < maxAttempts

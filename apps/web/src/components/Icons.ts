@@ -63,6 +63,8 @@ import PinOff from "vadivam/icons/pin-off"
 import Upload from "vadivam/icons/upload"
 import Users from "vadivam/icons/users"
 import X from "vadivam/icons/x"
+import Zap from "vadivam/icons/zap"
+import Play from "vadivam/icons/play"
 
 type IconNode = typeof Search
 
@@ -75,6 +77,8 @@ const icons = {
   bookCheck: BookCheck,
   later: BookOpen,
   pin: Pin,
+  zap: Zap,
+  play: Play,
   pinOff: PinOff,
   bot: Bot,
   check: Check,

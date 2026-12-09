@@ -1,3 +1,4 @@
+import { itemSource } from "@aruvi/api/domain/User"
 import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
@@ -7,6 +8,7 @@ import { Ai } from "../ai/Ai.ts"
 import { AiSettings } from "../ai/AiSettings.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { queueWebhooks } from "../hooks/Queue.ts"
+import { queueRules } from "../rules/Queue.ts"
 import { Jobs } from "../jobs/Jobs.ts"
 import { type Caller, type ItemFields, itemLabel, makeChangeRunner, orDie, plural, quote, type Recorder, UndoPlan } from "./Changes.ts"
 import { LibraryEvents } from "./Events.ts"
@@ -14,7 +16,7 @@ import { folderRootsOf, makeFolders } from "./Folders.ts"
 import { relatedItems } from "./Related.ts"
 import { selectItems } from "./Rows.ts"
 import { parseSearch } from "@aruvi/api/domain/SearchQuery"
-import { type QueryVector, type SearchInput, searchIds, searchItems, toFtsQuery } from "./Search.ts"
+import { matchingIds, type QueryVector, type SearchInput, searchIds, searchItems, toFtsQuery } from "./Search.ts"
 import { reindexItems, unindexItems } from "./SearchIndex.ts"
 import { cleanTags, makeTags } from "./Tags.ts"
 import { normalizeUrl } from "@aruvi/api/urls"
@@ -84,6 +86,8 @@ export class Library extends Context.Service<Library, {
   readonly search: (userId: string, input: SearchInput) => Effect.Effect<ItemPage, NotFound>
   /** The ids of every item a search matches, in its order, up to `MAX_IDS`, to act on them all. */
   readonly searchIds: (userId: string, input: SearchInput) => Effect.Effect<ReadonlyArray<string>, NotFound>
+  /** Which of these items a search matches by its words and filters, without meaning. */
+  readonly matching: (userId: string, query: string, ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, NotFound>
   /** Up to `limit` active items about the same thing as this one, closest first. */
   readonly related: (userId: string, id: string, limit?: number) => Effect.Effect<ReadonlyArray<Item>, NotFound>
   readonly updateItem: (caller: Caller, id: string, patch: ItemPatch) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound | Conflict>
@@ -173,7 +177,10 @@ export class Library extends Context.Service<Library, {
         Effect.catchCause((cause) => Effect.logDebug("Searching by keywords only", cause).pipe(Effect.as(undefined)))
       )
 
-    const runner = makeChangeRunner(sql, events, queueWebhooks(sql, jobs))
+    const webhooks = queueWebhooks(sql, jobs)
+    const rules = queueRules(sql, jobs)
+    const runner = makeChangeRunner(sql, events, (userId, activityId, event, created) =>
+      Effect.andThen(webhooks(userId, activityId, event), rules(userId, created, activityId)))
     const { change } = runner
     const { listFolders, folderRows, findFolder, resolveFolder, folderName, createFolder, updateFolder, deleteFolder } = makeFolders(sql, change)
     const tags = makeTags(sql, runner)
@@ -252,7 +259,7 @@ export class Library extends Context.Service<Library, {
               title,
               note,
               folderId: folderId ?? null,
-              source: caller.actor.source
+              source: itemSource(caller.actor)
             })
           } else {
             // Saving a page again moves it to the top and keeps both notes.
@@ -305,7 +312,7 @@ export class Library extends Context.Service<Library, {
             title,
             note: input.note,
             folderId: folderId ?? null,
-            source: caller.actor.source
+            source: itemSource(caller.actor)
           })
           for (const tag of cleanTags(input.tags)) yield* recorder.setTag(id, tag, "person")
           return { result: id, summary: `Saved the note ${quote(title)}` }
@@ -586,6 +593,14 @@ export class Library extends Context.Service<Library, {
       return yield* searchIds(userId, prepared.input, MAX_IDS, prepared.semantic).pipe(Effect.orDie)
     })
 
+    const matching = Effect.fn("Library.matching")(function*(userId: string, query: string, ids: ReadonlyArray<string>) {
+      const sets = [parseSearch(query)]
+      const wanted = sets.flatMap((set) => set.folders)
+      const unwanted = sets.flatMap((set) => set.not.folders)
+      const roots = wanted.length + unwanted.length === 0 ? {} : folderRootsOf(yield* folderRows(userId), wanted, unwanted)
+      return yield* matchingIds(userId, { query, ...roots }, ids).pipe(Effect.orDie)
+    })
+
     const related = Effect.fn("Library.related")(function*(userId: string, id: string, limit = 5) {
       const item = yield* loadOne(userId, id)
       return yield* orDie(relatedItems(userId, item.id, Math.min(Math.max(limit, 1), 20)))
@@ -607,6 +622,7 @@ export class Library extends Context.Service<Library, {
       getItems: p((userId: string, ids: ReadonlyArray<string>) => orDie(selectItems(userId, ids))),
       search: p(search),
       searchIds: p(searchAllIds),
+      matching: p(matching),
       related: p(related),
       updateItem: p(updateItem),
       updateItems: p(updateItems),

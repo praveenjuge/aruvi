@@ -12,6 +12,7 @@ import { FileStorage } from "../src/files/FileStorage.ts"
 import { Files } from "../src/files/Files.ts"
 import { ApiTokens } from "../src/account/ApiTokens.ts"
 import { Webhooks } from "../src/hooks/Webhooks.ts"
+import { Rules } from "../src/rules/Rules.ts"
 import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { JobQueueLive, Jobs } from "../src/jobs/Jobs.ts"
 import { LibraryEvents } from "../src/library/Events.ts"
@@ -21,7 +22,7 @@ import { PlatformLive } from "../src/Platform.ts"
 import { Secrets } from "../src/Secrets.ts"
 import { UserSettings } from "../src/UserSettings.ts"
 
-const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Webhooks.layer, ApiTokens.layer).pipe(
+const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Webhooks.layer, ApiTokens.layer, Rules.layer).pipe(
   Layer.provideMerge(Layer.mergeAll(Library.layer, SafeFetch.layer, FileStorage.layer, UserSettings.layer)),
   Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, InstanceSettings.layer, AiSettings.layer, Ai.layer)),
   Layer.provideMerge(queues),

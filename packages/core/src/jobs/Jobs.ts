@@ -32,6 +32,10 @@ export const WebhookJob = Schema.Struct({
 })
 export type WebhookJob = typeof WebhookJob.Type
 
+/** Checks items against a person's rules. Each rule acts on an item once, so running it again does nothing. */
+export const RulesJob = Schema.Struct({ userId: Schema.String, itemIds: Schema.Array(Schema.String) })
+export type RulesJob = typeof RulesJob.Type
+
 /**
  * Durable job queues stored in the same SQLite file. Completed jobs are kept
  * for a week so de-duplication holds across replays; failed jobs stay as the
@@ -52,6 +56,7 @@ export class JobQueues extends Context.Service<JobQueues, {
   readonly ai: PersistedQueue.PersistedQueue<AiJob>
   readonly backfill: PersistedQueue.PersistedQueue<BackfillJob>
   readonly webhook: PersistedQueue.PersistedQueue<WebhookJob>
+  readonly rules: PersistedQueue.PersistedQueue<RulesJob>
 }>()("aruvi/JobQueues") {
   static readonly layer = Layer.effect(
     JobQueues,
@@ -74,7 +79,8 @@ export class JobQueues extends Context.Service<JobQueues, {
           schema: WebhookJob,
           maxAttempts: 6,
           retrySchedule: Schedule.min([Schedule.exponential("30 seconds"), Schedule.spaced("30 minutes")])
-        })
+        }),
+        rules: yield* PersistedQueue.make({ name: "rules", schema: RulesJob, maxAttempts: 3 })
       })
     })
   )
@@ -88,6 +94,8 @@ export class Jobs extends Context.Service<Jobs, {
   readonly ai: (job: AiJob) => Effect.Effect<void>
   readonly backfill: (userId: string) => Effect.Effect<void>
   readonly webhook: (job: WebhookJob) => Effect.Effect<void>
+  /** `key` names the check, such as the change that saved the items, so a repeat collapses. */
+  readonly rules: (job: RulesJob, key: string) => Effect.Effect<void>
 }>()("aruvi/Jobs") {
   static readonly layer = Layer.effect(
     Jobs,
@@ -121,7 +129,9 @@ export class Jobs extends Context.Service<Jobs, {
           queues.webhook.offer(job, { id: `webhook:${job.webhookId}:${job.activityId}:${job.event}`, deduplicate: "untilExecuted" }).pipe(
             Effect.asVoid,
             Effect.orDie
-          )
+          ),
+        rules: (job, key) =>
+          queues.rules.offer(job, { id: `rules:${key}`, deduplicate: "untilExecuted" }).pipe(Effect.asVoid, Effect.orDie)
       })
     })
   ).pipe(Layer.provideMerge(JobQueues.layer))

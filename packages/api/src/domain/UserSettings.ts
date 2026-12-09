@@ -17,13 +17,19 @@ export const UserSettingsData = Schema.Struct({
   views: Schema.Record(Schema.String, ViewMode),
   sorts: Schema.Record(Schema.String, ItemSort),
   /** Whether saving a link also keeps a snapshot of its page. On unless turned off. */
-  snapshots: Schema.Boolean
+  snapshots: Schema.Boolean,
+  /** The person's own words for AI summaries and tags, such as "Write summaries in Spanish". */
+  aiInstructions: Schema.optionalKey(Schema.String),
+  /** AI picks only from tags the person already has, and never makes new ones. */
+  aiExistingTagsOnly: Schema.optionalKey(Schema.Boolean)
 })
 export type UserSettingsData = typeof UserSettingsData.Type
 
 export const UserSettingsPatch = Schema.Struct({
   theme: Schema.optional(Theme),
   snapshots: Schema.optional(Schema.Boolean),
+  aiInstructions: Schema.optional(Schema.String.check(Schema.isMaxLength(1000))),
+  aiExistingTagsOnly: Schema.optional(Schema.Boolean),
   view: Schema.optional(Schema.Struct({ scope: Schema.String.check(Schema.isMaxLength(64)), mode: ViewMode })),
   /** A view's order; `null` goes back to the default. */
   sort: Schema.optional(Schema.Struct({ scope: Schema.String.check(Schema.isMaxLength(64)), sort: Schema.NullOr(ItemSort) }))

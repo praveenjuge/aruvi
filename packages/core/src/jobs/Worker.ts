@@ -12,6 +12,8 @@ import { FetchFailed, SafeFetch } from "../extract/SafeFetch.ts"
 import { extractSite } from "../extract/Sites.ts"
 import { Webhooks } from "../hooks/Webhooks.ts"
 import { Library } from "../library/Library.ts"
+import { queueRules } from "../rules/Queue.ts"
+import { Rules } from "../rules/Rules.ts"
 import { takeSnapshot } from "../snapshot/Snapshot.ts"
 import { type ExtractFileJob, type FetchLinkJob, JobQueues, Jobs } from "./Jobs.ts"
 
@@ -21,6 +23,11 @@ const decodeLinkRows = decodeRows(Schema.Struct({
   title: Schema.String,
   fetch_status: FetchStatus
 }))
+
+/** Checks an item against rules again once its text is in, since a rule may look for words in it. */
+export const recheckRules = Effect.fnUntraced(function*(userId: string, itemId: string, stage: string) {
+  yield* queueRules(yield* SqlClient.SqlClient, yield* Jobs)(userId, [itemId], `${stage}:${itemId}`)
+})
 
 /** Fetches a saved link and stores its clean text. Safe to run twice. */
 export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJob, attempt: number, maxAttempts: number) {
@@ -101,6 +108,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
     `
   }).pipe(sql.withTransaction)
   yield* library.itemsChanged(job.userId, [job.itemId])
+  yield* recheckRules(job.userId, job.itemId, "fetched")
   yield* queueAi(job.userId, job.itemId, "link")
   yield* (yield* Jobs).snapshot(job)
 })
@@ -136,6 +144,7 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
     `
   }).pipe(sql.withTransaction)
   yield* library.itemsChanged(job.userId, [job.itemId])
+  yield* recheckRules(job.userId, job.itemId, "extracted")
   yield* queueAi(job.userId, job.itemId, "pdf")
 })
 
@@ -158,6 +167,7 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   const library = yield* Library
   const files = yield* Files
   const webhooks = yield* Webhooks
+  const rules = yield* Rules
 
   // A permit count per site, dropped a minute after its last fetch.
   const sql = yield* SqlClient.SqlClient
@@ -220,6 +230,12 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
     Effect.forever
   )
 
+  // One at a time, so two checks of the same item never race to act on it.
+  const rulesWorker = queues.rules.take((job) => rules.apply(job.userId, job.itemIds)).pipe(
+    Effect.catchCause((cause) => Effect.logWarning("Rules will be checked again", cause)),
+    Effect.forever
+  )
+
   const backfillWorker = queues.backfill.take((job) => runBackfill(job)).pipe(
     Effect.catchCause((cause) => Effect.logWarning("AI backfill will be retried", cause)),
     Effect.forever
@@ -230,6 +246,7 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   yield* Effect.forkScoped(aiWorker)
   yield* Effect.forkScoped(backfillWorker)
   yield* Effect.forkScoped(webhookWorker)
+  yield* Effect.forkScoped(rulesWorker)
   yield* Effect.forkScoped(extractWorker)
   yield* Effect.forkScoped(
     files.purgeOrphans.pipe(

@@ -271,3 +271,16 @@ export const countItems = Effect.fnUntraced(function*(userId: string, input: Sea
     `
   return row?.n ?? 0
 })
+
+/** Which of these items a search matches by keywords and filters. Order isn't kept. */
+export const matchingIds = Effect.fnUntraced(function*(userId: string, input: SearchInput, ids: ReadonlyArray<string>) {
+  if (ids.length === 0) return [] as Array<string>
+  const sql = yield* SqlClient.SqlClient
+  const filters = parseSearch(input.query)
+  const conditions = sql.and([...filterConditions(sql, userId, filters, input), sql.in("i.id", ids)])
+  const fts = toFtsQuery(searchWords(filters, input))
+  const rows = fts === ""
+    ? yield* sql<{ id: string }>`SELECT i.id FROM items i WHERE ${conditions}`
+    : yield* sql<{ id: string }>`SELECT i.id FROM ${sql.literal(matchJoin)} WHERE items_fts MATCH ${fts} AND ${conditions}`
+  return rows.map((row) => row.id)
+})

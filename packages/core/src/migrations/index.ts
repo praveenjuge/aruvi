@@ -234,7 +234,36 @@ const access = Effect.gen(function*() {
   yield* sql`CREATE INDEX webhooks_user ON webhooks(user_id)`
 })
 
+/** Rules: a saved search and what to do to new items that match it, once each. */
+const rules = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`
+    CREATE TABLE rules (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      query TEXT NOT NULL,
+      actions TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )
+  `
+  yield* sql`CREATE INDEX rules_user ON rules(user_id, created_at)`
+  // Which items each rule has acted on, so it acts once even when it's checked again after a fetch.
+  yield* sql`
+    CREATE TABLE rule_runs (
+      rule_id TEXT NOT NULL REFERENCES rules(id) ON DELETE CASCADE,
+      item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (rule_id, item_id)
+    )
+  `
+})
+
 export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
   "0001_library": library,
-  "0002_access": access
+  "0002_access": access,
+  "0003_rules": rules
 }

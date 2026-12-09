@@ -305,6 +305,8 @@ export const applyPlan = Effect.fnUntraced(function*(recorder: Recorder, plan: U
 const actorColumns = (actor: Actor) =>
   actor._tag === "Person"
     ? { actor_kind: "person", client_id: null, client_name: null, source: actor.source }
+    : actor._tag === "System"
+    ? { actor_kind: "system", client_id: null, client_name: actor.name, source: actor.source }
     : { actor_kind: "agent", client_id: actor.clientId, client_name: actor.clientName, source: actor.source }
 
 /**
@@ -315,8 +317,13 @@ const actorColumns = (actor: Actor) =>
 export const makeChangeRunner = (
   sql: SqlClient.SqlClient,
   events: LibraryEvents["Service"],
-  /** Runs after a logged change commits, such as to tell webhooks. */
-  afterLog: (userId: string, activityId: string, event: "change" | "undo" | "redo") => Effect.Effect<void> = () => Effect.void
+  /** Runs after a logged change commits, such as to tell webhooks, with the items it created. */
+  afterLog: (
+    userId: string,
+    activityId: string,
+    event: "change" | "undo" | "redo",
+    created: ReadonlyArray<string>
+  ) => Effect.Effect<void> = () => Effect.void
 ) => {
   const notify = (userId: string, recorder: Recorder) =>
     Effect.gen(function*() {
@@ -364,7 +371,7 @@ export const makeChangeRunner = (
     }).pipe(
       sql.withTransaction,
       Effect.tap(({ recorder }) => notify(caller.userId, recorder)),
-      Effect.tap(({ logged }) => logged === null ? Effect.void : afterLog(caller.userId, logged, "change")),
+      Effect.tap(({ logged, recorder }) => logged === null ? Effect.void : afterLog(caller.userId, logged, "change", recorder.plan().created)),
       Effect.map(({ result, change }) => ({ result, change })),
       orDie
     )
@@ -387,7 +394,7 @@ export const makeChangeRunner = (
     }).pipe(
       sql.withTransaction,
       Effect.tap((recorder) => notify(userId, recorder)),
-      Effect.tap(() => afterLog(userId, activityId, undone ? "undo" : "redo")),
+      Effect.tap(() => afterLog(userId, activityId, undone ? "undo" : "redo", [])),
       Effect.asVoid,
       orDie
     )

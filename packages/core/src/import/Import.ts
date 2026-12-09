@@ -1,3 +1,4 @@
+import { itemSource } from "@aruvi/api/domain/User"
 import { BadRequest } from "@aruvi/api/Errors"
 import { type ChangeResult, folderPaths } from "@aruvi/api/domain/Item"
 import { normalizeUrl } from "@aruvi/api/urls"
@@ -142,7 +143,7 @@ export class Importer extends Context.Service<Importer, {
                 title: entry.title.slice(0, 500),
                 note: entry.note.slice(0, 200_000),
                 folderId: yield* folderFor(recorder, entry.folder),
-                source: caller.actor.source,
+                source: itemSource(caller.actor),
                 savedAt: entry.savedAt === undefined ? nextSavedAt++ : Math.min(entry.savedAt, recorder.now)
               })
               if (entry.archived || entry.pinned) {

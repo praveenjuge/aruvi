@@ -67,7 +67,7 @@ export const tagLines = (tags: ReadonlyArray<TagSummary>) =>
 
 export const activityLines = (entries: ReadonlyArray<ActivityEntry>) =>
   entries.map((entry) => {
-    const who = entry.actorKind === "agent" ? entry.clientName ?? "An agent" : entry.actorKind === "system" ? "Aruvi" : "You"
+    const who = entry.actorKind === "agent" ? entry.clientName ?? "An agent" : entry.actorKind === "system" ? entry.clientName ?? "Aruvi" : "You"
     const state = entry.undoneAt !== null ? "  (undone)" : ""
     const reason = entry.reason === null ? "" : `  — ${entry.reason}`
     return `${shortId(entry.id)}  ${day(entry.createdAt)}  ${who}: ${entry.summary}${reason}${state}`

@@ -1,11 +1,12 @@
 import { expect, layer } from "@effect/vitest"
 import { Clock, Effect, Layer } from "effect"
-import { HttpServerResponse } from "effect/http"
+import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { AiSettings } from "../src/ai/AiSettings.ts"
 import { Jobs } from "../src/jobs/Jobs.ts"
 import { WorkerLive } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
+import { UserSettings } from "../src/UserSettings.ts"
 import { fakeServer } from "./FakeServer.ts"
 import { person, TestLibraryOnTestClock } from "./layers.ts"
 
@@ -75,5 +76,36 @@ layer(WorkerLive.pipe(Layer.provideMerge(TestLibraryOnTestClock)), { buildPerTes
         yield* TestClock.withLive(Effect.sleep("10 millis"))
       }
       expect(provider.arrivals).toHaveLength(2)
+    }))
+
+  it.effect("follows the person's instructions and keeps to their tags when asked", () =>
+    Effect.gen(function*() {
+      const bodies: Array<string> = []
+      const url = yield* fakeServer(Effect.gen(function*() {
+        const request = yield* HttpServerRequest.HttpServerRequest
+        bodies.push(yield* request.text)
+        return HttpServerResponse.jsonUnsafe({
+          id: "chatcmpl-1",
+          object: "chat.completion",
+          created: 0,
+          model: "fake-chat",
+          choices: [{
+            index: 0,
+            message: { role: "assistant", content: JSON.stringify({ summary: "Riego de tomates.", tags: ["tomatoes", "brand-new"] }) },
+            finish_reason: "stop"
+          }],
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
+        })
+      }).pipe(Effect.orDie))
+      const library = yield* Library
+      yield* (yield* UserSettings).update("alice", { aiInstructions: "Write summaries in Spanish.", aiExistingTagsOnly: true })
+      yield* library.saveNote(alice, { note: "An older note", tags: ["Tomatoes"] })
+      yield* (yield* AiSettings).save({ provider: "openai-compatible", baseUrl: `${url}/v1`, chatModel: "fake-chat", apiKey: "key", embedding: null }, null)
+      const { item } = yield* library.saveNote(alice, { note: "Water the tomatoes in the morning, before the sun is high." })
+      yield* advanceUntil("the summary", library.getItem("alice", item.id).pipe(Effect.map((detail) => detail.summary !== null)))
+      const detail = yield* library.getItem("alice", item.id)
+      expect(detail.summary).toBe("Riego de tomates.")
+      expect(detail.tags.map((tag) => tag.name)).toEqual(["tomatoes"])
+      expect(bodies.some((body) => body.includes("Write summaries in Spanish.") && body.includes("Never make up a new tag"))).toBe(true)
     }))
 })

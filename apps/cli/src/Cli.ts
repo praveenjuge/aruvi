@@ -9,6 +9,7 @@ import { folders } from "./Folders.ts"
 import { itemCommands } from "./Items.ts"
 import { aruvi, fail, print } from "./Root.ts"
 import { Aruvi, Session } from "./Session.ts"
+import { rules } from "./Rules.ts"
 import { tags } from "./Tags.ts"
 
 const serve = Command.make(
@@ -41,7 +42,7 @@ const health = Command.make(
   )
 
 export const cli = aruvi.pipe(
-  Command.withSubcommands([serve, health, doctor, ...accountCommands, ...itemCommands, folders, tags, ...activityCommands]),
+  Command.withSubcommands([serve, health, doctor, ...accountCommands, ...itemCommands, folders, tags, rules, ...activityCommands]),
   Command.provide(Aruvi.layer.pipe(Layer.provideMerge(Session.layer)))
 )
 

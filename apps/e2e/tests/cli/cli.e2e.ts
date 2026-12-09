@@ -121,6 +121,24 @@ describe("the aruvi command", () => {
     }
   })
 
+  test("makes, runs, switches off and deletes a rule", api, async ({ person }) => {
+    const shell = await signedIn(person)
+    try {
+      await shell.json("save", "--note", "Invoice for March")
+      const made = await shell.json("rules", "add", "invoice", "--tag", "money", "--pin", "--run")
+      expect(made.ran).toEqual({ items: 1 })
+      expect((await shell.json("search", "tag:money")).total).toBe(1)
+      const short = made.rule.id.slice(-8)
+      expect(await shell.ok("rules", "ls")).toContain(`${short}  on   invoice  → tag money, pin  (1 done)`)
+      expect(await shell.ok("rules", "off", short)).toBe("invoice is off.")
+      expect((await shell.run(["rules", "delete", short])).stderr).toContain("Add --yes")
+      await shell.ok("rules", "delete", short, "--yes")
+      expect(await shell.ok("rules", "ls")).toBe("No rules yet.")
+    } finally {
+      shell.remove()
+    }
+  })
+
   test("won't delete for good without --yes when nobody can answer", api, async ({ person }) => {
     const shell = await signedIn(person)
     try {

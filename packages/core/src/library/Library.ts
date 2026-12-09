@@ -27,6 +27,7 @@ const MAX_BULK = 500
 
 const decodeDetailRows = decodeRows(Schema.Struct({
   markdown: Schema.NullOr(Schema.String),
+  archive_url: Schema.NullOr(Schema.String),
   snapshot_id: Schema.NullOr(Schema.String),
   snapshot_size: Schema.NullOr(Schema.Finite),
   snapshot_at: Schema.NullOr(Schema.Finite)
@@ -36,6 +37,8 @@ const MAX_TITLE = 500
 
 export interface SaveLinkInput {
   readonly url: string
+  /** The page as the browser has it, read instead of fetching it. */
+  readonly html?: string | undefined
   readonly title?: string | undefined
   readonly note?: string | undefined
   readonly tags?: ReadonlyArray<string> | undefined
@@ -95,7 +98,7 @@ export class Library extends Context.Service<Library, {
   readonly related: (userId: string, id: string, limit?: number) => Effect.Effect<ReadonlyArray<Item>, NotFound>
   readonly updateItem: (caller: Caller, id: string, patch: ItemPatch) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound | Conflict>
   /** Fetches links again, to retry a failed fetch or pick up a page that changed. */
-  readonly refetchItems: (caller: Caller, ids: ReadonlyArray<string>) => Effect.Effect<ChangeResult, BadRequest | NotFound>
+  readonly refetchItems: (caller: Caller, ids: ReadonlyArray<string>, from?: "page" | "wayback") => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly updateItems: (caller: Caller, ids: ReadonlyArray<string>, patch: BulkPatch) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly trashItems: (caller: Caller, ids: ReadonlyArray<string>) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly restoreItems: (caller: Caller, ids: ReadonlyArray<string>) => Effect.Effect<ChangeResult, BadRequest | NotFound>
@@ -236,10 +239,10 @@ export class Library extends Context.Service<Library, {
       )
 
     /** Marks links as waiting and queues their fetch. The fetch replaces their text and the page's details. */
-    const queueFetch = Effect.fnUntraced(function*(userId: string, ids: ReadonlyArray<string>) {
+    const queueFetch = Effect.fnUntraced(function*(userId: string, ids: ReadonlyArray<string>, via: "wayback" | null = null) {
       if (ids.length === 0) return
       yield* orDie(sql`
-        UPDATE item_content SET fetch_status = 'pending', fetch_error = NULL
+        UPDATE item_content SET fetch_status = 'pending', fetch_error = NULL, fetch_via = ${via}
         WHERE user_id = ${userId} AND ${sql.in("item_id", ids)}
       `)
       for (const itemId of ids) yield* jobs.fetchLink({ userId, itemId })
@@ -306,7 +309,14 @@ export class Library extends Context.Service<Library, {
             summary: existing === undefined ? `Saved ${label}` : `Saved ${label} again`
           }
         }))
-      if (!result.merged) yield* jobs.fetchLink({ userId: caller.userId, itemId: result.id })
+      if (input.html !== undefined && input.html.trim() !== "") {
+        // The browser's copy is read in place of a fetch, also for a page saved again.
+        yield* orDie(sql`
+          UPDATE item_content SET page_html = ${input.html}, fetch_status = 'pending', fetch_error = NULL, fetch_via = NULL
+          WHERE user_id = ${caller.userId} AND item_id = ${result.id}
+        `)
+        yield* jobs.fetchLink({ userId: caller.userId, itemId: result.id })
+      } else if (!result.merged) yield* jobs.fetchLink({ userId: caller.userId, itemId: result.id })
       const item = yield* loadOne(caller.userId, result.id)
       return { item, merged: result.merged, change: changeResult }
     })
@@ -352,7 +362,7 @@ export class Library extends Context.Service<Library, {
     const getItem = Effect.fn("Library.getItem")(function*(userId: string, id: string) {
       const item = yield* loadOne(userId, id)
       const [content] = yield* orDie(sql`
-        SELECT c.markdown, s.id AS snapshot_id, s.size AS snapshot_size, s.created_at AS snapshot_at
+        SELECT c.markdown, c.archive_url, s.id AS snapshot_id, s.size AS snapshot_size, s.created_at AS snapshot_at
         FROM items i LEFT JOIN item_content c ON c.item_id = i.id
         LEFT JOIN files s ON s.item_id = i.id AND s.kind = 'snapshot'
         WHERE i.id = ${item.id} AND i.user_id = ${userId}
@@ -365,7 +375,8 @@ export class Library extends Context.Service<Library, {
         content: content?.markdown ?? null,
         snapshot: content === undefined || content.snapshot_id === null
           ? null
-          : { fileId: content.snapshot_id, size: content.snapshot_size ?? 0, savedAt: content.snapshot_at ?? 0 }
+          : { fileId: content.snapshot_id, size: content.snapshot_size ?? 0, savedAt: content.snapshot_at ?? 0 },
+        archiveUrl: content?.archive_url ?? null
       } satisfies ItemDetail
     })
 
@@ -450,7 +461,7 @@ export class Library extends Context.Service<Library, {
       return result
     })
 
-    const refetchItems = Effect.fn("Library.refetchItems")(function*(caller: Caller, ids: ReadonlyArray<string>) {
+    const refetchItems = Effect.fn("Library.refetchItems")(function*(caller: Caller, ids: ReadonlyArray<string>, from: "page" | "wayback" = "page") {
       const links = (yield* requireItems(caller.userId, ids)).filter((item) => item.type === "link" && item.url !== null)
       if (links.length === 0) return yield* new BadRequest({ message: "Only links can be fetched again." })
       const linkIds = links.map((item) => item.id)
@@ -458,10 +469,12 @@ export class Library extends Context.Service<Library, {
       const { change: result } = yield* change(caller, "refetch", () =>
         Effect.succeed({
           result: undefined,
-          summary: `Fetching ${links.length === 1 ? itemLabel(links[0]!) : plural(links.length, "link")} again`,
+          summary: from === "wayback"
+            ? `Reading ${links.length === 1 ? itemLabel(links[0]!) : plural(links.length, "link")} from the Wayback Machine`
+            : `Fetching ${links.length === 1 ? itemLabel(links[0]!) : plural(links.length, "link")} again`,
           itemIds: linkIds
         }), { undoable: false })
-      yield* queueFetch(caller.userId, linkIds)
+      yield* queueFetch(caller.userId, linkIds, from === "wayback" ? "wayback" : null)
       return result
     })
 

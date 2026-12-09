@@ -65,6 +65,8 @@ const status = <M>(h: Html.H<M>, item: Item) =>
     ? h.span.class("status").children(strings.library.fetching)
     : item.fetchStatus === "failed"
     ? h.span.class("status", "status-failed").attr("title", item.fetchError ?? "").children(strings.library.fetchFailed)
+    : item.brokenAt !== null
+    ? h.span.class("status", "status-failed").attr("title", strings.library.brokenHint).children(strings.library.broken)
     : null
 
 /** About how long a page takes to read, for links with extracted text. */

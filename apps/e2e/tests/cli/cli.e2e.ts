@@ -94,6 +94,7 @@ describe("the aruvi command", () => {
       expect((await shell.json("get", short)).coverUrl).toMatch(/^\/api\/v1\/files\//)
       expect(await shell.ok("edit", short, "--cover", "none")).toBe("Removed the cover of “https://example.com/masala-dosa”")
       expect(await shell.ok("refetch", short)).toBe("Fetching “https://example.com/masala-dosa” again")
+      expect(await shell.ok("refetch", short, "--wayback")).toBe("Reading “https://example.com/masala-dosa” from the Wayback Machine")
     } finally {
       shell.remove()
     }

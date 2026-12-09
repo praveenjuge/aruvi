@@ -12,6 +12,8 @@ export type ApiClient = Effect.Success<ReturnType<typeof makeClient>>
 export interface PageToSave {
   readonly url: string
   readonly title?: string | undefined
+  /** The page as the browser shows it, so Aruvi reads what the person sees. */
+  readonly html?: string | undefined
 }
 
 /** Only web pages can be saved; the browser's own pages and files can't. */

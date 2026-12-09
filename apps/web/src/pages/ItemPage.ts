@@ -58,6 +58,7 @@ const ItemMessage = UiSchema.TaggedEnum({
   ClickedTrash: {},
   ClickedRestore: {},
   ClickedRefetch: {},
+  ClickedWayback: {},
   OpenedCover: {},
   ClosedCover: {},
   OpenedShare: {},
@@ -193,6 +194,7 @@ export const ItemPage = Html.component({
       ClickedTrash: () => $.run(TrashItems.make({ ids: [id] }).pipe(Command.asNoop)),
       ClickedRestore: () => $.run(RestoreItems.make({ ids: [id] }).pipe(Command.asNoop)),
       ClickedRefetch: () => $.run(RefetchItems.make({ ids: [id] }).pipe(Command.asNoop)),
+      ClickedWayback: () => $.run(RefetchItems.make({ ids: [id], from: "wayback" }).pipe(Command.asNoop)),
       OpenedCover: () => $.evolve({ coverOpen: true }),
       ClosedCover: () => $.evolve({ coverOpen: false }),
       OpenedShare: () => $.evolve({ shareOpen: true }),
@@ -255,7 +257,7 @@ export const ItemPage = Html.component({
             ],
             onSome: (card) => [
               appBar(h, { title: itemTitle(card), heading: false, crumbs: back }),
-              h.div.attr("aria-busy", "true").children(itemView(h, { ...card, folderPath: null, content: null, snapshot: null, highlights: [] }, model, [], false))
+              h.div.attr("aria-busy", "true").children(itemView(h, { ...card, folderPath: null, content: null, snapshot: null, archiveUrl: null, highlights: [] }, model, [], false))
             ]
           }),
         onFailure: (failure) => [
@@ -314,8 +316,20 @@ const itemView = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<I
       item.state === "trashed" && item.trashedAt !== null && h.p.class("notice").children(t.inTrash(exactTime(item.trashedAt))),
       item.fetchStatus === "failed" && h.div.class("notice", "notice-row").attr("role", "status").children(
         h.p(`${t.fetchFailed} ${item.fetchError ?? ""}`),
-        item.type === "link" && Button(h, { element: h.button.class("button", "small"), onPress: ItemMessage.ClickedRefetch() })
-          .children(icon(h, "refresh"), t.tryAgain)
+        item.type === "link" && h.div.class("notice-actions").children(
+          Button(h, { element: h.button.class("button", "small", "quiet"), onPress: ItemMessage.ClickedWayback() }).children(t.fromWayback),
+          Button(h, { element: h.button.class("button", "small"), onPress: ItemMessage.ClickedRefetch() })
+            .children(icon(h, "refresh"), t.tryAgain)
+        )
+      ),
+      item.fetchStatus !== "failed" && item.fetchStatus !== "pending" && item.brokenAt !== null && item.archiveUrl === null &&
+        h.div.class("notice", "notice-row").attr("role", "status").children(
+          h.p(t.linkBroken(exactTime(item.brokenAt))),
+          Button(h, { element: h.button.class("button", "small"), onPress: ItemMessage.ClickedWayback() }).children(t.fromWayback)
+        ),
+      item.fetchStatus === "ok" && item.archiveUrl !== null && h.p.class("notice", "muted").children(
+        `${t.waybackText} `,
+        h.a.attrs({ href: item.archiveUrl, target: "_blank", rel: "noopener noreferrer" }).children(t.waybackOpen)
       ),
       item.fetchStatus === "pending" && h.p.class("notice").attr("role", "status").children(t.fetching),
       item.type === "link" && coverOf(item) !== null &&

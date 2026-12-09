@@ -31,6 +31,7 @@ export const ItemRow = Schema.Struct({
   fetch_status: Schema.NullOr(FetchStatus),
   fetch_error: NullableString,
   word_count: NullableNumber,
+  broken_at: NullableNumber,
   file_id: NullableString,
   file_mime: NullableString,
   file_size: NullableNumber,
@@ -46,7 +47,7 @@ const decodeTagRows = decodeRows(Schema.Struct({ item_id: Schema.String, name: S
 export const itemColumnsSql = `
   i.id, i.type, i.url, i.title, i.summary, i.note, i.preview_image_url, i.cover_url, i.favicon_url, i.site_name,
   i.state, i.trashed_at, i.read_later_at, i.pinned_at, i.remind_at, i.folder_id, i.source, i.created_at, i.updated_at, i.saved_at,
-  c.fetch_status, c.fetch_error, c.word_count,
+  c.fetch_status, c.fetch_error, c.word_count, c.broken_at,
   f.id AS file_id, f.mime_type AS file_mime, f.size AS file_size, f.name AS file_name
 `
 
@@ -80,6 +81,7 @@ const toItem = (row: ItemRow, tags: ReadonlyArray<ItemTag>): Item => ({
   fetchStatus: row.fetch_status ?? "skipped",
   fetchError: row.fetch_error,
   wordCount: row.word_count,
+  brokenAt: row.broken_at,
   file: row.file_id === null
     ? null
     : { id: row.file_id, mimeType: row.file_mime!, size: row.file_size!, name: row.file_name }

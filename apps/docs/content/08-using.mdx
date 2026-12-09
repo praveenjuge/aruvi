@@ -14,6 +14,10 @@ description: Saving, searching, organizing, shortcuts and taking your library wi
 
 Each link you save also keeps a **snapshot**: one HTML file of the page as it was, with its images, styles and fonts inside, so it still opens after the link dies. Open it with **Snapshot** on the item. Snapshots never run the page's scripts, and stop at 10 MB, leaving out images that don't fit. Turn them off in **Settings → Your data → Page snapshots**.
 
+Aruvi checks each saved link about once a month. When a page is gone two checks in a row, the link is marked **Broken link**, and `is:broken` finds them all. On a broken link, or one that couldn't be fetched, **Get the Wayback Machine's copy** reads the page's text from the Internet Archive's copy closest to when you saved it.
+
+Saved with the [browser extension](/extension), a page is read as your browser shows it, so articles behind a sign-in or a cookie banner come through whole.
+
 On Android, install Aruvi from Chrome's **Add to home screen** and it joins the share sheet. **Settings → Your data → Import bookmarks** takes a browser bookmarks file or a Pocket, Instapaper or Raindrop CSV, up to 10,000 links, as one undoable change.
 
 ## Search
@@ -27,7 +31,7 @@ Words match titles, notes, tags and saved page text. Quote a phrase to match it 
 | `folder:` | `folder:work/design`, including subfolders |
 | `site:` | `site:github.com` |
 | `before:`, `after:` | `before:2026-06` |
-| `is:` | `is:archived`, `is:trashed`, `is:later`, `is:pinned`, `is:highlighted`, `is:reminder` |
+| `is:` | `is:archived`, `is:trashed`, `is:later`, `is:pinned`, `is:highlighted`, `is:reminder`, `is:broken` |
 | `is:untagged`, `is:unfiled` | items with no tags, or in no folder |
 
 Put `-` in front of a filter to leave out what it matches: `-tag:design`, `-site:github.com`, `-folder:work`, `-type:pdf`, `-is:pinned`.

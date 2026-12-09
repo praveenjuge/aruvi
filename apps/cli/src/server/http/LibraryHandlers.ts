@@ -56,7 +56,7 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
     .handle("related", ({ params, query }) => Effect.flatMap(userId, (id) => library.related(id, params.id, query.limit)))
     .handle("update", ({ params, payload: { reason, ...patch } }) =>
       Effect.flatMap(caller(reason), (c) => library.updateItem(c, params.id, patch)))
-    .handle("refetch", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.refetchItems(c, payload.ids)))
+    .handle("refetch", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.refetchItems(c, payload.ids, payload.from)))
     .handle("cover", ({ params, payload: { reason, file } }) =>
       Effect.gen(function*() {
         const c = yield* caller(reason)

@@ -64,6 +64,9 @@ interface Chrome {
     setTitle(details: { title: string; tabId?: number }): Promise<void>
     openPopup?(): Promise<void>
   }
+  readonly scripting: {
+    executeScript(injection: { target: { tabId: number }; func: () => unknown }): Promise<Array<{ result?: unknown }>>
+  }
   readonly contextMenus: {
     create(properties: { id: string; title: string; contexts: ReadonlyArray<string> }): void
     removeAll(): Promise<void>
@@ -80,6 +83,9 @@ export class BrowserError extends Schema.TaggedError<BrowserError>()("BrowserErr
 }) {}
 
 const call = <A>(f: () => Promise<A>) => Effect.tryPromise({ try: f, catch: (cause) => new BrowserError({ cause }) })
+
+/** The most page HTML sent with a save, as the server takes it. */
+const maxPageHtml = 5_000_000
 
 /** Which family of browser runs the extension: it picks the OAuth client and a few labels. */
 export type BrowserFamily = "chromium" | "firefox"
@@ -102,6 +108,12 @@ export class WebExtension extends Context.Service<WebExtension, {
     readonly close: (tabId: number) => Effect.Effect<void>
     readonly removed: Stream.Stream<number>
   }
+  /**
+   * The HTML of the page in a tab, as the person sees it, or `undefined` when
+   * the browser won't share it or it's over 5 MB. Needs a click on the
+   * extension first, which grants the tab for a moment.
+   */
+  readonly pageHtml: (tabId: number | undefined) => Effect.Effect<string | undefined>
   readonly badge: (tabId: number | undefined, badge: { readonly text: string; readonly color: string; readonly title: string }) => Effect.Effect<void>
   readonly openPopup: Effect.Effect<boolean>
   /** Sends a message to the background, and succeeds with its answer. */
@@ -153,6 +165,17 @@ export class WebExtension extends Context.Service<WebExtension, {
             (listener) => Effect.sync(() => chrome.tabs.onRemoved.removeListener(listener))
           ))
       },
+      pageHtml: (tabId) =>
+        tabId === undefined ? Effect.undefined : call(() =>
+          chrome.scripting.executeScript({ target: { tabId }, func: () => document.documentElement.outerHTML })
+        ).pipe(
+          Effect.map((results) => {
+            const html = results[0]?.result
+            return typeof html === "string" && html.length <= maxPageHtml ? html : undefined
+          }),
+          Effect.timeoutOrElse({ duration: "3 seconds", orElse: () => Effect.undefined }),
+          Effect.orElseSucceed(() => undefined)
+        ),
       badge: (tabId, { text, color, title }) => {
         const scope = tabId === undefined ? {} : { tabId }
         return Effect.all([

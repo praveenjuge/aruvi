@@ -10,7 +10,13 @@ export const savePage = Effect.fnUntraced(function*(page: PageToSave) {
   if (!isSaveable(page.url)) return yield* notSaveable
   const title = page.title?.trim()
   return yield* (yield* Aruvi).call((client) =>
-    client.items.saveLink({ payload: { url: page.url, ...(title === undefined || title === "" ? {} : { title }) } }))
+    client.items.saveLink({
+      payload: {
+        url: page.url,
+        ...(title === undefined || title === "" ? {} : { title }),
+        ...(page.html === undefined ? {} : { html: page.html })
+      }
+    }))
 })
 
 /** Quotes each line, so a selection reads as a quote from its page. */

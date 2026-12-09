@@ -101,7 +101,8 @@ class SaveTab extends Command.Service<SaveTab>()("aruvi/extension/SaveTab", { ar
       browser.tabs.active.pipe(
         Effect.orElseSucceed(() => undefined),
         Effect.flatMap((tab) =>
-          savePage({ url: tab?.url ?? "", title: tab?.title }).pipe(
+          browser.pageHtml(tab?.id).pipe(
+            Effect.flatMap((html) => savePage({ url: tab?.url ?? "", title: tab?.title, html })),
             // The popup says how it went; the button just drops an old `!`.
             Effect.tap(() => clearBadge(tab?.id).pipe(Effect.provideService(WebExtension, browser)))
           )),

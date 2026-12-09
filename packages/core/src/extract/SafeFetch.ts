@@ -6,7 +6,9 @@ import { InstanceSettings } from "../InstanceSettings.ts"
 export class FetchFailed extends Schema.TaggedError<FetchFailed>()("FetchFailed", {
   message: Schema.String,
   /** True when trying again later might work, such as a timeout or a 503. */
-  retryable: Schema.Boolean
+  retryable: Schema.Boolean,
+  /** True when the page or its site seems to be gone: a 404 or 410, or a name that doesn't resolve. */
+  gone: Schema.optional(Schema.Boolean)
 }) {}
 
 export interface FetchedPage {
@@ -76,7 +78,7 @@ const checkHost = Effect.fnUntraced(function*(dns: Dns.Dns["Service"], url: URL,
     ? [host]
     : yield* dns.lookup(host).pipe(
       Effect.map((found) => found.map(NetAddress.formatIp)),
-      Effect.mapError(() => new FetchFailed({ message: "That site's address couldn't be found.", retryable: true }))
+      Effect.mapError(() => new FetchFailed({ message: "That site's address couldn't be found.", retryable: true, gone: true }))
     )
   if (addresses.length === 0 || addresses.some(isPrivateAddress)) {
     return yield* new FetchFailed({ message: "That address is on a private network, which this Aruvi doesn't fetch.", retryable: false })
@@ -89,7 +91,7 @@ const checkHost = Effect.fnUntraced(function*(dns: Dns.Dns["Service"], url: URL,
  * admin allows them.
  */
 export class SafeFetch extends Context.Service<SafeFetch, {
-  readonly get: (url: string, options?: { readonly maxBytes?: number; readonly accept?: string }) => Effect.Effect<FetchedPage, FetchFailed>
+  readonly get: (url: string, options?: { readonly maxBytes?: number; readonly accept?: string; readonly statusOnly?: boolean }) => Effect.Effect<FetchedPage, FetchFailed>
   /**
    * Sends JSON to an address with the same network checks, for webhooks.
    * Redirects aren't followed. Answers with the response's status.
@@ -125,7 +127,7 @@ export class SafeFetch extends Context.Service<SafeFetch, {
           return Buffer.concat(chunks)
         })
 
-      const get = Effect.fn("SafeFetch.get")(function*(input: string, options?: { readonly maxBytes?: number; readonly accept?: string }) {
+      const get = Effect.fn("SafeFetch.get")(function*(input: string, options?: { readonly maxBytes?: number; readonly accept?: string; readonly statusOnly?: boolean }) {
         const maxBytes = options?.maxBytes ?? 15 * 1024 * 1024
         const { allowPrivateNetworkFetch } = yield* settings.get
         let url = new URL(input)
@@ -151,8 +153,14 @@ export class SafeFetch extends Context.Service<SafeFetch, {
                 : response.status === 404 || response.status === 410
                 ? "The page wasn't found."
                 : `The site answered with an error (${response.status}).`,
-              retryable: response.status === 429 || response.status >= 500
+              retryable: response.status === 429 || response.status >= 500,
+              gone: response.status === 404 || response.status === 410
             })
+          }
+          if (options?.statusOnly === true) {
+            // Reading one piece and stopping lets the connection go.
+            yield* Stream.runDrain(Stream.take(response.stream, 1)).pipe(Effect.ignore)
+            return { url: url.toString(), status: response.status, contentType: response.headers["content-type"] ?? "", body: new Uint8Array() }
           }
           const declared = Number(response.headers["content-length"] ?? "0")
           if (declared > maxBytes) return yield* new FetchFailed({ message: "That page is too large to save.", retryable: false })

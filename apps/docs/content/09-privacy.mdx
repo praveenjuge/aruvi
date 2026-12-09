@@ -3,10 +3,10 @@ title: Privacy and security
 description: What Aruvi keeps, who can see it, and what it talks to.
 ---
 
-- **No telemetry.** Aruvi only talks to pages you save, your AI provider and S3, if you use them.
+- **No telemetry.** Aruvi only talks to pages you save, your AI provider and S3, if you use them, and the Internet Archive when you ask for a page's Wayback Machine copy.
 - **Private libraries.** Nothing is public unless you make a shared link, and that shows only what's listed under [Share](/using#share). Agents and API tokens can't make one. The admin can't open anyone's items.
 - **Sign-in** by password or passkey, rate limited. Agents use OAuth over HTTPS with hour-long tokens.
-- **Page fetching** never reaches your local network, redirects included, unless the admin allows it. For a YouTube video, Aruvi also asks YouTube for its captions, and for the sites listed under saving, it asks that site's public API, such as GitHub's or arXiv's, instead of the page. DOIs are read from Crossref. A page snapshot also reads the page's images, stylesheets and fonts, the same way, and so do feeds you follow.
+- **Page fetching** never reaches your local network, redirects included, unless the admin allows it. For a YouTube video, Aruvi also asks YouTube for its captions, and for the sites listed under saving, it asks that site's public API, such as GitHub's or arXiv's, instead of the page. DOIs are read from Crossref. A page snapshot also reads the page's images, stylesheets and fonts, the same way, and so do feeds you follow. About once a month Aruvi asks each saved page whether it's still there, reading only the start of the answer.
 - **Uploads and snapshots** are served so they can't run scripts or load anything from elsewhere. Snapshots have the page's scripts removed too.
 - **AI keys** are encrypted and never sent back to the browser.
 

@@ -56,6 +56,8 @@ const saveFromMenu = Effect.fnUntraced(function*(info: ContextMenuInfo, tab: Tab
     return
   }
   const pageUrl = info.pageUrl ?? tab?.url
+  const isPage = info.menuItemId !== "link" && info.menuItemId !== "image" && info.menuItemId !== "selection"
+  const html = isPage && tab?.url === pageUrl ? yield* browser.pageHtml(tab?.id) : undefined
   const save = info.menuItemId === "selection" && info.selectionText !== undefined && pageUrl !== undefined
     ? saveSelection(info.selectionText, { url: pageUrl, title: tab?.title })
     : savePage(
@@ -64,7 +66,7 @@ const saveFromMenu = Effect.fnUntraced(function*(info: ContextMenuInfo, tab: Tab
         ? { url: info.linkUrl }
         : info.menuItemId === "image" && info.srcUrl !== undefined
         ? { url: info.srcUrl }
-        : toPage(tab, pageUrl) ?? { url: "" }
+        : { ...(toPage(tab, pageUrl) ?? { url: "" }), html }
     )
   const result = yield* Effect.result(save)
   yield* showResult(tab?.id, result._tag === "Failure" ? result.failure : undefined)

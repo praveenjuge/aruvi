@@ -68,6 +68,8 @@ export const Item = Schema.Struct({
   fetchStatus: FetchStatus,
   fetchError: Schema.NullOr(Schema.String),
   wordCount: Schema.NullOr(Schema.Finite),
+  /** When a link was found broken (its page gone two checks in a row), or `null` while it works. `is:broken` finds these. */
+  brokenAt: Schema.NullOr(Schema.Finite),
   file: Schema.NullOr(ItemFile)
 })
 export type Item = typeof Item.Type
@@ -105,7 +107,9 @@ export const ItemDetail = Schema.Struct({
   folderPath: Schema.NullOr(Schema.String),
   content: Schema.NullOr(Schema.String),
   /** A saved copy of a link's page, or `null` when there is none. */
-  snapshot: Schema.NullOr(ItemSnapshot)
+  snapshot: Schema.NullOr(ItemSnapshot),
+  /** The Wayback Machine copy the text was read from, or `null` when it came from the page itself. */
+  archiveUrl: Schema.NullOr(Schema.String)
 })
 export type ItemDetail = typeof ItemDetail.Type
 

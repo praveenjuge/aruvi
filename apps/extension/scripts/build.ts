@@ -37,7 +37,7 @@ const manifest = (target: Target) => ({
     ...(target === "firefox" ? { default_area: "navbar" } : {})
   },
   // `activeTab` lets the popup read the tab it was opened on, and nothing else.
-  permissions: ["activeTab", "contextMenus", "storage"],
+  permissions: ["activeTab", "contextMenus", "scripting", "storage"],
   // No key by default: people pick their own in the browser's shortcut settings.
   commands: { _execute_action: { description: strings.menu.page } },
   background: target === "chromium" ? { service_worker: "background.js" } : { scripts: ["background.js"] },

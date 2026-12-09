@@ -279,14 +279,23 @@ const edit = Command.make(
 
 const refetch = Command.make(
   "refetch",
-  { ids, reason },
-  Effect.fn("aruvi.refetch")(function*({ ids, reason }) {
-    const change = yield* (yield* Aruvi).call((client) => client.items.refetch({ payload: { ids, reason: Option.getOrUndefined(reason) } }))
+  {
+    ids,
+    wayback: Flag.Boolean("wayback").pipe(Flag.withDescription("Read the Wayback Machine's copy from about when it was saved, for a page that's gone"), Flag.withDefault(false)),
+    reason
+  },
+  Effect.fn("aruvi.refetch")(function*({ ids, wayback, reason }) {
+    const change = yield* (yield* Aruvi).call((client) =>
+      client.items.refetch({ payload: { ids, ...(wayback ? { from: "wayback" as const } : {}), reason: Option.getOrUndefined(reason) } }))
     yield* print(change, (c) => c.summary)
   })
 ).pipe(
   Command.withDescription("Fetch links again, to retry a failed fetch or pick up a page that changed"),
-  Command.withExamples([{ command: "aruvi refetch 3f9c0a12", description: "Fetch a link's page again" }])
+  Command.withExamples([
+    { command: "aruvi refetch 3f9c0a12", description: "Fetch a link's page again" },
+    { command: "aruvi refetch 3f9c0a12 --wayback", description: "Read a dead page from the Wayback Machine" },
+    { command: "aruvi search is:broken", description: "Find links whose page is gone" }
+  ])
 )
 
 const trash = Command.make(

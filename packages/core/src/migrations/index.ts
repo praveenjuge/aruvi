@@ -338,11 +338,27 @@ const resurface = Effect.gen(function*() {
   yield* sql`CREATE INDEX items_remind ON items(remind_at) WHERE remind_at IS NOT NULL`
 })
 
+/**
+ * Link health and other ways to read a page: HTML the browser extension
+ * sent, waiting for the fetch job; the Wayback Machine copy its text came
+ * from; and when a link was last checked and found broken.
+ */
+const links = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`ALTER TABLE item_content ADD COLUMN page_html TEXT`
+  yield* sql`ALTER TABLE item_content ADD COLUMN fetch_via TEXT`
+  yield* sql`ALTER TABLE item_content ADD COLUMN archive_url TEXT`
+  yield* sql`ALTER TABLE item_content ADD COLUMN link_checked_at INTEGER`
+  yield* sql`ALTER TABLE item_content ADD COLUMN link_failures INTEGER NOT NULL DEFAULT 0`
+  yield* sql`ALTER TABLE item_content ADD COLUMN broken_at INTEGER`
+})
+
 export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
   "0001_library": library,
   "0002_access": access,
   "0003_rules": rules,
   "0004_highlights": highlights,
   "0005_feeds": feeds,
-  "0006_resurface": resurface
+  "0006_resurface": resurface,
+  "0007_links": links
 }

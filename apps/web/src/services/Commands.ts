@@ -140,14 +140,15 @@ export class RestoreItems extends Command.Service<RestoreItems>()("aruvi/Restore
 
 /** Fetches links again. The toast says so; the item shows its new text once the fetch lands. */
 export class RefetchItems extends Command.Service<RefetchItems>()("aruvi/RefetchItems", {
-  args: { ids: Ids },
+  /** `wayback` reads the Wayback Machine's copy instead of the page. */
+  args: { ids: Ids, from: Schema.optional(Schema.Literals(["page", "wayback"])) },
   success: Schema.Boolean
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
     const changes = yield* ChangeLog
-    return ({ ids }) =>
-      changes.run(api.items.refetch({ payload: { ids } }), { keys: itemKeys, change: (r) => r }).pipe(Effect.map((r) => r !== undefined))
+    return ({ ids, from }) =>
+      changes.run(api.items.refetch({ payload: { ids, ...(from === undefined ? {} : { from }) } }), { keys: itemKeys, change: (r) => r }).pipe(Effect.map((r) => r !== undefined))
   }))
 }
 

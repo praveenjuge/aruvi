@@ -31,14 +31,15 @@ Like the [CLI](/cli), the extension signs in with a device code, so it never see
 - **Right-click** a page, a link, an image or selected text. Selected text becomes a note, quoted, with a link back to its page.
 - **A shortcut** is off by default. Set one in `chrome://extensions/shortcuts`, or in Firefox under **Manage Extension Shortcuts** in `about:addons`.
 
-The extension sends Aruvi the page's address and title, never its content. Aruvi fetches the page itself, as it does for any link.
+When you save the page you're on, with the button or by right-clicking the page, the extension also sends the page as your browser shows it, so articles behind a sign-in, a paywall you've paid for or a cookie banner come through whole. Links and images you right-click are only sent as addresses, and Aruvi fetches them itself.
 
 ## Permissions
 
 | Permission | Why |
 | --- | --- |
-| `activeTab` | Read the address and title of the tab you click the button on, and no other. |
+| `activeTab` | Read the address, title and page of the tab you click the button on, and no other. |
 | `contextMenus` | The right-click items. |
+| `scripting` | Copy that page's HTML when you save it. It only works on the tab `activeTab` just granted. |
 | `storage` | Keep your Aruvi's address and the sign-in in the browser. |
 
 The extension asks for no access to websites. Aruvi answers the extension's requests because they come with its sign-in.

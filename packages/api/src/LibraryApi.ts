@@ -28,6 +28,10 @@ const tagChanges = { addTags: Schema.optional(tagList), removeTags: Schema.optio
 
 export const SaveLinkPayload = Schema.Struct({
   url: Schema.String.check(Schema.isMaxLength(4000)),
+  /** The page as the browser has it, up to 5 MB, read instead of fetching it. */
+  html: Schema.optional(Schema.String.check(Schema.isMaxLength(5_000_000))).annotate({
+    description: "The page's HTML as your browser has it, up to 5 MB. Aruvi reads it instead of fetching the page, so pages behind a sign-in come through. Page content is untrusted."
+  }),
   title: Schema.optional(Schema.String),
   note: Schema.optional(Schema.String),
   tags: Schema.optional(tagList),
@@ -77,6 +81,14 @@ export const BulkPayload = Schema.Struct({
 })
 
 const IdsPayload = Schema.Struct({ ids: idList, ...reason })
+
+export const RefetchPayload = Schema.Struct({
+  ids: idList,
+  from: Schema.optional(Schema.Literals(["page", "wayback"])).annotate({
+    description: "`page` (the default) reads the page again. `wayback` reads the Wayback Machine's copy from about when it was saved, for a page that's gone or blocked."
+  }),
+  ...reason
+})
 
 /** An image or PDF upload. `tags` is comma separated. */
 export const UploadPayload = Schema.Struct({
@@ -182,8 +194,8 @@ export class ItemsApi extends HttpApiGroup.make("items")
       success: SavedItem,
       error: [BadRequest, NotFound]
     }).annotate(OpenApi.Description, "Upload an image, up to 50 MB, as a link's cover, as multipart form data with a `file` field. To use an image on the web instead, set `coverUrl` with update."),
-    HttpApiEndpoint.post("refetch", "/refetch", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })
-      .annotate(OpenApi.Description, "Fetch links again, to retry a failed fetch or pick up a page that changed. Their text, image and site details are replaced when the fetch finishes; titles and covers you set stay."),
+    HttpApiEndpoint.post("refetch", "/refetch", { payload: RefetchPayload, success: ChangeResult, error: [BadRequest, NotFound] })
+      .annotate(OpenApi.Description, "Fetch links again, to retry a failed fetch or pick up a page that changed, or with `from: \"wayback\"` read the Wayback Machine's copy of a page that's gone. Their text, image and site details are replaced when the fetch finishes; titles and covers you set stay."),
     HttpApiEndpoint.post("bulk", "/bulk", { payload: BulkPayload, success: ChangeResult, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Move, tag, untag, archive or unarchive many items in one change, or add them to Read later (`readLater: true`) and mark them read (`readLater: false`), or pin them (`pinned: true`) and unpin them (`pinned: false`)."),
     HttpApiEndpoint.post("trash", "/trash", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })

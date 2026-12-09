@@ -45,7 +45,9 @@ reason you give, and they can undo any of it.
 - \`save_note\` saves text as a note. Notes are markdown.
 - \`update_item\` takes \`url\` to move a link to a new address, which fetches
   it again, and \`coverUrl\` to set its cover from one of the page's images.
-  \`refetch_items\` retries links whose fetch failed.
+  \`refetch_items\` retries links whose fetch failed; with \`from: "wayback"\` it
+  reads the Wayback Machine's copy instead. \`is:broken\` finds links whose page
+  is gone, checked about once a month.
 - Always pass \`reason\`: one short sentence on why you saved or changed something.
 
 ## Organizing

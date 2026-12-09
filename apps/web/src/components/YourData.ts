@@ -63,7 +63,7 @@ export const YourData = Html.component({
     DataMessage.match(message, {
       ToggledSnapshots: ({ on }) => $.run(UpdateSettings.make({ patch: { snapshots: on } })),
       ClickedImport: () =>
-        $.run(HtmlFiles.pick(({ files }) => DataMessage.ChoseImportFile({ files }), { accept: [".html", ".htm", ".csv"] })),
+        $.run(HtmlFiles.pick(({ files }) => DataMessage.ChoseImportFile({ files }), { accept: [".html", ".htm", ".csv", ".json", ".txt"] })),
       ChoseImportFile: ({ files: [file] }) => file === undefined ? $.model : $.run(ImportFile.make({ file }).pipe(Command.asNoop)),
       ClickedDelete: () => $.evolve({ confirming: true }),
       // Closing lets go of the password, so it isn't kept for next time.

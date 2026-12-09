@@ -42,7 +42,7 @@ curl -s https://aruvi.example.com/api/v1/items/import \
 
 `PATCH /api/v1/items/{id}` with `url` moves a link to a new address and fetches it, and `coverUrl` sets its cover (`null` for the page's own). `POST /api/v1/items/{id}/cover` uploads a cover image, and `POST /api/v1/items/refetch` fetches links again.
 
-Import takes a bookmarks file or a CSV with a `url` column, up to 20 MB and 10,000 links. `GET /api/v1/export/markdown` and `/export/bookmarks` export your library.
+Import takes a bookmarks file, a CSV or JSON export with a `url` column, or a list of addresses, up to 64 MB and 50,000 links. `GET /api/v1/export/markdown` and `/export/bookmarks` export your library.
 
 ## Webhooks
 

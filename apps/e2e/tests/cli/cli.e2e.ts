@@ -114,9 +114,10 @@ describe("the aruvi command", () => {
       const upload = await shell.run(["save", huge])
       expect(upload.status).not.toBe(0)
       expect(upload.stderr).toContain("Files can be at most 50 MB.")
+      NodeFs.truncateSync(huge, 65 * 1024 * 1024)
       const imported = await shell.run(["import", huge])
       expect(imported.status).not.toBe(0)
-      expect(imported.stderr).toContain("Import files can be at most 20 MB.")
+      expect(imported.stderr).toContain("Import files can be at most 64 MB.")
     } finally {
       shell.remove()
     }

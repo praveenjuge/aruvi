@@ -110,7 +110,7 @@ export const CoverPayload = Schema.Struct({
 export const ImportPayload = Schema.Struct({
   file: Multipart.SingleFileSchema,
   ...reason
-}).pipe(HttpApiSchema.asMultipart({ maxFileSize: "20 MB", maxParts: 2, maxFieldSize: "1 MB" }))
+}).pipe(HttpApiSchema.asMultipart({ maxFileSize: "64 MB", maxParts: 2, maxFieldSize: "1 MB" }))
 
 export const ImportResult = Schema.Struct({
   imported: Schema.Finite,
@@ -151,7 +151,7 @@ export class ItemsApi extends HttpApiGroup.make("items")
     HttpApiEndpoint.post("import", "/import", { payload: ImportPayload, success: ImportResult, error: BadRequest })
       .annotate(
         OpenApi.Description,
-        "Import links from a browser's bookmarks file or a CSV with a `url` column, up to 20 MB and 10,000 links, as multipart form data with a `file` field. Folders come along, and links already saved get the file's tags. It's one change, so one undo takes it back."
+        "Import links from a browser's bookmarks file, a CSV or JSON export with a `url` column, or a list of addresses one a line, up to 64 MB and 50,000 links, as multipart form data with a `file` field. Folders come along, and links already saved get the file's tags. It's one change, so one undo takes it back."
       ),
     HttpApiEndpoint.get("contextPack", "/context-pack", {
       query: {

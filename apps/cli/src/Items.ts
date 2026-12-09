@@ -358,7 +358,7 @@ const context = Command.make(
 const importFile = Command.make(
   "import",
   {
-    file: Argument.String("file").pipe(Argument.withDescription("A browser's bookmarks file, or a CSV with a url column")),
+    file: Argument.String("file").pipe(Argument.withDescription("A browser's bookmarks file, a CSV or JSON export with a url column, or a list of addresses")),
     reason
   },
   Effect.fn("aruvi.import")(function*(input) {
@@ -376,7 +376,9 @@ const importFile = Command.make(
   Command.withDescription("Import links from a bookmarks file or a CSV from Pocket, Instapaper or Raindrop"),
   Command.withExamples([
     { command: "aruvi import ~/Downloads/bookmarks.html", description: "Import a browser's bookmarks, folders and all" },
-    { command: "aruvi import pocket.csv", description: "Import a CSV export" }
+    { command: "aruvi import pocket.csv", description: "Import a CSV export" },
+    { command: "aruvi import pinboard.json", description: "Import a JSON export" },
+    { command: "aruvi import links.txt", description: "Import a list of addresses, one a line" }
   ])
 )
 

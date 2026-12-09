@@ -29,6 +29,7 @@ Like the [CLI](/cli), the extension signs in with a device code, so it never see
 
 - **The button** saves the page at once. The popup then lets you pick a folder, add tags (your existing tags are suggested as you type), write a note, or **Undo**.
 - **Right-click** a page, a link, an image or selected text. Selected text becomes a note, quoted, with a link back to its page.
+- **Import bookmarks** at the bottom of the popup brings in all of this browser's bookmarks, folders and all, as one change you can undo. The browser asks you first; nothing is read until you allow it.
 - **A shortcut** is off by default. Set one in `chrome://extensions/shortcuts`, or in Firefox under **Manage Extension Shortcuts** in `about:addons`.
 
 When you save the page you're on, with the button or by right-clicking the page, the extension also sends the page as your browser shows it, so articles behind a sign-in, a paywall you've paid for or a cookie banner come through whole. Links and images you right-click are only sent as addresses, and Aruvi fetches them itself.
@@ -41,5 +42,6 @@ When you save the page you're on, with the button or by right-clicking the page,
 | `contextMenus` | The right-click items. |
 | `scripting` | Copy that page's HTML when you save it. It only works on the tab `activeTab` just granted. |
 | `storage` | Keep your Aruvi's address and the sign-in in the browser. |
+| `bookmarks` (optional) | Read your bookmarks when you choose **Import bookmarks**. The browser asks first. |
 
 The extension asks for no access to websites. Aruvi answers the extension's requests because they come with its sign-in.

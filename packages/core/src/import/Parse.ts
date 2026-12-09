@@ -223,9 +223,84 @@ export const parseCsv = (text: string): Array<ImportEntry> | undefined => {
   })
 }
 
-/** Reads a bookmarks file or a CSV. Returns nothing when it's neither. */
+type Json = Record<string, unknown>
+const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value)
+const text = (value: unknown) => typeof value === "string" ? value : typeof value === "number" ? String(value) : undefined
+const first = (row: Json, keys: ReadonlyArray<string>) => keys.map((key) => text(row[key])?.trim()).find((value) => value !== undefined && value !== "")
+const truthy = (value: unknown) => value === true || value === 1 || (typeof value === "string" && ["true", "yes", "1"].includes(value.toLowerCase()))
+
+/** The list of links in a JSON export: the file itself, or the first list of objects under a key such as `bookmarks`. */
+const jsonEntries = (data: unknown): ReadonlyArray<unknown> | undefined => {
+  if (Array.isArray(data)) return data
+  if (!isObject(data)) return undefined
+  for (const key of ["bookmarks", "items", "links", "entries", "articles", "data", "results"]) {
+    const found = jsonEntries(data[key])
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
+/** Tags as a list of names, a list of `{ name }`, or a string; Pinboard separates them with spaces. */
+const jsonTags = (value: unknown, spaced: boolean): ReadonlyArray<string> => {
+  if (Array.isArray(value)) {
+    return value.flatMap((tag) => {
+      const name = isObject(tag) ? text(tag.name) ?? text(tag.label) : text(tag)
+      return name === undefined || name.trim() === "" ? [] : [name.trim()]
+    })
+  }
+  const list = text(value) ?? ""
+  return spaced && !/[,|;]/.test(list) ? list.split(/\s+/).filter((tag) => tag !== "") : splitTags(list)
+}
+
+/**
+ * Reads a JSON export: a list of links with a `url` or `href`, as Pinboard,
+ * Wallabag, Omnivore, Linkding and others write them. Returns nothing when
+ * it isn't one.
+ */
+export const parseJson = (body: string): Array<ImportEntry> | undefined => {
+  let data: unknown
+  try {
+    data = JSON.parse(body)
+  } catch {
+    return undefined
+  }
+  const list = jsonEntries(data)
+  if (list === undefined) return undefined
+  const entries = list.flatMap((row): Array<ImportEntry> => {
+    if (!isObject(row)) return []
+    const url = first(row, ["url", "href", "link", "original_url", "originalUrl", "given_url", "resolved_url"])
+    if (url === undefined) return []
+    // Pinboard calls the title `description` and the note `extended`.
+    const pinboard = "href" in row && "extended" in row
+    const state = (first(row, ["state", "status"]) ?? "").toLowerCase()
+    const folder = first(row, ["folder", "collection", "list", "category"]) ?? ""
+    return [{
+      url,
+      title: oneLine(first(row, pinboard ? ["description"] : ["title", "name"]) ?? ""),
+      note: first(row, pinboard ? ["extended"] : ["note", "notes", "excerpt", "description", "comment"]) ?? "",
+      tags: jsonTags(row.tags ?? row.labels ?? row.tag_names, pinboard),
+      folder: inboxFolders.has(folder.toLowerCase()) ? [] : folder.split("/").map((name) => name.trim()).filter((name) => name !== ""),
+      savedAt: parseTime(first(row, ["time", "created", "created_at", "createdAt", "savedAt", "saved_at", "date_added", "dateAdded", "time_added", "added"])),
+      archived: truthy(row.is_archived) || truthy(row.archived) || ["archive", "archived", "read"].includes(state),
+      pinned: truthy(row.is_starred) || truthy(row.starred) || truthy(row.favorite) || truthy(row.favourite) || truthy(row.pinned)
+    }]
+  })
+  return entries.length === 0 && list.length > 0 ? undefined : entries
+}
+
+/** A plain list of web addresses, one a line, such as a text file or a pasted list. Lines that aren't one are left out. */
+export const parseUrlList = (body: string): Array<ImportEntry> | undefined => {
+  const lines = body.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "" && !line.startsWith("#"))
+  const urls = lines.filter((line) => /^https?:\/\/\S+$/i.test(line))
+  // Mostly addresses, so prose with a link in it isn't taken for a list.
+  if (urls.length === 0 || urls.length < lines.length / 2) return undefined
+  return urls.map((url) => ({ url, title: "", note: "", tags: [], folder: [], savedAt: undefined, archived: false, pinned: false }))
+}
+
+/** Reads a bookmarks file, a JSON or CSV export, or a list of addresses. Returns nothing when it's none of these. */
 export const parseImport = (text: string): Array<ImportEntry> | undefined => {
-  const body = text.replace(/^﻿/, "")
+  const body = text.replace(/^\uFEFF/, "")
   if (/<!DOCTYPE\s+NETSCAPE-Bookmark-file/i.test(body) || /<dl[\s>]/i.test(body)) return parseBookmarks(body)
-  return parseCsv(body)
+  if (/^\s*[[{]/.test(body)) return parseJson(body)
+  return parseCsv(body) ?? parseUrlList(body)
 }

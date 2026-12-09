@@ -1,4 +1,5 @@
 import { Context, Effect, Layer, Queue, Schema, Stream } from "effect"
+import type { BookmarkNode } from "./Bookmarks.ts"
 
 /**
  * The few WebExtension APIs Aruvi uses, typed by hand. Chromium and Firefox
@@ -64,6 +65,12 @@ interface Chrome {
     setTitle(details: { title: string; tabId?: number }): Promise<void>
     openPopup?(): Promise<void>
   }
+  readonly permissions: {
+    request(permissions: { permissions: ReadonlyArray<string> }): Promise<boolean>
+  }
+  readonly bookmarks?: {
+    getTree(): Promise<Array<BookmarkNode>>
+  }
   readonly scripting: {
     executeScript(injection: { target: { tabId: number }; func: () => unknown }): Promise<Array<{ result?: unknown }>>
   }
@@ -114,6 +121,11 @@ export class WebExtension extends Context.Service<WebExtension, {
    * extension first, which grants the tab for a moment.
    */
   readonly pageHtml: (tabId: number | undefined) => Effect.Effect<string | undefined>
+  /**
+   * The browser's bookmarks, after the person allows it, or `undefined` when
+   * they don't. Asking needs a click, so call it straight from one.
+   */
+  readonly bookmarks: Effect.Effect<ReadonlyArray<BookmarkNode> | undefined, BrowserError>
   readonly badge: (tabId: number | undefined, badge: { readonly text: string; readonly color: string; readonly title: string }) => Effect.Effect<void>
   readonly openPopup: Effect.Effect<boolean>
   /** Sends a message to the background, and succeeds with its answer. */
@@ -176,6 +188,12 @@ export class WebExtension extends Context.Service<WebExtension, {
           Effect.timeoutOrElse({ duration: "3 seconds", orElse: () => Effect.undefined }),
           Effect.orElseSucceed(() => undefined)
         ),
+      bookmarks: call(() => chrome.permissions.request({ permissions: ["bookmarks"] })).pipe(
+        Effect.flatMap((allowed) =>
+          // The API shows up once the permission is granted.
+          allowed && chrome.bookmarks !== undefined ? call(() => chrome.bookmarks!.getTree()) : Effect.undefined
+        )
+      ),
       badge: (tabId, { text, color, title }) => {
         const scope = tabId === undefined ? {} : { tabId }
         return Effect.all([

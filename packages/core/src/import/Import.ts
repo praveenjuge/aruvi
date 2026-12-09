@@ -13,9 +13,9 @@ import { cleanTag } from "../library/Tags.ts"
 import { type ImportEntry, parseImport } from "./Parse.ts"
 
 /** The most links one import takes, so it stays one quick change. */
-export const MAX_IMPORT_LINKS = 10_000
+export const MAX_IMPORT_LINKS = 50_000
 /** The largest import file the REST API accepts: `maxFileSize` on its multipart payload. */
-export const MAX_IMPORT_SIZE = 20 * 1024 * 1024
+export const MAX_IMPORT_SIZE = 64 * 1024 * 1024
 
 export interface ImportResult {
   /** Links new to the library. */
@@ -42,7 +42,8 @@ const describe = (imported: number, merged: number, skipped: number) =>
   ].filter((part) => part !== undefined).join("; ")
 
 /**
- * Brings links in from a browser's bookmarks file or another app's CSV export,
+ * Brings links in from a browser's bookmarks file, another app's CSV or JSON
+ * export, or a plain list of addresses,
  * as one change that a single undo takes back. Folders come along; links
  * already saved get the file's tags and keep everything else.
  */
@@ -58,7 +59,7 @@ export class Importer extends Context.Service<Importer, {
       const importFile = Effect.fn("Importer.importFile")(function*(caller: Caller, text: string) {
         const parsed = parseImport(text)
         if (parsed === undefined) {
-          return yield* new BadRequest({ message: "Aruvi can import a bookmarks file (.html) or a CSV with a url column." })
+          return yield* new BadRequest({ message: "Aruvi can import a bookmarks file (.html), a JSON or CSV export with a url column, or a list of web addresses, one a line." })
         }
         // One entry per page; a page listed twice keeps the first entry and every tag.
         const pages = new Map<string, { entry: ImportEntry; url: string; tags: Set<string> }>()

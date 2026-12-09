@@ -3,6 +3,7 @@ import { Effect, Ref } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Feeds } from "../src/feeds/Feeds.ts"
 import { discoverFeed, parseFeed } from "../src/feeds/Parse.ts"
+import { pullInFor } from "../src/feeds/PullIns.ts"
 import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { Library } from "../src/library/Library.ts"
 import { Shares } from "../src/shares/Shares.ts"
@@ -140,4 +141,37 @@ layer(TestLibrary, { buildPerTest: true })("Shares", (it) => {
       expect((yield* Effect.flip(shares.view(token)))._tag).toBe("NotFound")
       expect((yield* Effect.flip(shares.view("short")))._tag).toBe("NotFound")
     }))
+})
+
+describe("pull-ins", () => {
+  test("GitHub stars and Hacker News favourites are read from their public lists", () => {
+    expect(pullInFor("https://example.com/feed")).toBeUndefined()
+    expect(pullInFor("https://github.com/ada")).toBeUndefined()
+    expect(pullInFor("https://github.com/stars/a..b")).toBeUndefined()
+    const stars = pullInFor("https://www.github.com/stars/ada")!
+    expect(pullInFor("https://github.com/ada?tab=stars")?.url).toBe(stars.url)
+    expect(stars).toMatchObject({ url: "https://github.com/ada?tab=stars", fetchUrl: "https://api.github.com/users/ada/starred?per_page=100" })
+    expect(stars.parse(JSON.stringify([
+      { full_name: "effect-ts/effect", html_url: "https://github.com/effect-ts/effect", description: "Effect" },
+      { full_name: "odd/one", html_url: "javascript:alert(1)" },
+      { nope: true }
+    ]))).toEqual({ title: "GitHub stars of ada", entries: [{ key: "effect-ts/effect", url: "https://github.com/effect-ts/effect", title: "effect-ts/effect" }] })
+    expect(stars.parse("<html>rate limited</html>")).toBeUndefined()
+
+    const hn = pullInFor("https://news.ycombinator.com/favorites?id=pg")!
+    expect(hn.url).toBe("https://news.ycombinator.com/favorites?id=pg")
+    expect(pullInFor("https://news.ycombinator.com/favorites?id=<x>")).toBeUndefined()
+    const page = `<html><body><center><table id="hnmain">
+      <tr class="athing submission" id="101"><td><span class="titleline"><a href="https://example.com/post">A post &amp; more</a><span class="sitebit"></span></span></td></tr>
+      <tr class='athing submission' id='102'><td><span class='titleline'><a href='item?id=102'>Ask HN: What now?</a></span></td></tr>
+    </table></center></body></html>`
+    expect(hn.parse(page)).toEqual({
+      title: "Hacker News favourites of pg",
+      entries: [
+        { key: "101", url: "https://example.com/post", title: "A post & more" },
+        { key: "102", url: "https://news.ycombinator.com/item?id=102", title: "Ask HN: What now?" }
+      ]
+    })
+    expect(hn.parse("No such user.")).toBeUndefined()
+  })
 })

@@ -89,6 +89,31 @@ describe("parsing imports", () => {
     expect(parseImport("name,email\na,b\n")).toBeUndefined()
     expect(parseImport("just some words")).toBeUndefined()
     expect(parseImport("﻿url\nhttps://example.com\n")).toHaveLength(1)
+    expect(parseImport("Read this later: https://example.com/a\nand also\nthat")).toBeUndefined()
+    expect(parseImport("[1, 2]")).toBeUndefined()
+    expect(parseImport("{not json")).toBeUndefined()
+  })
+
+  it("reads JSON exports and lists of addresses", () => {
+    const pinboard = JSON.stringify([
+      { href: "https://example.com/p", description: "Pin title", extended: "Longer note", tags: "design web-dev", time: "2024-03-01T10:00:00Z", toread: "yes" }
+    ])
+    expect(parseImport(pinboard)).toEqual([{
+      url: "https://example.com/p",
+      title: "Pin title",
+      note: "Longer note",
+      tags: ["design", "web-dev"],
+      folder: [],
+      savedAt: Date.parse("2024-03-01T10:00:00Z"),
+      archived: false,
+      pinned: false
+    }])
+    const wallabag = JSON.stringify([{ url: "https://example.com/w", title: "W", tags: ["a", "b"], is_archived: 1, is_starred: 0, created_at: "2023-05-06" }])
+    expect(parseImport(wallabag)).toEqual([expect.objectContaining({ url: "https://example.com/w", tags: ["a", "b"], archived: true, pinned: false })])
+    const nested = JSON.stringify({ bookmarks: [{ url: "https://example.com/n", title: "N", labels: [{ name: "Reading" }], state: "ARCHIVED", savedAt: 1_700_000_000_000 }] })
+    expect(parseImport(nested)).toEqual([expect.objectContaining({ tags: ["Reading"], archived: true, savedAt: 1_700_000_000_000 })])
+    expect(parseImport("# my links\nhttps://example.com/1\n\nhttps://example.com/2\n")?.map((entry) => entry.url))
+      .toEqual(["https://example.com/1", "https://example.com/2"])
   })
 })
 

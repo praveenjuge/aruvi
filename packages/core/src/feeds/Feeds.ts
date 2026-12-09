@@ -10,12 +10,15 @@ import { Jobs } from "../jobs/Jobs.ts"
 import { type Caller, orDie, plural, quote } from "../library/Changes.ts"
 import { Library } from "../library/Library.ts"
 import { discoverFeed, type FeedEntry, parseFeed, type ParsedFeed } from "./Parse.ts"
+import { pullInFor } from "./PullIns.ts"
 
 const MAX_FEEDS = 200
 /** Entries saved from a feed when it's added; older ones are only marked as seen. */
 const FIRST_SAVE = 3
 /** Entries saved in one check, newest first. A feed that posts more in an hour skips the rest. */
 const MAX_SAVE = 50
+/** Stars or favourites saved in one go: as many as one page of them holds. */
+const PULL_IN_SAVE = 100
 /** How long a feed waits between checks. */
 export const CHECK_EVERY = 60 * 60 * 1000
 const accept = "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.5, */*;q=0.1"
@@ -102,6 +105,15 @@ export class Feeds extends Context.Service<Feeds, {
 
       /** Reads a feed. With `discover`, a web page is searched for the feed it links to. */
       const read = Effect.fnUntraced(function*(url: string, discover: boolean) {
+        const pullIn = pullInFor(url)
+        if (pullIn !== undefined) {
+          const list = yield* fetcher.get(pullIn.fetchUrl, { maxBytes: 5 * 1024 * 1024, accept: pullIn.accept }).pipe(
+            Effect.mapError((error) => new BadRequest({ message: error.gone === true ? "Aruvi couldn't find that account." : error.message }))
+          )
+          const parsed = pullIn.parse(decodeHtml(list.body, list.contentType))
+          if (parsed === undefined) return yield* new BadRequest({ message: "Aruvi couldn't read that list." })
+          return { url: pullIn.url, feed: parsed }
+        }
         const page = yield* fetchText(url)
         const feed = parseFeed(page.text, page.url)
         if (feed !== undefined) return { url: page.url, feed }
@@ -197,7 +209,7 @@ export class Feeds extends Context.Service<Feeds, {
             yield* record(feed.id, outcome.failure.message)
             return 0
           }
-          const saved = yield* saveNew(userId, feed, outcome.success.feed, MAX_SAVE)
+          const saved = yield* saveNew(userId, feed, outcome.success.feed, pullInFor(feed.url) === undefined ? MAX_SAVE : PULL_IN_SAVE)
           yield* record(feed.id, null)
           return saved
         }).pipe(Effect.ensuring(Effect.sync(() => busy.delete(feed.id))))
@@ -222,7 +234,9 @@ export class Feeds extends Context.Service<Feeds, {
         }`)
         const feed = yield* one(userId, id)
         busy.add(id)
-        const saved = yield* saveNew(userId, feed, parsed, FIRST_SAVE).pipe(Effect.ensuring(Effect.sync(() => busy.delete(id))))
+        // A feed starts with its latest few posts; stars and favourites come in whole, as far as one page goes.
+        const first = pullInFor(url) === undefined ? FIRST_SAVE : PULL_IN_SAVE
+        const saved = yield* saveNew(userId, feed, parsed, first).pipe(Effect.ensuring(Effect.sync(() => busy.delete(id))))
         return { feed: yield* one(userId, id), saved }
       })
 

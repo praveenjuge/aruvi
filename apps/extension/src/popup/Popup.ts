@@ -8,6 +8,7 @@ import { Aruvi, isSaveable } from "../Aruvi.ts"
 import { Connection, type ConnectionState } from "../Connection.ts"
 import { BackgroundReply } from "../Messages.ts"
 import { clearBadge } from "../Badge.ts"
+import { bookmarksFile } from "../Bookmarks.ts"
 import { savePage } from "../Saves.ts"
 import { strings } from "../strings.ts"
 import { WebExtension } from "../WebExtension.ts"
@@ -33,6 +34,8 @@ const Screen = Schema.Union([
     activityId: Schema.NullOr(Schema.String),
     undone: Schema.Boolean
   }),
+  Schema.TaggedStruct("Importing", {}),
+  Schema.TaggedStruct("Imported", { summary: Schema.String, activityId: Schema.NullOr(Schema.String), undone: Schema.Boolean }),
   Schema.TaggedStruct("Failed", { message: Schema.String })
 ])
 type Screen = typeof Screen.Type
@@ -59,6 +62,8 @@ const PopupMessage = UiSchema.TaggedEnum({
   ClickedSaveNote: {},
   SucceededUpdate: { item: Item, sentNote: Schema.NullOr(Schema.String) },
   ClickedDisconnect: {},
+  ClickedImport: {},
+  SucceededImport: { summary: Schema.String, activityId: Schema.NullOr(Schema.String) },
   ChangedConnection: { connection: Schema.String }
 })
 type PopupMessage = typeof PopupMessage.Type
@@ -159,6 +164,29 @@ class Disconnect extends Command.Service<Disconnect>()("aruvi/extension/Disconne
         Effect.andThen(connection.state),
         Effect.map((state) => fromState(state) ?? PopupMessage.ShowedConnect({ address: "", notice: null }))
       )
+  }))
+}
+
+/**
+ * Imports this browser's bookmarks, folders and all, as one change in Aruvi.
+ * They're written as a bookmarks file and sent to the same import as a file
+ * exported by hand.
+ */
+class ImportBookmarks extends Command.Service<ImportBookmarks>()("aruvi/extension/ImportBookmarks", { args: {}, success: PopupMessage }) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const browser = yield* WebExtension
+    const aruvi = yield* Aruvi
+    return () =>
+      Effect.gen(function*() {
+        const tree = yield* browser.bookmarks.pipe(Effect.mapError(() => t.imports.denied))
+        if (tree === undefined) return PopupMessage.FailedSave({ message: t.imports.denied })
+        const { html, links } = bookmarksFile(tree)
+        if (links === 0) return PopupMessage.FailedSave({ message: t.imports.none })
+        const form = new FormData()
+        form.append("file", new Blob([html], { type: "text/html" }), "bookmarks.html")
+        const result = yield* aruvi.call((client) => client.items.import({ payload: form })).pipe(Effect.mapError((error) => error.message))
+        return PopupMessage.SucceededImport({ summary: result.change.summary, activityId: result.change.activityId })
+      }).pipe(Effect.catch((message) => Effect.succeed(PopupMessage.FailedSave({ message }))))
   }))
 }
 
@@ -269,8 +297,15 @@ const PopupNoDeps = Html.component({
           : $.model,
       FailedConnect: ({ message }) => screen._tag === "Connect" ? $.evolve({ screen: { ...screen, error: message } }) : $.model,
       ClickedCancel: () => $.run(CancelConnect.make({})),
-      ClickedUndo: () => saved?.activityId != null ? $.run(Undo.make({ activityId: saved.activityId })) : $.model,
-      SucceededUndo: () => saved === undefined ? $.model : $.evolve({ screen: { ...saved, undone: true } }),
+      ClickedUndo: () => {
+        const screen = $.model.screen
+        const activityId = screen._tag === "Saved" || screen._tag === "Imported" ? screen.activityId : null
+        return activityId !== null ? $.run(Undo.make({ activityId })) : $.model
+      },
+      SucceededUndo: () => {
+        const screen = $.model.screen
+        return screen._tag === "Saved" || screen._tag === "Imported" ? $.evolve({ screen: { ...screen, undone: true } }) : $.model
+      },
       ClickedSaveAgain: () => $.evolve({ screen: { _tag: "Saving" } }).run(SaveTab.make({})),
       PickedFolder: ({ folderId }) => update({ folderId: folderId === "" ? null : folderId }),
       UpdatedTagInput: ({ value }) =>
@@ -293,6 +328,8 @@ const PopupNoDeps = Html.component({
           ...(sentNote !== null && $.model.note === sentNote ? { note: null, noteSaved: true } : {})
         }),
       ClickedDisconnect: () => $.run(Disconnect.make({})),
+      ClickedImport: () => $.evolve({ screen: { _tag: "Importing" } }).run(ImportBookmarks.make({})),
+      SucceededImport: ({ summary, activityId }) => $.evolve({ screen: { _tag: "Imported", summary, activityId, undone: false } }),
       // The sign-in finished or ended in another part of the extension: start over.
       ChangedConnection: () => $.set({ screen: { _tag: "Loading" }, account: null, tagInput: "", note: null, noteSaved: false }).run(Start.make({}))
     })
@@ -320,14 +357,30 @@ const PopupNoDeps = Html.component({
       model.account !== null && h.footer.class("popup-footer").children(
         h.span.class("popup-account").attr("title", t.account.signedInAs(model.account.email, hostOf(model.account.url)))
           .children(model.account.email || hostOf(model.account.url)),
-        h.button.class("button", "quiet", "small").attr("type", "button").disabled(h.isRunning(Disconnect))
-          .on("click", PopupMessage.ClickedDisconnect()).children(t.account.disconnect)
+        h.div.class("popup-footer-actions").children(
+          h.button.class("button", "quiet", "small").attr("type", "button").disabled(h.isRunning(ImportBookmarks))
+            .on("click", PopupMessage.ClickedImport()).children(t.imports.button),
+          h.button.class("button", "quiet", "small").attr("type", "button").disabled(h.isRunning(Disconnect))
+            .on("click", PopupMessage.ClickedDisconnect()).children(t.account.disconnect)
+        )
       )
 
     switch (screen._tag) {
       case "Loading":
       case "Saving":
         return h.main.class("popup").attr("aria-busy", "true").children(header(t.saved.saving), footer())
+      case "Importing":
+        return h.main.class("popup").attr("aria-busy", "true").children(header(t.imports.importing))
+      case "Imported": {
+        const undo = screen.activityId !== null && !screen.undone &&
+          h.button.class("button", "quiet", "small").attr("type", "button").disabled(h.isRunning(Undo))
+            .on("click", PopupMessage.ClickedUndo()).children(icon(h, "undo"), t.saved.undo)
+        return h.main.class("popup").children(
+          header(screen.undone ? t.imports.undone : t.imports.title, !screen.undone, undo),
+          !screen.undone && h.p.class("popup-hint").attr("role", "status").children(screen.summary),
+          footer()
+        )
+      }
       case "Connect":
         return h.main.class("popup").children(
           header(t.connect.title),
@@ -463,6 +516,7 @@ export const Popup = PopupNoDeps.pipe(
       CancelConnect.layer,
       Disconnect.layer,
       Undo.layer,
+      ImportBookmarks.layer,
       UpdateItem.layer,
       ListFolders.layer,
       ListTags.layer

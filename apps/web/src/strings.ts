@@ -319,7 +319,7 @@ export const strings = {
   },
   feeds: {
     title: "Feeds",
-    hint: "Follow a site and Aruvi saves its new posts every hour. Undo any save from Activity.",
+    hint: "Follow a site and Aruvi saves its new posts every hour. GitHub stars and Hacker News favourites work too: paste github.com/you?tab=stars or your favourites page. Undo any save from Activity.",
     empty: "No feeds yet",
     emptyHint: "Paste a blog or news site's address below.",
     address: "Site or feed address",
@@ -482,7 +482,7 @@ export const strings = {
     exportBookmarks: "Bookmarks file",
     importBookmarks: "Import bookmarks",
     importing: "Importing…",
-    importHint: "Browser bookmarks, or a CSV from Pocket, Instapaper or Raindrop.",
+    importHint: "Browser bookmarks, a CSV or JSON export from another app, or a list of addresses.",
     deleteAccount: "Delete account",
     deletePassword: "Password",
     deleteTitle: "Delete your account?",

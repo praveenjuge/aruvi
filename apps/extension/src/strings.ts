@@ -46,6 +46,14 @@ export const strings = {
     title: "Nothing to save here",
     hint: "Aruvi saves web pages. Open one and try again."
   },
+  imports: {
+    button: "Import bookmarks",
+    importing: "Importing bookmarks…",
+    title: "Bookmarks imported",
+    undone: "Import undone",
+    denied: "Aruvi needs your permission to read this browser's bookmarks.",
+    none: "This browser has no bookmarks to import."
+  },
   account: {
     disconnect: "Disconnect",
     signedInAs: (email: string, host: string) => `${email} on ${host}`

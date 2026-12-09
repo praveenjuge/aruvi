@@ -94,6 +94,18 @@ describe("export", () => {
     const notBookmarks = new FormData()
     notBookmarks.append("file", new File(["hello"], "notes.txt", { type: "text/plain" }))
     expect((await other.fetch("/api/v1/items/import", { method: "POST", body: notBookmarks })).status).toBe(400)
+
+    const upload = (name: string, text: string) => {
+      const form = new FormData()
+      form.append("file", new File([text], name))
+      return other.fetch("/api/v1/items/import", { method: "POST", body: form }).then((response) => response.json())
+    }
+    const json = JSON.stringify([{ href: "http://127.0.0.1:9/pinned", description: "From Pinboard", extended: "", tags: "old saved", time: "2020-01-02T00:00:00Z" }])
+    expect(await upload("pinboard.json", json)).toMatchObject({ imported: 1, change: { summary: "Imported 1 link" } })
+    expect(await upload("links.txt", "http://127.0.0.1:9/one\nhttp://127.0.0.1:9/two\nhttp://127.0.0.1:9/pinned\n"))
+      .toMatchObject({ imported: 2, merged: 1 })
+    const pinned = (await other.json("/api/v1/items?q=tag:saved")).body.items
+    expect(pinned.map((i: { title: string; savedAt: number }) => [i.title, i.savedAt])).toEqual([["From Pinboard", Date.parse("2020-01-02T00:00:00Z")]])
   })
 })
 

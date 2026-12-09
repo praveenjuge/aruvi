@@ -96,6 +96,7 @@
     padding-block-start: var(--space-3);
     border-top: 1px solid var(--border);
   }
+  .popup-footer-actions { display: flex; flex: none; gap: var(--space-1); }
   .popup-account {
     overflow: hidden;
     color: var(--text-muted);

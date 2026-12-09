@@ -85,8 +85,8 @@ const pictureOf = (item: Item) => {
   return cover === null ? null : { src: cover, remote: !cover.startsWith("/") }
 }
 
-const picture = <M>(h: Html.H<M>, src: { src: string; remote: boolean }) =>
-  h.img.attrs({ src: src.src, alt: "", loading: "lazy", decoding: "async", ...(src.remote ? { referrerpolicy: "no-referrer" } : {}) })
+const picture = <M>(h: Html.H<M>, src: { src: string; remote: boolean }, alt = "") =>
+  h.img.attrs({ src: src.src, alt, loading: "lazy", decoding: "async", ...(src.remote ? { referrerpolicy: "no-referrer" } : {}) })
 
 /** A small mark for items waiting in Read later. */
 const laterMark = <M>(h: Html.H<M>, item: Item) =>
@@ -109,7 +109,8 @@ export const itemCard = <M>(h: Html.H<M>, item: Item) => {
   return h.article.class("card").children(
     h.div.class("card-media").children(
       image !== null
-        ? picture(h, image)
+        // A saved image says what it shows, from its AI summary; a cover is decoration.
+        ? picture(h, image, item.type === "image" ? item.summary ?? "" : "")
         : item.type === "note"
         ? h.p.class("card-note").children(blurb(item))
         : h.span.class("card-placeholder").children(

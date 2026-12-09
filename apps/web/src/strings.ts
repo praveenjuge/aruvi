@@ -495,6 +495,18 @@ export const strings = {
     deleteConfirm: "Delete forever",
     cancel: "Cancel"
   },
+  suggestFolders: {
+    title: "Suggested folders",
+    hint: "AI looks at your newest unfiled items and proposes a few folders. Nothing moves until you make one.",
+    ask: "Suggest folders",
+    askAgain: "Suggest again",
+    asking: "Thinking…",
+    none: "No clear groups right now. Try again after saving more.",
+    holds: (n: number, titles: ReadonlyArray<string>) => `${n} items · ${titles.join(", ")}${n > titles.length ? ", …" : ""}`,
+    make: "Make folder",
+    moveThere: "Move there",
+    makeLabel: (name: string) => `Make the folder ${name}`
+  },
   keys: {
     after: "then",
     groups: { general: "Everywhere", go: "Go to", library: "In a list", item: "On an item" },
@@ -561,6 +573,7 @@ export const strings = {
     off: "Off",
     provider: "Provider",
     providers: { openai: "OpenAI", anthropic: "Anthropic", "openai-compatible": "OpenAI-compatible" },
+    ollama: "Ollama",
     baseUrl: "Server address",
     chatModel: "Model",
     apiKey: "API key",
@@ -582,7 +595,7 @@ export const strings = {
     kind: "Job",
     requests: "Requests",
     tokens: "Tokens",
-    kinds: { summary: "Summaries and tags", caption: "Image captions", embedding: "Embeddings" } as Record<string, string>,
+    kinds: { summary: "Summaries and tags", caption: "Image captions", embedding: "Embeddings", folders: "Folder suggestions" } as Record<string, string>,
     pending: (n: number) => n === 0 ? "Nothing waiting" : `${n.toLocaleString()} waiting`,
     backfill: "Catch up older items"
   },

@@ -210,6 +210,15 @@ export class ItemsApi extends HttpApiGroup.make("items")
   .prefix("/api/v1/items")
 {}
 
+export const FolderSuggestion = Schema.Struct({
+  name: Schema.String,
+  /** Set when it's one of your folders already: move the items there instead of making it. */
+  folderId: Schema.NullOr(Schema.String),
+  itemIds: Schema.Array(Schema.String),
+  titles: Schema.Array(Schema.String)
+})
+export type FolderSuggestion = typeof FolderSuggestion.Type
+
 export class FoldersApi extends HttpApiGroup.make("folders")
   .add(
     HttpApiEndpoint.get("list", "/", { success: Schema.Array(Folder) })
@@ -218,12 +227,18 @@ export class FoldersApi extends HttpApiGroup.make("folders")
         "Every folder with its id, parent and item count. A folder with a `query` is a smart folder: it shows what that search matches, and nothing can be filed in it. Anything that takes a folder also takes its path, such as `work/design`."
       ),
     HttpApiEndpoint.post("create", "/", {
-      payload: Schema.Struct({ name: Schema.String, parentId: Schema.optionalKey(Schema.NullOr(Schema.String)), ...smartQuery, ...reason }),
+      payload: Schema.Struct({
+        name: Schema.String,
+        parentId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+        ...smartQuery,
+        itemIds: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(1000))),
+        ...reason
+      }),
       success: SavedFolder,
       error: [BadRequest, NotFound, Conflict]
     }).annotate(
       OpenApi.Description,
-      "Make a folder. A `name` such as `work/design` makes the missing parents too. With a `query` such as `tag:design is:archived` it's a smart folder: it always shows what that search matches, and nothing can be filed in it."
+      "Make a folder. A `name` such as `work/design` makes the missing parents too. `itemIds` files those items in it, in the same undoable change. With a `query` such as `tag:design is:archived` it's a smart folder: it always shows what that search matches, and nothing can be filed in it."
     ),
     HttpApiEndpoint.patch("update", "/:id", {
       params: { id: Schema.String },
@@ -237,7 +252,12 @@ export class FoldersApi extends HttpApiGroup.make("folders")
       error: [BadRequest, NotFound, Conflict]
     }).annotate(OpenApi.Description, "Rename a folder, move it with `parentId` (`null` for the top level), or change a smart folder's `query`."),
     HttpApiEndpoint.delete("delete", "/:id", { params: { id: Schema.String }, query: reason, success: ChangeResult, error: NotFound })
-      .annotate(OpenApi.Description, "Delete a folder. Its items and subfolders move up one level.")
+      .annotate(OpenApi.Description, "Delete a folder. Its items and subfolders move up one level."),
+    HttpApiEndpoint.post("suggest", "/suggest", { success: Schema.Struct({ suggestions: Schema.Array(FolderSuggestion) }), error: BadRequest })
+      .annotate(
+        OpenApi.Description,
+        "Ask AI to group your newest unfiled items into up to six folders. Nothing changes; create the ones you like with `itemIds`. Needs AI set up."
+      )
   )
   .middleware(Authorization)
   .prefix("/api/v1/folders")

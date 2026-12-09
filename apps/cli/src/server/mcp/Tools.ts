@@ -43,6 +43,7 @@ const exposed = {
   create_folder: { group: "folders", endpoint: "create" },
   update_folder: { group: "folders", endpoint: "update" },
   delete_folder: { group: "folders", endpoint: "delete" },
+  suggest_folders: { group: "folders", endpoint: "suggest", untrusted: true },
   list_tags: { group: "tags", endpoint: "list", readonly: true, wrap: "tags" },
   rename_tag: { group: "tags", endpoint: "rename" },
   delete_tag: { group: "tags", endpoint: "delete" },

@@ -4,6 +4,7 @@ import { buildContextPack } from "@aruvi/core/agents/ContextPack"
 import { Files } from "@aruvi/core/files/Files"
 import { Importer } from "@aruvi/core/import/Import"
 import type { Caller } from "@aruvi/core/library/Changes"
+import { suggestFolders } from "@aruvi/core/ai/FolderSuggestions"
 import { Library } from "@aruvi/core/library/Library"
 import { Rules } from "@aruvi/core/rules/Rules"
 import { Feeds } from "@aruvi/core/feeds/Feeds"
@@ -78,6 +79,8 @@ const FoldersHandlers = HttpApiBuilder.group(Api, "folders", Effect.fn(function*
     .handle("update", ({ params, payload: { reason, ...input } }) =>
       Effect.flatMap(caller(reason), (c) => library.updateFolder(c, params.id, input)))
     .handle("delete", ({ params, query }) => Effect.flatMap(caller(query.reason), (c) => library.deleteFolder(c, params.id)))
+    .handle("suggest", () =>
+      Effect.flatMap(userId, (id) => Effect.map(suggestFolders(library, id), (suggestions) => ({ suggestions }))))
 }))
 
 const TagsHandlers = HttpApiBuilder.group(Api, "tags", Effect.fn(function*(handlers) {

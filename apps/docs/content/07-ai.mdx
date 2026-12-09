@@ -13,14 +13,28 @@ AI is off, and nothing is sent anywhere, until the admin sets up a provider for 
 
 For a compatible server, use the address ending in `/v1`, such as `http://localhost:11434/v1`.
 
+## Run it on your own machine with Ollama
+
+Nothing leaves your server. Install [Ollama](https://ollama.com), then pull a model that reads images and one for embeddings:
+
+```bash
+ollama pull gemma3:4b
+ollama pull nomic-embed-text
+```
+
+On the **Admin** page choose **Ollama** as the provider. It fills in `http://localhost:11434/v1` and both models; **Check and save** tries them. If Aruvi runs in Docker, use `http://host.docker.internal:11434/v1` instead (on Linux, add `--add-host=host.docker.internal:host-gateway`). Bigger models, such as `gemma3:12b`, write better summaries if your machine has the memory.
+
 ## What it does
 
 - **Summaries** of each item in a line or two.
 - **Tags**, up to three, marked with a sparkle. AI never moves items into folders.
-- **Image captions**, including text in screenshots.
+- **Image captions**, including text in screenshots. The caption becomes the image's alt text, and the text it reads is searchable and tagged.
+- **Scanned PDFs**: a PDF with no text of its own is read by the model, so it becomes searchable too. This needs a provider that takes PDFs (OpenAI, Anthropic, and some compatible servers).
 - **Search by meaning**, merged with word matches. Falls back to words if the provider is down.
 - **Related items** under each item, by meaning. Without embeddings, items that share tags show instead.
 
 Each person can shape their own summaries and tags in **Settings › Rules & AI**: write instructions, such as "Write summaries in Spanish", and turn on **Only use my tags** so AI picks from tags you already have and never makes new ones.
+
+**Suggested folders**, also in **Settings › Rules & AI**, asks AI to group your newest unfiled items into a few folders. Nothing moves until you choose **Make folder**, and that can be undone.
 
 Each job can be turned off in Settings › Admin, which also shows 30 days of usage. Items are only re-sent when their content or the model changes.

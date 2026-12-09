@@ -5,7 +5,8 @@
   "scripts": {
     "build": "bun run build.ts",
     "seed": "bun run seed.ts",
-    "bench": "bun run bench.ts"
+    "bench": "bun run bench.ts",
+    "skill": "bun run skill.ts"
   },
   "dependencies": {
     "@effect/platform-bun": "4.2.0",

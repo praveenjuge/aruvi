@@ -12,6 +12,7 @@ Self-hosted bookmarking app for people and AI agents. One Bun process, one SQLit
 - `apps/docs`: Blume docs site. Cloudflare Workers Builds deploys it on every push to main, so never deploy it by hand. `bun run --cwd apps/docs screenshots` retakes its screenshots.
 - `apps/e2e`: [e2e.com](https://e2e.com) suite (`tests/ui`, `tests/api`, `tests/cli`).
 - `tooling/scripts`: the release build and the dev seed, run from the root as `bun run build` and `bun run seed`.
+- `skills/aruvi/SKILL.md`: the skill agents install with `npx skills add praveenjuge/aruvi`. `bun run skill` writes it from `apps/cli/src/server/mcp/Skill.ts`; edit that, never the copy.
 
 ## Commands
 

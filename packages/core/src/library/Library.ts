@@ -124,7 +124,7 @@ export class Library extends Context.Service<Library, {
    * Makes a folder. A name such as `work/design` makes the missing parents too.
    * With a `query` it's a smart folder, which shows every item that search matches.
    */
-  readonly createFolder: (caller: Caller, input: { name: string; parentId?: string | null | undefined; query?: string | undefined }) => Effect.Effect<{ folder: Folder; change: ChangeResult }, BadRequest | NotFound | Conflict>
+  readonly createFolder: (caller: Caller, input: { name: string; parentId?: string | null | undefined; query?: string | undefined; itemIds?: ReadonlyArray<string> | undefined }) => Effect.Effect<{ folder: Folder; change: ChangeResult }, BadRequest | NotFound | Conflict>
   /** Renames or moves a folder, or changes a smart folder's search. */
   readonly updateFolder: (caller: Caller, id: string, input: { name?: string | undefined; parentId?: string | null | undefined; query?: string | undefined }) => Effect.Effect<{ folder: Folder; change: ChangeResult }, BadRequest | NotFound | Conflict>
   readonly deleteFolder: (caller: Caller, id: string) => Effect.Effect<ChangeResult, NotFound>

@@ -32,6 +32,9 @@ import { canSpeak, ReaderMarks, Speak, speakable, StopSpeaking } from "../compon
 import { GetItem, RelatedItems } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
+/** An image's AI caption, the first paragraph of its text, describes it best; else its summary or title. */
+const altText = (item: ItemDetail) => item.content?.split("\n\n")[0]?.trim() || item.summary || item.title
+
 const t = strings.item
 
 const ItemMessage = UiSchema.TaggedEnum({
@@ -50,7 +53,7 @@ const ItemMessage = UiSchema.TaggedEnum({
   ClickedRemoveTag: { name: Schema.String },
   ClickedKeepTag: { name: Schema.String },
   ChangedFolder: { folderId: Schema.NullOr(Schema.String) },
-  /** Days from now, or `none` to clear it; `current` keeps the one set. */
+/** Days from now, or `none` to clear it; `current` keeps the one set. */
   PickedReminder: { value: Schema.String },
   ClickedArchive: { archived: Schema.Boolean },
   ClickedReadLater: { readLater: Schema.Boolean },
@@ -336,7 +339,7 @@ const itemView = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<I
         h.img.class("item-hero").attrs({ src: coverOf(item)!, alt: "", decoding: "async", loading: "lazy", referrerpolicy: "no-referrer" }),
       item.type === "image" && item.file !== null && h.figure.class("image-viewer").children(
         h.a.attrs({ href: fileUrl(item.file.id), target: "_blank", rel: "noopener" }).children(
-          h.img.attrs({ src: fileUrl(item.file.id), alt: item.title, decoding: "async" })
+          h.img.attrs({ src: fileUrl(item.file.id), alt: altText(item), decoding: "async" })
         )
       ),
       item.type === "pdf" && item.file !== null && h.section.class("pdf-viewer").attr("aria-label", t.pdfViewer).children(

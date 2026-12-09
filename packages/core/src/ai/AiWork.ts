@@ -37,6 +37,11 @@ const ContentRow = Schema.Struct({
 type ContentRow = typeof ContentRow.Type
 const decodeContentRows = decodeRows(ContentRow)
 
+/** A PDF with less text than this is taken for a scan, and AI reads it. */
+export const SCANNED_PDF_TEXT = 100
+/** The largest image or PDF sent to the AI provider. */
+const MAX_AI_FILE = 20 * 1024 * 1024
+
 /** The text a summary and tags are written from: a note's own text, else the item's content. */
 const enrichSource = (row: ContentRow) => (row.type === "note" ? row.note : row.markdown ?? "").trim()
 
@@ -56,12 +61,14 @@ const loadRow = Effect.fnUntraced(function*(userId: string, itemId: string) {
 })
 
 const caption = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: ContentRow) {
-  if (!ai.jobs.captions || row.type !== "image" || row.file_id === null) return
+  if (!ai.jobs.captions || row.file_id === null) return
+  // A PDF is read by AI only when it has no text of its own, such as a scan.
+  if (row.type !== "image" && !(row.type === "pdf" && (row.markdown ?? "").trim().length < SCANNED_PDF_TEXT)) return
   const hash = yield* sha256(`${ai.provider}|${ai.chatModel}|${row.file_id}`)
   if (row.captioned_hash === hash) return
   const files = yield* Files
   const image = yield* files.bytesOfItem(job.userId, job.itemId)
-  if (image === undefined) return
+  if (image === undefined || image.bytes.length > MAX_AI_FILE) return
   const result = yield* (yield* Ai).caption(ai, image)
   const markdown = [result.caption, result.text].filter((part) => part !== "").join("\n\n")
   const sql = yield* SqlClient.SqlClient
@@ -161,8 +168,12 @@ export const runBackfill = Effect.fn("AiWork.backfill")(function*(job: BackfillJ
     SELECT id, type FROM items WHERE user_id = ${job.userId} AND state != 'trashed' ORDER BY saved_at DESC
   `
   for (const row of rows) {
-    yield* jobs.ai({ userId: job.userId, itemId: row.id, kind: row.type === "image" ? "caption" : "enrich" })
-    if (row.type !== "image") yield* jobs.ai({ userId: job.userId, itemId: row.id, kind: "embed" })
+    // A PDF's caption job reads it only when it's a scan with no text.
+    if (row.type === "image" || row.type === "pdf") yield* jobs.ai({ userId: job.userId, itemId: row.id, kind: "caption" })
+    if (row.type !== "image") {
+      yield* jobs.ai({ userId: job.userId, itemId: row.id, kind: "enrich" })
+      yield* jobs.ai({ userId: job.userId, itemId: row.id, kind: "embed" })
+    }
   }
   yield* Effect.logInfo(`Queued AI work for ${rows.length} items`)
 })

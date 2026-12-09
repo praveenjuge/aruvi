@@ -15,6 +15,7 @@
     "aruvi": "bun apps/cli/src/main.ts",
     "seed": "bun run --cwd tooling/scripts seed",
     "bench": "bun run --cwd tooling/scripts bench",
+    "skill": "bun run --cwd tooling/scripts skill",
     "build": "bun run --cwd tooling/scripts build",
     "test": "bun --bun vitest run",
     "test:e2e": "bun run --cwd apps/e2e test",

@@ -1,5 +1,5 @@
 import { Clock, Effect, Layer, RcMap, Schedule, Schema, Semaphore } from "effect"
-import { runAiJob, runBackfill, sha256 } from "../ai/AiWork.ts"
+import { runAiJob, runBackfill, SCANNED_PDF_TEXT, sha256 } from "../ai/AiWork.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { SqlClient } from "effect/sql"
 import { decodeRows } from "../Database.ts"
@@ -172,7 +172,7 @@ const store = Effect.fnUntraced(function*(
   if (options.live) yield* (yield* Jobs).snapshot(job)
 })
 
-/** Reads a PDF's text so it can be searched. Images wait for AI captions. */
+/** Reads a PDF's text so it can be searched. Images and scanned PDFs wait for AI to read them. */
 export const extractFile = Effect.fn("Worker.extractFile")(function*(job: ExtractFileJob) {
   const sql = yield* SqlClient.SqlClient
   const files = yield* Files
@@ -204,7 +204,8 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
   }).pipe(sql.withTransaction)
   yield* library.itemsChanged(job.userId, [job.itemId])
   yield* recheckRules(job.userId, job.itemId, "extracted")
-  yield* queueAi(job.userId, job.itemId, "pdf")
+  // A scan has no text of its own; AI reads it, then writes the summary and tags.
+  yield* queueAi(job.userId, job.itemId, "pdf", text.trim().length < SCANNED_PDF_TEXT ? ["caption"] : undefined)
 })
 
 const fetchAttempts = 3

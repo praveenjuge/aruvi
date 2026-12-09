@@ -148,4 +148,19 @@ describe("files API", () => {
     expect(response.status).toBe(400)
     expect((await response.json()).message).toContain("images and PDFs")
   })
+
+  test("a new folder takes its items in one undoable change; folder suggestions need AI", api, async ({ person: me }) => {
+    const ids: Array<string> = []
+    for (const note of ["Compost", "Roses", "Seedlings"]) ids.push((await me.json("/api/v1/items/notes", { method: "POST", body: { note } })).body.item.id)
+    const made = await me.json("/api/v1/folders", { method: "POST", body: { name: "Garden", itemIds: ids } })
+    expect(made.body.change.summary).toBe("Created the folder “Garden” with 3 items")
+    expect((await me.json("/api/v1/items?q=folder:Garden")).body.total).toBe(3)
+    await me.json(`/api/v1/activity/${made.body.change.activityId}/undo`, { method: "POST" })
+    expect((await me.json("/api/v1/items?q=is:unfiled")).body.total).toBe(3)
+    const smart = await me.json("/api/v1/folders", { method: "POST", body: { name: "Smart", query: "tag:x", itemIds: ids } })
+    expect(smart.status).toBe(400)
+    const suggest = await me.json("/api/v1/folders/suggest", { method: "POST" })
+    expect(suggest.status).toBe(400)
+    expect(suggest.body.message).toContain("need AI")
+  })
 })

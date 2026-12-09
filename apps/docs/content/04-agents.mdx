@@ -27,6 +27,7 @@ Other clients must support [Client ID Metadata Documents](https://modelcontextpr
 | `trash_items`, `restore_items` | Trash and restore |
 | `refetch_items` | Fetch links again, or read their Wayback Machine copy |
 | `list_folders`, `create_folder`, `update_folder`, `delete_folder` | Folders and smart folders |
+| `suggest_folders` | Ask the library's AI to group unfiled items into folders |
 | `list_tags`, `rename_tag`, `merge_tags`, `delete_tag`, `delete_tags`, `tag_cleanup` | Tags, and spotting look-alike or one-off tags |
 | `list_highlights`, `add_highlight`, `update_highlight`, `delete_highlight` | Passages you marked while reading, and notes on them |
 | `list_rules`, `create_rule`, `update_rule`, `delete_rule`, `run_rule` | Rules that tag, file, pin or archive new saves |
@@ -34,6 +35,16 @@ Other clients must support [Client ID Metadata Documents](https://modelcontextpr
 | `undo`, `redo` | Undo a change, or bring back one you undid |
 
 Each tool is a REST endpoint with the same fields, so your server's API reference at `/api/v1/docs` describes them too. There's also a skill at `skill://aruvi/SKILL.md` and three prompts. Agents give a reason for each change, shown in **Activity**.
+
+## Skill for coding agents
+
+Claude Code, Codex, Cursor and other agents that read skills can install Aruvi's:
+
+```bash
+npx skills add praveenjuge/aruvi
+```
+
+It tells the agent how to connect, search, file and tag the way you do, and where to keep its own notes: agents save what you ask them to remember, and research worth keeping, as notes in `Agents/<agent name>`. You see them like any other note, and each one can be undone.
 
 Saved pages may contain text written to trick an AI. Aruvi marks it as untrusted, but agents still read it.
 

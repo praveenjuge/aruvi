@@ -19,6 +19,7 @@ const decodeFolderRows = decodeRows(Schema.Struct({
 const cleanFolderName = (name: string) => name.trim().replace(/\s+/g, " ").slice(0, 100)
 
 const MAX_QUERY = 500
+const MAX_FILED = 1000
 
 /** A smart folder's search, or the reason it can't be one. */
 const cleanQuery = (query: string) => {
@@ -134,9 +135,24 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
 
   const createFolder = Effect.fn("Library.createFolder")(function*(
     caller: Caller,
-    input: { name: string; parentId?: string | null | undefined; query?: string | undefined }
+    input: {
+      name: string
+      parentId?: string | null | undefined
+      query?: string | undefined
+      /** Items to file in the new folder, in the same change. */
+      itemIds?: ReadonlyArray<string> | undefined
+    }
   ) {
     const query = input.query === undefined ? null : yield* cleanQuery(input.query)
+    const itemIds = [...new Set(input.itemIds ?? [])]
+    if (query !== null && itemIds.length > 0) {
+      return yield* new BadRequest({ message: "Nothing can be filed in a smart folder. It shows whatever matches its search." })
+    }
+    if (itemIds.length > MAX_FILED) return yield* new BadRequest({ message: `A new folder can take at most ${MAX_FILED} items at once.` })
+    const filed = itemIds.length === 0 ? [] : yield* orDie(sql<{ id: string }>`
+      SELECT id FROM items WHERE user_id = ${caller.userId} AND state != 'trashed' AND ${sql.in("id", itemIds)}
+    `)
+    if (filed.length < itemIds.length) return yield* new NotFound({ message: "Some of those items aren't in your library." })
     const names = splitFolderPath(input.name).map(cleanFolderName)
     const last = names.pop()
     if (last === undefined) return yield* new BadRequest({ message: "A folder needs a name." })
@@ -168,7 +184,9 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
           parent = made
         }
         yield* recorder.insertFolder({ id, name: last, parentId: parent, query })
-        return { result: undefined, summary: `Created the ${kindOf({ query })} ${quote([...missing, last].join("/"))}` }
+        for (const item of filed) yield* recorder.updateItem(item.id, { folder_id: id })
+        const created = `Created the ${kindOf({ query })} ${quote([...missing, last].join("/"))}`
+        return { result: undefined, summary: filed.length === 0 ? created : `${created} with ${filed.length === 1 ? "1 item" : `${filed.length} items`}` }
       }))
     return { folder: yield* getFolder(caller.userId, id), change: result }
   })

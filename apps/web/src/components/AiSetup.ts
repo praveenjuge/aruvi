@@ -37,6 +37,9 @@ const AiMessage = UiSchema.TaggedEnum({
   ClickedChange: { setup: Schema.NullOr(AiSetupSchema) },
   ClickedCancel: {},
   PickedProvider: { value: Provider },
+  /** Ollama is an OpenAI-compatible server; picking it fills in its usual address and models. */
+  PickedOllama: {},
+  PickedOllamaEmbeddings: {},
   UpdatedField: { field: Schema.Literals(["baseUrl", "chatModel", "embeddingBaseUrl", "embeddingModel"]), value: Schema.String },
   // Keys travel redacted, so the message log never shows them.
   UpdatedKey: { field: Schema.Literals(["apiKey", "embeddingApiKey"]), value: Secret },
@@ -190,6 +193,22 @@ export const AiSection = Html.component({
           const next = AiForm.change(state, "provider", value)
           return value === "anthropic" ? next : AiForm.change(next, "embeddingProvider", value)
         }),
+      PickedOllama: () =>
+        edit((state) => {
+          const filled = (s: typeof AiForm.State.Type, field: "baseUrl" | "chatModel" | "embeddingBaseUrl" | "embeddingModel", value: string) =>
+            s.values[field].trim() === "" ? AiForm.change(s, field, value) : s
+          let next = AiForm.change(AiForm.change(state, "provider", "openai-compatible"), "embeddingProvider", "openai-compatible")
+          next = filled(next, "baseUrl", OLLAMA.url)
+          next = filled(next, "chatModel", OLLAMA.chatModel)
+          next = filled(next, "embeddingBaseUrl", OLLAMA.url)
+          return filled(next, "embeddingModel", OLLAMA.embeddingModel)
+        }),
+      PickedOllamaEmbeddings: () =>
+        edit((state) => {
+          const next = AiForm.change(state, "embeddingProvider", "openai-compatible")
+          const withUrl = next.values.embeddingBaseUrl.trim() === "" ? AiForm.change(next, "embeddingBaseUrl", OLLAMA.url) : next
+          return withUrl.values.embeddingModel.trim() === "" ? AiForm.change(withUrl, "embeddingModel", OLLAMA.embeddingModel) : withUrl
+        }),
       UpdatedField: ({ field, value }) => edit(AiForm.change(field, value)),
       UpdatedKey: ({ field, value }) => edit(AiForm.change(field, value)),
       ToggledEmbedding: ({ on }) => edit(AiForm.change("embedding", on)),
@@ -241,7 +260,12 @@ type View = Html.H<typeof AiMessage.Type>
 const chatProviders = ["openai", "anthropic", "openai-compatible"] as const
 const embeddingProviders = ["openai", "openai-compatible"] as const
 
-const providerName = (provider: string) => t.providers[provider as keyof typeof t.providers] ?? provider
+/** Ollama's address on the same machine, and models that do JSON, images and embeddings well. */
+const OLLAMA = { url: "http://localhost:11434/v1", chatModel: "gemma3:4b", embeddingModel: "nomic-embed-text" }
+const isOllama = (provider: string, baseUrl: string | null) => provider === "openai-compatible" && baseUrl !== null && /:11434(\/|$)/.test(baseUrl)
+
+const providerName = (provider: string, baseUrl: string | null = null) =>
+  isOllama(provider, baseUrl) ? t.ollama : t.providers[provider as keyof typeof t.providers] ?? provider
 
 const summaryView = (h: View, setup: AiSetupSchema | null, busy: boolean) =>
   setup === null
@@ -249,10 +273,10 @@ const summaryView = (h: View, setup: AiSetupSchema | null, busy: boolean) =>
       .children(icon(h, "sparkles"), t.setUp)
     : h.div.class("stack").children(
       h.dl.class("details").children(
-        h.dt(t.provider), h.dd(providerName(setup.provider), setup.baseUrl !== null && h.span.class("muted").children(` · ${setup.baseUrl}`)),
+        h.dt(t.provider), h.dd(providerName(setup.provider, setup.baseUrl), setup.baseUrl !== null && h.span.class("muted").children(` · ${setup.baseUrl}`)),
         h.dt(t.chatModel), h.dd(setup.chatModel),
         h.dt(t.searchByMeaning),
-        h.dd(setup.embedding === null ? t.off : `${setup.embedding.model} · ${providerName(setup.embedding.provider)}`)
+        h.dd(setup.embedding === null ? t.off : `${setup.embedding.model} · ${providerName(setup.embedding.provider, setup.embedding.baseUrl)}`)
       ),
       h.div.class("row-actions").children(
         h.button.class("button", "small").attr("type", "button").disabled(busy)
@@ -291,9 +315,14 @@ const formView = (h: View, state: typeof AiForm.State.Type, busy: boolean) => {
       parts.root(h.form.class("stack")).children(
         SelectMenu(h, {
           key: "provider",
-          props: { label: t.provider, value: form.provider, items: chatProviders.map((value) => ({ value, label: providerName(value) })) },
+          props: {
+            label: t.provider,
+            value: isOllama(form.provider, form.baseUrl) ? "ollama" : form.provider,
+            items: [...chatProviders.map((value) => ({ value, label: providerName(value) })), { value: "ollama", label: t.ollama }]
+          },
           onEmit: {
             Picked: ({ value }) => {
+              if (value === "ollama") return AiMessage.PickedOllama()
               const provider = chatProviders.find((p) => p === value)
               return provider === undefined ? undefined : AiMessage.PickedProvider({ value: provider })
             }
@@ -308,9 +337,14 @@ const formView = (h: View, state: typeof AiForm.State.Type, busy: boolean) => {
           h.legend.class("visually-hidden").children(t.searchByMeaning),
           SelectMenu(h, {
             key: "embedding-provider",
-            props: { label: t.embeddingProvider, value: form.embeddingProvider, items: embeddingProviders.map((value) => ({ value, label: providerName(value) })) },
+            props: {
+              label: t.embeddingProvider,
+              value: isOllama(form.embeddingProvider, form.embeddingBaseUrl) ? "ollama" : form.embeddingProvider,
+              items: [...embeddingProviders.map((value) => ({ value, label: providerName(value) })), { value: "ollama", label: t.ollama }]
+            },
             onEmit: {
               Picked: ({ value }) => {
+                if (value === "ollama") return AiMessage.PickedOllamaEmbeddings()
                 const provider = embeddingProviders.find((p) => p === value)
                 return provider === undefined ? undefined : AiMessage.PickedEmbeddingProvider({ value: provider })
               }

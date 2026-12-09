@@ -12,6 +12,7 @@ import { ConnectionSettings } from "./settings/ConnectionSettings.ts"
 import { DataSettings } from "./settings/DataSettings.ts"
 import { GeneralSettings } from "./settings/GeneralSettings.ts"
 import { KeyboardSettings } from "./settings/KeyboardSettings.ts"
+import { FolderSuggestions } from "./settings/FolderSuggestions.ts"
 import { RulesSettings } from "./settings/RulesSettings.ts"
 import { FeedsSettings } from "./settings/FeedsSettings.ts"
 import { TagsSettings } from "./settings/TagsSettings.ts"
@@ -92,7 +93,7 @@ const sectionView = (h: Html.H<typeof SettingsMessage.Type>, section: SettingsSe
     case "tags":
       return TagsSettings(h, {})
     case "rules":
-      return RulesSettings(h, {})
+      return h.div.class("stack").children(RulesSettings(h, {}), FolderSuggestions(h, {}))
     case "feeds":
       return FeedsSettings(h, {})
     case "keyboard":

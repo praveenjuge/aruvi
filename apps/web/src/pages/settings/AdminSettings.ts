@@ -10,6 +10,7 @@ import { icon } from "../../components/Icons.ts"
 import { exactTime } from "../../components/Time.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
+import { InvitesSection } from "./InvitesSection.ts"
 import { strings } from "../../strings.ts"
 
 const t = strings.admin
@@ -177,7 +178,8 @@ export const AdminSettings = Html.component({
               ))
             ))
         })
-      )
+      ),
+      InvitesSection(h, {})
     )
 }).pipe(
   Component.provide(

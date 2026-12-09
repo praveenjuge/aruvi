@@ -9,10 +9,12 @@ import { FileStorage } from "@aruvi/core/files/FileStorage"
 import { Secrets } from "@aruvi/core/Secrets"
 import { SecurityLog } from "@aruvi/core/account/SecurityLog"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
+import { Invites } from "@aruvi/core/account/Invites"
 import { betterAuth } from "better-auth"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { getMigrations } from "better-auth/db/migration"
 import { jwt } from "better-auth/plugins/jwt"
+import { twoFactor } from "better-auth/plugins/two-factor"
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BUILT_IN_CLIENTS } from "@aruvi/api/Authorization"
@@ -30,6 +32,9 @@ interface MakeAuthOptions {
   readonly sql: SqlClient.SqlClient
   /** Whether a new account may be created right now. True on a fresh install. */
   readonly canSignUp: () => Promise<boolean>
+  /** Holds an invite link for a sign-up, and settles it once the sign-up is done. */
+  readonly claimInvite: (token: string) => Promise<boolean>
+  readonly settleInvite: (token: string, userId: string | undefined) => Promise<void>
   /** Makes the earliest account the admin when no admin exists yet. */
   readonly ensureAdmin: () => Promise<void>
   /** Erases a person's library before their account is deleted. */
@@ -40,7 +45,16 @@ interface MakeAuthOptions {
 }
 
 /** The ways a person starts a browser session. */
-const signInPaths = new Set(["/sign-in/email", "/sign-up/email", "/passkey/verify-authentication"])
+const signInPaths = new Set([
+  "/sign-in/email",
+  "/sign-up/email",
+  "/passkey/verify-authentication",
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code"
+])
+
+/** The header the sign-up page sends an invite link's token in. */
+export const INVITE_HEADER = "x-aruvi-invite"
 
 const agentScopes = ["openid", "profile", "email", "offline_access"]
 
@@ -124,6 +138,9 @@ const makeAuth = (options: MakeAuthOptions) => {
         rpName: "Aruvi",
         origin: url.origin
       }),
+      // Two-step sign-in with an authenticator app's codes, and backup codes for a lost phone.
+      // A passkey already proves two things, so it skips the code.
+      twoFactor({ issuer: "Aruvi", backupCodeOptions: { amount: 10 } }),
       ...(options.agents.enabled ? agentPlugins(options.agents) : [])
     ],
     // These hooks run outside Better Auth's own transactions, so they can use
@@ -131,8 +148,13 @@ const makeAuth = (options: MakeAuthOptions) => {
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== "/sign-up/email") return
-        if (!(await options.canSignUp())) {
-          throw new APIError("FORBIDDEN", { message: "Sign-ups are turned off on this Aruvi." })
+        // An invite link works once, whether or not sign-ups are open.
+        const invite = ctx.headers?.get(INVITE_HEADER) ?? ""
+        const invited = invite !== "" && await options.claimInvite(invite)
+        if (!invited && !(await options.canSignUp())) {
+          throw new APIError("FORBIDDEN", {
+            message: invite === "" ? "Sign-ups are turned off on this Aruvi." : "This invite link has been used or has expired. Ask for a new one."
+          })
         }
         // Aruvi doesn't ask for a name, but Better Auth's user table needs one.
         // It stays internal: everywhere a person is shown, Aruvi uses their email.
@@ -141,9 +163,17 @@ const makeAuth = (options: MakeAuthOptions) => {
       }),
       // The first account on an install becomes its admin, and every sign-in shows in the activity log.
       after: createAuthMiddleware(async (ctx) => {
-        if (ctx.path === "/sign-up/email") await options.ensureAdmin()
+        if (ctx.path === "/sign-up/email") {
+          await options.ensureAdmin()
+          const invite = ctx.headers?.get(INVITE_HEADER) ?? ""
+          if (invite !== "") await options.settleInvite(invite, ctx.context.newSession?.user.id)
+        }
         const created = ctx.context.newSession
-        if (created != null && signInPaths.has(ctx.path)) {
+        // With two-step sign-in, a password alone doesn't sign in; the code does. A code
+        // checked while signed in, to turn two-step sign-in on, isn't a sign-in either.
+        const waitingForCode = ctx.path === "/sign-in/email" && created?.user.twoFactorEnabled === true
+        const settingUp = ctx.path.startsWith("/two-factor/") && !/(?:^|;\s*)(?:__Secure-)?aruvi\.two_factor=/.test(ctx.headers?.get("cookie") ?? "")
+        if (created != null && signInPaths.has(ctx.path) && !waitingForCode && !settingUp) {
           await options.signedIn(created.user.id, created.session.userAgent ?? null)
         }
         const body: Record<string, unknown> = ctx.body ?? {}
@@ -231,12 +261,15 @@ export class Auth extends Context.Service<Auth, {
       const log = yield* SecurityLog
       const services = yield* Effect.context<SqlClient.SqlClient | FileStorage>()
       const run = Effect.runPromiseWith(services)
+      const invites = yield* Invites
       const auth = makeAuth({
         publicUrl: config.publicUrl,
         agents: config.agents,
         secret: Redacted.value(secrets.installSecret),
         sql,
         canSignUp: () => run(settings.signupOpen),
+        claimInvite: (token) => run(invites.claim(token)),
+        settleInvite: (token, userId) => run(invites.settle(token, userId)),
         ensureAdmin: () =>
           run(sql`
             UPDATE user SET role = 'admin'

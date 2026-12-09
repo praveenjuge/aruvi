@@ -353,6 +353,26 @@ const links = Effect.gen(function*() {
   yield* sql`ALTER TABLE item_content ADD COLUMN broken_at INTEGER`
 })
 
+/**
+ * Invite links: an admin lets one person make an account while sign-ups
+ * are off. Only a hash of the link's token is kept. `user_id` is the admin
+ * who made it.
+ */
+const invites = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`
+    CREATE TABLE invites (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      used_at INTEGER,
+      used_by TEXT
+    )
+  `
+})
+
 export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
   "0001_library": library,
   "0002_access": access,
@@ -360,5 +380,6 @@ export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.S
   "0004_highlights": highlights,
   "0005_feeds": feeds,
   "0006_resurface": resurface,
-  "0007_links": links
+  "0007_links": links,
+  "0008_invites": invites
 }

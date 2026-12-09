@@ -5,6 +5,7 @@ import { Api } from "@aruvi/api/Api"
 import { DatabaseLive } from "@aruvi/core/Database"
 import { SafeFetch } from "@aruvi/core/extract/SafeFetch"
 import { ApiTokens } from "@aruvi/core/account/ApiTokens"
+import { Invites } from "@aruvi/core/account/Invites"
 import { Storage } from "@aruvi/core/account/Storage"
 import { Rules } from "@aruvi/core/rules/Rules"
 import { Feeds } from "@aruvi/core/feeds/Feeds"
@@ -69,7 +70,7 @@ export const Services = Layer.mergeAll(ConnectedAgents.layer, Sessions.layer, Wo
   Layer.provideMerge(Auth.layer),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),
-  Layer.provideMerge(Layer.mergeAll(InstanceSettings.layer, SecurityLog.layer)),
+  Layer.provideMerge(Layer.mergeAll(InstanceSettings.layer, SecurityLog.layer, Invites.layer)),
   Layer.provideMerge(JobQueueLive),
   Layer.provideMerge(DatabaseLive),
   Layer.provideMerge(Secrets.layer),

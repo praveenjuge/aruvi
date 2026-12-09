@@ -1,6 +1,7 @@
 import { oauthDeviceAuthorizationClient, oauthProviderClient } from "@better-auth/oauth-provider/client"
 import { passkeyClient } from "@better-auth/passkey/client"
 import { createAuthClient } from "better-auth/client"
+import { twoFactorClient } from "better-auth/client/plugins"
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { strings } from "../strings.ts"
 
@@ -37,15 +38,41 @@ const call = <T>(run: () => Promise<Result<T>>) =>
 const make = () => {
   const client = createAuthClient({
     basePath: "/api/auth",
-    plugins: [passkeyClient(), oauthProviderClient(), oauthDeviceAuthorizationClient()]
+    plugins: [passkeyClient(), oauthProviderClient(), oauthDeviceAuthorizationClient(), twoFactorClient()]
   })
   return {
     // Passwords stay redacted until they're handed to Better Auth.
+    // With two-step sign-in on, the password alone answers `needsCode` and no session yet.
     signIn: ({ email, password }: { email: string; password: Redacted.Redacted<string> }) =>
-      call(() => client.signIn.email({ email, password: Redacted.value(password) })),
+      call(() => client.signIn.email({ email, password: Redacted.value(password) })).pipe(
+        Effect.map((result) => ({ ...result, needsCode: (result.data as { twoFactorRedirect?: unknown } | null)?.twoFactorRedirect === true }))
+      ),
     // Aruvi doesn't ask for a name; the server fills in Better Auth's required one.
-    signUp: ({ email, password }: { email: string; password: Redacted.Redacted<string> }) =>
-      call(() => client.signUp.email({ name: "", email, password: Redacted.value(password) })),
+    signUp: ({ email, password, invite }: { email: string; password: Redacted.Redacted<string>; invite: string | null }) =>
+      call(() =>
+        client.signUp.email(
+          { name: "", email, password: Redacted.value(password) },
+          invite === null ? undefined : { headers: { "x-aruvi-invite": invite } }
+        )
+      ),
+    /** The second step of signing in: a 6-digit code from the app, or a backup code. */
+    verifyCode: (code: string) => {
+      const clean = code.replace(/\s/g, "")
+      return /^\d{6}$/.test(clean)
+        ? call(() => client.twoFactor.verifyTotp({ code: clean }))
+        : call(() => client.twoFactor.verifyBackupCode({ code: clean }))
+    },
+    /** Starts two-step sign-in: the app's secret and backup codes. It's on once a code from the app is checked. */
+    enableTwoStep: (password: Redacted.Redacted<string>) =>
+      call(() => client.twoFactor.enable({ password: Redacted.value(password) })).pipe(
+        Effect.map(({ data }) => data as { totpURI: string; backupCodes: Array<string> })
+      ),
+    confirmTwoStep: (code: string) => call(() => client.twoFactor.verifyTotp({ code: code.replace(/\s/g, "") })),
+    disableTwoStep: (password: Redacted.Redacted<string>) => call(() => client.twoFactor.disable({ password: Redacted.value(password) })),
+    newBackupCodes: (password: Redacted.Redacted<string>) =>
+      call(() => client.twoFactor.generateBackupCodes({ password: Redacted.value(password) })).pipe(
+        Effect.map(({ data }) => (data as { backupCodes: Array<string> }).backupCodes)
+      ),
     signInWithPasskey: call(() => client.signIn.passkey()),
     // Read later kept for offline goes with the sign-in.
     signOut: call(() => client.signOut()).pipe(

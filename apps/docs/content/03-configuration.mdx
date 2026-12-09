@@ -8,7 +8,7 @@ description: A few environment variables for install-time settings. Everything e
 | `PORT` | `4100` | The port Aruvi listens on. |
 | `ARUVI_DATA_DIR` | `./aruvi-data` (`/data` in Docker) | Where the database, files and secret live. |
 | `ARUVI_PUBLIC_URL` | `http://localhost:PORT` | The address people and agents reach Aruvi at. Needed for agents. |
-| `ARUVI_DISABLE_SIGNUP` | `false` | Set to `true` to keep sign-ups off, whatever Settings › Admin says. |
+| `ARUVI_DISABLE_SIGNUP` | `false` | Set to `true` to keep sign-ups off, whatever Settings › Admin says. Invite links still work. |
 | `ARUVI_S3_BUCKET` | | Store uploaded files in this S3 bucket instead of the data directory. |
 | `ARUVI_S3_ENDPOINT` | | The S3 endpoint, for storage other than AWS, such as Cloudflare R2 or MinIO. |
 | `ARUVI_S3_REGION` | | The bucket's region. |
@@ -21,7 +21,9 @@ description: A few environment variables for install-time settings. Everything e
 
 You can switch to S3 later; existing files stay put.
 
-The **Admin** page covers sign-ups, [AI](/ai), accounts, and whether links on private networks (such as a NAS) can be fetched. That's off by default.
+The **Admin** page covers sign-ups, [AI](/ai), accounts, invite links, and whether links on private networks (such as a NAS) can be fetched. That's off by default.
+
+To let someone in while sign-ups are off, make an **invite link** on the Admin page and send it to them. Each link makes one account and works for seven days. It shows only once, so copy it then.
 
 The Admin page can also check GitHub once a day for a newer Aruvi and show a notice when there is one. It's off until you turn it on, and it sends nothing about you or your instance.
 

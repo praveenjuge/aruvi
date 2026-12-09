@@ -10,6 +10,10 @@ export const SessionInfo = Schema.Struct({
 export type SessionInfo = typeof SessionInfo.Type
 
 export class SessionApi extends HttpApiGroup.make("session")
-  .add(HttpApiEndpoint.get("get", "/", { success: SessionInfo }))
+  .add(HttpApiEndpoint.get("get", "/", {
+    // With an invite link's token, `signupOpen` says whether that link still works.
+    query: { invite: Schema.optional(Schema.String) },
+    success: SessionInfo
+  }))
   .prefix("/api/v1/session")
 {}

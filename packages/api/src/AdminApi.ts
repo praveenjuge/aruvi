@@ -18,6 +18,13 @@ export const AdminUser = Schema.Struct({
   createdAt: Schema.Finite
 })
 
+export const Invite = Schema.Struct({
+  id: Schema.String,
+  createdAt: Schema.Finite,
+  expiresAt: Schema.Finite
+})
+export type Invite = typeof Invite.Type
+
 export class AdminApi extends HttpApiGroup.make("admin")
   .add(
     HttpApiEndpoint.get("settings", "/settings", { success: AdminSettings, error: Forbidden }),
@@ -32,6 +39,10 @@ export class AdminApi extends HttpApiGroup.make("admin")
     }),
     HttpApiEndpoint.get("users", "/users", { success: Schema.Array(AdminUser), error: Forbidden }),
     HttpApiEndpoint.delete("deleteUser", "/users/:id", { params: { id: Schema.String }, error: [Forbidden, BadRequest, NotFound] }),
+    HttpApiEndpoint.get("invites", "/invites", { success: Schema.Array(Invite), error: Forbidden }),
+    // The link shows only here, once.
+    HttpApiEndpoint.post("createInvite", "/invites", { success: Schema.Struct({ invite: Invite, url: Schema.String }), error: Forbidden }),
+    HttpApiEndpoint.delete("revokeInvite", "/invites/:id", { params: { id: Schema.String }, error: [Forbidden, NotFound] }),
     HttpApiEndpoint.get("ai", "/ai", { success: InstanceAi, error: Forbidden }),
     HttpApiEndpoint.put("setAi", "/ai", { payload: AiSetupInput, success: InstanceAi, error: [Forbidden, BadRequest] }),
     HttpApiEndpoint.delete("clearAi", "/ai", { success: InstanceAi, error: Forbidden }),

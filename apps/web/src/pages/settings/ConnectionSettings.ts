@@ -15,6 +15,7 @@ import { strings } from "../../strings.ts"
 import { SelectMenu } from "../../components/SelectMenu.ts"
 import { TokensSection, WebhooksSection } from "./AccessSections.ts"
 import { SessionsSection } from "./SessionsSection.ts"
+import { TwoStepSection } from "./TwoStepSection.ts"
 
 const t = strings.settings
 
@@ -174,6 +175,7 @@ export const ConnectionSettings = Html.component({
         ),
         model.passkeyError !== null && h.p.class("notice", "error").attr("role", "alert").children(model.passkeyError)
       ),
+      TwoStepSection(h, {}),
       TokensSection(h, {}),
       WebhooksSection(h, {}),
       SessionsSection(h, {})

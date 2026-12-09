@@ -74,7 +74,7 @@ const login = Command.make(
       return yield* fail(answer.error === "access_denied" ? "The sign-in was turned down." : answer.error_description ?? `The sign-in failed: ${answer.error}`)
     }
     yield* session.save(yield* toSignIn(url, answer))
-    const { user } = yield* (yield* Aruvi).call((client) => client.session.get())
+    const { user } = yield* (yield* Aruvi).call((client) => client.session.get({ query: {} }))
     return yield* print({ url, user }, () => `Signed in to ${url}${user === null ? "" : ` as ${user.email}`}.`)
   })
 ).pipe(
@@ -111,7 +111,7 @@ const whoami = Command.make(
   {},
   Effect.fn("aruvi.whoami")(function*() {
     const { url } = yield* (yield* Session).load
-    const { user } = yield* (yield* Aruvi).call((client) => client.session.get())
+    const { user } = yield* (yield* Aruvi).call((client) => client.session.get({ query: {} }))
     if (user === null) return yield* fail("Aruvi didn't accept your sign-in. Run `aruvi login` to sign in again.")
     yield* print({ url, user }, () => `${user.email} on ${url}`)
   })

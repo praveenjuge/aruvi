@@ -41,7 +41,11 @@ export const AuthMessage = UiSchema.TaggedEnum({
   UpdatedEmail: { value: Schema.String },
   // The password travels redacted, so the message log never shows it.
   UpdatedPassword: { value: Secret },
+  UpdatedCode: { value: Schema.String },
   SubmittedForm: {},
+  SubmittedCode: {},
+  ClickedBack: {},
+  NeedsCode: {},
   ClickedPasskey: {},
   SucceededAuth: {},
   Redirecting: {},
@@ -65,12 +69,38 @@ export class SignIn extends Command.Service<SignIn>()("aruvi/SignIn", {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const auth = yield* AuthClient
     const reactivity = yield* Reactivity.Reactivity
-    return (input) => toMessage(auth.signIn(input).pipe(Effect.tap(() => reactivity.invalidate([Keys.session]))))
+    return (input) =>
+      auth.signIn(input).pipe(
+        Effect.tap((result) => result.needsCode ? Effect.void : reactivity.invalidate([Keys.session])),
+        Effect.match({
+          onSuccess: (result) =>
+            result.needsCode ? AuthMessage.NeedsCode() : result.redirecting ? AuthMessage.Redirecting() : AuthMessage.SucceededAuth(),
+          onFailure: (error) => AuthMessage.FailedAuth({ message: error.message })
+        })
+      )
+  }))
+}
+
+class VerifyCode extends Command.Service<VerifyCode>()("aruvi/VerifyCode", {
+  args: { code: Schema.String },
+  success: AuthMessage
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const auth = yield* AuthClient
+    const reactivity = yield* Reactivity.Reactivity
+    // Better Auth's words for a wrong or stale code are terse; these say what to do.
+    return ({ code }) =>
+      toMessage(
+        auth.verifyCode(code).pipe(
+          Effect.tap(() => reactivity.invalidate([Keys.session])),
+          Effect.mapError((error) => ({ message: /cookie|expired|too many/i.test(error.message) ? t.codeExpired : t.codeWrong }))
+        )
+      )
   }))
 }
 
 export class SignUp extends Command.Service<SignUp>()("aruvi/SignUp", {
-  args: { email: Schema.String, password: Secret },
+  args: { email: Schema.String, password: Secret, invite: Schema.NullOr(Schema.String) },
   success: AuthMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
@@ -90,20 +120,48 @@ class SignInWithPasskey extends Command.Service<SignInWithPasskey>()("aruvi/Sign
   }))
 }
 
+/** The second step: a code from the authenticator app, or a backup code. */
+const codeStep = (h: Html.H<typeof AuthMessage.Type>, model: { submitting: boolean; error: string | null; code: string }) =>
+  h.main.class("centered-page").id("main").children(
+    h.div.class("auth-card").children(
+      h.header(logo(h), h.h1(t.codeTitle)),
+      h.p.class("muted").children(t.codeHint),
+      h.form.attr("novalidate", "").on("submit", AuthMessage.SubmittedCode()).children(
+        textField(h, {
+          key: "code",
+          label: t.code,
+          value: model.code,
+          autocomplete: "one-time-code",
+          autofocus: true,
+          onUpdate: (value) => AuthMessage.UpdatedCode({ value })
+        }),
+        model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error),
+        h.button.class("button", "primary", "block").attrs({ type: "submit" }).disabled(model.submitting)
+          .children(model.submitting ? t.verifying : t.verify)
+      ),
+      h.p.class("alt").children(
+        h.button.class("button", "quiet", "small").attr("type", "button").on("click", AuthMessage.ClickedBack()).children(t.codeBack)
+      )
+    )
+  )
+
 const blank = SignUpForm.init({ email: "", password: Redacted.make("") })
 
 export const AuthPage = Html.component({
   name: "AuthPage",
-  props: Schema.Struct({ mode: AuthMode, firstRun: Schema.Boolean, signupOpen: Schema.Boolean }),
+  props: Schema.Struct({ mode: AuthMode, firstRun: Schema.Boolean, signupOpen: Schema.Boolean, invite: Schema.NullOr(Schema.String) }),
   model: Schema.Struct({
     form: SignUpForm.State,
     submitting: Schema.Boolean,
-    error: Schema.NullOr(Schema.String)
+    error: Schema.NullOr(Schema.String),
+    // After the password, when two-step sign-in is on.
+    askingCode: Schema.Boolean,
+    code: Schema.String
   }),
   message: AuthMessage,
   events: AuthEvents
 }).make({
-  init: () => ({ form: blank, submitting: false, error: null }),
+  init: () => ({ form: blank, submitting: false, error: null, askingCode: false, code: "" }),
   update: {
     UpdatedEmail: ($, { value }) => $.evolve({ form: SignUpForm.change("email", value) }),
     UpdatedPassword: ($, { value }) => $.evolve({ form: SignUpForm.change("password", value) }),
@@ -117,22 +175,32 @@ export const AuthPage = Html.component({
         onSome: ({ email, password }) =>
           $.evolve({ form: () => form, submitting: true, error: null }).run(
             signingUp
-              ? SignUp.make({ email: email.trim(), password })
+              ? SignUp.make({ email: email.trim(), password, invite: $.props.invite })
               : SignIn.make({ email: email.trim(), password })
           )
       })
     },
+    UpdatedCode: ($, { value }) => $.evolve({ code: value }),
+    NeedsCode: ($) => $.evolve({ form: SignUpForm.change("password", Redacted.make("")), submitting: false, askingCode: true, code: "" }),
+    SubmittedCode: ($) => {
+      if ($.model.submitting) return $.model
+      if ($.model.code.trim() === "") return $.evolve({ error: t.codeRequired })
+      return $.evolve({ submitting: true, error: null }).run(VerifyCode.make({ code: $.model.code.trim() }))
+    },
+    ClickedBack: ($) => $.evolve({ askingCode: false, code: "", error: null }),
     ClickedPasskey: ($) => $.model.submitting ? $.model : $.evolve({ submitting: true, error: null }).run(SignInWithPasskey.make()),
     // Once signed in, the form lets go of the password.
     SucceededAuth: ($) => $.evolve({ form: SignUpForm.change("password", Redacted.make("")), submitting: false }).emit(AuthEvents.Authenticated()),
     Redirecting: ($) => $.evolve({ form: SignUpForm.change("password", Redacted.make("")) }),
-    FailedAuth: ($, { message }) => $.evolve({ submitting: false, error: message })
+    // A code step that ran out goes back to the password.
+    FailedAuth: ($, { message }) => $.evolve({ submitting: false, error: message, askingCode: $.model.askingCode && message !== t.codeExpired })
   },
   head: ($) => [Head.title($.props.mode === "signUp" ? t.signUpTitle : t.signInTitle)],
   view: (h, model) => {
     const { mode, firstRun, signupOpen } = h.props
     const signingUp = mode === "signUp"
     const busy = model.submitting
+    if (model.askingCode) return codeStep(h, model)
     const title = firstRun ? t.firstRunTitle : signingUp ? t.signUpTitle : t.signInTitle
     const closed = signingUp && !signupOpen
     const { fields } = signingUp ? SignUpForm.validate(model.form) : SignInForm.validate(model.form)
@@ -140,7 +208,7 @@ export const AuthPage = Html.component({
       h.div.class("auth-card").children(
         h.header(logo(h), h.h1(title)),
         closed
-          ? h.p.class("notice").children(t.signupClosed)
+          ? h.p.class("notice").children(h.props.invite === null ? t.signupClosed : t.inviteUsed)
           : Form(h, {
             onEmit: () => AuthMessage.SubmittedForm(),
             view: (form) =>
@@ -186,6 +254,6 @@ export const AuthPage = Html.component({
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(SignIn.layer, SignUp.layer, SignInWithPasskey.layer).pipe(Layer.provide(AuthClient.layer))
+    Layer.mergeAll(SignIn.layer, SignUp.layer, SignInWithPasskey.layer, VerifyCode.layer).pipe(Layer.provide(AuthClient.layer))
   )
 )

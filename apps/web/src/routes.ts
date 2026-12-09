@@ -22,7 +22,7 @@ export const AppRoute = Route.union(
     Settings: Route.make("/settings"),
     SettingsPage: Route.make("/settings/:section", { params: { section: SettingsSection } }),
     SignIn: Route.make("/login"),
-    SignUp: Route.make("/signup"),
+    SignUp: Route.make("/signup", { search: { invite: Schema.optional(Schema.String) } }),
     Consent: Route.make("/consent"),
     Device: Route.make("/device", { search: { user_code: Schema.optional(Schema.String) } }),
     /** Where the phone's share sheet sends a link or text, through the installed web app. */

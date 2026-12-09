@@ -2,6 +2,7 @@ import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { Api } from "@aruvi/api/Api"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
+import { Invites } from "@aruvi/core/account/Invites"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { availableUpdate, checkForUpdate } from "@aruvi/core/ops/Updates"
 import { DateTime, Effect, Schema } from "effect"
@@ -24,6 +25,7 @@ export const AdminHandlers = HttpApiBuilder.group(
     const settings = yield* InstanceSettings
     const sql = yield* SqlClient.SqlClient
     const auth = yield* Auth
+    const invites = yield* Invites
 
     const ai = yield* AiAdmin
     /** Runs an AI change as the admin, then answers with the instance's AI as it now stands. */
@@ -77,6 +79,13 @@ export const AdminHandlers = HttpApiBuilder.group(
           if (row === undefined) return yield* new NotFound({ message: "That account doesn't exist." })
           yield* auth.deleteAccount(params.id)
         }))
+      .handle("invites", () => Effect.andThen(requireAdmin, invites.list))
+      .handle("createInvite", () =>
+        requireAdmin.pipe(
+          Effect.flatMap((admin) => invites.create(admin.id)),
+          Effect.map(({ invite, token }) => ({ invite, url: `${config.publicUrl}/signup?invite=${token}` }))
+        ))
+      .handle("revokeInvite", ({ params }) => Effect.andThen(requireAdmin, invites.revoke(params.id)))
       .handle("ai", () => withAi(Effect.void))
       .handle("setAi", ({ payload }) => withAi(ai.configure(payload)))
       .handle("clearAi", () => withAi(ai.clear))

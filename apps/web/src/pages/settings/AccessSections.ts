@@ -124,7 +124,7 @@ class TestWebhook extends Command.Service<TestWebhook>()("aruvi/TestWebhook", { 
 }
 
 /** A secret shown once, with a button that copies it. */
-const secretBox = <M>(h: Html.H<M>, secret: string, hint: string, copy: M) =>
+export const secretBox = <M>(h: Html.H<M>, secret: string, hint: string, copy: M) =>
   h.div.class("secret-box").attr("role", "status").children(
     h.p.class("setting-hint").children(hint),
     h.div.class("inline-form").children(

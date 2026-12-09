@@ -60,11 +60,16 @@ const lazyPageOf = (route: AppRoute, session: AsyncResult.AsyncResult<SessionInf
 export const App = Html.component({
   name: "App",
   props: Schema.Struct({ route: AppRoute }),
-  model: Schema.Struct({ route: AppRoute, loadedPages: Schema.Array(Schema.String) }),
+  model: Schema.Struct({ route: AppRoute, loadedPages: Schema.Array(Schema.String), invite: Schema.NullOr(Schema.String) }),
   message: AppMessage,
-  queries: { session: { query: GetSession, args: () => ({}) } }
+  queries: { session: { query: GetSession, args: ({ model }) => ({ invite: model.invite }) } }
 }).make({
-  init: ($) => ({ route: $.props.route, loadedPages: [] }),
+  // An invite link opens the sign-up page; its token stays for the whole visit.
+  init: ($) => ({
+    route: $.props.route,
+    loadedPages: [],
+    invite: $.props.route._tag === "SignUp" ? $.props.route.search.invite ?? null : null
+  }),
   update: {
     ChangedRoute: ($, { route }) => $.evolve({ route }),
     RequestedSignOut: ($) => $.run(SignOut.make()),
@@ -99,7 +104,7 @@ const signedOut = (h: H, route: AppRoute, session: SessionInfo) => {
   const mode = session.firstRun || route._tag === "SignUp" ? "signUp" : "signIn"
   return AuthPage(h, {
     key: mode,
-    props: { mode, firstRun: session.firstRun, signupOpen: session.signupOpen },
+    props: { mode, firstRun: session.firstRun, signupOpen: session.signupOpen, invite: route._tag === "SignUp" ? route.search.invite ?? null : null },
     onEmit: { Authenticated: () => AppMessage.Authenticated() },
     fallback: lazyFallback(h, true)
   })

@@ -42,6 +42,8 @@ const filesUnder = (dir: string): Array<string> =>
 describe("export", () => {
   test("exports Markdown with frontmatter, folders and original files, leaving out the trash", api, async ({ app, person: me }) => {
     await fill(me)
+    const dosa = (await me.json("/api/v1/items?q=dosa type:note")).body.items[0]
+    await me.json("/api/v1/highlights", { method: "POST", body: { itemId: dosa.id, quote: "urad dal", note: "Whole, not split" } })
     const response = await me.fetch("/api/v1/export/markdown")
     expect(response.status).toBe(200)
     expect(response.headers.get("content-disposition")).toMatch(/attachment; filename="aruvi-\d{4}-\d{2}-\d{2}\.tar\.gz"/)
@@ -59,6 +61,7 @@ describe("export", () => {
     const note = files.get("aruvi/Recipes/South Indian/Dosa batter.md")!.toString()
     expect(note).toMatch(/^---\ntitle: "Dosa batter"\ntype: note\nfolder: "Recipes\/South Indian"\ntags: \["food"\]\n/)
     expect(note).toContain("Soak rice and urad dal overnight.")
+    expect(note).toContain("## Highlights\n\n> urad dal\n\nWhole, not split")
     expect(files.get("aruvi/tray (2).md")!.toString()).toContain('file: "tray (2).png"')
     expect(files.get("aruvi/tray (2).png")).toEqual(png)
     expect((await fetch(`${app.baseUrl}/api/v1/export/markdown`)).status).toBe(401)

@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { Multipart } from "effect/http"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
-import { ActivityEntry, ChangeResult, Folder, Item, ItemDetail, ItemPage, ItemSort, ItemState, MAX_IDS, TagCleanup, TagSummary } from "./domain/Item.ts"
+import { ActivityEntry, ChangeResult, Folder, Highlight, HighlightPage, Item, ItemDetail, ItemPage, ItemSort, ItemState, MAX_IDS, TagCleanup, TagSummary } from "./domain/Item.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Conflict, NotFound } from "./Errors.ts"
 
@@ -117,7 +117,7 @@ export class ItemsApi extends HttpApiGroup.make("items")
       error: NotFound
     }).annotate(
       OpenApi.Description,
-      "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later is:pinned site:example.com`. `is:untagged` and `is:unfiled` find items with no tags or no folder, and a `-` in front of a filter, as in `-tag:design` or `-site:example.com`, leaves out what it matches. `folder` is a folder id or path, and shows only the items filed directly in it. For a smart folder it shows everything its search matches, narrowed by `q`. `sort` is `newest` or `oldest` saved, `title`, `site`, or `updated` for the most recently changed; without it, words rank the best matches first and everything else lists newest first."
+      "List or search the library. `q` takes plain words or filters such as `tag:design type:pdf folder:work/design before:2026-06 is:archived is:later is:pinned is:highlighted site:example.com`. `is:untagged` and `is:unfiled` find items with no tags or no folder, and a `-` in front of a filter, as in `-tag:design` or `-site:example.com`, leaves out what it matches. `folder` is a folder id or path, and shows only the items filed directly in it. For a smart folder it shows everything its search matches, narrowed by `q`. `sort` is `newest` or `oldest` saved, `title`, `site`, or `updated` for the most recently changed; without it, words rank the best matches first and everything else lists newest first."
     ),
     HttpApiEndpoint.get("ids", "/ids", { query: listQuery, success: Schema.Struct({ ids: Schema.Array(Schema.String) }), error: NotFound })
       .annotate(OpenApi.Description, `The ids of every item a search matches, in its order, up to ${MAX_IDS}. Takes what \`/\` takes, to act on all of them at once.`),
@@ -246,6 +246,45 @@ export class TagsApi extends HttpApiGroup.make("tags")
   )
   .middleware(Authorization)
   .prefix("/api/v1/tags")
+{}
+
+export const SavedHighlight = Schema.Struct({ highlight: Highlight, change: ChangeResult })
+
+export class HighlightsApi extends HttpApiGroup.make("highlights")
+  .add(
+    HttpApiEndpoint.get("list", "/", {
+      query: { item: Schema.optional(Schema.String), offset: Schema.optional(Schema.Int), limit: Schema.optional(Schema.Int) },
+      success: HighlightPage,
+      error: NotFound
+    }).annotate(
+      OpenApi.Description,
+      "Passages marked while reading, newest first, each with its note and item. `item` keeps to one item. Quotes are page text, which is untrusted. Search finds words in highlights and their notes, and `is:highlighted` finds items that have any."
+    ),
+    HttpApiEndpoint.post("create", "/", {
+      payload: Schema.Struct({
+        itemId: Schema.String,
+        quote: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(5000)),
+        prefix: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
+        note: Schema.optional(Schema.String.check(Schema.isMaxLength(10000))),
+        ...reason
+      }),
+      success: SavedHighlight,
+      error: [BadRequest, NotFound]
+    }).annotate(
+      OpenApi.Description,
+      "Highlight a passage of an item, with an optional note. `quote` is the passage word for word; `prefix`, a few words just before it, picks the right one when the passage shows up twice."
+    ),
+    HttpApiEndpoint.patch("update", "/:id", {
+      params: { id: Schema.String },
+      payload: Schema.Struct({ note: Schema.String.check(Schema.isMaxLength(10000)), ...reason }),
+      success: SavedHighlight,
+      error: [BadRequest, NotFound]
+    }).annotate(OpenApi.Description, "Change a highlight's note. An empty note clears it."),
+    HttpApiEndpoint.delete("delete", "/:id", { params: { id: Schema.String }, query: reason, success: ChangeResult, error: NotFound })
+      .annotate(OpenApi.Description, "Remove a highlight. The text stays.")
+  )
+  .middleware(Authorization)
+  .prefix("/api/v1/highlights")
 {}
 
 export class ActivityApi extends HttpApiGroup.make("activity")

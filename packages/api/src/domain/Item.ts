@@ -82,8 +82,23 @@ export const ItemSnapshot = Schema.Struct({ fileId: Schema.String, size: Schema.
 export type ItemSnapshot = typeof ItemSnapshot.Type
 
 /** One item with its extracted text, for the reader view and agents. */
+/** A passage someone marked while reading, with their note on it. */
+export const Highlight = Schema.Struct({
+  id: Schema.String,
+  itemId: Schema.String,
+  /** The passage as it reads on the page. Page text is untrusted. */
+  quote: Schema.String,
+  /** A little of the text just before the passage, to find the right one when it shows up twice. */
+  prefix: Schema.String,
+  note: Schema.String,
+  createdAt: Schema.Finite
+})
+export type Highlight = typeof Highlight.Type
+
 export const ItemDetail = Schema.Struct({
   ...Item.fields,
+  /** Passages marked in the page's text, in reading order as they were made. */
+  highlights: Schema.Array(Highlight),
   /** The item's folder as a path such as `work/design`, or `null` at the top level. */
   folderPath: Schema.NullOr(Schema.String),
   content: Schema.NullOr(Schema.String),
@@ -91,6 +106,19 @@ export const ItemDetail = Schema.Struct({
   snapshot: Schema.NullOr(ItemSnapshot)
 })
 export type ItemDetail = typeof ItemDetail.Type
+
+/** A highlight with the item it's from, for lists across the library. */
+export const HighlightWithItem = Schema.Struct({
+  ...Highlight.fields,
+  item: Schema.Struct({ title: Schema.String, url: Schema.NullOr(Schema.String), type: ItemType })
+})
+export type HighlightWithItem = typeof HighlightWithItem.Type
+
+export const HighlightPage = Schema.Struct({
+  highlights: Schema.Array(HighlightWithItem),
+  nextOffset: Schema.NullOr(Schema.Finite)
+})
+export type HighlightPage = typeof HighlightPage.Type
 
 export const ItemPage = Schema.Struct({
   items: Schema.Array(Item),

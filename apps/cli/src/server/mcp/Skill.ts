@@ -32,6 +32,11 @@ reason you give, and they can undo any of it.
 - \`related_items\` finds items about the same thing as one item.
 - \`context_pack\` returns a whole folder or search as one markdown document cut
   to a token budget. Use it to read many items at once.
+- Highlights are passages the person marked while reading, often with a note:
+  the clearest sign of what they found worth keeping. \`get_item\` includes an
+  item's highlights, \`list_highlights\` lists them across the library, and
+  \`is:highlighted\` finds items that have any. \`add_highlight\` takes the
+  passage word for word.
 
 ## Saving
 
@@ -60,6 +65,10 @@ reason you give, and they can undo any of it.
 - \`rename_tag\` merges a tag into another that already exists. \`delete_folder\`
   moves the folder's items up a level.
 - Prefer archiving over trashing. \`trash_items\` keeps things for 30 days.
+- Rules tidy new saves for the person: \`create_rule\` takes a search as
+  \`query\` and \`actions\` (\`addTags\`, \`folder\`, \`pin\`, \`readLater\`,
+  \`archive\`). Suggest one when the person files the same kind of thing by hand
+  again and again, and check \`list_rules\` first.
 - Every change returns an \`activityId\`. If you got something wrong, \`undo\` it;
   \`redo\` brings back a change you undid.
 

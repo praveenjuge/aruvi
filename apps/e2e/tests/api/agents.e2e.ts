@@ -95,9 +95,16 @@ describe("agents", () => {
       "search", "get_item", "related_items", "find_link", "save_link", "save_note", "update_item", "update_items", "trash_items", "restore_items", "refetch_items",
       "list_folders", "list_tags", "create_folder", "update_folder", "delete_folder", "rename_tag", "delete_tag",
       "tag_cleanup", "merge_tags", "delete_tags",
+      "list_highlights", "add_highlight", "update_highlight", "delete_highlight",
       "list_rules", "create_rule", "update_rule", "delete_rule", "run_rule",
       "undo", "redo", "context_pack"
     ]))
+
+    const marked = await mcp.call("add_highlight", { itemId: saved.body.item.id, quote: "From the CLI", note: "Where it came from" })
+    expect(marked.structuredContent.highlight.note).toBe("Where it came from")
+    const highlights = await mcp.call("list_highlights", {})
+    expect(highlights.structuredContent).toMatchObject({ highlights: [{ quote: "From the CLI" }], contentNotice: expect.any(String) })
+    await mcp.call("delete_highlight", { id: marked.structuredContent.highlight.id })
 
     const rule = await mcp.call("create_rule", { name: "Pin notes", query: "type:note", actions: { pin: true } })
     expect((await mcp.call("run_rule", { id: rule.structuredContent.id })).structuredContent).toEqual({ items: 1 })

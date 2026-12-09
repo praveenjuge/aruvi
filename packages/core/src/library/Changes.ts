@@ -57,6 +57,17 @@ const FolderRow = Schema.Struct({
 type FolderRow = typeof FolderRow.Type
 const decodeFolderRows = decodeRows(FolderRow)
 
+const HighlightRow = Schema.Struct({
+  id: Schema.String,
+  item_id: Schema.String,
+  quote: Schema.String,
+  prefix: Schema.String,
+  note: Schema.String,
+  created_at: Schema.Finite
+})
+export type HighlightRow = typeof HighlightRow.Type
+const decodeHighlightRows = decodeRows(HighlightRow)
+
 /**
  * How to put things back the way they were. Each entry holds the value before
  * the change: fields, a tag link's origin (`null` when it didn't exist), a
@@ -67,12 +78,15 @@ export const UndoPlan = Schema.Struct({
   items: Schema.Array(Schema.Struct({ id: Schema.String, fields: Schema.Record(Schema.String, FieldValue) })),
   tags: Schema.Array(Schema.Struct({ itemId: Schema.String, name: Schema.String, origin: Schema.NullOr(TagOrigin) })),
   folders: Schema.Array(Schema.Struct({ id: Schema.String, row: Schema.NullOr(FolderRow) })),
-  created: Schema.Array(Schema.String)
+  created: Schema.Array(Schema.String),
+  /** Highlights as they were: `null` when the change made it. */
+  highlights: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String, row: Schema.NullOr(HighlightRow) })))
 })
 export type UndoPlan = typeof UndoPlan.Type
 
 export const isEmptyPlan = (plan: UndoPlan) =>
-  plan.items.length === 0 && plan.tags.length === 0 && plan.folders.length === 0 && plan.created.length === 0
+  plan.items.length === 0 && plan.tags.length === 0 && plan.folders.length === 0 && plan.created.length === 0 &&
+  (plan.highlights?.length ?? 0) === 0
 
 export interface NewItem {
   readonly id: string
@@ -99,6 +113,8 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
   const tags = new Map<string, { itemId: string; name: string; origin: TagOrigin | null }>()
   const folders = new Map<string, FolderRow | null>()
   const created = new Set<string>()
+  const highlights = new Map<string, HighlightRow | null>()
+  const highlightItems = new Set<string>()
   const changedFolders = new Set<string>()
   let tagsChanged = false
 
@@ -235,11 +251,39 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
     yield* sql`DELETE FROM folders WHERE id = ${id} AND user_id = ${userId}`
   })
 
+  const highlightRow = (id: string) =>
+    sql`SELECT id, item_id, quote, prefix, note, created_at FROM highlights WHERE id = ${id} AND user_id = ${userId}`.pipe(
+      Effect.flatMap(decodeHighlightRows),
+      Effect.map((rows) => rows[0] ?? null)
+    )
+
+  const rememberHighlight = Effect.fnUntraced(function*(id: string, itemId: string) {
+    highlightItems.add(itemId)
+    if (highlights.has(id)) return
+    highlights.set(id, yield* highlightRow(id))
+  })
+
+  /** Puts a highlight as it's given, making it when it's missing; `null` deletes it. */
+  const setHighlight = Effect.fnUntraced(function*(id: string, itemId: string, row: HighlightRow | null) {
+    yield* rememberHighlight(id, itemId)
+    if (row === null) {
+      yield* sql`DELETE FROM highlights WHERE id = ${id} AND user_id = ${userId}`
+    } else {
+      yield* sql`
+        INSERT INTO highlights (id, user_id, item_id, quote, prefix, note, created_at, updated_at)
+        VALUES (${row.id}, ${userId}, ${row.item_id}, ${row.quote}, ${row.prefix}, ${row.note}, ${row.created_at}, ${now})
+        ON CONFLICT (id) DO UPDATE SET note = excluded.note, quote = excluded.quote, prefix = excluded.prefix, updated_at = excluded.updated_at
+      `
+    }
+    yield* sql`UPDATE items SET updated_at = ${now} WHERE id = ${itemId} AND user_id = ${userId}`
+  })
+
   const plan = (): UndoPlan => ({
     items: [...items].filter(([, fields]) => Object.keys(fields).length > 0).map(([id, fields]) => ({ id, fields })),
     tags: [...tags.values()],
     folders: [...folders].map(([id, row]) => ({ id, row })),
-    created: [...created]
+    created: [...created],
+    ...(highlights.size === 0 ? {} : { highlights: [...highlights].map(([id, row]) => ({ id, row })) })
   })
 
   return {
@@ -253,9 +297,10 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
     updateFolder,
     restoreFolder,
     deleteFolder,
+    setHighlight,
     plan,
-    /** Ids of items whose fields or tags changed, for re-indexing and live updates. */
-    changedItems: () => [...new Set([...items.keys(), ...created])],
+    /** Ids of items whose fields, tags or highlights changed, for re-indexing and live updates. */
+    changedItems: () => [...new Set([...items.keys(), ...created, ...highlightItems])],
     changedFolders: () => [...changedFolders],
     tagsChanged: () => tagsChanged
   }
@@ -285,6 +330,15 @@ export const applyPlan = Effect.fnUntraced(function*(recorder: Recorder, plan: U
   }
   for (const id of plan.created) {
     yield* recorder.updateItem(id, { state: "trashed", trashed_at: recorder.now })
+  }
+  for (const { id, row } of plan.highlights ?? []) {
+    // A highlight the change made goes; one it changed or deleted comes back, unless its item is gone for good.
+    const [current] = yield* sql<{ item_id: string }>`SELECT item_id FROM highlights WHERE id = ${id} AND user_id = ${recorder.userId}`
+    const itemId = row?.item_id ?? current?.item_id
+    if (itemId === undefined) continue
+    const [item] = yield* sql<{ id: string }>`SELECT id FROM items WHERE id = ${itemId} AND user_id = ${recorder.userId}`
+    if (item === undefined) continue
+    yield* recorder.setHighlight(id, itemId, row)
   }
   // Folders the change created go last, once nothing but trashed items points
   // at them. Children were made after their parents, so the newest go first.

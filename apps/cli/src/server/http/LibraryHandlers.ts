@@ -97,6 +97,15 @@ const ActivityHandlers = HttpApiBuilder.group(Api, "activity", Effect.fn(functio
     .handle("redo", ({ params, query }) => Effect.flatMap(caller(query.reason), (c) => library.redo(c, params.id)))
 }))
 
+const HighlightsHandlers = HttpApiBuilder.group(Api, "highlights", Effect.fn(function*(handlers) {
+  const library = yield* Library
+  return handlers
+    .handle("list", ({ query: { item, ...rest } }) => Effect.flatMap(userId, (id) => library.listHighlights(id, { ...rest, itemId: item })))
+    .handle("create", ({ payload: { reason, itemId, ...input } }) => Effect.flatMap(caller(reason), (c) => library.addHighlight(c, itemId, input)))
+    .handle("update", ({ params, payload: { reason, note } }) => Effect.flatMap(caller(reason), (c) => library.updateHighlight(c, params.id, { note })))
+    .handle("delete", ({ params, query }) => Effect.flatMap(caller(query.reason), (c) => library.deleteHighlight(c, params.id)))
+}))
+
 const RulesHandlers = HttpApiBuilder.group(Api, "rules", Effect.fn(function*(handlers) {
   const rules = yield* Rules
   return handlers
@@ -107,4 +116,4 @@ const RulesHandlers = HttpApiBuilder.group(Api, "rules", Effect.fn(function*(han
     .handle("run", ({ params }) => Effect.flatMap(userId, (id) => rules.run(id, params.id)))
 }))
 
-export const LibraryHandlers = Layer.mergeAll(ItemsHandlers, FoldersHandlers, TagsHandlers, ActivityHandlers, RulesHandlers)
+export const LibraryHandlers = Layer.mergeAll(ItemsHandlers, FoldersHandlers, TagsHandlers, HighlightsHandlers, ActivityHandlers, RulesHandlers)

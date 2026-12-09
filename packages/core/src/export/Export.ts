@@ -26,6 +26,7 @@ const ExportRow = Schema.Struct({
   markdown: NullableString,
   tags: NullableString,
   ai_tags: NullableString,
+  highlights: NullableString,
   file_key: NullableString,
   file_backend: Schema.NullOr(StorageBackend),
   file_mime: NullableString,
@@ -90,9 +91,21 @@ const frontmatter = (row: ExportRow, folder: string | null, file: string | null,
   return `---\n${lines.join("\n")}\n---\n`
 }
 
+/** Highlights as quotes, each with its note under it. */
+const highlightsMarkdown = (joined: string | null) =>
+  joined === null ? "" : [
+    "## Highlights",
+    ...joined.split("\u001f").map((entry) => {
+      const [quote = "", note = ""] = entry.split("\u001e")
+      const quoted = quote.split("\n").map((line) => `> ${line}`).join("\n")
+      return note.trim() === "" ? quoted : `${quoted}\n\n${note.trim()}`
+    })
+  ].join("\n\n")
+
 const markdownBody = (row: ExportRow) =>
   [
     row.note.trim(),
+    highlightsMarkdown(row.highlights),
     row.type !== "note" && row.markdown !== null && row.markdown.trim() !== "" ? `## Saved content\n\n${row.markdown.trim()}` : ""
   ].filter((part) => part !== "").join("\n\n")
 
@@ -154,6 +167,8 @@ export class Exporter extends Context.Service<Exporter, {
               WHERE it.item_id = i.id AND it.added_by = 'person') AS tags,
             (SELECT group_concat(t.name, char(31)) FROM item_tags it JOIN tags t ON t.id = it.tag_id
               WHERE it.item_id = i.id AND it.added_by = 'ai') AS ai_tags,
+            (SELECT group_concat(h.quote || char(30) || h.note, char(31)) FROM
+              (SELECT quote, note FROM highlights WHERE item_id = i.id ORDER BY created_at, id) h) AS highlights,
             f.storage_key AS file_key, f.backend AS file_backend, f.mime_type AS file_mime, f.size AS file_size, f.name AS file_name,
             s.storage_key AS snapshot_key, s.backend AS snapshot_backend, s.size AS snapshot_size
           FROM items i LEFT JOIN item_content c ON c.item_id = i.id

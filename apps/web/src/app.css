@@ -539,7 +539,7 @@
     font-size: 0.9375rem;
     line-height: 1.6;
   }
-  .summary-label, .section-head h2, .related h2 {
+  .summary-label, .section-head h2, .related h2, .highlights h2 {
     display: flex;
     align-items: center;
     gap: var(--space-1);
@@ -565,7 +565,32 @@
   .note-section.is-note .textarea, .note-section.is-note .note-preview { min-height: 12rem; }
   .note-preview { min-height: 4.5rem; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
   .note-actions { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); }
-  .reader { padding-top: var(--space-5); border-top: 1px solid var(--border); }
+  .reader-wrap { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+  .reader-bar { display: flex; justify-content: flex-end; }
+  .reader-frame { position: relative; }
+  /* Highlights are painted over the page's text with the CSS Custom Highlight API. */
+  ::highlight(aruvi-highlight) { background-color: color-mix(in srgb, var(--accent) 24%, transparent); }
+  .highlight-pop {
+    position: absolute;
+    z-index: 10;
+    display: flex;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    translate: -50% calc(-100% - var(--space-2));
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
+    & .button { border-color: transparent; }
+  }
+  .highlights { display: grid; gap: var(--space-3); }
+  .highlight-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-4); }
+  .highlight-entry { display: grid; gap: var(--space-1); }
+  .highlight-quote { margin: 0; padding-inline-start: var(--space-3); border-inline-start: 2px solid var(--border-strong); font-size: 0.9375rem; line-height: 1.6; white-space: pre-line; }
+  .highlight-note { padding-inline-start: calc(var(--space-3) + 2px); color: var(--text); }
+  .highlight-actions { display: flex; gap: var(--space-1); padding-inline-start: calc(var(--space-3) + 2px - var(--space-2)); }
+  .highlight-actions .button { color: var(--text-muted); & .icon { color: inherit; } &:hover { color: var(--text); } }
+  .highlight-note-form { display: grid; gap: var(--space-2); padding-inline-start: calc(var(--space-3) + 2px); }
+  .highlight-note-input { min-height: 3.5rem; field-sizing: content; font-family: var(--font-sans); font-size: var(--text-md); }
   .item-details {
     position: sticky;
     top: calc(var(--bar-height) + var(--space-6));

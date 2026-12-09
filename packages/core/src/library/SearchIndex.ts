@@ -9,7 +9,8 @@ const decodeIndexRows = decodeRows(Schema.Struct({
   note: Schema.String,
   content: Schema.NullOr(Schema.String),
   tags: Schema.NullOr(Schema.String),
-  url: Schema.NullOr(Schema.String)
+  url: Schema.NullOr(Schema.String),
+  highlights: Schema.NullOr(Schema.String)
 }))
 
 /** Rewrites the keyword index rows of these items from their current data. */
@@ -18,7 +19,8 @@ export const reindexItems = Effect.fnUntraced(function*(ids: ReadonlyArray<strin
   const sql = yield* SqlClient.SqlClient
   const rows = yield* sql`
     SELECT i.seq, i.title, i.summary, i.note, c.markdown AS content, i.url,
-      (SELECT group_concat(t.name, ' ') FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = i.id) AS tags
+      (SELECT group_concat(t.name, ' ') FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = i.id) AS tags,
+      (SELECT group_concat(h.quote || ' ' || h.note, char(10)) FROM highlights h WHERE h.item_id = i.id) AS highlights
     FROM items i LEFT JOIN item_content c ON c.item_id = i.id
     WHERE ${sql.in("i.id", ids)}
   `.pipe(Effect.flatMap(decodeIndexRows))
@@ -26,7 +28,7 @@ export const reindexItems = Effect.fnUntraced(function*(ids: ReadonlyArray<strin
     yield* sql`DELETE FROM items_fts WHERE rowid = ${row.seq}`
     yield* sql`
       INSERT INTO items_fts (rowid, title, summary, note, content, tags)
-      VALUES (${row.seq}, ${row.title}, ${row.summary ?? ""}, ${row.note}, ${[row.url ?? "", row.content ?? ""].join("\n")}, ${row.tags ?? ""})
+      VALUES (${row.seq}, ${row.title}, ${row.summary ?? ""}, ${row.highlights === null ? row.note : `${row.note}\n${row.highlights}`}, ${[row.url ?? "", row.content ?? ""].join("\n")}, ${row.tags ?? ""})
     `
   }
 })

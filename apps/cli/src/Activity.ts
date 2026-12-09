@@ -13,6 +13,27 @@ const activity = Command.make(
   })
 ).pipe(Command.withDescription("Show recent changes to your library, by you and your agents"))
 
+const highlights = Command.make(
+  "highlights",
+  {
+    item: Flag.String("item").pipe(Flag.withDescription("Only this item's, by its id"), Flag.optional),
+    limit: Flag.Int("limit").pipe(Flag.withAlias("n"), Flag.withDescription("How many to show"), Flag.withDefault(20))
+  },
+  Effect.fn("aruvi.highlights")(function*({ item, limit }) {
+    const page = yield* (yield* Aruvi).call((client) =>
+      client.highlights.list({ query: { limit, ...(Option.isSome(item) ? { item: item.value } : {}) } })
+    )
+    yield* print(page, ({ highlights }) =>
+      highlights.length === 0 ? "No highlights yet." : highlights.map((highlight) =>
+        [
+          `“${highlight.quote.replace(/\s+/g, " ")}”`,
+          `  — ${highlight.item.title || highlight.item.url || "Untitled"}`,
+          highlight.note === "" ? undefined : `  ${highlight.note}`
+        ].filter((line) => line !== undefined).join("\n")
+      ).join("\n\n"))
+  })
+).pipe(Command.withDescription("Show passages you highlighted, newest first"))
+
 const undo = Command.make(
   "undo",
   {
@@ -89,4 +110,4 @@ const exportLibrary = Command.make(
   })
 ).pipe(Command.withDescription("Download your whole library"))
 
-export const activityCommands = [activity, undo, redo, exportLibrary] as const
+export const activityCommands = [activity, highlights, undo, redo, exportLibrary] as const

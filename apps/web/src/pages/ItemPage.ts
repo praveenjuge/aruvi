@@ -1,7 +1,7 @@
 import { Item, type ItemDetail, readingMinutes } from "@aruvi/api/domain/Item"
 import { ByteSize, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, Router, UiSchema } from "effect/ui"
+import { Command, Component, Head, Mount, Router, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { Button, Dialog, FileDrop, Input } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
@@ -15,7 +15,18 @@ import { exactTime, timeView } from "../components/Time.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
-import { Notify, RefetchItems, RestoreItems, TrashItems, UpdateItem, UploadCover } from "../services/Commands.ts"
+import {
+  AddHighlight,
+  DeleteHighlight,
+  Notify,
+  RefetchItems,
+  RestoreItems,
+  TrashItems,
+  UpdateHighlight,
+  UpdateItem,
+  UploadCover
+} from "../services/Commands.ts"
+import { canSpeak, ReaderMarks, Speak, speakable, StopSpeaking } from "../components/Reader.ts"
 import { GetItem, RelatedItems } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
@@ -49,7 +60,20 @@ const ItemMessage = UiSchema.TaggedEnum({
   PickedCover: { url: Schema.NullOr(Schema.String) },
   PickedCoverFile: { files: Schema.Array(Schema.instanceOf(File)) },
   RejectedCoverFile: {},
-  SavedNote: { ok: Schema.Boolean }
+  SavedNote: { ok: Schema.Boolean },
+  SelectedText: { quote: Schema.String, prefix: Schema.String, top: Schema.Finite, left: Schema.Finite },
+  ClearedSelection: {},
+  ClickedHighlight: { withNote: Schema.Boolean },
+  Highlighted: { id: Schema.NullOr(Schema.String), withNote: Schema.Boolean },
+  ClickedEditHighlight: { id: Schema.String, note: Schema.String },
+  UpdatedHighlightNote: { value: Schema.String },
+  SubmittedHighlightNote: {},
+  SavedHighlightNote: { ok: Schema.Boolean },
+  CancelledHighlightNote: {},
+  ClickedRemoveHighlight: { id: Schema.String },
+  ClickedListen: {},
+  ClickedStopListening: {},
+  FinishedListening: {}
 })
 type ItemMessage = typeof ItemMessage.Type
 
@@ -60,7 +84,12 @@ const ItemModel = Schema.Struct({
   coverOpen: Schema.Boolean,
   note: Schema.NullOr(Schema.String),
   noteTab: Schema.Literals(["write", "preview"]),
-  tagInput: Schema.String
+  tagInput: Schema.String,
+  /** Text selected in the reader, and where its button goes. */
+  selection: Schema.NullOr(Schema.Struct({ quote: Schema.String, prefix: Schema.String, top: Schema.Finite, left: Schema.Finite })),
+  /** The highlight whose note is being written. */
+  highlightNote: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
+  listening: Schema.Boolean
 })
 type Model = typeof ItemModel.Type
 
@@ -76,7 +105,18 @@ export const ItemPage = Html.component({
     related: { query: RelatedItems, args: ({ props }) => ({ id: props.id }) }
   },
 }).make({
-  init: ($) => $.set({ title: null, url: null, coverOpen: false, note: null, noteTab: "write" as const, tagInput: "" }),
+  init: ($) =>
+    $.set({
+      title: null,
+      url: null,
+      coverOpen: false,
+      note: null,
+      noteTab: "write" as const,
+      tagInput: "",
+      selection: null,
+      highlightNote: null,
+      listening: false
+    }),
   // The navigation settles once the item is here, so the router announces its
   // title and focuses the editor when the page was opened to write.
   subscriptions: ({ queries }) => {
@@ -149,7 +189,43 @@ export const ItemPage = Html.component({
         url === item.coverUrl ? $.evolve({ coverOpen: false }) : $.evolve({ coverOpen: false }).run(save({ coverUrl: url })),
       PickedCoverFile: ({ files: [file] }) =>
         file === undefined ? $.model : $.evolve({ coverOpen: false }).run(UploadCover.make({ id, file }).pipe(Command.asNoop)),
-      RejectedCoverFile: () => $.run(Notify.make({ message: t.coverRejected }))
+      RejectedCoverFile: () => $.run(Notify.make({ message: t.coverRejected })),
+      SelectedText: (selection) => $.evolve({ selection }),
+      ClearedSelection: () => $.model.selection === null ? $.model : $.evolve({ selection: null }),
+      ClickedHighlight: ({ withNote }) => {
+        const selection = $.model.selection
+        if (selection === null) return $.model
+        return $.evolve({ selection: null }).run(
+          AddHighlight.make({ itemId: id, quote: selection.quote, prefix: selection.prefix }).pipe(
+            Command.map((made) => ItemMessage.Highlighted({ id: made, withNote }))
+          )
+        )
+      },
+      Highlighted: ({ id: made, withNote }) => made !== null && withNote ? $.evolve({ highlightNote: { id: made, text: "" } }) : $.model,
+      ClickedEditHighlight: ({ id: highlightId, note }) => $.evolve({ highlightNote: { id: highlightId, text: note } }),
+      UpdatedHighlightNote: ({ value }) => $.model.highlightNote === null ? $.model : $.evolve({ highlightNote: { ...$.model.highlightNote, text: value } }),
+      SubmittedHighlightNote: () => {
+        const editing = $.model.highlightNote
+        if (editing === null) return $.model
+        const current = item.highlights.find((highlight) => highlight.id === editing.id)
+        if (current === undefined || current.note === editing.text.trim()) return $.evolve({ highlightNote: null })
+        return $.run(
+          UpdateHighlight.make({ id: editing.id, note: editing.text }).pipe(Command.map((ok) => ItemMessage.SavedHighlightNote({ ok })))
+        )
+      },
+      SavedHighlightNote: ({ ok }) => ok ? $.evolve({ highlightNote: null }) : $.model,
+      CancelledHighlightNote: () => $.evolve({ highlightNote: null }),
+      ClickedRemoveHighlight: ({ id: highlightId }) =>
+        $.evolve({ highlightNote: $.model.highlightNote?.id === highlightId ? null : $.model.highlightNote })
+          .run(DeleteHighlight.make({ id: highlightId }).pipe(Command.asNoop)),
+      ClickedListen: () =>
+        $.model.listening || item.content === null
+          ? $.model
+          : $.evolve({ listening: true }).run(
+            Speak.make({ pieces: speakable(`${item.title}.\n\n${item.content}`), lang: "" }).pipe(Command.map(() => ItemMessage.FinishedListening()))
+          ),
+      ClickedStopListening: () => $.evolve({ listening: false }).run(StopSpeaking.make().pipe(Command.asNoop)),
+      FinishedListening: () => $.evolve({ listening: false })
     })
   },
   head: ($) => [Head.title(AsyncResult.isSuccess($.queries.item) ? itemTitle($.queries.item.value) : t.loading)],
@@ -167,7 +243,7 @@ export const ItemPage = Html.component({
             ],
             onSome: (card) => [
               appBar(h, { title: itemTitle(card), heading: false, crumbs: back }),
-              h.div.attr("aria-busy", "true").children(itemView(h, { ...card, folderPath: null, content: null, snapshot: null }, model, [], false))
+              h.div.attr("aria-busy", "true").children(itemView(h, { ...card, folderPath: null, content: null, snapshot: null, highlights: [] }, model, [], false))
             ]
           }),
         onFailure: (failure) => [
@@ -192,7 +268,12 @@ export const ItemPage = Html.component({
       RestoreItems.layer,
       RefetchItems.layer,
       UploadCover.layer,
-      Notify.layer
+      Notify.layer,
+      AddHighlight.layer,
+      UpdateHighlight.layer,
+      DeleteHighlight.layer,
+      Speak.layer,
+      StopSpeaking.layer
     ).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
@@ -235,13 +316,77 @@ const itemView = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<I
         h.p(item.summary)
       ),
       noteSection(h, item, model, editing),
-      item.type === "link" && item.content !== null && item.content !== "" && h.section.class("reader").attr("aria-label", t.reader).children(
-        markdownView(h, item.content)
-      )
+      highlightsSection(h, item, model),
+      item.type === "link" && item.content !== null && item.content !== "" && readerView(h, item, item.content, model)
     ),
     details(h, item, model, minutes, related)
   )
 }
+
+/**
+ * The page's text. Selecting some shows a button to highlight it; the
+ * highlights are painted over the text without changing it.
+ */
+const readerView = (h: H, item: ItemDetail, content: string, model: Model) =>
+  h.div.class("reader-wrap").children(
+    canSpeak() && h.div.class("reader-bar").children(
+      model.listening
+        ? h.button.class("button", "small").attr("type", "button").on("click", ItemMessage.ClickedStopListening())
+          .children(icon(h, "square"), t.stopListening)
+        : h.button.class("button", "small", "quiet").attrs({ type: "button", title: t.listenHint })
+          .on("click", ItemMessage.ClickedListen()).children(icon(h, "headphones"), t.listen)
+    ),
+    h.div.class("reader-frame").children(
+      h.section.class("reader").attr("aria-label", t.reader).onMount(
+        ReaderMarks({ marks: item.highlights.map(({ id, quote, prefix }) => ({ id, quote, prefix })) }).pipe(
+          Mount.map((event) => event._tag === "Selected" ? ItemMessage.SelectedText(event) : ItemMessage.ClearedSelection())
+        )
+      ).children(markdownView(h, content)),
+      model.selection !== null && item.state !== "trashed" && h.div.class("highlight-pop").attrs({ role: "toolbar", "aria-label": t.highlight })
+        .style({ top: `${model.selection.top}px`, left: `${model.selection.left}px` }).children(
+          h.button.class("button", "small").attr("type", "button").on("click", ItemMessage.ClickedHighlight({ withNote: false }))
+            .children(icon(h, "highlighter"), t.highlight),
+          h.button.class("button", "small").attr("type", "button").on("click", ItemMessage.ClickedHighlight({ withNote: true }))
+            .children(icon(h, "comment"), t.highlightWithNote)
+        )
+    )
+  )
+
+/** Passages marked in the page, each with its note. Hidden when there are none. */
+const highlightsSection = (h: H, item: ItemDetail, model: Model) =>
+  item.highlights.length > 0 && h.section.class("highlights").attr("aria-labelledby", "highlights-heading").children(
+    h.h2.id("highlights-heading").children(t.highlights),
+    h.ul.class("highlight-list").children(item.highlights.map((highlight) => {
+      const editing = model.highlightNote?.id === highlight.id ? model.highlightNote : null
+      return h.li.key(highlight.id).class("highlight-entry").children(
+        h.blockquote.class("highlight-quote").children(highlight.quote),
+        editing !== null
+          ? h.form.class("highlight-note-form").on("submit", ItemMessage.SubmittedHighlightNote()).children(
+            h.label.class("visually-hidden").attr("for", `note-${highlight.id}`).children(t.highlightNote),
+            h.textarea.class("textarea", "highlight-note-input").id(`note-${highlight.id}`)
+              .attrs({ placeholder: t.highlightNotePlaceholder, rows: "2", autofocus: "" })
+              .value(editing.text)
+              .on("input", ({ value }) => ItemMessage.UpdatedHighlightNote({ value }))
+              .on("keydown", HtmlKeyboard.shortcuts([
+                { key: "Enter", mod: true, message: ItemMessage.SubmittedHighlightNote(), whileTyping: true },
+                { key: "Escape", message: ItemMessage.CancelledHighlightNote(), whileTyping: true }
+              ])),
+            h.div.class("note-actions").children(
+              h.button.class("button", "primary", "small").attr("type", "submit").children(t.saveHighlightNote),
+              h.button.class("button", "quiet", "small").attr("type", "button").on("click", ItemMessage.CancelledHighlightNote()).children(t.discard)
+            )
+          )
+          : highlight.note !== "" && h.p.class("highlight-note").children(highlight.note),
+        editing === null && h.div.class("highlight-actions").children(
+          h.button.class("button", "quiet", "small").attr("type", "button")
+            .on("click", ItemMessage.ClickedEditHighlight({ id: highlight.id, note: highlight.note }))
+            .children(icon(h, "comment"), highlight.note === "" ? t.addNote : t.editNote),
+          h.button.class("button", "quiet", "small").attrs({ type: "button", "aria-label": t.removeHighlight, title: t.removeHighlight })
+            .on("click", ItemMessage.ClickedRemoveHighlight({ id: highlight.id })).children(icon(h, "x"))
+        )
+      )
+    }))
+  )
 
 /** Where it came from: the site with its icon for a link, else what kind of thing it is. */
 const sourceLine = (h: H, item: ItemDetail) => {

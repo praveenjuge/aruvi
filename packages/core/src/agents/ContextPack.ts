@@ -20,6 +20,14 @@ const section = (item: ItemDetail, content: string | null) => {
     item.summary !== null ? `- summary: ${item.summary}` : undefined
   ].filter((line) => line !== undefined)
   if (item.note.trim() !== "") lines.push("", "### Note", "", item.note.trim())
+  // What the person marked as worth keeping: the quotes are page text, their notes are their own.
+  if (item.highlights.length > 0) {
+    lines.push("", "### Highlights")
+    for (const highlight of item.highlights) {
+      lines.push("", "<saved-content>", `> ${highlight.quote.replace(/\s*\n\s*/g, " ")}`, "</saved-content>")
+      if (highlight.note !== "") lines.push(`Note: ${highlight.note}`)
+    }
+  }
   if (content !== null && content.trim() !== "") {
     lines.push("", "### Content", "", "<saved-content>", content.trim(), "</saved-content>")
   }

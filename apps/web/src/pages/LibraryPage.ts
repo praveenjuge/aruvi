@@ -566,9 +566,9 @@ const filterChips = (h: H, q: string) => {
   if (before !== undefined) chips.push(["before", before])
   if (after !== undefined) chips.push(["after", after])
   if (filters.state !== undefined) chips.push(["is", filters.state])
-  for (const flag of ["untagged", "unfiled", "pinned", "later"] as const) {
+  for (const flag of ["untagged", "unfiled", "pinned", "later", "highlighted"] as const) {
     if (filters.not[flag]) chips.push(["-is", flag])
-    else if (filters[flag] && (flag === "untagged" || flag === "unfiled")) chips.push(["is", flag])
+    else if (filters[flag] && (flag === "untagged" || flag === "unfiled" || flag === "highlighted")) chips.push(["is", flag])
   }
   if (chips.length === 0) return null
   return h.ul.class("filter-chips").attr("aria-label", "Filters").children(

@@ -64,6 +64,9 @@ import Upload from "vadivam/icons/upload"
 import Users from "vadivam/icons/users"
 import X from "vadivam/icons/x"
 import Zap from "vadivam/icons/zap"
+import Highlighter from "vadivam/icons/highlighter"
+import Headphones from "vadivam/icons/headphones"
+import MessageSquare from "vadivam/icons/message-square"
 import Play from "vadivam/icons/play"
 
 type IconNode = typeof Search
@@ -78,6 +81,9 @@ const icons = {
   later: BookOpen,
   pin: Pin,
   zap: Zap,
+  highlighter: Highlighter,
+  headphones: Headphones,
+  comment: MessageSquare,
   play: Play,
   pinOff: PinOff,
   bot: Bot,

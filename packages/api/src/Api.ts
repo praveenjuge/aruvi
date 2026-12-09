@@ -1,6 +1,6 @@
 import { HttpApi, OpenApi } from "effect/http-api"
 import { AdminApi } from "./AdminApi.ts"
-import { ActivityApi, ExportApi, FoldersApi, ItemsApi, TagsApi } from "./LibraryApi.ts"
+import { ActivityApi, ExportApi, FoldersApi, HighlightsApi, ItemsApi, TagsApi } from "./LibraryApi.ts"
 import { MeApi } from "./MeApi.ts"
 import { RulesApi } from "./RulesApi.ts"
 import { SessionApi } from "./SessionApi.ts"
@@ -10,6 +10,7 @@ export class Api extends HttpApi.make("aruvi")
   .add(ItemsApi)
   .add(FoldersApi)
   .add(TagsApi)
+  .add(HighlightsApi)
   .add(ActivityApi)
   .add(RulesApi)
   .add(ExportApi)

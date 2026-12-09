@@ -262,8 +262,28 @@ const rules = Effect.gen(function*() {
   `
 })
 
+/** Highlights: passages marked in a saved page, each with an optional note. */
+const highlights = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`
+    CREATE TABLE highlights (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+      quote TEXT NOT NULL,
+      prefix TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )
+  `
+  yield* sql`CREATE INDEX highlights_item ON highlights(item_id, created_at)`
+  yield* sql`CREATE INDEX highlights_user ON highlights(user_id, created_at)`
+})
+
 export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
   "0001_library": library,
   "0002_access": access,
-  "0003_rules": rules
+  "0003_rules": rules,
+  "0004_highlights": highlights
 }

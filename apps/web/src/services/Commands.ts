@@ -76,6 +76,44 @@ export class UpdateItems extends Command.Service<UpdateItems>()("aruvi/UpdateIte
   }))
 }
 
+/** Highlights a passage. Gives the new highlight's id, or `null` when it failed. */
+export class AddHighlight extends Command.Service<AddHighlight>()("aruvi/AddHighlight", {
+  args: { itemId: Schema.String, quote: Schema.String, prefix: Schema.String },
+  success: Schema.NullOr(Schema.String)
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    const changes = yield* ChangeLog
+    return ({ itemId, quote, prefix }) =>
+      changes.run(api.highlights.create({ payload: { itemId, quote, prefix } }), { keys: [Keys.items], change: (r) => r.change }).pipe(
+        Effect.map((result) => result?.highlight.id ?? null)
+      )
+  }))
+}
+
+export class UpdateHighlight extends Command.Service<UpdateHighlight>()("aruvi/UpdateHighlight", {
+  args: { id: Schema.String, note: Schema.String },
+  success: Schema.Boolean
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    const changes = yield* ChangeLog
+    return ({ id, note }) =>
+      changes.run(api.highlights.update({ params: { id }, payload: { note } }), { keys: [Keys.items], change: (r) => r.change }).pipe(
+        Effect.map((result) => result !== undefined)
+      )
+  }))
+}
+
+export class DeleteHighlight extends Command.Service<DeleteHighlight>()("aruvi/DeleteHighlight", { args: { id: Schema.String } }) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    const changes = yield* ChangeLog
+    return ({ id }) =>
+      changes.run(api.highlights.delete({ params: { id }, query: {} }), { keys: [Keys.items], change: (r) => r }).pipe(Effect.asVoid)
+  }))
+}
+
 export class TrashItems extends Command.Service<TrashItems>()("aruvi/TrashItems", {
   args: { ids: Ids },
   success: Schema.Boolean

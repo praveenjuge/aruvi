@@ -3,7 +3,7 @@ import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
 import { decodeRows, newId } from "../Database.ts"
-import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type Item, type ItemDetail, type ItemPage, MAX_IDS, type TagCleanup, type TagSummary } from "@aruvi/api/domain/Item"
+import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type Highlight, type HighlightPage, type Item, type ItemDetail, type ItemPage, MAX_IDS, type TagCleanup, type TagSummary } from "@aruvi/api/domain/Item"
 import { Ai } from "../ai/Ai.ts"
 import { AiSettings } from "../ai/AiSettings.ts"
 import { queueAi } from "../ai/Queue.ts"
@@ -13,6 +13,7 @@ import { Jobs } from "../jobs/Jobs.ts"
 import { type Caller, type ItemFields, itemLabel, makeChangeRunner, orDie, plural, quote, type Recorder, UndoPlan } from "./Changes.ts"
 import { LibraryEvents } from "./Events.ts"
 import { folderRootsOf, makeFolders } from "./Folders.ts"
+import { makeHighlights, type NewHighlight } from "./Highlights.ts"
 import { relatedItems } from "./Related.ts"
 import { selectItems } from "./Rows.ts"
 import { parseSearch } from "@aruvi/api/domain/SearchQuery"
@@ -140,6 +141,13 @@ export class Library extends Context.Service<Library, {
     action: string,
     body: (recorder: Recorder) => Effect.Effect<{ result: A; summary: string }, E, SqlClient.SqlClient>
   ) => Effect.Effect<{ result: A; change: ChangeResult }, Exclude<E, { readonly _tag: "SqlError" }>>
+  /** Marks a passage in an item's text. */
+  readonly addHighlight: (caller: Caller, itemId: string, input: NewHighlight) => Effect.Effect<{ highlight: Highlight; change: ChangeResult }, BadRequest | NotFound>
+  /** Changes a highlight's note; an empty note clears it. */
+  readonly updateHighlight: (caller: Caller, id: string, input: { note: string }) => Effect.Effect<{ highlight: Highlight; change: ChangeResult }, BadRequest | NotFound>
+  readonly deleteHighlight: (caller: Caller, id: string) => Effect.Effect<ChangeResult, NotFound>
+  /** Highlights across the library, or one item's, newest first. */
+  readonly listHighlights: (userId: string, input: { itemId?: string | undefined; offset?: number | undefined; limit?: number | undefined }) => Effect.Effect<HighlightPage, NotFound>
   /** Re-indexes items and tells open tabs, after a background job changed them. */
   readonly itemsChanged: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<void>
 }>()("aruvi/Library") {
@@ -321,6 +329,8 @@ export class Library extends Context.Service<Library, {
       return { item: yield* loadOne(caller.userId, result), change: changeResult }
     })
 
+    const highlights = makeHighlights(sql, runner, (userId, id) => loadOne(userId, id).pipe(Effect.provideService(SqlClient.SqlClient, sql)))
+
     const getItem = Effect.fn("Library.getItem")(function*(userId: string, id: string) {
       const item = yield* loadOne(userId, id)
       const [content] = yield* orDie(sql`
@@ -332,6 +342,7 @@ export class Library extends Context.Service<Library, {
       const folderPath = item.folderId === null ? undefined : folderPaths(yield* folderRows(userId)).get(item.folderId)
       return {
         ...item,
+        highlights: yield* highlights.forItem(userId, item.id),
         folderPath: folderPath?.join("/") ?? null,
         content: content?.markdown ?? null,
         snapshot: content === undefined || content.snapshot_id === null
@@ -650,6 +661,10 @@ export class Library extends Context.Service<Library, {
       undo: p(undo),
       redo: p(redo),
       itemsChanged: p(itemsChanged),
+      addHighlight: p(highlights.add),
+      updateHighlight: p(highlights.update),
+      deleteHighlight: p(highlights.remove),
+      listHighlights: p(highlights.list),
       runChange: (caller, action, body) => Effect.provideService(change(caller, action, body), SqlClient.SqlClient, sql)
     })
   }))

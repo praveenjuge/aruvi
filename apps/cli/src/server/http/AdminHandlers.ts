@@ -2,6 +2,8 @@ import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { Api } from "@aruvi/api/Api"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
+import { AppConfig } from "@aruvi/core/AppConfig"
+import { availableUpdate, checkForUpdate } from "@aruvi/core/ops/Updates"
 import { DateTime, Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { SqlClient } from "effect/sql"
@@ -27,13 +29,28 @@ export const AdminHandlers = HttpApiBuilder.group(
     /** Runs an AI change as the admin, then answers with the instance's AI as it now stands. */
     const withAi = <E>(effect: Effect.Effect<void, E>) => requireAdmin.pipe(Effect.andThen(effect), Effect.andThen(ai.instance))
 
-    const current = Effect.map(settings.get, (data) => ({ ...data, signupForcedOff: settings.signupForcedOff }))
+    const config = yield* AppConfig
+    const current = Effect.gen(function*() {
+      const data = yield* settings.get
+      const update = yield* availableUpdate.pipe(Effect.provideService(InstanceSettings, settings), Effect.provideService(SqlClient.SqlClient, sql), Effect.provideService(AppConfig, config))
+      return { ...data, signupForcedOff: settings.signupForcedOff, update }
+    })
 
     return handlers
       .handle("settings", () => Effect.andThen(requireAdmin, current))
       .handle("updateSettings", ({ payload }) =>
         requireAdmin.pipe(
           Effect.andThen(settings.update(payload)),
+          // Turning the check on looks at once, so the admin sees an update without waiting a day.
+          Effect.tap(() =>
+            payload.updateCheck === true
+              ? checkForUpdate().pipe(
+                Effect.provideService(InstanceSettings, settings),
+                Effect.provideService(SqlClient.SqlClient, sql),
+                Effect.catchCause((cause) => Effect.logWarning("Couldn't check for a newer Aruvi", cause))
+              )
+              : Effect.void
+          ),
           Effect.andThen(current)
         ))
       .handle("users", () =>

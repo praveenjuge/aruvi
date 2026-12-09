@@ -33,7 +33,8 @@ const optimize = Effect.gen(function*() {
   yield* Effect.addFinalizer(() => run(sql`PRAGMA optimize`))
 })
 
-const ClientLayer = Layer.unwrap(Effect.gen(function*() {
+/** The SQLite connection alone, for a command that reads the database next to a running server. */
+export const ClientLayer = Layer.unwrap(Effect.gen(function*() {
   const config = yield* AppConfig
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path

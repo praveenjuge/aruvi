@@ -14,9 +14,24 @@ description: A few environment variables for install-time settings. Everything e
 | `ARUVI_S3_REGION` | | The bucket's region. |
 | `ARUVI_S3_ACCESS_KEY_ID` | | Required with a bucket. |
 | `ARUVI_S3_SECRET_ACCESS_KEY` | | Required with a bucket. |
+| `ARUVI_BACKUP_DAYS` | `7` | Days of daily database backups to keep in `backups/` in the data directory. `0` turns them off. |
+| `ARUVI_METRICS_TOKEN` | | Turns on Prometheus metrics at `/metrics`, for scrapers that send this token as a Bearer header. |
 | `ARUVI_LOG_FORMAT` | `pretty` | Set to `json` for one JSON object per line, for log collectors. |
 | `ARUVI_LOG_LEVEL` | `Info` | The quietest logs to show: `Debug`, `Info`, `Warn`, `Error` or `None`. |
 
 You can switch to S3 later; existing files stay put.
 
 The **Admin** page covers sign-ups, [AI](/ai), accounts, and whether links on private networks (such as a NAS) can be fetched. That's off by default.
+
+The Admin page can also check GitHub once a day for a newer Aruvi and show a notice when there is one. It's off until you turn it on, and it sends nothing about you or your instance.
+
+`/metrics` has counts for the whole instance (accounts, items by state, waiting jobs, database size, age of the last backup) and nothing from anyone's library:
+
+```yaml
+scrape_configs:
+  - job_name: aruvi
+    authorization:
+      credentials: your-metrics-token
+    static_configs:
+      - targets: ["aruvi.example.com"]
+```

@@ -67,13 +67,17 @@ Open Aruvi and sign up. The first account is the admin, who can't see anyone els
 
 ## Back up
 
-Everything lives in the data directory: `aruvi.db`, `files/`, and `auth-secret` (signs sessions and encrypts API keys). Copying it is a full backup. While Aruvi runs, use SQLite's backup for a consistent database:
+Everything lives in the data directory: `aruvi.db`, `files/`, and `auth-secret` (signs sessions and encrypts API keys). Copying it is a full backup.
+
+Aruvi copies the database to `backups/aruvi-YYYY-MM-DD.db` in the data directory once a day and keeps a week of them; `ARUVI_BACKUP_DAYS` changes that. Those copies sit on the same disk, so also copy the data directory somewhere else. For a copy on demand while Aruvi runs:
 
 ```bash
-sqlite3 /var/lib/aruvi/aruvi.db ".backup /backups/aruvi.db"
+aruvi backup /backups/aruvi.db
 ```
 
 Then copy `files` and `auth-secret` beside it, and keep `auth-secret` private. If you use S3, back up the bucket too.
+
+To restore, stop Aruvi, put the copy in place of `aruvi.db` (with the same `auth-secret`), and start it again.
 
 ## Update
 

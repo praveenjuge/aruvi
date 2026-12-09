@@ -14,6 +14,8 @@ import { waybackCopy } from "../extract/Wayback.ts"
 import { Webhooks } from "../hooks/Webhooks.ts"
 import { Library } from "../library/Library.ts"
 import { checkLinks } from "../library/LinkHealth.ts"
+import { backupDays, dailyBackup } from "../ops/Backups.ts"
+import { checkForUpdate } from "../ops/Updates.ts"
 import { queueRules } from "../rules/Queue.ts"
 import { Rules } from "../rules/Rules.ts"
 import { Feeds } from "../feeds/Feeds.ts"
@@ -340,6 +342,26 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
       Effect.repeat(Schedule.spaced("30 minutes"))
     )
   )
+  // Only when the admin turned it on; it checks at most once a day.
+  yield* Effect.forkScoped(
+    checkForUpdate().pipe(
+      Effect.catchCause((cause) => Effect.logWarning("Couldn't check for a newer Aruvi", cause)),
+      Effect.delay("5 minutes"),
+      Effect.repeat(Schedule.spaced("6 hours"))
+    )
+  )
+  // A copy of the database each day, checked hourly so a restart doesn't skip one.
+  const keepBackups = yield* backupDays
+  if (keepBackups > 0) {
+    yield* Effect.forkScoped(
+      dailyBackup(keepBackups).pipe(
+        Effect.tap((file) => file === undefined ? Effect.void : Effect.logInfo(`Backed up the database to ${file}`)),
+        Effect.catchCause((cause) => Effect.logError("The daily backup failed", cause)),
+        Effect.delay("1 minute"),
+        Effect.repeat(Schedule.spaced("1 hour"))
+      )
+    )
+  }
   yield* Effect.forkScoped(
     library.purgeExpiredTrash.pipe(
       Effect.tap((count) => count > 0 ? Effect.logInfo(`Removed ${count} items from the trash after 30 days`) : Effect.void),

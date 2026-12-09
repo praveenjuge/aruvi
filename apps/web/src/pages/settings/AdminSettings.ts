@@ -37,7 +37,11 @@ class ListUsers extends Query.Service<ListUsers>()("aruvi/ListUsers", {
 }
 
 class UpdateAdminSettings extends Command.Service<UpdateAdminSettings>()("aruvi/UpdateAdminSettings", {
-  args: { signupEnabled: Schema.optional(Schema.Boolean), allowPrivateNetworkFetch: Schema.optional(Schema.Boolean) }
+  args: {
+    signupEnabled: Schema.optional(Schema.Boolean),
+    allowPrivateNetworkFetch: Schema.optional(Schema.Boolean),
+    updateCheck: Schema.optional(Schema.Boolean)
+  }
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
@@ -48,6 +52,7 @@ class UpdateAdminSettings extends Command.Service<UpdateAdminSettings>()("aruvi/
 
 const AdminMessage = UiSchema.TaggedEnum({
   ToggledSignup: { on: Schema.Boolean },
+  ToggledUpdateCheck: { on: Schema.Boolean },
   ToggledPrivateFetch: { on: Schema.Boolean },
   ClickedDelete: { id: Schema.String },
   CancelledDelete: {},
@@ -88,6 +93,7 @@ export const AdminSettings = Html.component({
     AdminMessage.match(message, {
       ToggledSignup: ({ on }) => $.run(UpdateAdminSettings.make({ signupEnabled: on })),
       ToggledPrivateFetch: ({ on }) => $.run(UpdateAdminSettings.make({ allowPrivateNetworkFetch: on })),
+      ToggledUpdateCheck: ({ on }) => $.run(UpdateAdminSettings.make({ updateCheck: on })),
       ClickedDelete: ({ id }) => $.evolve({ confirming: id }),
       CancelledDelete: () => $.model.deleting ? $.model : $.evolve({ confirming: null }),
       ConfirmedDelete: ({ id, email }) => $.model.deleting ? $.model : $.evolve({ deleting: true }).run(DeleteUser.make({ id, email })),
@@ -115,7 +121,17 @@ export const AdminSettings = Html.component({
               hint: t.privateFetchHint,
               checked: value.allowPrivateNetworkFetch,
               onToggle: (on) => AdminMessage.ToggledPrivateFetch({ on })
+            }),
+            settingSwitch(h, {
+              label: t.updateCheck,
+              hint: t.updateCheckHint,
+              checked: value.updateCheck,
+              onToggle: (on) => AdminMessage.ToggledUpdateCheck({ on })
             })
+            ),
+            value.update !== null && h.p.class("notice").attr("role", "status").children(
+              `${t.updateOut(value.update.version)} `,
+              h.a.attrs({ href: value.update.url, target: "_blank", rel: "noopener noreferrer" }).children(t.updateNotes)
             )
           )
       }),

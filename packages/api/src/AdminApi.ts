@@ -8,7 +8,9 @@ import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
 
 export const AdminSettings = Schema.Struct({
   ...InstanceSettingsData.fields,
-  signupForcedOff: Schema.Boolean
+  signupForcedOff: Schema.Boolean,
+  /** A newer release, once the update check found one. */
+  update: Schema.NullOr(Schema.Struct({ version: Schema.String, url: Schema.String }))
 })
 
 export const AdminUser = Schema.Struct({
@@ -22,7 +24,8 @@ export class AdminApi extends HttpApiGroup.make("admin")
     HttpApiEndpoint.patch("updateSettings", "/settings", {
       payload: Schema.Struct({
         signupEnabled: Schema.optional(Schema.Boolean),
-        allowPrivateNetworkFetch: Schema.optional(Schema.Boolean)
+        allowPrivateNetworkFetch: Schema.optional(Schema.Boolean),
+        updateCheck: Schema.optional(Schema.Boolean)
       }),
       success: AdminSettings,
       error: Forbidden

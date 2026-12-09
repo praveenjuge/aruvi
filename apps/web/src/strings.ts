@@ -6,6 +6,7 @@ export const strings = {
   save: "Save",
   cancel: "Cancel",
   skipToContent: "Skip to content",
+  offline: "You're offline. Read later and pages you've opened still work.",
   breadcrumb: "Breadcrumb",
   auth: {
     signInTitle: "Sign in to Aruvi",

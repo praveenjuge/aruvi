@@ -140,11 +140,21 @@ const bundle = (outdir: string, dev: boolean) =>
         throw: false
       })
     )
-    if (!result.success) {
-      for (const log of result.logs) yield* Console.error(log)
+    // The service worker keeps a fixed name at the root, so it can cover the whole app.
+    const worker = yield* Effect.promise(() =>
+      Bun.build({
+        entrypoints: [path.join(root, "src/sw.ts")],
+        outdir,
+        minify: !dev,
+        naming: { entry: "sw.js" },
+        throw: false
+      })
+    )
+    if (!result.success || !worker.success) {
+      for (const log of [...result.logs, ...worker.logs]) yield* Console.error(log)
       return yield* new BundleError({ message: "The web app didn't build." })
     }
-    return result.outputs.length
+    return result.outputs.length + worker.outputs.length
   })
 
 const build = (outdir: string, dev: boolean) =>

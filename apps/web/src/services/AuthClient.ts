@@ -47,7 +47,10 @@ const make = () => {
     signUp: ({ email, password }: { email: string; password: Redacted.Redacted<string> }) =>
       call(() => client.signUp.email({ name: "", email, password: Redacted.value(password) })),
     signInWithPasskey: call(() => client.signIn.passkey()),
-    signOut: call(() => client.signOut()),
+    // Read later kept for offline goes with the sign-in.
+    signOut: call(() => client.signOut()).pipe(
+      Effect.tap(() => Effect.sync(() => navigator.serviceWorker?.controller?.postMessage({ type: "signed-out" })))
+    ),
     /** Accepts or denies an OAuth client's request. The response redirects back to the agent. */
     consent: (accept: boolean) => call(() => client.oauth2.consent({ accept })),
     publicClient: (clientId: string) =>

@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url"
 
 const devRoot = NodePath.resolve(NodePath.dirname(fileURLToPath(import.meta.url)), "../../../../web/dist")
 
-/** Hashed bundle files never change, so browsers may keep them forever. The page and its manifest keep fixed names. */
+/** Hashed bundle files never change, so browsers may keep them forever. The page, its manifest and the service worker keep fixed names. */
 const cacheControl = (path: string) =>
-  path.endsWith(".html") || path.endsWith(".webmanifest") ? "no-cache" : "public, max-age=31536000, immutable"
+  path.endsWith(".html") || path.endsWith(".webmanifest") || path === "/sw.js" ? "no-cache" : "public, max-age=31536000, immutable"
 
 /** Finds the file on disk for a URL path, or nothing. */
 type Lookup = (urlPath: string) => Effect.Effect<string | undefined>

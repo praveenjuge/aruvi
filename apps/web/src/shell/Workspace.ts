@@ -230,6 +230,8 @@ const WorkspaceBody = Html.component({
       ),
       model.menuOpen && h.div.class("scrim").attr("aria-hidden", "true").on("click", BodyMessage.ClosedMenu()),
       h.main.class("main").id("main").attr("tabindex", "-1").children(page(h, route, h.props.user, h.reads.preview)),
+      // Shown by main.ts while the browser is offline.
+      h.p.class("offline-note").attr("role", "status").children(strings.offline),
       CommandPalette(h, {
         props: { open: model.palette.open, mode: model.palette.mode, route, targets },
         onEmit: {

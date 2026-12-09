@@ -6,6 +6,12 @@ name: Release
 on:
   push:
     branches: [main]
+  # Publishes an existing release again, for when a publish step failed.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish again, like v0.1.0
+        required: true
 
 permissions:
   contents: read
@@ -23,15 +29,27 @@ jobs:
       issues: write
       pull-requests: write
     outputs:
-      created: ${{ steps.release.outputs.release_created }}
-      tag: ${{ steps.release.outputs.tag_name }}
-      version: ${{ steps.release.outputs.version }}
+      created: ${{ steps.target.outputs.created }}
+      tag: ${{ steps.target.outputs.tag }}
+      version: ${{ steps.target.outputs.version }}
     steps:
       - id: release
+        if: github.event_name == 'push'
         uses: googleapis/release-please-action@v5
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      - id: target
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            CREATED=true TAG=$INPUT_TAG VERSION=${INPUT_TAG#v}
+          fi
+          { echo "created=$CREATED"; echo "tag=$TAG"; echo "version=$VERSION"; } >> "$GITHUB_OUTPUT"
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          CREATED: ${{ steps.release.outputs.release_created }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+          VERSION: ${{ steps.release.outputs.version }}
 
   checks:
     needs: release-please
@@ -46,6 +64,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
@@ -75,6 +95,8 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
@@ -111,7 +133,7 @@ jobs:
           sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - uses: sigstore/cosign-installer@v4
+      - uses: sigstore/cosign-installer@v4.1.4
       - name: Sign the images
         run: |
           cosign sign --yes \

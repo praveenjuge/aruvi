@@ -1,6 +1,7 @@
 import { Clock, Effect, Layer, RcMap, Schedule, Schema, Semaphore } from "effect"
 import { runAiJob, runBackfill, SCANNED_PDF_TEXT, sha256 } from "../ai/AiWork.ts"
 import { queueAi } from "../ai/Queue.ts"
+import { WorkersAi } from "../ai/WorkersAi.ts"
 import { SqlClient } from "effect/sql"
 import { decodeRows } from "../Database.ts"
 import { FetchStatus, ItemType } from "@aruvi/api/domain/Item"
@@ -283,6 +284,12 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
     Effect.forever
   )
 
+  // When Cloudflare's daily AI allowance runs out, only AI waits for the next day.
+  const workersAi = yield* WorkersAi
+  const roomForAi = Effect.gen(function*() {
+    while (workersAi?.pausedUntil() !== undefined) yield* Effect.sleep("1 minute")
+  })
+
   // One AI worker, so a library's backfill goes through one request at a time.
   const aiWorker = queues.ai.take((job, { attempts }) =>
     runAiJob(job, attempts, aiAttempts).pipe(Effect.andThen(Effect.sleep(aiPause)))
@@ -290,6 +297,7 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
     // A failed attempt means the provider was busy; the queue retries it later with a growing delay.
     Effect.catchCause((cause) => Effect.logInfo("AI work will be retried", cause)),
     Effect.andThen(roomToWrite),
+    Effect.andThen(roomForAi),
     Effect.forever
   )
 

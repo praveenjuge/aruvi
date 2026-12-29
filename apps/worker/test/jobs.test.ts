@@ -52,6 +52,56 @@ describe("while nobody is there", () => {
   })
 })
 
+describe("requests to other sites", () => {
+  it("from the library keep to the allowance, and a refused one is made in the next turn", async () => {
+    let refusals = 1
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      if (refusals-- > 0) throw new Error("Too many subrequests by single Worker invocation.")
+      return new Response("<title>Later</title><article><p>It was read once there was room for another request, a turn later.</p></article>", { headers: { "content-type": "text/html" } })
+    })
+    const id = await saveLink("https://example.com/later")
+    await vi.waitFor(async () => expect(await statusOf(id)).toBe("ok"), { timeout: 4000 })
+    expect(await exec("SELECT attempts FROM effect_queue WHERE id = ?", `fetch:${id}`)).toEqual([{ attempts: 1 }])
+  })
+
+  /** A site that counts how many requests got through. */
+  const site = (perTurn: number) => {
+    let left = perTurn
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      if (left-- <= 0) throw new Error("Too many subrequests by single Worker invocation.")
+      return new Response("ok")
+    })
+    return { fetch, nextTurn: () => left = perTurn }
+  }
+
+  it("wait for the next turn once Cloudflare's allowance is used up", async () => {
+    const { fetch } = site(1000)
+    const askForTurn = vi.fn()
+    const allowance = makeAllowance(askForTurn)
+    const requests = Array.from({ length: 60 }, () => allowance.fetch("https://example.com"))
+    await vi.waitFor(() => expect(askForTurn).toHaveBeenCalled())
+    expect(fetch).toHaveBeenCalledTimes(45)
+    expect(allowance.isSpent()).toBe(true)
+    allowance.refill()
+    expect((await Promise.all(requests)).every((response) => response.ok)).toBe(true)
+  })
+
+  it("are asked again when Cloudflare allows fewer than its plan says", async () => {
+    const { nextTurn } = site(10)
+    const allowance = makeAllowance(() => setTimeout(() => {
+      nextTurn()
+      allowance.refill()
+    }))
+    const responses = await Promise.all(Array.from({ length: 25 }, () => allowance.fetch("https://example.com")))
+    expect(responses.every((response) => response.ok)).toBe(true)
+  })
+
+  it("fail as usual for any other reason", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Network connection lost."))
+    await expect(makeAllowance(() => {}).fetch("https://example.com")).rejects.toThrow("Network connection lost.")
+  })
+})
+
 describe("near the free plan's daily limit on writing", () => {
   const today = () => Math.floor(Date.now() / (24 * 60 * MINUTE))
   const count = () => runInDurableObject(library(), (_, state) => state.storage.get<{ rows: number }>("rows-written"))
@@ -105,44 +155,5 @@ describe("near the free plan's daily limit on writing", () => {
     expect(fetch).not.toHaveBeenCalled()
     expect(await statusOf(id)).toBe("pending")
     expect(await alarm()).toBeLessThanOrEqual((today() + 1) * 24 * 60 * MINUTE)
-  })
-})
-
-describe("requests to other sites", () => {
-  /** A site that counts how many requests got through. */
-  const site = (perTurn: number) => {
-    let left = perTurn
-    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      if (left-- <= 0) throw new Error("Too many subrequests by single Worker invocation.")
-      return new Response("ok")
-    })
-    return { fetch, nextTurn: () => left = perTurn }
-  }
-
-  it("wait for the next turn once Cloudflare's allowance is used up", async () => {
-    const { fetch } = site(1000)
-    const askForTurn = vi.fn()
-    const allowance = makeAllowance(askForTurn)
-    const requests = Array.from({ length: 60 }, () => allowance.fetch("https://example.com"))
-    await vi.waitFor(() => expect(askForTurn).toHaveBeenCalled())
-    expect(fetch).toHaveBeenCalledTimes(45)
-    expect(allowance.isSpent()).toBe(true)
-    allowance.refill()
-    expect((await Promise.all(requests)).every((response) => response.ok)).toBe(true)
-  })
-
-  it("are asked again when Cloudflare allows fewer than its plan says", async () => {
-    const { nextTurn } = site(10)
-    const allowance = makeAllowance(() => setTimeout(() => {
-      nextTurn()
-      allowance.refill()
-    }))
-    const responses = await Promise.all(Array.from({ length: 25 }, () => allowance.fetch("https://example.com")))
-    expect(responses.every((response) => response.ok)).toBe(true)
-  })
-
-  it("fail as usual for any other reason", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Network connection lost."))
-    await expect(makeAllowance(() => {}).fetch("https://example.com")).rejects.toThrow("Network connection lost.")
   })
 })

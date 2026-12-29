@@ -1,4 +1,5 @@
 import { isLoopback } from "@aruvi/api/urls"
+import type { AiBinding } from "@aruvi/core/ai/WorkersAi"
 import { DurableObject } from "cloudflare:workers"
 import type { Site, startLibrary } from "./Library.ts"
 import { TAB_OWNER, Tabs } from "./Tabs.ts"
@@ -10,6 +11,7 @@ export interface Env {
   readonly TABS: DurableObjectNamespace<Tabs>
   readonly ASSETS: Fetcher
   readonly FILES: R2Bucket
+  readonly AI: AiBinding
   /** A secret the owner sets while deploying. */
   readonly SETUP_PASSWORD?: string
 }
@@ -31,6 +33,7 @@ export class Aruvi extends DurableObject<Env> {
       startLibrary({
         storage: this.ctx.storage,
         files: this.env.FILES,
+        ai: this.env.AI,
         setupPassword: this.env.SETUP_PASSWORD?.trim() ?? "",
         ringTabs: (rings) => this.env.TABS.getByName("tabs").ring(rings)
       }))

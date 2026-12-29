@@ -244,7 +244,8 @@ export const AuthPage = Html.component({
                 Button(h, {
                   element: h.button.class("button", "primary", "block"),
                   props: { type: "submit", disabled: busy, focusableWhenDisabled: true }
-                }).children(signingUp ? (busy ? t.signingUp : t.signUp) : (busy ? t.signingIn : t.signIn))
+                }).children(signingUp ? (busy ? t.signingUp : t.signUp) : (busy ? t.signingIn : t.signIn)),
+                firstRun && setup === "password" && h.p.class("setting-hint").children(t.aiNotice)
               )
           }),
         !firstRun && h.p.class("alt").children(

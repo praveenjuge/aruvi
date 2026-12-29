@@ -1,9 +1,9 @@
 import { Schema } from "effect"
 
-export const ChatProvider = Schema.Literals(["openai", "anthropic", "openai-compatible"])
+export const ChatProvider = Schema.Literals(["openai", "anthropic", "openai-compatible", "workers-ai"])
 export type ChatProvider = typeof ChatProvider.Type
 
-export const EmbeddingProvider = Schema.Literals(["openai", "openai-compatible"])
+export const EmbeddingProvider = Schema.Literals(["openai", "openai-compatible", "workers-ai"])
 export type EmbeddingProvider = typeof EmbeddingProvider.Type
 
 /** Which AI jobs run. Each can be switched off to save cost. */
@@ -56,6 +56,10 @@ export const AiUsage = Schema.Struct({
 
 export const InstanceAi = Schema.Struct({
   setup: Schema.NullOr(AiSetup),
+  /** Whether Cloudflare's own AI is there, which only needs switching on or off. */
+  builtIn: Schema.Boolean,
+  /** When AI carries on, once the day's allowance on Cloudflare is used up. */
+  pausedUntil: Schema.NullOr(Schema.Finite),
   jobs: AiJobs,
   usage: Schema.Array(AiUsage),
   /** Items waiting for AI, across every library. */

@@ -1,5 +1,6 @@
 import { Clock, Effect } from "effect"
 import { SqlClient } from "effect/sql"
+import { WorkersAi } from "../ai/WorkersAi.ts"
 import { WriteQuota } from "../WriteQuota.ts"
 import { Chores } from "./Chores.ts"
 
@@ -8,22 +9,26 @@ const SHIFT = 20_000
 /** Between looks at the queue. The workers themselves are told of new jobs at once. */
 const LOOK = "250 millis"
 
-/** When the next job can run: in the past while jobs wait or are being worked on, and undefined with an empty queue. */
+/** When the next job can run: in the past while jobs wait or are being worked on, and never with an empty queue. */
 const nextJob = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
   // The queue keeps its times as UTC text, to the millisecond.
-  const [row] = yield* sql<{ at: number | null }>`
-    SELECT ROUND(unixepoch(MIN(visible_at), 'subsec') * 1000) AS at FROM effect_queue WHERE state = 'pending'
+  const [row] = yield* sql<{ ai: number | null; others: number | null }>`
+    SELECT ROUND(unixepoch(MIN(CASE WHEN queue_name = 'ai' THEN visible_at END), 'subsec') * 1000) AS ai,
+      ROUND(unixepoch(MIN(CASE WHEN queue_name != 'ai' THEN visible_at END), 'subsec') * 1000) AS others
+    FROM effect_queue WHERE state = 'pending'
   `.pipe(Effect.orDie)
-  const at = row?.at ?? undefined
+  const never = Number.POSITIVE_INFINITY
+  const aiFrom = (yield* WorkersAi)?.pausedUntil() ?? 0
+  const at = Math.min(row?.others ?? never, Math.max(row?.ai ?? never, aiFrom))
   const quota = yield* WriteQuota
-  return at === undefined || quota.left() > 0 ? at : Math.max(at, quota.resetsAt())
+  return quota.left() > 0 ? at : Math.max(at, quota.resetsAt())
 })
 
 /** When there's next something to do, with a job or a chore. */
 export const nextWork = Effect.gen(function*() {
   const chores = yield* Chores
-  return Math.max(yield* Clock.currentTimeMillis, Math.min((yield* nextJob) ?? Number.POSITIVE_INFINITY, yield* chores.nextDue))
+  return Math.max(yield* Clock.currentTimeMillis, Math.min(yield* nextJob, yield* chores.nextDue))
 })
 
 /**
@@ -40,7 +45,7 @@ export const workShift = (spent: () => boolean) =>
     const queueEmpties = Effect.gen(function*() {
       while (!(yield* over)) {
         const next = yield* nextJob
-        if (next === undefined || next > (yield* Clock.currentTimeMillis)) return
+        if (next > (yield* Clock.currentTimeMillis)) return
         yield* Effect.sleep(LOOK)
       }
     })

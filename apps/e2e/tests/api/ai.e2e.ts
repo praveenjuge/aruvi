@@ -1,6 +1,6 @@
 import { aiKey, catSummary } from "../../support/ai.ts"
 import { adminEmail, eventually, signUp } from "../../support/aruvi.ts"
-import { api, describe, expect, test } from "../../support/test.ts"
+import { api, describe, expect, serverTest } from "../../support/test.ts"
 
 const setup = (url: string, apiKey: string) => ({
   provider: "openai-compatible",
@@ -11,7 +11,7 @@ const setup = (url: string, apiKey: string) => ({
 })
 
 describe("AI", () => {
-  test("the admin's AI summarizes, tags and embeds items, old and new, and finds them by meaning", api, async ({ services, fresh }) => {
+  serverTest("the admin's AI summarizes, tags and embeds items, old and new, and finds them by meaning", api, async ({ services, fresh }) => {
     const admin = await signUp(fresh.origin, adminEmail)
     const refused = await admin.json("/api/v1/admin/ai", { method: "PUT", body: setup(services.ai.url, "wrong-key") })
     expect(refused.status).toBe(400)
@@ -78,7 +78,7 @@ describe("AI", () => {
     expect((await member.json("/api/v1/admin/ai")).status).toBe(403)
   })
 
-  test("the admin changes the AI and keeps its key, then switches it off", api, async ({ services, fresh }) => {
+  serverTest("the admin changes the AI and keeps its key, then switches it off", api, async ({ services, fresh }) => {
     const admin = await signUp(fresh.origin, adminEmail)
     const saved = await admin.json("/api/v1/admin/ai", { method: "PUT", body: { ...setup(services.ai.url, aiKey), embedding: null } })
     expect(saved.body.setup).toMatchObject({ chatModel: "fake-chat", embedding: null })

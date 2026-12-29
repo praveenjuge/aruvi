@@ -6,6 +6,7 @@ import type { AiJobs, AiSetupInput, InstanceAi } from "@aruvi/api/domain/AiSetti
 import { Jobs } from "../jobs/Jobs.ts"
 import { Ai } from "./Ai.ts"
 import { AiSettings } from "./AiSettings.ts"
+import { WorkersAi } from "./WorkersAi.ts"
 
 const decodeUsage = decodeRows(Schema.Struct({ kind: Schema.String, requests: Schema.Finite, tokens: Schema.Finite }))
 
@@ -20,6 +21,8 @@ export class AiAdmin extends Context.Service<AiAdmin, {
   readonly configure: (input: AiSetupInput) => Effect.Effect<void, BadRequest>
   /** Switches AI off. */
   readonly clear: Effect.Effect<void>
+  /** Switches Cloudflare's own AI on or off. */
+  readonly setEnabled: (enabled: boolean) => Effect.Effect<void>
   /** Switches AI jobs on or off. Switching one on catches every library up. */
   readonly setJobs: (patch: { readonly [K in keyof AiJobs]?: boolean | undefined }) => Effect.Effect<void>
   /** Queues AI work for every library, for items saved before AI was set up. */
@@ -32,6 +35,7 @@ export class AiAdmin extends Context.Service<AiAdmin, {
       const ai = yield* Ai
       const jobs = yield* Jobs
       const sql = yield* SqlClient.SqlClient
+      const workersAi = yield* WorkersAi
 
       const allUsers = sql<{ id: string }>`SELECT id FROM user`.pipe(
         Effect.map((rows) => rows.map((row) => row.id)),
@@ -50,6 +54,8 @@ export class AiAdmin extends Context.Service<AiAdmin, {
         `.pipe(Effect.orElseSucceed(() => [{ n: 0 }]))
         return {
           setup: yield* settings.setup,
+          builtIn: workersAi !== undefined,
+          pausedUntil: workersAi?.pausedUntil() ?? null,
           jobs: yield* settings.jobs,
           usage: usage.map((row) => ({ kind: row.kind, requests: Number(row.requests), tokens: Number(row.tokens) })),
           pending: pending?.n ?? 0
@@ -57,6 +63,9 @@ export class AiAdmin extends Context.Service<AiAdmin, {
       })
 
       const configure = Effect.fn("AiAdmin.configure")(function*(input: AiSetupInput) {
+        if (workersAi !== undefined || input.provider === "workers-ai") {
+          return yield* new BadRequest({ message: "On Cloudflare, Aruvi uses Cloudflare's own AI. Anywhere else, choose another provider." })
+        }
         if (input.provider === "openai-compatible" && (input.baseUrl ?? "").trim() === "") {
           return yield* new BadRequest({ message: "Add the address of the OpenAI-compatible server." })
         }
@@ -81,7 +90,13 @@ export class AiAdmin extends Context.Service<AiAdmin, {
         if (turnedOn) yield* backfillAll
       })
 
-      return AiAdmin.of({ instance, configure, clear: settings.clear, setJobs, backfillAll })
+      const setEnabled = Effect.fn("AiAdmin.setEnabled")(function*(enabled: boolean) {
+        if (workersAi === undefined) return
+        yield* settings.setEnabled(enabled)
+        if (enabled) yield* backfillAll
+      })
+
+      return AiAdmin.of({ instance, configure, clear: workersAi === undefined ? settings.clear : setEnabled(false), setEnabled, setJobs, backfillAll })
     })
   )
 }

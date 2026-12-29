@@ -188,7 +188,7 @@ export class Library extends Context.Service<Library, {
         const key = `${resolved.embedding.provider}|${resolved.embedding.baseUrl}|${resolved.embedding.model}|${text}`
         const cached = queryVectors.get(key)
         if (cached !== undefined) return { model: resolved.embedding.model, vector: cached }
-        const [vector] = yield* ai.embed(resolved, [text]).pipe(Effect.timeout("4 seconds"))
+        const [vector] = yield* ai.embed(resolved, [text], "search").pipe(Effect.timeout("4 seconds"))
         if (vector === undefined) return undefined
         if (queryVectors.size >= 500) queryVectors.delete(queryVectors.keys().next().value!)
         queryVectors.set(key, vector)

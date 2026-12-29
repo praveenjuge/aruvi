@@ -9,6 +9,7 @@ import {
   EmbeddingProvider
 } from "@aruvi/api/domain/AiSettings"
 import { Secrets } from "../Secrets.ts"
+import { WorkersAi, workersAiSetup } from "./WorkersAi.ts"
 
 const StoredEmbedding = Schema.Struct({
   provider: EmbeddingProvider,
@@ -75,6 +76,8 @@ export class AiSettings extends Context.Service<AiSettings, {
   readonly plan: (input: AiSetupInput) => Effect.Effect<PlainSetup>
   readonly save: (setup: PlainSetup, dimensions: number | null) => Effect.Effect<void>
   readonly clear: Effect.Effect<void>
+  /** Switches Cloudflare's own AI on or off. It's on until someone switches it off. */
+  readonly setEnabled: (enabled: boolean) => Effect.Effect<void>
   /** The setup AI work uses, with plain keys, or nothing when AI isn't set up. */
   readonly resolved: Effect.Effect<ResolvedAi | undefined>
 }>()("aruvi/AiSettings") {
@@ -83,6 +86,7 @@ export class AiSettings extends Context.Service<AiSettings, {
     Effect.gen(function*() {
       const sql = yield* SqlClient.SqlClient
       const secrets = yield* Secrets
+      const builtIn = (yield* WorkersAi) !== undefined
       const seal = (value: string | null) => value === null ? Effect.succeed(null) : secrets.seal(value)
       const open = (value: string | null) =>
         value === null ? Effect.succeed(null) : Effect.map(secrets.open(value), (opened) => opened ?? null)
@@ -175,7 +179,15 @@ export class AiSettings extends Context.Service<AiSettings, {
 
       const clear = sql`DELETE FROM instance_settings WHERE key = 'ai'`.pipe(Effect.asVoid, Effect.orDie)
 
+      const enabled = sql`SELECT 1 FROM instance_settings WHERE key = 'aiOff'`.pipe(Effect.map((rows) => rows.length === 0), Effect.orDie)
+      const setEnabled = (on: boolean) =>
+        (on ? sql`DELETE FROM instance_settings WHERE key = 'aiOff'` : sql`INSERT OR REPLACE INTO instance_settings (key, value) VALUES ('aiOff', 'true')`).pipe(
+          Effect.asVoid,
+          Effect.orDie
+        )
+
       const resolved = Effect.gen(function*() {
+          if (builtIn) return (yield* enabled) ? { ...workersAiSetup, jobs: yield* jobs } satisfies ResolvedAi : undefined
           const stored = yield* readStored
           if (stored === null) return undefined
           return {
@@ -188,7 +200,8 @@ export class AiSettings extends Context.Service<AiSettings, {
           } satisfies ResolvedAi
         })
 
-      return AiSettings.of({ setup: Effect.map(readStored, toSetup), jobs, setJobs, plan, save, clear, resolved })
+      const setup = builtIn ? Effect.map(enabled, (on) => on ? toSetup(workersAiSetup) : null) : Effect.map(readStored, toSetup)
+      return AiSettings.of({ setup, jobs, setJobs, plan, save, clear, setEnabled, resolved })
     })
   )
 }

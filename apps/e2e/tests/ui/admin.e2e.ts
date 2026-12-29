@@ -1,9 +1,9 @@
 import { aiKey, catSummary } from "../../support/ai.ts"
 import { adminEmail, signUp, uniqueEmail } from "../../support/aruvi.ts"
-import { describe, expect, inBrowser, signedIn, test, web } from "../../support/test.ts"
+import { cloudflareTest, describe, expect, inBrowser, serverTest, signedIn, test, web } from "../../support/test.ts"
 
 describe("admin", () => {
-  test("the admin sets up AI, and new items get summaries, tags and search by meaning", web, async ({ app, screen, browser, services, fresh }) => {
+  serverTest("the admin sets up AI, and new items get summaries, tags and search by meaning", web, async ({ app, screen, browser, services, fresh }) => {
     const admin = await signUp(fresh.origin, adminEmail)
     await inBrowser(browser, admin)
     await app.open(`${fresh.origin}/settings/admin`)
@@ -42,6 +42,21 @@ describe("admin", () => {
     await app.open(`${fresh.origin}/`)
     await screen.getByLabel("Search your library").fill("kitten")
     await expect(screen.getByRole("link", { name: /Feeding schedule for the cat/ }).first()).toBeVisible({ timeout: 15_000 })
+  })
+
+  cloudflareTest("AI is on from the start, and the admin can switch it off", web, async ({ app, screen, browser, fresh }) => {
+    const admin = await signUp(fresh.origin, adminEmail)
+    await inBrowser(browser, admin)
+    await app.open(`${fresh.origin}/settings/admin`)
+    const ai = screen.getByRole("region", { name: "AI", exact: true })
+    const use = ai.getByRole("switch", { name: "Use Cloudflare's AI" })
+    await expect(use).toBeChecked()
+    await expect(ai.getByRole("heading", { name: "Jobs" })).toBeVisible()
+    await use.click()
+    await expect(use).not.toBeChecked()
+    await expect(ai.getByRole("heading", { name: "Jobs" })).toHaveCount(0)
+    await app.open(`${fresh.origin}/settings/admin`)
+    await expect(use).not.toBeChecked()
   })
 
   test("the admin deletes someone's account and their library", web, async ({ app, screen, browser, admin }) => {

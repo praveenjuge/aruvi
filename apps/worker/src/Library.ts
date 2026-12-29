@@ -2,6 +2,7 @@ import { AddressServices, CoreServices, ServerRoutes } from "@aruvi/cli/server/A
 import { encodeEvents, TabConnection } from "@aruvi/cli/server/http/EventsRoute"
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
+import { type AiBinding, makeWorkersAi, WorkersAi } from "@aruvi/core/ai/WorkersAi"
 import { nextWork, workShift } from "@aruvi/core/jobs/Shift"
 import { LibraryEvents } from "@aruvi/core/library/Events"
 import { DurableStorage, FilesBucket, HttpServicesLive, makeAllowance, meterWrites } from "@aruvi/core/platform/Cloudflare"
@@ -34,12 +35,13 @@ export interface LibraryOptions {
   readonly files: R2Bucket
   /** What the owner chose while deploying, or nothing. */
   readonly setupPassword: string
+  readonly ai: AiBinding
   /** Tells open tabs about changes. */
   readonly ringTabs: (rings: ReadonlyArray<Ring>) => Promise<void>
 }
 
 /** Opens the library in a Durable Object's storage and an R2 bucket, and starts its jobs. */
-export const startLibrary = async ({ storage: unmetered, files, setupPassword, ringTabs }: LibraryOptions) => {
+export const startLibrary = async ({ storage: unmetered, files, ai, setupPassword, ringTabs }: LibraryOptions) => {
   const { storage, quota, save: saveQuota } = await meterWrites(unmetered)
   /** Has the next shift start by `time`, unless one already will. */
   const wakeBy = async (time: number) => {
@@ -51,6 +53,7 @@ export const startLibrary = async ({ storage: unmetered, files, setupPassword, r
     Layer.provideMerge(Layer.mergeAll(
       Layer.succeed(DurableStorage, storage),
       Layer.succeed(WriteQuota, quota),
+      Layer.succeed(WorkersAi, makeWorkersAi(ai)),
       Layer.succeed(FilesBucket, files),
       Layer.succeed(FetchHttpClient.Fetch, allowance.fetch)
     ))

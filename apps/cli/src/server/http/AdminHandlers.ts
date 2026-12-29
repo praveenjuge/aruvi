@@ -102,7 +102,11 @@ export const AdminHandlers = HttpApiBuilder.group(
       .handle("ai", () => withAi(Effect.void))
       .handle("setAi", ({ payload }) => withAi(ai.configure(payload)))
       .handle("clearAi", () => withAi(ai.clear))
-      .handle("setAiJobs", ({ payload }) => withAi(ai.setJobs(payload)))
+      .handle("setAiJobs", ({ payload }) => withAi(Effect.gen(function*() {
+        const { enabled, ...jobs } = payload
+        yield* ai.setJobs(jobs)
+        if (enabled !== undefined) yield* ai.setEnabled(enabled)
+      })))
       .handle("backfillAi", () => withAi(ai.backfillAll))
   })
 )

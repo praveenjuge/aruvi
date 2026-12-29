@@ -1,5 +1,5 @@
 import { png, signUp, upload, visitor } from "../../support/aruvi.ts"
-import { api, describe, expect, test } from "../../support/test.ts"
+import { api, describe, expect, onCloudflare, test } from "../../support/test.ts"
 
 describe("library API", () => {
   test("saves, finds, files, trashes and undoes, logging every change", api, async ({ person: me }) => {
@@ -161,6 +161,8 @@ describe("files API", () => {
     expect((await me.json("/api/v1/items?q=is:unfiled")).body.total).toBe(3)
     const smart = await me.json("/api/v1/folders", { method: "POST", body: { name: "Smart", query: "tag:x", itemIds: ids } })
     expect(smart.status).toBe(400)
+    // Cloudflare has AI from the start.
+    if (onCloudflare) return
     const suggest = await me.json("/api/v1/folders/suggest", { method: "POST" })
     expect(suggest.status).toBe(400)
     expect(suggest.body.message).toContain("need AI")

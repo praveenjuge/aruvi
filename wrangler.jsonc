@@ -10,6 +10,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Aruvi", "Tabs"] }],
   // Images, PDFs and page snapshots.
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "aruvi-files" }],
+  // Summaries, tags and search by meaning.
+  "ai": { "binding": "AI" },
   // Cloudflare serves the web app itself. Only these paths reach the Worker.
   "assets": {
     "directory": "apps/web/dist",

@@ -9,6 +9,7 @@ import { SelectMenu } from "./SelectMenu.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { strings } from "../strings.ts"
 import { icon } from "./Icons.ts"
+import { exactTime } from "./Time.ts"
 
 const t = strings.ai
 
@@ -47,6 +48,7 @@ const AiMessage = UiSchema.TaggedEnum({
   PickedEmbeddingProvider: { value: EmbeddingProvider },
   Submitted: {},
   ClickedRemove: {},
+  ToggledBuiltIn: { on: Schema.Boolean },
   ToggledJob: { job: JobName, on: Schema.Boolean },
   ClickedBackfill: {},
   Finished: { error: Schema.NullOr(Schema.String) }
@@ -130,13 +132,14 @@ const noKey = Redacted.make("")
 
 const formFrom = (setup: AiSetupSchema | null) =>
   AiForm.init({
-    provider: setup?.provider ?? "openai",
+    // Cloudflare's own AI has no form.
+    provider: setup === null || setup.provider === "workers-ai" ? "openai" : setup.provider,
     baseUrl: setup?.baseUrl ?? "",
     chatModel: setup?.chatModel ?? "",
     apiKey: noKey,
     hasApiKey: setup?.hasApiKey ?? false,
     embedding: setup === null || setup.embedding !== null,
-    embeddingProvider: setup?.embedding?.provider ?? "openai",
+    embeddingProvider: setup === null || setup.embedding === null || setup.embedding.provider === "workers-ai" ? "openai" : setup.embedding.provider,
     embeddingBaseUrl: setup?.embedding?.baseUrl ?? "",
     embeddingModel: setup?.embedding?.model ?? "",
     embeddingApiKey: noKey,
@@ -223,6 +226,7 @@ export const AiSection = Html.component({
         })
       },
       ClickedRemove: () => $.run(ChangeAi.make({ action: "remove" })),
+      ToggledBuiltIn: ({ on }) => $.run(ChangeAi.make({ action: "jobs", jobs: { enabled: on } })),
       ToggledJob: ({ job, on }) => $.run(ChangeAi.make({ action: "jobs", jobs: { [job]: on } })),
       ClickedBackfill: () => $.run(ChangeAi.make({ action: "backfill" })),
       Finished: ({ error }) =>
@@ -231,8 +235,8 @@ export const AiSection = Html.component({
   },
   view: (h, model) => {
     const busy = model.saving || h.isRunning(ChangeAi)
-    const body = (setup: AiSetupSchema | null) => [
-      model.form === null ? summaryView(h, setup, busy) : formView(h, model.form, busy),
+    const body = (value: InstanceAi) => [
+      value.builtIn ? builtInView(h, value, busy) : model.form === null ? summaryView(h, value.setup, busy) : formView(h, model.form, busy),
       model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error)
     ]
     const loading = () => h.p.class("muted").children(strings.loading)
@@ -245,7 +249,7 @@ export const AiSection = Html.component({
       AsyncResult.match(h.queries.instance, {
         onInitial: loading,
         onFailure: failed,
-        onSuccess: ({ value }) => [...body(value.setup), value.setup !== null && instanceExtras(h, value, busy)]
+        onSuccess: ({ value }) => [...body(value), value.setup !== null && instanceExtras(h, value, busy)]
       })
     )
   }
@@ -285,6 +289,13 @@ const summaryView = (h: View, setup: AiSetupSchema | null, busy: boolean) =>
           .on("click", AiMessage.ClickedRemove()).children(t.remove)
       )
     )
+
+/** Cloudflare's own AI: on or off, and nothing to set up. */
+const builtInView = (h: View, { setup, pausedUntil }: InstanceAi, busy: boolean) =>
+  h.div.class("stack").children(
+    settingSwitch(h, { label: t.builtIn, hint: t.builtInHint, checked: setup !== null, disabled: busy, onToggle: (on) => AiMessage.ToggledBuiltIn({ on }) }),
+    setup !== null && pausedUntil !== null && h.p.class("notice").attr("role", "status").children(t.paused(exactTime(pausedUntil)))
+  )
 
 const formView = (h: View, state: typeof AiForm.State.Type, busy: boolean) => {
   const { fields } = AiForm.validate(state)

@@ -2,9 +2,10 @@ import { AnthropicClient, AnthropicLanguageModel } from "@effect/ai-anthropic"
 import { OpenAiClient, OpenAiEmbeddingModel, OpenAiLanguageModel } from "@effect/ai-openai-compat"
 import { Context, DateTime, Effect, Layer, Redacted, Schema } from "effect"
 import { EmbeddingModel, LanguageModel, Prompt } from "effect/ai"
-import { FetchHttpClient } from "effect/http"
+import { FetchHttpClient, HttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import type { PlainSetup, ResolvedAi } from "./AiSettings.ts"
+import { WORKERS_AI_TEXT, WorkersAi, workersAiFetch } from "./WorkersAi.ts"
 
 export class AiFailed extends Schema.TaggedError<AiFailed>()("AiFailed", {
   message: Schema.String,
@@ -26,6 +27,20 @@ const redacted = (key: string | null) => key === null ? undefined : Redacted.mak
 const openAiClient = (apiKey: string | null, baseUrl: string | null) =>
   OpenAiClient.layer({ apiKey: redacted(apiKey), apiUrl: baseUrl ?? openAiUrl }).pipe(Layer.provide(FetchHttpClient.layer))
 
+/** Cloudflare's AI speaks OpenAI's format too, through the Worker's own binding instead of an address. */
+const workersAiClient = Layer.unwrap(Effect.map(WorkersAi, (ai) =>
+  ai === undefined
+    ? openAiClient(null, null)
+    : OpenAiClient.layer({
+      apiKey: undefined,
+      // Nothing is sent there; the binding answers.
+      apiUrl: "https://workers-ai.invalid/v1",
+      transformClient: HttpClient.transformResponse(Effect.provideService(FetchHttpClient.Fetch, workersAiFetch(ai)))
+    }).pipe(Layer.provide(FetchHttpClient.layer))))
+
+const clientFor = (config: { readonly provider: ChatConfig["provider"]; readonly apiKey: string | null; readonly baseUrl: string | null }) =>
+  config.provider === "workers-ai" ? workersAiClient : openAiClient(config.apiKey, config.baseUrl)
+
 const chatLayer = (config: ChatConfig): Layer.Layer<LanguageModel.LanguageModel> =>
   config.provider === "anthropic"
     ? AnthropicLanguageModel.model(config.chatModel).pipe(
@@ -33,7 +48,7 @@ const chatLayer = (config: ChatConfig): Layer.Layer<LanguageModel.LanguageModel>
       Layer.provide(FetchHttpClient.layer)
     ) as Layer.Layer<LanguageModel.LanguageModel>
     : OpenAiLanguageModel.model(config.chatModel).pipe(
-      Layer.provide(openAiClient(config.apiKey, config.baseUrl))
+      Layer.provide(clientFor(config))
     ) as Layer.Layer<LanguageModel.LanguageModel>
 
 /**
@@ -44,7 +59,7 @@ const embedLayer = (config: EmbedConfig, dimensions: number): Layer.Layer<Embedd
   Layer.merge(
     OpenAiEmbeddingModel.layer({ model: config.model }),
     Layer.succeed(EmbeddingModel.Dimensions, dimensions)
-  ).pipe(Layer.provide(openAiClient(config.apiKey, config.baseUrl))) as Layer.Layer<EmbeddingModel.EmbeddingModel>
+  ).pipe(Layer.provide(clientFor(config))) as Layer.Layer<EmbeddingModel.EmbeddingModel>
 
 const toFailure = (error: unknown) => {
   const text = String((error as { message?: unknown })?.message ?? error)
@@ -112,7 +127,8 @@ export class Ai extends Context.Service<Ai, {
   readonly caption: (ai: ResolvedAi, image: { bytes: Uint8Array; mimeType: string }) => Effect.Effect<{ caption: string; text: string } & Usage, AiFailed>
   /** Proposes folders for loose items, by their numbers in `items`. */
   readonly group: (ai: ResolvedAi, input: GroupInput) => Effect.Effect<{ folders: ReadonlyArray<{ name: string; items: ReadonlyArray<number> }> } & Usage, AiFailed>
-  readonly embed: (ai: ResolvedAi, texts: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<ReadonlyArray<number>>, AiFailed>
+  /** Vectors for texts: passages of items, or a search for them. */
+  readonly embed: (ai: ResolvedAi, texts: ReadonlyArray<string>, as?: "passage" | "search") => Effect.Effect<ReadonlyArray<ReadonlyArray<number>>, AiFailed>
   /** Checks a setup works, and finds how long its embedding vectors are. */
   readonly probe: (setup: PlainSetup) => Effect.Effect<{ dimensions: number | null }, AiFailed>
   /** Counts requests and tokens per day for the admin page. */
@@ -149,7 +165,7 @@ export class Ai extends Context.Service<Ai, {
                   input.url === null ? "" : `URL: ${input.url}`,
                   "Text:",
                   "<item>",
-                  input.text.slice(0, 24_000),
+                  input.text.slice(0, ai.provider === "workers-ai" ? WORKERS_AI_TEXT : 24_000),
                   "</item>"
                 ].join("\n")
               })]
@@ -238,12 +254,15 @@ export class Ai extends Context.Service<Ai, {
           })
         )
 
-      const embed = (ai: ResolvedAi, texts: ReadonlyArray<string>) =>
+      const embed = (ai: ResolvedAi, texts: ReadonlyArray<string>, as: "passage" | "search" = "passage") =>
         ai.embedding === null
           ? Effect.succeed([])
           : Effect.gen(function*() {
             const model = yield* EmbeddingModel.EmbeddingModel
-            const response = yield* model.embedMany(texts)
+            const response = yield* model.embedMany(
+              // Cloudflare's model was trained to be told which of the two it's reading.
+              ai.embedding?.provider !== "workers-ai" ? texts : texts.map((text) => as === "search" ? `task: search result | query: ${text}` : `title: none | text: ${text}`)
+            )
             return response.embeddings.map((embedding) => embedding.vector)
           }).pipe(Effect.provide(embedLayer(ai.embedding, ai.embedding.dimensions)), Effect.mapError(toFailure))
 

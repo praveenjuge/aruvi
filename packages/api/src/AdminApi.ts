@@ -55,7 +55,9 @@ export class AdminApi extends HttpApiGroup.make("admin")
         summaries: Schema.optional(Schema.Boolean),
         tags: Schema.optional(Schema.Boolean),
         captions: Schema.optional(Schema.Boolean),
-        embeddings: Schema.optional(Schema.Boolean)
+        embeddings: Schema.optional(Schema.Boolean),
+        /** Switches Cloudflare's own AI on or off as a whole. Does nothing where it isn't there. */
+        enabled: Schema.optional(Schema.Boolean)
       }),
       success: InstanceAi,
       error: Forbidden

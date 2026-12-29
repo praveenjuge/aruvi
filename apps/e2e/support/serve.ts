@@ -18,7 +18,7 @@ const binary = process.env.ARUVI_E2E_BINARY
 const worker = process.env.ARUVI_E2E_WORKER === "1"
 const [command, args] = worker
   ? ["node", [
-    "node_modules/wrangler/bin/wrangler.js", "dev", "--ip", "127.0.0.1", "--port", port, "--inspector-port", "0",
+    "node_modules/wrangler/bin/wrangler.js", "dev", "--local", "--ip", "127.0.0.1", "--port", port, "--inspector-port", "0",
     "--persist-to", dataDir, "--var", `SETUP_PASSWORD:${setupPassword}`, "--show-interactive-dev-session=false", "--log-level", "warn"
   ]]
   : binary === undefined || binary === ""

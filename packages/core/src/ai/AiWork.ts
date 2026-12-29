@@ -12,6 +12,7 @@ import { UserSettings } from "../UserSettings.ts"
 import { queueRules } from "../rules/Queue.ts"
 import { Ai, type AiFailed } from "./Ai.ts"
 import { AiSettings, type ResolvedAi } from "./AiSettings.ts"
+import { WORKERS_AI_IMAGE } from "./WorkersAi.ts"
 import { chunkText, replaceChunks } from "./Vectors.ts"
 
 const encoder = new TextEncoder()
@@ -64,11 +65,13 @@ const caption = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Con
   if (!ai.jobs.captions || row.file_id === null) return
   // A PDF is read by AI only when it has no text of its own, such as a scan.
   if (row.type !== "image" && !(row.type === "pdf" && (row.markdown ?? "").trim().length < SCANNED_PDF_TEXT)) return
+  // Cloudflare's models read images, but not PDFs.
+  if (row.type === "pdf" && ai.provider === "workers-ai") return
   const hash = yield* sha256(`${ai.provider}|${ai.chatModel}|${row.file_id}`)
   if (row.captioned_hash === hash) return
   const files = yield* Files
   const image = yield* files.bytesOfItem(job.userId, job.itemId)
-  if (image === undefined || image.bytes.length > MAX_AI_FILE) return
+  if (image === undefined || image.bytes.length > (ai.provider === "workers-ai" ? WORKERS_AI_IMAGE : MAX_AI_FILE)) return
   const result = yield* (yield* Ai).caption(ai, image)
   const markdown = [result.caption, result.text].filter((part) => part !== "").join("\n\n")
   const sql = yield* SqlClient.SqlClient

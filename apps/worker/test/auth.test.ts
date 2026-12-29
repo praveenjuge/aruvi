@@ -24,7 +24,7 @@ const inNewObject = (test: (cloudflare: Layer.Layer<DurableStorage | FilesBucket
       Layer.succeed(WorkersAi, makeWorkersAi(env.AI)),
       Layer.succeed(WriteQuota, WriteQuota.of({ left: () => Number.POSITIVE_INFINITY, resetsAt: () => 0 })),
       // Never backs up, since no alarm runs here.
-      Layer.succeed(Hosting, { backUp: async () => {} } as Hosting["Service"])
+      Layer.succeed(Hosting, { backUp: async () => false } as Hosting["Service"])
     )))
 
 describe("sign-in tables", () => {

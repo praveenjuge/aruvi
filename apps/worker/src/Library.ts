@@ -12,7 +12,7 @@ import { WriteQuota } from "@aruvi/core/WriteQuota"
 import { Cause, Context, Effect, Layer, Logger, Redacted, Scope, Stream } from "effect"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { version } from "../../../package.json"
-import { backUp, loadBackup } from "./Backup.ts"
+import { backedUpAt, backUp, loadBackup } from "./Backup.ts"
 import type { Ring } from "./Tabs.ts"
 
 /** Aruvi as reached at one address. */
@@ -77,6 +77,7 @@ export const startLibrary = async ({ storage: unmetered, files, ai, setupPasswor
     setPaid: meter.setPaid,
     updates: async () => (await storage.get<ReadonlyArray<Update>>(UPDATES) ?? []).flatMap(({ at, from }) => from === null ? [] : [{ at, version: from }]),
     backUp: () => backUp(unmetered, files),
+    backedUpAt: () => backedUpAt(files),
     wentBackAt: async () => {
       const last = await wentBack()
       return last !== null && last.at > Date.now() - HISTORY ? last.at : null

@@ -81,23 +81,46 @@ const upload = async (files: R2Bucket, key: string, stream: ReadableStream<Uint8
   }
 }
 
-const backups = async (files: R2Bucket) => (await files.list({ prefix: FOLDER })).objects.map(({ key }) => key).sort().reverse()
+const list = async (files: R2Bucket) => (await files.list({ prefix: FOLDER })).objects.sort((a, b) => a.key < b.key ? 1 : -1)
+const backups = async (files: R2Bucket) => (await list(files)).map(({ key }) => key)
+export const backedUpAt = async (files: R2Bucket) => (await list(files))[0]?.uploaded.getTime() ?? null
 
-/** Makes today's copy, unless there's one, and lets go of all but the newest few. */
+/** Reads a copy back from the bucket, to the end. */
+const sizeOf = async (files: R2Bucket, key: string) => {
+  const copy = await files.get(key)
+  let size = 0
+  // Unzipping fails when a byte is wrong or missing.
+  if (copy !== null) for await (const chunk of copy.body.pipeThrough(new DecompressionStream("gzip"))) size += chunk.byteLength
+  return size
+}
+
+/** Makes today's copy, unless there's one, and lets go of all but the newest few. Says whether it made one. */
 export const backUp = async (storage: DurableObjectStorage, files: R2Bucket) => {
   const today = `${FOLDER}${new Date().toISOString().slice(0, 10)}.jsonl.gz`
-  if ((await backups(files))[0] === today) return
+  if ((await backups(files))[0] === today) return false
   const lines = dump(storage.sql, await storage.get<string>(INSTALL_SECRET))
   const encoder = new TextEncoder()
+  let size = 0
   const text = new ReadableStream<Uint8Array>({
     pull: (controller) => {
       const { done, value } = lines.next()
       if (done === true) controller.close()
-      else controller.enqueue(encoder.encode(value))
+      else {
+        const chunk = encoder.encode(value)
+        size += chunk.byteLength
+        controller.enqueue(chunk)
+      }
     }
   }, { highWaterMark: 0 })
   await upload(files, today, text.pipeThrough(new CompressionStream("gzip") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>))
-  for (const old of (await backups(files)).slice(KEEP)) await files.delete(old)
+  // A copy is only worth having if it can be read, and older ones go only once it can.
+  if (await sizeOf(files, today).catch(() => -1) !== size) {
+    await files.delete(today)
+    throw new Error("The copy in the bucket isn't what was written.")
+  }
+  const old = (await backups(files)).slice(KEEP)
+  if (old.length > 0) await files.delete(old)
+  return true
 }
 
 const LOADING = "loading-backup"

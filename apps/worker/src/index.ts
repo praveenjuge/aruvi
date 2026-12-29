@@ -2,6 +2,7 @@ import { isLoopback } from "@aruvi/api/urls"
 import type { AiBinding } from "@aruvi/core/ai/WorkersAi"
 import { DurableObject } from "cloudflare:workers"
 import type { Site, startLibrary } from "./Library.ts"
+import { serveFile } from "./StoredFile.ts"
 import { TAB_OWNER, Tabs } from "./Tabs.ts"
 
 export { Tabs }
@@ -20,6 +21,11 @@ export interface Env {
 
 /** A Worker with a wildcard route could be asked for at any number of addresses. Only the latest few stay loaded. */
 const MAX_SITES = 8
+
+/** After a shift that broke, the next one waits this long, and twice as long each time it breaks again. */
+const RETRY = 5 * 60_000
+const LONGEST_RETRY = 6 * 60 * 60_000
+const BROKEN_SHIFTS = "broken-shifts"
 
 /**
  * The library: one Durable Object with its own SQLite, which every request
@@ -74,12 +80,15 @@ export class Aruvi extends DurableObject<Env> {
 
   /** Cloudflare calls this when the library asked to be woken: for queued jobs, a reminder, feeds and so on. */
   override async alarm() {
+    const broken = await this.ctx.storage.get<number>(BROKEN_SHIFTS) ?? 0
     try {
       await (await this.#open()).work()
+      if (broken > 0) await this.ctx.storage.delete(BROKEN_SHIFTS)
     } catch (error) {
       // Cloudflare gives up on an alarm that keeps failing, so a broken one sets the next itself.
       console.error("A shift of background work broke.", error)
-      await this.ctx.storage.setAlarm(Date.now() + 5 * 60_000)
+      await this.ctx.storage.setAlarm(Date.now() + Math.min(LONGEST_RETRY, RETRY * 2 ** broken))
+      await this.ctx.storage.put(BROKEN_SHIFTS, broken + 1)
     }
   }
 }
@@ -106,6 +115,7 @@ export default {
       connection.headers.set(TAB_OWNER, owner)
       return env.TABS.getByName("tabs").fetch(connection)
     }
-    return library.fetch(new Request(request, { headers }))
+    const answer = await library.fetch(new Request(request, { headers }))
+    return url.pathname.startsWith("/api/v1/files/") ? serveFile(request, answer, env.FILES) : answer
   }
 } satisfies ExportedHandler<Env>

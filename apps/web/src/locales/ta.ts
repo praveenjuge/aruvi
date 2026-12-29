@@ -616,6 +616,8 @@ const ta: Translation = {
     files: "கோப்புகள்",
     writes: "இன்று எழுதிய மாற்றங்கள்",
     ai: "இன்று பயன்படுத்திய AI",
+    backup: "கடைசி காப்புப் பிரதி",
+    noBackup: "இன்னும் இல்லை",
     of: (used, limit) => `${limit} இல் ${used}`,
     about: (amount) => `சுமார் ${amount}`,
     resets: (time) => `தினசரி வரம்புகள் மீண்டும் தொடங்கும் நேரம்: ${time}.`,

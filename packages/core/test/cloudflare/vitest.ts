@@ -30,7 +30,7 @@ const inObject = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
         Effect.provideService(WorkersAi, makeWorkersAi({ run: async () => new Response("No AI here.", { status: 400 }) })),
         Effect.provideService(WriteQuota, WriteQuota.of({ left: () => Number.POSITIVE_INFINITY, resetsAt: () => 0 })),
         // Never backs up, since no alarm runs here.
-        Effect.provideService(Hosting, { backUp: async () => {} } as Hosting["Service"])
+        Effect.provideService(Hosting, { backUp: async () => false } as Hosting["Service"])
       )))
   )
 

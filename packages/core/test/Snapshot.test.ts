@@ -1,12 +1,14 @@
 import { describe, expect, it, layer } from "@effect/vitest"
-import { Effect, Stream } from "effect"
+import { Effect, Ref, Stream } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Storage } from "../src/account/Storage.ts"
+import { FileStorage } from "../src/files/FileStorage.ts"
 import { Files } from "../src/files/Files.ts"
 import { fetchLink } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
 import { archivePage, MAX_SNAPSHOT_SIZE } from "../src/snapshot/Archive.ts"
 import { takeSnapshot } from "../src/snapshot/Snapshot.ts"
+import { FilesBucket } from "../src/Platform.ts"
 import { UserSettings } from "../src/UserSettings.ts"
 import { fakeServer } from "./FakeServer.ts"
 import { person, purgeDeleted, TestLibrary } from "./layers.ts"
@@ -53,8 +55,11 @@ const snapshotHtml = (userId: string, itemId: string) =>
   Effect.gen(function*() {
     const detail = yield* (yield* Library).getItem(userId, itemId)
     if (detail.snapshot === null) return undefined
-    const stored = yield* (yield* Files).read(userId, detail.snapshot.fileId)
-    return { detail, mimeType: stored.mimeType, html: new TextDecoder().decode(yield* Stream.mkUint8Array(stored.stream)) }
+    const stored = yield* (yield* Files).find(userId, detail.snapshot.fileId)
+    const bucket = yield* FilesBucket
+    const bytes = (yield* FileStorage).get(stored.key).pipe(Effect.flatMap(Stream.mkUint8Array))
+    const inBucket = yield* Effect.promise(async () => new Response((await bucket.get(stored.key))!.body).arrayBuffer())
+    return { detail, mimeType: stored.mimeType, inBucket: inBucket.byteLength, html: new TextDecoder().decode(yield* bytes) }
   })
 
 describe("page snapshots", () => {
@@ -104,7 +109,7 @@ describe("page snapshots", () => {
 
         // Bob can't read Alice's snapshot.
         const fileId = saved.detail.snapshot!.fileId
-        expect((yield* Effect.flip((yield* Files).read("bob", fileId)))._tag).toBe("NotFound")
+        expect((yield* Effect.flip((yield* Files).find("bob", fileId)))._tag).toBe("NotFound")
 
         // Taking it again replaces the copy; the old file goes with the next purge.
         yield* takeSnapshot({ userId: "alice", itemId: item.id }, 1, 3)
@@ -113,9 +118,26 @@ describe("page snapshots", () => {
         expect(again.detail.file).toBeNull()
         yield* purgeDeleted(1)
 
+        // It's kept zipped, and that's the room it takes.
+        expect(again.inBucket).toBeLessThan(again.detail.snapshot!.size)
         const usage = yield* Storage.use((s) => s.usage("alice")).pipe(Effect.provide(Storage.layer))
-        expect(usage.snapshots).toEqual({ count: 1, bytes: again.detail.snapshot!.size })
+        expect(usage.snapshots).toEqual({ count: 1, bytes: again.inBucket })
         expect(usage.files.count).toBe(0)
+      }))
+
+    it.effect("uses the page its text was just read from, and asks for it again only later", () =>
+      Effect.gen(function*() {
+        const asked = yield* Ref.make(0)
+        const server = yield* fakeServer(Ref.update(asked, (n) => n + 1).pipe(
+          Effect.as(HttpServerResponse.text("<!doctype html><title>Falls</title><article><p>Round boats go close to the falls, all day long.</p></article>", { contentType: "text/html" }))
+        ))
+        const { item } = yield* (yield* Library).saveLink(person("alice"), { url: `${server}/post` })
+        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
+        yield* takeSnapshot({ userId: "alice", itemId: item.id }, 1, 3)
+        expect((yield* snapshotHtml("alice", item.id))!.html).toContain("Round boats")
+        expect(yield* Ref.get(asked)).toBe(1)
+        yield* takeSnapshot({ userId: "alice", itemId: item.id }, 1, 3)
+        expect(yield* Ref.get(asked)).toBe(2)
       }))
 
     it.effect("takes none when the person turned snapshots off", () =>

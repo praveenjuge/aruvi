@@ -17,8 +17,10 @@ export class Hosting extends Context.Service<Hosting, {
   readonly setPaid: (paid: boolean) => Promise<void>
   /** Where this copy's code is, when Cloudflare built it from GitHub. */
   readonly source: CopySource | null
-  /** Makes today's copy of the database, unless there's one. */
-  readonly backUp: () => Promise<void>
+  /** Makes today's copy of the database, unless there's one, and says whether it did. */
+  readonly backUp: () => Promise<boolean>
+  /** When the latest copy was made. */
+  readonly backedUpAt: () => Promise<number | null>
   readonly updates: () => Promise<HostingStatus["restore"]["updates"]>
   readonly wentBackAt: () => Promise<number | null>
   /** Puts the whole database back to how it was, then starts Aruvi again. */
@@ -51,7 +53,7 @@ export const hostingStatus = Effect.gen(function*() {
   const quota = yield* WriteQuota
   const today = DateTime.formatIsoDate(yield* DateTime.now)
   const [row] = yield* sql`
-    SELECT (SELECT COALESCE(SUM(size), 0) FROM files) AS files,
+    SELECT (SELECT COALESCE(SUM(COALESCE(stored_size, size)), 0) FROM files) AS files,
       COALESCE(SUM(CASE WHEN kind != 'embedding' THEN tokens END), 0) AS chat,
       COALESCE(SUM(CASE WHEN kind = 'embedding' THEN tokens END), 0) AS embedding
     FROM ai_usage WHERE day = ${today}
@@ -66,6 +68,7 @@ export const hostingStatus = Effect.gen(function*() {
     files: { used: files, limit: 10 * GB },
     writes: { used: hosting.rowsWritten(), limit: 100_000 },
     ai: { used: Math.round(chat * AI_PER_TOKEN.chat + embedding * AI_PER_TOKEN.embedding), limit: AI_A_DAY },
+    backedUpAt: yield* Effect.promise(hosting.backedUpAt),
     restore: {
       from,
       updates: (yield* Effect.promise(hosting.updates)).filter(({ at }) => at >= from),

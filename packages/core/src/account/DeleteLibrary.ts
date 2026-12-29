@@ -40,6 +40,8 @@ export const deleteLibrary = Effect.fn("Account.deleteLibrary")(function*(userId
     yield* sql`DELETE FROM invites WHERE user_id = ${userId}`
   }).pipe(sql.withTransaction)
   // Stored files go once their rows are gone, so a failure here leaves no item pointing at a missing file.
-  for (const file of files) yield* storage.remove(file.storage_key)
+  yield* storage.removeAll(files.map((file) => file.storage_key)).pipe(
+    Effect.catch((error) => Effect.logWarning("Couldn't remove a deleted library's files", error))
+  )
   yield* Effect.logInfo(`Deleted a library: ${files.length} files`)
 })

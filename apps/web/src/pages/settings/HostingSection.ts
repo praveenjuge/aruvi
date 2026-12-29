@@ -104,7 +104,8 @@ export const HostingSection = Html.component({
         row(t.database, t.of(sizeText(hosting.database.used), sizeText(hosting.database.limit))),
         row(t.files, t.of(sizeText(hosting.files.used), sizeText(hosting.files.limit))),
         row(t.writes, paid ? number.format(hosting.writes.used) : t.of(number.format(hosting.writes.used), number.format(hosting.writes.limit))),
-        row(t.ai, t.about(t.of(number.format(hosting.ai.used), number.format(hosting.ai.limit))))
+        row(t.ai, t.about(t.of(number.format(hosting.ai.used), number.format(hosting.ai.limit)))),
+        row(t.backup, hosting.backedUpAt === null ? t.noBackup : exactTime(hosting.backedUpAt))
       ))),
       h.p.class("setting-hint").children(t.resets(exactTime(hosting.resetsAt))),
       h.div.class("setting-rows").children(

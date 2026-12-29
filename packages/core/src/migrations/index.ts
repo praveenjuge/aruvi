@@ -400,6 +400,25 @@ const oneBucket = Effect.gen(function*() {
   yield* sql`ALTER TABLE files DROP COLUMN backend`
 })
 
+/**
+ * Links are checked by when they were last checked, oldest first. One that was
+ * never checked counts from when it was saved, so one index holds them all.
+ */
+const linkChecks = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`
+    UPDATE item_content SET link_checked_at = (SELECT i.created_at FROM items i WHERE i.id = item_content.item_id)
+    WHERE link_checked_at IS NULL AND item_id IN (SELECT id FROM items WHERE type = 'link')
+  `
+  yield* sql`CREATE INDEX item_content_link_checked ON item_content(link_checked_at) WHERE link_checked_at IS NOT NULL`
+})
+
+/** What a file takes in the bucket, when that isn't its size: snapshots are kept zipped. */
+const storedSize = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`ALTER TABLE files ADD COLUMN stored_size INTEGER`
+})
+
 export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
   "0001_library": library,
   "0002_access": access,
@@ -412,5 +431,7 @@ export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.S
   "0009_auth": authTables,
   "0010_import_parts": importParts,
   "0011_deleted_files": deletedFiles,
-  "0012_one_bucket": oneBucket
+  "0012_one_bucket": oneBucket,
+  "0013_link_checks": linkChecks,
+  "0014_stored_size": storedSize
 }

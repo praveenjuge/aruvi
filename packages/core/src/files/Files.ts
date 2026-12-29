@@ -2,7 +2,7 @@ import { itemSource } from "@aruvi/api/domain/User"
 import { Clock, Context, Effect, Layer, Schema, Sink, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
-import { decodeRows, newId } from "../Database.ts"
+import { decodeRows, inList, newId } from "../Database.ts"
 import type { ChangeResult, Item } from "@aruvi/api/domain/Item"
 import { Jobs } from "../jobs/Jobs.ts"
 import { type Caller, itemLabel } from "../library/Changes.ts"
@@ -33,13 +33,14 @@ export interface SaveFileInput {
 }
 
 export interface StoredFile {
-  /** The file's bytes, read as the stream is consumed. */
-  readonly stream: Stream.Stream<Uint8Array, StorageError>
+  /** Where it is in storage. */
+  readonly key: string
   readonly mimeType: string
   readonly name: string | null
   readonly size: number
 }
 
+const DAY = 86_400_000
 const tooLarge = new BadRequest({ message: "Files can be at most 50 MB." })
 const unsupported = new BadRequest({ message: "Aruvi saves images and PDFs. That file is neither." })
 const notImage = new BadRequest({ message: "A cover has to be an image." })
@@ -78,11 +79,17 @@ export class Files extends Context.Service<Files, {
    * file goes with the next purge. False when the item is gone or not a link.
    */
   readonly saveSnapshot: (userId: string, itemId: string, html: Uint8Array) => Effect.Effect<boolean>
-  readonly read: (userId: string, fileId: string) => Effect.Effect<StoredFile, NotFound>
+  readonly find: (userId: string, fileId: string) => Effect.Effect<StoredFile, NotFound>
   /** An item's file for text extraction and AI, with its bytes still to be read. */
   readonly ofItem: (userId: string, itemId: string) => Effect.Effect<{ readonly mimeType: string; readonly size: number; readonly bytes: Effect.Effect<Uint8Array> } | undefined>
   /** Removes stored files whose items were deleted, once they've been kept long enough. */
   readonly purgeOrphans: Effect.Effect<number>
+  /**
+   * Removes files in people's folders that nothing in the library knows, such as
+   * an upload cut short between storage and the database. Only old ones, so
+   * one that's just coming in is safe.
+   */
+  readonly sweepStrays: Effect.Effect<number, StorageError>
 }>()("aruvi/Files") {
   static readonly layer = Layer.effect(
     Files,
@@ -183,14 +190,16 @@ export class Files extends Context.Service<Files, {
       const attachToLink = Effect.fn("Files.attachToLink")(function*(userId: string, itemId: string, { id, key, kind, size }: NewFile, url: string) {
         const name = new URL(url).pathname.split("/").pop() || null
         const now = yield* Clock.currentTimeMillis
-        yield* Effect.gen(function*() {
+        const kept = yield* Effect.gen(function*() {
           yield* sql`
             UPDATE items SET type = ${kind.kind},
               title = CASE WHEN title = '' THEN ${titleFromName(name ?? "") || url} ELSE title END,
               updated_at = ${now}
             WHERE id = ${itemId} AND user_id = ${userId}
           `
-          yield* sql`INSERT INTO files ${
+          // Only links are checked for being broken.
+          yield* sql`UPDATE item_content SET link_checked_at = NULL WHERE item_id = ${itemId}`
+          return yield* sql`INSERT INTO files ${
             sql.insert({
               id,
               user_id: userId,
@@ -201,15 +210,17 @@ export class Files extends Context.Service<Files, {
               name,
               created_at: now
             })
-          } ON CONFLICT DO NOTHING`
+          } ON CONFLICT DO NOTHING RETURNING id`
         }).pipe(sql.withTransaction, orDie)
+        // The link had its file already, from an earlier try.
+        if (kept.length === 0) yield* discard({ id, key, kind, size })
         yield* jobs.extractFile({ userId, itemId })
       }, (effect, _userId, _itemId, file) => Effect.onError(effect, () => discard(file)))
 
       const saveSnapshot = Effect.fn("Files.saveSnapshot")(function*(userId: string, itemId: string, html: Uint8Array) {
         const fileId = newId()
-        const key = `${userId}/${fileId}.html`
-        yield* storage.put(key, html, "text/html").pipe(orDie)
+        const key = `${userId}/${fileId}.html.gz`
+        const storedSize = yield* storage.put(key, html, "text/html").pipe(orDie)
         const now = yield* Clock.currentTimeMillis
         const saved = yield* Effect.gen(function*() {
           const [item] = yield* sql<{ title: string }>`
@@ -226,6 +237,7 @@ export class Files extends Context.Service<Files, {
               storage_key: key,
               mime_type: "text/html",
               size: html.byteLength,
+              stored_size: storedSize,
               name: `${titleFromName(item.title).slice(0, 80) || "page"}.html`,
               created_at: now
             })
@@ -242,13 +254,10 @@ export class Files extends Context.Service<Files, {
           WHERE f.user_id = ${userId} AND ${where.fileId !== undefined ? sql`f.id = ${where.fileId}` : sql`f.item_id = ${where.itemId!} AND f.kind = 'original'`}
         `.pipe(orDie, Effect.flatMap(decodeFileRows), Effect.map((rows) => rows[0]))
 
-      const read = Effect.fn("Files.read")(function*(userId: string, fileId: string) {
+      const find = Effect.fn("Files.find")(function*(userId: string, fileId: string) {
         const row = yield* fileRow(userId, { fileId })
         if (row === undefined) return yield* new NotFound({ message: "That file isn't in your library." })
-        const stream = yield* storage.get(row.storage_key).pipe(
-          Effect.mapError(() => new NotFound({ message: "That file is missing from storage." }))
-        )
-        return { stream, mimeType: row.mime_type, name: row.name, size: row.size }
+        return { key: row.storage_key, mimeType: row.mime_type, name: row.name, size: row.size }
       })
 
       const ofItem = Effect.fn("Files.ofItem")(function*(userId: string, itemId: string) {
@@ -279,14 +288,34 @@ export class Files extends Context.Service<Files, {
           SELECT id, storage_key FROM files
           WHERE item_id IS NULL AND cover_of IS NULL AND deleted_at <= ${now - KEEP_DELETED_FILES} LIMIT 500
         `).pipe(Effect.flatMap(decodeOrphanRows))
-        for (const row of rows) {
-          yield* storage.remove(row.storage_key)
-          yield* orDie(sql`DELETE FROM files WHERE id = ${row.id}`)
-        }
+        if (rows.length === 0) return 0
+        const removed = yield* storage.removeAll(rows.map((row) => row.storage_key)).pipe(
+          Effect.as(true),
+          Effect.catch((error) => Effect.as(Effect.logWarning("Couldn't remove deleted files, and will try again", error), false))
+        )
+        if (!removed) return 0
+        yield* orDie(sql`DELETE FROM files WHERE ${inList(sql, "id", rows.map((row) => row.id))}`)
         return rows.length
       })
 
-      return Files.of({ add, discard, save, setCover, attachToLink, saveSnapshot, read, ofItem, purgeOrphans })
+      const sweepStrays = Effect.gen(function*() {
+        const now = yield* Clock.currentTimeMillis
+        // The bucket may hold other things too, so only a folder named after someone here is looked at.
+        const people = new Set((yield* orDie(sql<{ id: string }>`SELECT id FROM user`)).map(({ id }) => id))
+        return yield* storage.olderThan(now - KEEP_DELETED_FILES - DAY).pipe(Stream.runFoldEffect(() => 0, (count, keys) =>
+          Effect.gen(function*() {
+            const own = keys.filter((key) => people.has(key.slice(0, key.indexOf("/"))))
+            if (own.length === 0) return count
+            const known = new Set((yield* orDie(sql<{ storage_key: string }>`
+              SELECT storage_key FROM files WHERE ${inList(sql, "id", own.map((key) => key.slice(key.indexOf("/") + 1).split(".")[0]!))}
+            `)).map((row) => row.storage_key))
+            const strays = own.filter((key) => !known.has(key))
+            yield* storage.removeAll(strays)
+            return count + strays.length
+          })))
+      })
+
+      return Files.of({ add, discard, save, setCover, attachToLink, saveSnapshot, find, ofItem, purgeOrphans, sweepStrays })
     })
   )
 }

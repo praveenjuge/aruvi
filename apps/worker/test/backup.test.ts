@@ -77,12 +77,38 @@ it("leaves out rows whose owner went while the copy was made", async () => {
   await expect(runInDurableObject(library(), (_, state) => void state.storage.sql.exec("INSERT INTO chunks (item_id, user_id, model, embedding) VALUES ('gone', 'u', 'm', x'00')"))).rejects.toThrow("FOREIGN KEY")
 }, 30_000)
 
+it("lets go of a copy that can't be read back, and keeps the older ones", async () => {
+  for (const { key } of await copies()) await env.FILES.delete(key)
+  for (let day = 10; day < 20; day++) await env.FILES.put(`aruvi/backups/2020-01-${day}.jsonl.gz`, "old")
+  /** Loses the end of what's written. */
+  const broken = new Proxy(env.FILES, {
+    get: (files, name) => {
+      if (name === "createMultipartUpload") {
+        return async (key: string) => ({
+          uploadPart: async (partNumber: number) => ({ partNumber, etag: "x" }),
+          complete: () => files.put(key, "half"),
+          abort: async () => {}
+        })
+      }
+      if (name === "put") return (key: string, bytes: Uint8Array) => files.put(key, bytes.slice(0, bytes.byteLength / 2))
+      const value = Reflect.get(files, name, files)
+      return typeof value === "function" ? value.bind(files) : value
+    }
+  })
+  await expect(runInDurableObject(library(), (_, state) => backUp(state.storage, broken).catch((error: Error) => { throw new Error(error.message) }))).rejects.toThrow("isn't what was written")
+  expect(await copies()).toHaveLength(10)
+}, 30_000)
+
 it("makes one a day by itself, and keeps the newest seven", async () => {
   for (const { key } of await copies()) await env.FILES.delete(key)
   for (let day = 10; day < 20; day++) await env.FILES.put(`aruvi/backups/2020-01-${day}.jsonl.gz`, "old")
   await abortAllDurableObjects()
   await owner.json("/api/v1/items")
   await runDurableObjectAlarm(library())
+  // What's more than a year old is let go of after a copy with it is made.
+  expect(await runInDurableObject(library(), (_, state) => state.storage.sql.exec("SELECT COUNT(*) AS n FROM activity WHERE id LIKE 'big-%'").one())).toEqual({ n: 0 })
+  expect((await owner.json("/api/v1/activity")).entries.length).toBeGreaterThan(0)
+  expect((await owner.json("/api/v1/admin/hosting")).backedUpAt).toBeGreaterThan(Date.now() - 60_000)
   const kept = (await copies()).map(({ key }) => key.slice(14, 24))
   expect(kept).toEqual(["2020-01-14", "2020-01-15", "2020-01-16", "2020-01-17", "2020-01-18", "2020-01-19", new Date().toISOString().slice(0, 10)])
   const made = (await copies()).at(-1)!.uploaded

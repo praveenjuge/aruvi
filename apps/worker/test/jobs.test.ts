@@ -111,6 +111,49 @@ describe("requests to other sites", () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Network connection lost."))
     await expect(makeAllowance(() => {}).fetch("https://example.com")).rejects.toThrow("Network connection lost.")
   })
+
+  it("waits longer each time a shift breaks, and starts over once one works", async () => {
+    const wait = async () => {
+      await runInDurableObject(library(), (_, state) => state.storage.setAlarm(Date.now() + MINUTE))
+      await runDurableObjectAlarm(library())
+      return Math.round(((await alarm())! - Date.now()) / MINUTE)
+    }
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    await exec("ALTER TABLE effect_queue RENAME TO queue_away")
+    const waits: Array<number> = []
+    for (let n = 0; n < 8; n++) waits.push(await wait())
+    await exec("ALTER TABLE queue_away RENAME TO effect_queue")
+    expect(waits).toEqual([5, 10, 20, 40, 80, 160, 320, 360])
+    await wait()
+    await exec("ALTER TABLE effect_queue RENAME TO queue_away")
+    const next = await wait()
+    await exec("ALTER TABLE queue_away RENAME TO effect_queue")
+    expect(next).toBe(5)
+    await runDurableObjectAlarm(library())
+  }, 60_000)
+
+  it("never reads a whole library to find out what's due", async () => {
+    await runDurableObjectAlarm(library())
+    const asked = new Set<string>()
+    await runInDurableObject(library(), async (instance, state) => {
+      const { sql } = state.storage
+      const unwatched = sql.exec.bind(sql)
+      Object.defineProperty(sql, "exec", { configurable: true, value: (query: string, ...values: Array<unknown>) => (asked.add(query), unwatched(query, ...values)) })
+      // Every chore is due again.
+      const now = Date.now
+      vi.spyOn(Date, "now").mockImplementation(() => now() + 180 * MINUTE)
+      await (instance as unknown as { alarm: () => Promise<void> }).alarm()
+      Object.defineProperty(sql, "exec", { configurable: true, value: unwatched })
+    })
+    expect(asked.size).toBeGreaterThan(5)
+    const plans = await Promise.all([...asked].filter((query) => /^\s*(SELECT|UPDATE|DELETE|WITH)/i.test(query)).map(async (query) => ({
+      query: query.replace(/\s+/g, " ").trim(),
+      steps: (await exec(`EXPLAIN QUERY PLAN ${query}`, ...Array.from({ length: (query.match(/\?/g) ?? []).length }, () => 1))).map((row) => row["detail"] as string)
+    })))
+    // These grow with the library, so going over one costs rows every hour.
+    const whole = /^SCAN (items|item_content|items_fts|item_tags|chunks|files|activity|feed_entries|effect_queue|[icf])\b(?!.*USING)/
+    expect(plans.filter(({ steps }) => steps.some((step) => whole.test(step)))).toEqual([])
+  }, 30_000)
 })
 
 describe("near the free plan's daily limit on writing", () => {

@@ -617,6 +617,8 @@ export const strings = {
     files: "Files",
     writes: "Changes written today",
     ai: "AI used today",
+    backup: "Last backup",
+    noBackup: "Not yet",
     of: (used: string, limit: string) => `${used} of ${limit}`,
     about: (amount: string) => `about ${amount}`,
     resets: (time: string) => `Daily limits start again at ${time}.`,

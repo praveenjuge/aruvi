@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
+import { abortAllDurableObjects, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { beforeAll, expect, it, vi } from "vitest"
 import { password, setupPassword, visitor } from "./visitor.ts"
@@ -77,6 +77,51 @@ it.each([1000, 5 * MB, 50 * MB])("keeps a file of %d bytes as it was, holding on
   expect(stored?.httpMetadata?.contentType).toBe("image/png")
 }, 30_000)
 
+it("sends a part of a file, and nothing when the browser has it already", async () => {
+  const bytes = picture(3000)
+  const { item } = await (await upload(bytes)).json() as any
+  const get = (headers: Record<string, string>) => owner.fetch(`/api/v1/files/${item.file.id}`, { headers })
+  const whole = await get({})
+  expect(Object.fromEntries(whole.headers)).toMatchObject({ "accept-ranges": "bytes", "x-content-type-options": "nosniff" })
+  // Where it's kept stays inside.
+  expect([...whole.headers].flat().join()).not.toContain("x-aruvi-file")
+
+  const part = await get({ range: "bytes=1000-1999" })
+  expect(part.status).toBe(206)
+  expect(part.headers.get("content-range")).toBe("bytes 1000-1999/3000")
+  expect(new Uint8Array(await part.arrayBuffer())).toEqual(bytes.slice(1000, 2000))
+  const end = await get({ range: "bytes=-10" })
+  expect(end.headers.get("content-range")).toBe("bytes 2990-2999/3000")
+  expect(new Uint8Array(await end.arrayBuffer())).toEqual(bytes.slice(2990))
+  expect((await get({ range: "bytes=5000-" })).status).toBe(416)
+
+  const known = await get({ "if-none-match": whole.headers.get("etag")! })
+  expect(known.status).toBe(304)
+  // Someone who isn't signed in gets nothing, whatever they claim.
+  const stranger = visitor("https://aruvi.someone.workers.dev")
+  const [kept] = (await env.FILES.list()).objects.filter((object) => object.key.includes(item.file.id))
+  expect((await stranger.fetch(`/api/v1/files/${item.file.id}`, { headers: { "x-aruvi-file": kept!.key } })).status).toBe(401)
+})
+
+it("keeps snapshots zipped, and sends them as they are to a browser that can unzip", async () => {
+  const { user } = await owner.json("/api/auth/get-session")
+  const html = "<!doctype html><p>The Kaveri runs low in summer.</p>".repeat(50)
+  const keep = async (name: string, body: BodyInit) => {
+    await env.FILES.put(`${user.id}/${name}`, await new Response(body).arrayBuffer())
+    await exec("INSERT INTO files (id, user_id, storage_key, mime_type, size, created_at) VALUES (?, ?, ?, 'text/html', ?, 1)", name, user.id, `${user.id}/${name}`, html.length)
+  }
+  await keep("new.html.gz", new Blob([html]).stream().pipeThrough(new CompressionStream("gzip")))
+  // As they were kept before.
+  await keep("old.html", html)
+  for (const [name, encoding] of [["new.html.gz", "gzip"], ["new.html.gz", "identity"], ["old.html", "gzip"]] as const) {
+    const answer = await owner.fetch(`/api/v1/files/${name}`, { headers: { "accept-encoding": encoding } })
+    expect(answer.status).toBe(200)
+    const zipped = answer.headers.get("content-encoding") === "gzip"
+    expect(zipped).toBe(name.endsWith(".gz") && encoding === "gzip")
+    expect(await answer.text()).toBe(html)
+  }
+})
+
 it("refuses a large file that isn't a picture or a PDF, and one that's too large, and keeps neither", async () => {
   const before = await count()
   expect((await upload(new Uint8Array(20 * MB))).status).toBe(400)
@@ -150,3 +195,28 @@ it("saves a large PDF from a link as it comes in, and reads its text", async () 
   expect(parts).toBe(10)
   vi.restoreAllMocks()
 }, 40_000)
+
+it("removes old files that nothing in the library knows, and nobody else's", async () => {
+  const { item } = await (await upload(picture(2500))).json() as any
+  const { user } = await owner.json("/api/auth/get-session")
+  await env.FILES.put(`${user.id}/stray.png`, "stray")
+  await env.FILES.put("holidays/beach.png", "not ours")
+  const keys = async () => (await env.FILES.list()).objects.map(({ key }) => key)
+  /** The first Sunday that's at least this many days from now, on which today's backup is still to be made. */
+  const sunday = async (days: number) => {
+    const ahead = (days + (7 - new Date(Date.now() + days * 86_400_000).getUTCDay()) % 7) * 86_400_000
+    for (const { key } of (await env.FILES.list({ prefix: "aruvi/backups/" })).objects) await env.FILES.delete(key)
+    await abortAllDurableObjects()
+    await owner.json("/api/v1/items")
+    const now = Date.now
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + ahead)
+    await runDurableObjectAlarm(env.ARUVI.getByName("library"))
+    clock.mockRestore()
+  }
+  await sunday(10)
+  expect(await keys()).toContain(`${user.id}/stray.png`)
+  await sunday(40)
+  expect(await keys()).not.toContain(`${user.id}/stray.png`)
+  expect(await keys()).toContain("holidays/beach.png")
+  expect((await keys()).some((key) => key.includes(item.file.id))).toBe(true)
+}, 60_000)

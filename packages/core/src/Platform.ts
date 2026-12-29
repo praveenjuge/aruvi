@@ -23,7 +23,10 @@ interface Bucket {
     readonly complete: (parts: Array<{ readonly partNumber: number; readonly etag: string }>) => Promise<unknown>
     readonly abort: () => Promise<void>
   }>
-  readonly delete: (key: string) => Promise<void>
+  readonly delete: (keys: string | Array<string>) => Promise<void>
+  readonly list: (options: { cursor?: string }) => Promise<
+    { readonly objects: ReadonlyArray<{ readonly key: string; readonly uploaded: Date }> } & ({ readonly truncated: false } | { readonly truncated: true; readonly cursor: string })
+  >
 }
 
 /** The R2 bucket that holds images, PDFs and page snapshots, which the Worker provides. */

@@ -616,6 +616,8 @@ const ja: Translation = {
     files: "ファイル",
     writes: "今日書き込んだ変更",
     ai: "今日使ったAI",
+    backup: "最新のバックアップ",
+    noBackup: "まだありません",
     of: (used, limit) => `${used} / ${limit}`,
     about: (amount) => `約 ${amount}`,
     resets: (time) => `1日の上限は ${time} に戻ります。`,

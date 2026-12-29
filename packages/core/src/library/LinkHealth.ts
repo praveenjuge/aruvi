@@ -34,10 +34,10 @@ export const checkLinks = (options?: { readonly pause?: Effect.Effect<void> }) =
     const now = yield* Clock.currentTimeMillis
     const due = yield* sql`
       SELECT i.id, i.user_id, i.url, c.link_failures, c.broken_at
-      FROM items i JOIN item_content c ON c.item_id = i.id
+      FROM item_content c CROSS JOIN items i ON i.id = c.item_id
       WHERE i.type = 'link' AND i.url IS NOT NULL AND i.state != 'trashed' AND c.fetch_status != 'pending'
-        AND COALESCE(c.link_checked_at, i.created_at) <= ${now - LINK_CHECK_DAYS * DAY}
-      ORDER BY COALESCE(c.link_checked_at, i.created_at) LIMIT ${PER_ROUND}
+        AND c.link_checked_at <= ${now - LINK_CHECK_DAYS * DAY}
+      ORDER BY c.link_checked_at LIMIT ${PER_ROUND}
     `.pipe(Effect.flatMap(decodeDue), Effect.orDie)
     let broken = 0
     for (const link of due) {

@@ -20,7 +20,7 @@ export class Storage extends Context.Service<Storage, {
       const usage = Effect.fn("Storage.usage")(function*(userId: string) {
         const files = (kind: "original" | "snapshot") =>
           sql`
-            SELECT COUNT(*) AS count, COALESCE(SUM(f.size), 0) AS bytes
+            SELECT COUNT(*) AS count, COALESCE(SUM(COALESCE(f.stored_size, f.size)), 0) AS bytes
             FROM files f JOIN items i ON i.id = COALESCE(f.item_id, f.cover_of) AND i.user_id = f.user_id
             WHERE f.user_id = ${userId} AND f.kind = ${kind}
           `.pipe(Effect.flatMap(one))
@@ -52,7 +52,7 @@ export class Storage extends Context.Service<Storage, {
               ), 0) AS bytes
             FROM items i
             LEFT JOIN (
-              SELECT COALESCE(item_id, cover_of) AS item_id, SUM(size) AS size FROM files
+              SELECT COALESCE(item_id, cover_of) AS item_id, SUM(COALESCE(stored_size, size)) AS size FROM files
               WHERE user_id = ${userId} AND COALESCE(item_id, cover_of) IS NOT NULL GROUP BY 1
             ) f ON f.item_id = i.id
             LEFT JOIN item_content c ON c.item_id = i.id AND c.user_id = i.user_id

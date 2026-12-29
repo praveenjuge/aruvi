@@ -3,6 +3,7 @@ import { Effect, Stream } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { Storage } from "../src/account/Storage.ts"
 import { sniffFile } from "../src/files/FileTypes.ts"
+import { FileStorage } from "../src/files/FileStorage.ts"
 import { Files, type SaveFileInput } from "../src/files/Files.ts"
 import { extractFile, fetchLink } from "../src/jobs/Worker.ts"
 import type { Caller } from "../src/library/Changes.ts"
@@ -29,6 +30,10 @@ type Saving = Omit<SaveFileInput, "file"> & { readonly file: Uint8Array }
 const add = (caller: Caller, bytes: Uint8Array) => Files.use((files) => files.add(caller.userId, Stream.succeed(bytes)))
 const save = (caller: Caller, input: Saving) =>
   Effect.flatMap(add(caller, input.file), (file) => Files.use((files) => files.save(caller, { ...input, file })))
+const stored = Effect.fnUntraced(function*(userId: string, fileId: string) {
+  const { key } = yield* (yield* Files).find(userId, fileId)
+  return yield* Stream.mkUint8Array(yield* (yield* FileStorage).get(key))
+})
 const setCover = (caller: Caller, itemId: string, bytes: Uint8Array, name: string) =>
   Effect.flatMap(add(caller, bytes), (file) => Files.use((files) => files.setCover(caller, itemId, file, name)))
 
@@ -54,9 +59,8 @@ describe("files", () => {
         expect(detail.fetchStatus).toBe("ok")
         expect(detail.content).toContain("Hogenakkal coracles")
         expect((yield* library.search("alice", { query: "coracles" })).items.map((i) => i.id)).toEqual([item.id])
-        const stored = yield* files.read("alice", item.file!.id)
-        expect(yield* Stream.mkUint8Array(stored.stream)).toEqual(pdf)
-        expect((yield* Effect.flip(files.read("bob", item.file!.id)))._tag).toBe("NotFound")
+        expect(yield* stored("alice", item.file!.id)).toEqual(pdf)
+        expect((yield* Effect.flip(files.find("bob", item.file!.id)))._tag).toBe("NotFound")
       }))
 
     it.effect("counts a person's files and trash in their storage", () =>
@@ -91,6 +95,13 @@ describe("files", () => {
         yield* extractFile({ userId: "alice", itemId: item.id })
         const detail = yield* library.getItem("alice", item.id)
         expect(detail).toMatchObject({ type: "pdf", title: "monsoon study", fetchStatus: "ok", file: { mimeType: "application/pdf" } })
+
+        // A second try, as after a restart, doesn't leave a file that nothing points to.
+        const files = yield* Files
+        const again = yield* add(person("alice"), pdf)
+        yield* files.attachToLink("alice", item.id, again, `${server}/papers/monsoon-study.pdf`)
+        expect((yield* library.getItem("alice", item.id)).file).toEqual(detail.file)
+        expect((yield* Effect.flip((yield* FileStorage).get(again.key)))._tag).toBe("StorageError")
       }))
 
     it.effect("uploads a link's cover, keeps it through undo and redo, and removes it with the link", () =>
@@ -103,7 +114,7 @@ describe("files", () => {
         expect(change.summary).toBe("Changed the cover of “https://example.com/kaveri”")
         expect(covered.file).toBeNull()
         const fileId = covered.coverUrl!.replace("/api/v1/files/", "")
-        expect(yield* Stream.mkUint8Array((yield* files.read("alice", fileId)).stream)).toEqual(png)
+        expect(yield* stored("alice", fileId)).toEqual(png)
         yield* library.undo(alice, change.activityId!)
         expect((yield* library.getItem("alice", item.id)).coverUrl).toBeNull()
         // An undone cover stays stored, so redo can bring it back.
@@ -118,7 +129,7 @@ describe("files", () => {
         yield* library.trashItems(alice, [item.id])
         yield* library.deleteForever(alice, [item.id])
         yield* purgeDeleted(1)
-        expect((yield* Effect.flip(files.read("alice", fileId)))._tag).toBe("NotFound")
+        expect((yield* Effect.flip(files.find("alice", fileId)))._tag).toBe("NotFound")
       }))
 
     it.effect("removes stored files when their items are deleted for good", () =>
@@ -129,7 +140,7 @@ describe("files", () => {
         yield* library.trashItems(person("alice"), [item.id])
         yield* library.deleteForever(person("alice"), [item.id])
         yield* purgeDeleted(1)
-        expect((yield* Effect.flip(files.read("alice", item.file!.id)))._tag).toBe("NotFound")
+        expect((yield* Effect.flip(files.find("alice", item.file!.id)))._tag).toBe("NotFound")
       }))
   })
 })

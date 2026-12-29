@@ -76,7 +76,8 @@ const mediaType = (contentType: string) => {
  * pass the size budget, are left out.
  */
 export const archivePage = Effect.fnUntraced(function*(html: string, pageUrl: string, fetchAsset: FetchAsset) {
-  const { document } = parseHTML(html)
+  // HTML may leave out its outermost tag, and then only the first element would be kept.
+  const { document } = parseHTML(/<html[\s>]/i.test(html) ? html : `<!DOCTYPE html><html>${html.replace(/^\s*<!doctype[^>]*>/i, "")}</html>`)
   const doc = document as unknown as Document
 
   for (const element of doc.querySelectorAll(removed)) element.remove()

@@ -15,7 +15,7 @@ import { Webhooks } from "../hooks/Webhooks.ts"
 import { Library } from "../library/Library.ts"
 import { queueRules } from "../rules/Queue.ts"
 import { Rules } from "../rules/Rules.ts"
-import { takeSnapshot } from "../snapshot/Snapshot.ts"
+import { keepForSnapshot, takeSnapshot } from "../snapshot/Snapshot.ts"
 import { WriteQuota } from "../WriteQuota.ts"
 import { type ExtractFileJob, type FetchLinkJob, JobQueues, Jobs } from "./Jobs.ts"
 
@@ -131,6 +131,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   const extracted = outcome.success.extracted!
   if (extracted.markdown === "" && extracted.title === "") return yield* fail("The page had no text Aruvi could read.")
 
+  if (outcome.success.page !== undefined) yield* keepForSnapshot(job.itemId, outcome.success.page)
   yield* store(job, extracted, { archiveUrl: null, live: true })
 })
 

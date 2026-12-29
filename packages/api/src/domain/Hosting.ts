@@ -16,6 +16,8 @@ export const Hosting = Schema.Struct({
   writes: Used,
   /** Today's use of Workers AI in Cloudflare's own unit, worked out from the words read and written. */
   ai: Used,
+  /** When the bucket last got a copy of the database. */
+  backedUpAt: Schema.NullOr(Schema.Finite),
   restore: Schema.Struct({
     /** The earliest time to go back to. */
     from: Schema.Finite,

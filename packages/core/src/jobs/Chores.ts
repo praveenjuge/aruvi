@@ -1,10 +1,11 @@
-import { Clock, Context, Duration, Effect, Layer, Semaphore } from "effect"
+import { Clock, Context, DateTime, Duration, Effect, Layer, Semaphore } from "effect"
 import { SqlClient } from "effect/sql"
 import { SafeFetch } from "../extract/SafeFetch.ts"
 import { Feeds } from "../feeds/Feeds.ts"
 import { Files } from "../files/Files.ts"
 import { Importer } from "../import/Import.ts"
 import { Library } from "../library/Library.ts"
+import { forgetOldHistory } from "../library/History.ts"
 import { checkLinks } from "../library/LinkHealth.ts"
 import { Hosting } from "../ops/Hosting.ts"
 import { WriteQuota } from "../WriteQuota.ts"
@@ -42,6 +43,14 @@ export class Chores extends Context.Service<Chores, {
       /** Leaves work that writes a lot for tomorrow, once today's writing is used up. */
       const whenRoom = <A, E, R>(run: Effect.Effect<A, E, R>, otherwise: A) => Effect.suspend(() => quota.left() > 0 ? run : Effect.succeed(otherwise))
 
+      const tidyUp = Effect.gen(function*() {
+        yield* forgetOldHistory
+        const today = DateTime.toPartsUtc(yield* DateTime.now).weekDay
+        // Going back in time can still be undone for a while, and that brings back what knows these files.
+        if (today !== 0 || (yield* Effect.tryPromise(hosting.wentBackAt)) !== null) return
+        yield* logCount((n) => `Removed ${n} files that nothing in the library knew`)(yield* files.sweepStrays)
+      })
+
       const chores = [
         // Reminders come due to the minute.
         chore("Bringing back reminded items", "1 minute", library.resurfaceDue),
@@ -53,7 +62,8 @@ export class Chores extends Context.Service<Chores, {
         // Links are checked a month apart, a few at a time with a pause, so no site sees a burst.
         chore("Checking links", "30 minutes", checkLinks({ pause: Effect.sleep("1 second") }).pipe(Effect.tap(({ broken }) => logCount((n) => `Found ${n} broken links`)(broken)))),
         chore("Emptying old trash", "1 hour", library.purgeExpiredTrash.pipe(Effect.tap(logCount((n) => `Removed ${n} items from the trash after 30 days`)))),
-        chore("The daily backup", "1 hour", Effect.tryPromise(hosting.backUp))
+        // What's let go of is in that day's copy, so it follows one.
+        chore("The daily backup", "1 hour", Effect.tryPromise(hosting.backUp).pipe(Effect.flatMap((made) => made ? tidyUp : Effect.void)))
       ]
 
       const oneAtATime = Semaphore.makeUnsafe(1)

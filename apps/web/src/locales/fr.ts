@@ -616,6 +616,8 @@ const fr: Translation = {
     files: "Fichiers",
     writes: "Modifications écrites aujourd'hui",
     ai: "IA utilisée aujourd'hui",
+    backup: "Dernière sauvegarde",
+    noBackup: "Pas encore",
     of: (used, limit) => `${used} sur ${limit}`,
     about: (amount) => `environ ${amount}`,
     resets: (time) => `Les limites quotidiennes repartent à zéro : ${time}.`,

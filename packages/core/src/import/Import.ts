@@ -4,7 +4,7 @@ import { type ChangeResult, folderPaths } from "@aruvi/api/domain/Item"
 import { normalizeUrl } from "@aruvi/api/urls"
 import { Context, Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
-import { newId } from "../Database.ts"
+import { inList, newId } from "../Database.ts"
 import { Jobs } from "../jobs/Jobs.ts"
 import type { Recorder } from "../library/Changes.ts"
 import type { Caller } from "../library/Changes.ts"
@@ -88,9 +88,9 @@ export class Importer extends Context.Service<Importer, {
             const sql = yield* SqlClient.SqlClient
             const existing = new Map<string, { id: string; title: string }>()
             const keys = [...pages.keys()]
-            for (let i = 0; i < keys.length; i += 5000) {
+            for (let i = 0; i < keys.length; i += 1000) {
               const rows = yield* sql<{ id: string; url_key: string; title: string }>`
-                SELECT id, url_key, title FROM items WHERE user_id = ${caller.userId} AND ${sql.in("url_key", keys.slice(i, i + 5000))}
+                SELECT id, url_key, title FROM items WHERE user_id = ${caller.userId} AND ${inList(sql, "url_key", keys.slice(i, i + 1000))}
               `
               for (const row of rows) existing.set(row.url_key, { id: row.id, title: row.title })
             }

@@ -4,7 +4,7 @@ import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { Base64Url, Hex } from "effect/encoding"
 import { Mac, SecureRandom } from "effect/crypto"
 import { SqlClient } from "effect/sql"
-import { decodeRows, newId } from "../Database.ts"
+import { decodeRows, inList, newId } from "../Database.ts"
 import { SafeFetch } from "../extract/SafeFetch.ts"
 import { Jobs, type WebhookJob } from "../jobs/Jobs.ts"
 import { queueWebhooks } from "./Queue.ts"
@@ -167,7 +167,7 @@ export class Webhooks extends Context.Service<Webhooks, {
         if (row === undefined) return undefined
         const ids = row.item_ids.slice(0, MAX_ITEMS)
         const items = ids.length === 0 ? [] : yield* sql`
-          SELECT id, type, title, url, state FROM items WHERE user_id = ${userId} AND ${sql.in("id", ids)}
+          SELECT id, type, title, url, state FROM items WHERE user_id = ${userId} AND ${inList(sql, "id", ids)}
         `.pipe(Effect.flatMap(decodeItemRows))
         return {
           id: row.id,

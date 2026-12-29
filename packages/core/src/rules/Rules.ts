@@ -1,9 +1,9 @@
 import type { Rule, RuleActions, RuleInput, RulePatch, RuleRun } from "@aruvi/api/domain/Rule"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
-import { Array as Arr, Clock, Context, Effect, Layer, Schema } from "effect"
+import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { RuleActions as RuleActionsSchema } from "@aruvi/api/domain/Rule"
-import { decodeRows, newId } from "../Database.ts"
+import { decodeRows, inList, newId } from "../Database.ts"
 import { type Caller, orDie, quote } from "../library/Changes.ts"
 import { type BulkPatch, Library } from "../library/Library.ts"
 
@@ -155,16 +155,17 @@ export class Rules extends Context.Service<Rules, {
         if (matched.length === 0) return 0
         const done = new Set(
           (yield* orDie(sql<{ item_id: string }>`
-            SELECT item_id FROM rule_runs WHERE rule_id = ${rule.id} AND user_id = ${userId} AND ${sql.in("item_id", matched)}
+            SELECT item_id FROM rule_runs WHERE rule_id = ${rule.id} AND user_id = ${userId} AND ${inList(sql, "item_id", matched)}
           `)).map((row) => row.item_id)
         )
         const fresh = matched.filter((id) => !done.has(id))
-        if (!Arr.isArrayNonEmpty(fresh)) return 0
+        if (fresh.length === 0) return 0
         yield* library.updateItems(asRule(userId, rule), fresh, toPatch(rule.actions))
         const now = yield* Clock.currentTimeMillis
-        yield* orDie(sql`INSERT OR IGNORE INTO rule_runs ${
-          sql.insert(Arr.map(fresh, (itemId) => ({ rule_id: rule.id, item_id: itemId, user_id: userId, created_at: now })))
-        }`)
+        yield* orDie(sql`
+          INSERT OR IGNORE INTO rule_runs (rule_id, item_id, user_id, created_at)
+          SELECT ${rule.id}, value, ${userId}, ${now} FROM json_each(${JSON.stringify(fresh)})
+        `)
         return fresh.length
       })
 

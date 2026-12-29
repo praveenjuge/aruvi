@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 import type { ItemLink, LinkedItem } from "@aruvi/api/domain/Item"
-import { decodeRows } from "../Database.ts"
+import { decodeRows, inList } from "../Database.ts"
 import { orDie } from "./Changes.ts"
 
 /** `[[Title]]` or `[[Title|shown text]]`, as Obsidian and Logseq write them. */
@@ -43,7 +43,7 @@ export const makeLinks = (sql: SqlClient.SqlClient) => {
       links.push({ label: title, item: row === undefined ? null : toLinked(row) })
     }
     const byId = ids.length === 0 ? [] : yield* orDie(sql`
-      SELECT id, title, type, url FROM items WHERE user_id = ${userId} AND state != 'trashed' AND ${sql.in("id", ids.slice(0, MAX_LINKS))}
+      SELECT id, title, type, url FROM items WHERE user_id = ${userId} AND state != 'trashed' AND ${inList(sql, "id", ids.slice(0, MAX_LINKS))}
     `).pipe(Effect.flatMap(decodeLinked))
     for (const id of ids.slice(0, MAX_LINKS)) {
       const row = byId.find((candidate) => candidate.id === id)

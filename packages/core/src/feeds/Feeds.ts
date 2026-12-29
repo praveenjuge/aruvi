@@ -1,9 +1,9 @@
 import type { Feed, FeedCheck, FeedInput, FeedPatch } from "@aruvi/api/domain/Feed"
 import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
 import { normalizeUrl } from "@aruvi/api/urls"
-import { Array as Arr, Clock, Context, Effect, Layer, Schema } from "effect"
+import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { decodeRows, newId } from "../Database.ts"
+import { decodeRows, inList, newId } from "../Database.ts"
 import { decodeHtml } from "../extract/Extract.ts"
 import { SafeFetch } from "../extract/SafeFetch.ts"
 import { Jobs } from "../jobs/Jobs.ts"
@@ -137,7 +137,7 @@ export class Feeds extends Context.Service<Feeds, {
         for (let n = 0; n < parsed.entries.length; n += 400) {
           const keys = parsed.entries.slice(n, n + 400).map((entry) => entry.key)
           const rows = yield* orDie(sql<{ entry_key: string }>`
-            SELECT entry_key FROM feed_entries WHERE feed_id = ${feed.id} AND ${sql.in("entry_key", keys)}
+            SELECT entry_key FROM feed_entries WHERE feed_id = ${feed.id} AND ${inList(sql, "entry_key", keys)}
           `)
           for (const row of rows) seen.add(row.entry_key)
         }
@@ -181,14 +181,11 @@ export class Feeds extends Context.Service<Feeds, {
         const savedKeys = new Set(saved.map(({ entry }) => entry.key))
         // Entries saved count toward the feed; the rest are only remembered.
         for (let n = 0; n < fresh.length; n += 200) {
-          const rows = fresh.slice(n, n + 200).map((entry) => ({
-            feed_id: feed.id,
-            entry_key: entry.key,
-            user_id: userId,
-            saved: savedKeys.has(entry.key) ? 1 : 0,
-            created_at: now
-          }))
-          if (Arr.isArrayNonEmpty(rows)) yield* orDie(sql`INSERT OR IGNORE INTO feed_entries ${sql.insert(rows)}`)
+          const entries = fresh.slice(n, n + 200).map((entry) => ({ key: entry.key, saved: savedKeys.has(entry.key) ? 1 : 0 }))
+          yield* orDie(sql`
+            INSERT OR IGNORE INTO feed_entries (feed_id, entry_key, user_id, saved, created_at)
+            SELECT ${feed.id}, value ->> 'key', ${userId}, value ->> 'saved', ${now} FROM json_each(${JSON.stringify(entries)})
+          `)
         }
         for (const { id } of saved) yield* jobs.fetchLink({ userId, itemId: id })
         return saved.length

@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { decodeRows } from "../Database.ts"
+import { decodeRows, inList } from "../Database.ts"
 import { FetchStatus, type Item, ItemSource, ItemState, type ItemTag, ItemType, TagOrigin } from "@aruvi/api/domain/Item"
 
 const NullableString = Schema.NullOr(Schema.String)
@@ -94,7 +94,7 @@ export const hydrateItems = Effect.fnUntraced(function*(rows: ReadonlyArray<Item
   const ids = rows.map((row) => row.id)
   const tagRows = yield* sql`
     SELECT it.item_id, t.name, it.added_by FROM item_tags it JOIN tags t ON t.id = it.tag_id
-    WHERE ${sql.in("it.item_id", ids)} ORDER BY t.name
+    WHERE ${inList(sql, "it.item_id", ids)} ORDER BY t.name
   `.pipe(Effect.flatMap(decodeTagRows))
   const byItem = new Map<string, Array<ItemTag>>()
   for (const row of tagRows) {
@@ -110,7 +110,7 @@ export const selectItems = Effect.fnUntraced(function*(userId: string, ids: Read
   const sql = yield* SqlClient.SqlClient
   const rows = yield* sql`
     SELECT ${sql.literal(itemColumnsSql)} FROM items i ${sql.literal(itemJoinsSql)}
-    WHERE i.user_id = ${userId} AND ${sql.in("i.id", ids)}
+    WHERE i.user_id = ${userId} AND ${inList(sql, "i.id", ids)}
   `.pipe(Effect.flatMap(decodeItemRows))
   const items = yield* hydrateItems(rows)
   const order = new Map(ids.map((id, i) => [id, i]))

@@ -2,7 +2,7 @@ import { itemSource } from "@aruvi/api/domain/User"
 import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
-import { decodeRows, newId } from "../Database.ts"
+import { decodeRows, inList, newId } from "../Database.ts"
 import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type Highlight, type HighlightPage, type Item, type ItemDetail, type ItemPage, MAX_IDS, type TagCleanup, type TagSummary } from "@aruvi/api/domain/Item"
 import { Ai } from "../ai/Ai.ts"
 import { AiSettings } from "../ai/AiSettings.ts"
@@ -245,7 +245,7 @@ export class Library extends Context.Service<Library, {
       if (ids.length === 0) return
       yield* orDie(sql`
         UPDATE item_content SET fetch_status = 'pending', fetch_error = NULL, fetch_via = ${via}
-        WHERE user_id = ${userId} AND ${sql.in("item_id", ids)}
+        WHERE user_id = ${userId} AND ${inList(sql, "item_id", ids)}
       `)
       for (const itemId of ids) yield* jobs.fetchLink({ userId, itemId })
       yield* events.publish(userId, { kind: "items", ids })
@@ -500,7 +500,7 @@ export class Library extends Context.Service<Library, {
       Effect.gen(function*() {
         if (ids.length === 0) return
         yield* unindexItems(ids)
-        yield* sql`DELETE FROM items WHERE user_id = ${userId} AND ${sql.in("id", ids)}`
+        yield* sql`DELETE FROM items WHERE user_id = ${userId} AND ${inList(sql, "id", ids)}`
       })
 
     const deleteForever = Effect.fn("Library.deleteForever")(function*(caller: Caller, ids: ReadonlyArray<string>) {
@@ -603,7 +603,7 @@ export class Library extends Context.Service<Library, {
     const keepItems = Effect.fn("Library.keepItems")(function*(userId: string, ids: ReadonlyArray<string>) {
       const items = yield* requireItems(userId, ids)
       const now = yield* Clock.currentTimeMillis
-      yield* orDie(sql`UPDATE items SET reviewed_at = ${now} WHERE user_id = ${userId} AND ${sql.in("id", items.map((item) => item.id))}`)
+      yield* orDie(sql`UPDATE items SET reviewed_at = ${now} WHERE user_id = ${userId} AND ${inList(sql, "id", items.map((item) => item.id))}`)
     })
 
     const ActivityRow = Schema.Struct({

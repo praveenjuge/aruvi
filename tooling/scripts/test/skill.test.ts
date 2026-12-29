@@ -1,11 +1,6 @@
-import { describe, expect, it } from "@effect/vitest"
-import * as NodeFs from "node:fs"
-import * as NodePath from "node:path"
+import { expect, it } from "@effect/vitest"
 import { packagedSkill } from "../../../apps/worker/src/server/mcp/Skill.ts"
 
-describe("the packaged skill", () => {
-  it("matches the MCP server's skill; run `pnpm skill` after changing it", () => {
-    const file = NodePath.resolve(import.meta.dirname, "../../../skills/aruvi/SKILL.md")
-    expect(NodeFs.readFileSync(file, "utf8")).toBe(packagedSkill)
-  })
-})
+/** `pnpm skill` runs this with `--update`, which writes the file. */
+it("matches the MCP server's skill; run `pnpm skill` after changing it", () =>
+  expect(packagedSkill).toMatchFileSnapshot("../../../skills/aruvi/SKILL.md"))

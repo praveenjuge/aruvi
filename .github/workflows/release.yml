@@ -58,7 +58,9 @@ jobs:
     if: needs.release-please.outputs.created == 'true'
     uses: ./.github/workflows/ci.yml
 
-  extension:
+  # The extension zips, and the source that copies made with the deploy button update to. They go up
+  # only after the checks above passed, and a copy ignores a release without the source.
+  files:
     needs: [release-please, checks]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -68,19 +70,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.release-please.outputs.tag }}
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm --dir apps/extension build --zip
       - name: Collect files and checksums
         run: |
           mkdir -p dist && cp apps/extension/dist/aruvi-*.zip dist/
           cd dist && sha256sum aruvi-* > SHA256SUMS
       - name: Attach files to the release
-        run: gh release upload "$TAG" dist/aruvi-* dist/SHA256SUMS --clobber
+        run: |
+          git archive --format=tar.gz --prefix=aruvi/ -o aruvi-source.tar.gz HEAD
+          gh release upload "$TAG" dist/aruvi-* dist/SHA256SUMS aruvi-source.tar.gz --clobber
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release-please.outputs.tag }}
@@ -108,23 +107,3 @@ jobs:
         run: npm view "aruvi-cli@$VERSION" version 2>/dev/null | grep . || npm publish ./apps/cli/dist --access public
         env:
           VERSION: ${{ needs.release-please.outputs.version }}
-
-  # What copies made with the deploy button update to. It goes up only after the checks above
-  # passed, and a copy ignores a release without it.
-  source:
-    needs: [release-please, checks]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.release-please.outputs.tag }}
-      - name: Attach the source to the release
-        run: |
-          git archive --format=tar.gz --prefix=aruvi/ -o aruvi-source.tar.gz HEAD
-          gh release upload "$TAG" aruvi-source.tar.gz --clobber
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.tag }}

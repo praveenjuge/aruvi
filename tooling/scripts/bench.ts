@@ -4,14 +4,13 @@
  * directory and a local page server for the links, fills the library, then
  * times the API and loads the app in Chromium.
  *
- *   pnpm bench                      # prints a table
- *   pnpm bench --out results.json   # also saves the numbers
+ *   pnpm bench
  *
  * Numbers vary between machines and runs; compare runs on one machine.
  */
 import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { chromium, type BrowserContext, type CDPSession, type Page } from "@playwright/test"
-import { Console, Duration, Effect, FileSystem, Layer, Option, Path, Schedule } from "effect"
+import { Console, Duration, Effect, FileSystem, Layer, Path, Schedule } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpRouter, HttpServerResponse } from "effect/http"
 import { type ChildProcess, spawn } from "node:child_process"
 import { createServer } from "node:http"
@@ -86,9 +85,7 @@ const run = (command: ReadonlyArray<string>, cwd: string) =>
 const startAruvi = (root: string) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
-    // ARUVI_BENCH_DATA keeps the library afterwards, for looking at query plans.
-    const kept = process.env.ARUVI_BENCH_DATA
-    const dataDir = kept ?? (yield* fs.makeTempDirectoryScoped({ directory: NodeOs.tmpdir(), prefix: "aruvi-bench-" }))
+    const dataDir = yield* fs.makeTempDirectoryScoped({ directory: NodeOs.tmpdir(), prefix: "aruvi-bench-" })
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         const [command, args, options] = localAruvi(root, { port: appPort, dataDir })
@@ -290,31 +287,11 @@ const frontendBench = (cookie: string) =>
     }
   })
 
-const assetSizes = (dist: string) =>
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const files = yield* fs.readDirectory(path.join(dist, "assets"))
-    const sizes = { js: 0, css: 0, jsFiles: 0 }
-    for (const file of files) {
-      const { size } = yield* fs.stat(path.join(dist, "assets", file))
-      if (file.endsWith(".js")) {
-        sizes.js += Number(size)
-        sizes.jsFiles += 1
-      }
-      if (file.endsWith(".css")) sizes.css += Number(size)
-    }
-    return { "all JS, KB": Math.round(sizes.js / 1024), "JS files": sizes.jsFiles, "all CSS, KB": Math.round(sizes.css / 1024) }
-  })
-
 const main = Effect.gen(function*() {
   const path = yield* Path.Path
-  const fs = yield* FileSystem.FileSystem
   const root = path.resolve(import.meta.dirname, "../..")
-  const dist = path.join(root, "apps/web/dist")
   yield* Console.log("Building the web app…")
   yield* run(["node", "apps/web/scripts/build.ts"], root)
-  const bundle = yield* assetSizes(dist)
 
   yield* Layer.launch(PagesServer).pipe(Effect.forkScoped)
   yield* startAruvi(root)
@@ -326,11 +303,7 @@ const main = Effect.gen(function*() {
   yield* Console.log("Loading the app in Chromium…")
   const frontend = yield* frontendBench(api.cookie())
 
-  const results = { bundle, worker, backend, frontend }
-  yield* Console.log(JSON.stringify(results, null, 2))
-  const out = process.argv.indexOf("--out")
-  const file = Option.fromNullishOr(out >= 0 ? process.argv[out + 1] : undefined)
-  if (Option.isSome(file)) yield* fs.writeFileString(path.resolve(file.value), JSON.stringify(results, null, 2))
+  yield* Console.log(JSON.stringify({ worker, backend, frontend }, null, 2))
 }).pipe(Effect.scoped, Effect.timeout(Duration.minutes(20)))
 
 Effect.runPromise(main.pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer)))).then(

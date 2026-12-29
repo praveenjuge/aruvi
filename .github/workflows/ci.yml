@@ -22,12 +22,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - uses: actions/cache@v6
         with:
           path: |
@@ -38,7 +33,20 @@ jobs:
           restore-keys: tsbuild-${{ hashFiles('pnpm-lock.yaml', '**/tsconfig*.json') }}-
       - run: pnpm run lint
       - run: pnpm run unused
-      - run: pnpm run typecheck:tsc
+      - run: pnpm run typecheck
+      - run: pnpm run build
+      - name: Check that the first screen needs under 1 MB of code
+        run: |
+          size=$(grep -o 'assets/[^"]*\.js' apps/web/dist/index.html | sort -u | sed 's|^|apps/web/dist/|' | xargs cat | wc -c)
+          echo "The first screen loads $size bytes."
+          test "$size" -gt 0 && test "$size" -lt 1050000
+      # The library reads all of its code each time it wakes, so growth here should be a choice.
+      - name: Check that the Worker deploys, in under 6.3 MB
+        run: |
+          pnpm run deploy --dry-run --outdir "$RUNNER_TEMP/worker"
+          size=$(stat -c %s "$RUNNER_TEMP/worker/index.js")
+          echo "The Worker is $size bytes."
+          test "$size" -lt 6300000
 
   test:
     if: github.repository == 'praveenjuge/aruvi'
@@ -46,35 +54,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm run test
-
-  # What a deploy would send to Cloudflare.
-  cloudflare:
-    if: github.repository == 'praveenjuge/aruvi'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
-      # The library reads all of its code each time it wakes, so growth here should be a choice.
-      - name: Check that the Worker deploys, in under 8 MB
-        run: |
-          pnpm run deploy --dry-run --outdir "$RUNNER_TEMP/worker"
-          size=$(stat -c %s "$RUNNER_TEMP/worker/index.js")
-          echo "The Worker is $size bytes."
-          test "$size" -lt 6300000
 
   # The end-to-end suite (e2e.com), against the Worker on Cloudflare's local runtime.
   e2e:
@@ -87,12 +68,7 @@ jobs:
       DO_NOT_TRACK: "1"
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright

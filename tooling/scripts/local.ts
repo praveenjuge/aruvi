@@ -1,5 +1,5 @@
-import { spawnSync } from "node:child_process"
-import { readFileSync, rmSync, writeFileSync } from "node:fs"
+import { execFileSync, spawnSync } from "node:child_process"
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 /** The setup password of an Aruvi that runs on this machine. */
@@ -17,6 +17,12 @@ export interface LocalOptions {
 }
 
 const wranglerIn = (root: string) => join(root, "node_modules/wrangler/bin/wrangler.js")
+
+/** Vitest calls this before the Worker's tests: the Worker serves the web build, so there has to be one. */
+export const setup = () => {
+  const web = join(import.meta.dirname, "../../apps/web")
+  if (!existsSync(join(web, "dist/index.html"))) execFileSync("node", [join(web, "scripts/build.ts")], { stdio: "inherit" })
+}
 
 /**
  * Bundles the Worker into `dir` once. Bundling takes over a gigabyte of memory

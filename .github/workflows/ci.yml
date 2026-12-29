@@ -54,10 +54,13 @@ jobs:
         with:
           path: ~/.bun/install/cache
           key: bun-${{ hashFiles('bun.lock') }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
       - run: bun install --frozen-lockfile
       - run: bun run test
 
-  # The core tests again, on Cloudflare's runtime with a Durable Object's SQLite.
+  # The core tests and the Worker's own, on Cloudflare's runtime with a Durable Object's SQLite.
   cloudflare:
     if: github.repository == 'praveenjuge/aruvi'
     runs-on: ubuntu-latest
@@ -75,17 +78,18 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
-      - run: bun run test:cloudflare
+      - run: bun run test:core
       - run: bun run build
       - run: bun run deploy --dry-run
       - run: bun run test:worker
 
-  # The end-to-end suite against the Worker, on Cloudflare's local runtime.
-  worker-e2e:
+  # The end-to-end suite (e2e.com), against the Worker on Cloudflare's local runtime.
+  e2e:
     if: github.repository == 'praveenjuge/aruvi'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
+      # Aruvi sends no telemetry, and neither do its tests.
       E2E_TELEMETRY_DISABLED: "1"
       DO_NOT_TRACK: "1"
     steps:
@@ -108,77 +112,6 @@ jobs:
       - run: bunx e2e-web install chromium --with-deps
         working-directory: apps/e2e
       - run: bun run test:e2e
-        env:
-          ARUVI_E2E_WORKER: "1"
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: worker-e2e-report
-          path: apps/e2e/.e2e
-          include-hidden-files: true
-          retention-days: 7
-
-  binary:
-    if: github.repository == 'praveenjuge/aruvi'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ hashFiles('bun.lock') }}
-      - run: bun install --frozen-lockfile
-      - run: bun run build:binaries --target=linux-x64
-      - name: Start the binary and load the login page
-        run: |
-          ARUVI_DATA_DIR="$RUNNER_TEMP/aruvi" PORT=4100 ./dist/aruvi-linux-x64 serve &
-          for i in $(seq 1 30); do curl -sf http://localhost:4100/api/v1/session && break; sleep 1; done
-          curl -sf -H 'accept: text/html' http://localhost:4100/login | grep -q '<div id="app">'
-      - uses: actions/upload-artifact@v7
-        with:
-          name: aruvi-linux-x64
-          path: dist/aruvi-linux-x64
-          retention-days: 1
-
-  # The end-to-end tests (e2e.com) run against the binary the job above built, so they test what ships.
-  e2e:
-    needs: binary
-    if: github.repository == 'praveenjuge/aruvi'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      # Aruvi sends no telemetry, and neither do its tests.
-      E2E_TELEMETRY_DISABLED: "1"
-      DO_NOT_TRACK: "1"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ hashFiles('bun.lock') }}
-      - run: bun install --frozen-lockfile
-      - uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: e2e-browsers-${{ hashFiles('bun.lock') }}
-      # Downloads Chromium only when the cache missed; the system libraries are installed every time.
-      - run: bunx e2e-web install chromium --with-deps
-        working-directory: apps/e2e
-      - uses: actions/download-artifact@v8
-        with:
-          name: aruvi-linux-x64
-          path: dist
-      - run: chmod +x dist/aruvi-linux-x64
-      - run: bun run test:e2e
-        env:
-          ARUVI_E2E_BINARY: dist/aruvi-linux-x64
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

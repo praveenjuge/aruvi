@@ -33,7 +33,7 @@ interface MakeAuthOptions {
   readonly sql: SqlClient.SqlClient
   /** True until the first account exists. */
   readonly firstRun: () => Promise<boolean>
-  readonly setup: "none" | "password" | "missing"
+  readonly setup: "password" | "missing"
   readonly checkSetupPassword: (password: string) => Promise<boolean>
   /** Starts a reset for the admin who typed the setup password, and answers with its token. */
   readonly resetAdmin: () => Promise<string>
@@ -176,7 +176,7 @@ const makeAuth = (options: MakeAuthOptions) => {
         if (await options.firstRun()) {
           // The first account becomes the admin, so it has to be the owner's.
           if (options.setup === "missing") throw refuse("This Aruvi needs a setup password first. Add SETUP_PASSWORD to its Worker on Cloudflare.")
-          if (options.setup === "password" && !(await options.checkSetupPassword(stringIn(ctx.body, "setupPassword")))) {
+          if (!(await options.checkSetupPassword(stringIn(ctx.body, "setupPassword")))) {
             throw refuse("That isn't this Aruvi's setup password. It's the one you chose on Cloudflare.")
           }
         } else if (invite === "") {

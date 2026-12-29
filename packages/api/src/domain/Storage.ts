@@ -16,8 +16,6 @@ export const StorageUsage = Schema.Struct({
   searchIndex: Schema.Finite,
   /** The part of the above that sits in the trash. */
   trash: Usage,
-  total: Schema.Finite,
-  /** Where new files go: the server's disk or an S3-compatible bucket. */
-  backend: Schema.Literals(["disk", "s3"])
+  total: Schema.Finite
 })
 export type StorageUsage = typeof StorageUsage.Type

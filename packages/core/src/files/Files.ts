@@ -11,8 +11,9 @@ import { Library } from "../library/Library.ts"
 import { cleanTag } from "../library/Tags.ts"
 import { selectItems } from "../library/Rows.ts"
 import { fileUrl } from "@aruvi/api/urls"
-import { type Content, FileStorage, StorageBackend, type StorageError } from "./FileStorage.ts"
-import { extensionFor, MAX_FILE_SIZE, sniffFile, titleFromName } from "./FileTypes.ts"
+import { type Content, FileStorage, type StorageError } from "./FileStorage.ts"
+import { MAX_FILE_SIZE } from "@aruvi/api/Limits"
+import { extensionFor, sniffFile, titleFromName } from "./FileTypes.ts"
 
 /** A file someone gives Aruvi: its bytes, or where an upload was put. A large one is never read into memory. */
 export type Given = Uint8Array | { readonly path: string }
@@ -40,12 +41,11 @@ const notImage = new BadRequest({ message: "A cover has to be an image." })
 
 const decodeFileRows = decodeRows(Schema.Struct({
   storage_key: Schema.String,
-  backend: StorageBackend,
   mime_type: Schema.String,
   name: Schema.NullOr(Schema.String),
   size: Schema.Finite
 }))
-const decodeOrphanRows = decodeRows(Schema.Struct({ id: Schema.String, storage_key: Schema.String, backend: StorageBackend }))
+const decodeOrphanRows = decodeRows(Schema.Struct({ id: Schema.String, storage_key: Schema.String }))
 
 /** Images and PDFs: uploads, links that turn out to be files, snapshots of pages, and serving them back. */
 export class Files extends Context.Service<Files, {
@@ -116,7 +116,6 @@ export class Files extends Context.Service<Files, {
                 user_id: caller.userId,
                 item_id: id,
                 storage_key: stored.key,
-                backend: storage.backend,
                 mime_type: stored.kind.mimeType,
                 size: stored.size,
                 name: input.name.slice(0, 300),
@@ -132,7 +131,7 @@ export class Files extends Context.Service<Files, {
           })
         ).pipe(
           // Nothing points at the stored file if the change failed, so remove it.
-          Effect.onError(() => storage.remove(stored.key, storage.backend))
+          Effect.onError(() => storage.remove(stored.key))
         )
         yield* jobs.extractFile({ userId: caller.userId, itemId: result.result })
         const [item] = yield* orDie(selectItems(caller.userId, [result.result]).pipe(Effect.provideService(SqlClient.SqlClient, sql)))
@@ -153,7 +152,6 @@ export class Files extends Context.Service<Files, {
                 user_id: caller.userId,
                 cover_of: item.id,
                 storage_key: stored.key,
-                backend: storage.backend,
                 mime_type: stored.kind.mimeType,
                 size: stored.size,
                 name: name.slice(0, 300),
@@ -163,7 +161,7 @@ export class Files extends Context.Service<Files, {
             yield* recorder.updateItem(item.id, { cover_url: fileUrl(stored.fileId) })
             return { result: undefined, summary: `Changed the cover of ${itemLabel(item)}` }
           })
-        ).pipe(Effect.onError(() => storage.remove(stored.key, storage.backend)))
+        ).pipe(Effect.onError(() => storage.remove(stored.key)))
         const [saved] = yield* orDie(selectItems(caller.userId, [item.id]).pipe(Effect.provideService(SqlClient.SqlClient, sql)))
         return { item: saved!, change }
       })
@@ -187,14 +185,13 @@ export class Files extends Context.Service<Files, {
               user_id: userId,
               item_id: itemId,
               storage_key: key,
-              backend: storage.backend,
               mime_type: kind.mimeType,
               size,
               name,
               created_at: now
             })
           } ON CONFLICT DO NOTHING`
-        }).pipe(sql.withTransaction, Effect.onError(() => storage.remove(key, storage.backend)), orDie)
+        }).pipe(sql.withTransaction, Effect.onError(() => storage.remove(key)), orDie)
         yield* jobs.extractFile({ userId, itemId })
         return true
       })
@@ -217,7 +214,6 @@ export class Files extends Context.Service<Files, {
               item_id: itemId,
               kind: "snapshot",
               storage_key: key,
-              backend: storage.backend,
               mime_type: "text/html",
               size: html.byteLength,
               name: `${titleFromName(item.title).slice(0, 80) || "page"}.html`,
@@ -226,20 +222,20 @@ export class Files extends Context.Service<Files, {
           }`
           return true
         }).pipe(sql.withTransaction, orDie)
-        if (!saved) yield* storage.remove(key, storage.backend)
+        if (!saved) yield* storage.remove(key)
         return saved
       })
 
       const fileRow = (userId: string, where: { fileId?: string; itemId?: string }) =>
         sql`
-          SELECT f.storage_key, f.backend, f.mime_type, f.name, f.size FROM files f
+          SELECT f.storage_key, f.mime_type, f.name, f.size FROM files f
           WHERE f.user_id = ${userId} AND ${where.fileId !== undefined ? sql`f.id = ${where.fileId}` : sql`f.item_id = ${where.itemId!} AND f.kind = 'original'`}
         `.pipe(orDie, Effect.flatMap(decodeFileRows), Effect.map((rows) => rows[0]))
 
       const read = Effect.fn("Files.read")(function*(userId: string, fileId: string) {
         const row = yield* fileRow(userId, { fileId })
         if (row === undefined) return yield* new NotFound({ message: "That file isn't in your library." })
-        const stream = yield* storage.get(row.storage_key, row.backend).pipe(
+        const stream = yield* storage.get(row.storage_key).pipe(
           Effect.mapError(() => new NotFound({ message: "That file is missing from storage." }))
         )
         return { stream, mimeType: row.mime_type, name: row.name, size: row.size }
@@ -262,7 +258,7 @@ export class Files extends Context.Service<Files, {
           mimeType: row.mime_type,
           size: row.size,
           // By now the item says the file is there, so not finding it is a fault.
-          bytes: storage.get(row.storage_key, row.backend).pipe(Effect.flatMap(read), orDie)
+          bytes: storage.get(row.storage_key).pipe(Effect.flatMap(read), orDie)
         }
       })
 
@@ -270,11 +266,11 @@ export class Files extends Context.Service<Files, {
         const now = yield* Clock.currentTimeMillis
         yield* orDie(sql`UPDATE files SET deleted_at = ${now} WHERE item_id IS NULL AND cover_of IS NULL AND deleted_at IS NULL`)
         const rows = yield* orDie(sql`
-          SELECT id, storage_key, backend FROM files
+          SELECT id, storage_key FROM files
           WHERE item_id IS NULL AND cover_of IS NULL AND deleted_at <= ${now - KEEP_DELETED_FILES} LIMIT 500
         `).pipe(Effect.flatMap(decodeOrphanRows))
         for (const row of rows) {
-          yield* storage.remove(row.storage_key, row.backend)
+          yield* storage.remove(row.storage_key)
           yield* orDie(sql`DELETE FROM files WHERE id = ${row.id}`)
         }
         return rows.length

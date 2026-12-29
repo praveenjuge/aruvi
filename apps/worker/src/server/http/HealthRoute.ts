@@ -5,7 +5,7 @@ import { SqlClient } from "effect/sql"
 const headers = { "cache-control": "no-store" }
 
 /**
- * For proxies, orchestrators and Docker's `HEALTHCHECK`: 200 while the server
+ * For uptime checks: 200 while Aruvi
  * answers and its database does, 503 otherwise. Needs no sign-in.
  */
 export const HealthRoute = HttpRouter.add(

@@ -3,7 +3,7 @@ import { Tar } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 import { decodeRows, inList } from "../Database.ts"
 import { folderPaths, ItemState, ItemType } from "@aruvi/api/domain/Item"
-import { FileStorage, StorageBackend } from "../files/FileStorage.ts"
+import { FileStorage } from "../files/FileStorage.ts"
 import { extensionFor } from "../files/FileTypes.ts"
 import { epub } from "./Epub.ts"
 
@@ -29,12 +29,10 @@ const ExportRow = Schema.Struct({
   ai_tags: NullableString,
   highlights: NullableString,
   file_key: NullableString,
-  file_backend: Schema.NullOr(StorageBackend),
   file_mime: NullableString,
   file_size: Schema.NullOr(Schema.Finite),
   file_name: NullableString,
   snapshot_key: NullableString,
-  snapshot_backend: Schema.NullOr(StorageBackend),
   snapshot_size: Schema.NullOr(Schema.Finite)
 })
 type ExportRow = typeof ExportRow.Type
@@ -235,8 +233,8 @@ export class Exporter extends Context.Service<Exporter, {
               WHERE it.item_id = i.id AND it.added_by = 'ai') AS ai_tags,
             (SELECT group_concat(h.quote || char(30) || h.note, char(31)) FROM
               (SELECT quote, note FROM highlights WHERE item_id = i.id ORDER BY created_at, id) h) AS highlights,
-            f.storage_key AS file_key, f.backend AS file_backend, f.mime_type AS file_mime, f.size AS file_size, f.name AS file_name,
-            s.storage_key AS snapshot_key, s.backend AS snapshot_backend, s.size AS snapshot_size
+            f.storage_key AS file_key, f.mime_type AS file_mime, f.size AS file_size, f.name AS file_name,
+            s.storage_key AS snapshot_key, s.size AS snapshot_size
           FROM items i LEFT JOIN item_content c ON c.item_id = i.id
           LEFT JOIN files f ON f.item_id = i.id AND f.kind = 'original'
           LEFT JOIN files s ON s.item_id = i.id AND s.kind = 'snapshot'
@@ -253,8 +251,8 @@ export class Exporter extends Context.Service<Exporter, {
               WHERE it.item_id = i.id AND it.added_by = 'ai') AS ai_tags,
             (SELECT group_concat(h.quote || char(30) || h.note, char(31)) FROM
               (SELECT quote, note FROM highlights WHERE item_id = i.id ORDER BY created_at, id) h) AS highlights,
-            NULL AS file_key, NULL AS file_backend, NULL AS file_mime, NULL AS file_size, NULL AS file_name,
-            NULL AS snapshot_key, NULL AS snapshot_backend, NULL AS snapshot_size`
+            NULL AS file_key, NULL AS file_mime, NULL AS file_size, NULL AS file_name,
+            NULL AS snapshot_key, NULL AS snapshot_size`
 
       /** A version for each item's file: it changes with the item, its text and its highlights. */
       const version = sql`i.updated_at || '.' || COALESCE(c.fetched_at, 0) || '.' ||
@@ -376,16 +374,16 @@ export class Exporter extends Context.Service<Exporter, {
             const markdownName = unique(dir, safeName(displayTitle(row)), ".md")
             const entries: Array<Tar.Entry> = []
             // A stored file sits next to the Markdown, named the same. One that's missing from storage is left out.
-            const stored = Effect.fnUntraced(function*(key: string | null, backend: "disk" | "s3" | null, size: number | null, extension: string) {
-              if (key === null || backend === null || size === null) return null
+            const stored = Effect.fnUntraced(function*(key: string | null, size: number | null, extension: string) {
+              if (key === null || size === null) return null
               const name = unique(dir, markdownName.slice(0, -3), extension)
-              const stream = yield* storage.get(key, backend).pipe(Effect.option)
+              const stream = yield* storage.get(key).pipe(Effect.option)
               if (stream._tag === "None") return null
               entries.push(Tar.fileStream(`${dir}/${name}`, size, Stream.orDie(stream.value), { mtime: new Date(row.saved_at) }))
               return name
             })
-            const fileName = yield* stored(row.file_key, row.file_backend, row.file_size, `.${extensionFor(row.file_mime ?? "")}`)
-            const snapshotName = yield* stored(row.snapshot_key, row.snapshot_backend, row.snapshot_size, ".html")
+            const fileName = yield* stored(row.file_key, row.file_size, `.${extensionFor(row.file_mime ?? "")}`)
+            const snapshotName = yield* stored(row.snapshot_key, row.snapshot_size, ".html")
             entries.push(Tar.file(
               `${dir}/${markdownName}`,
               markdownFile(row, folder === undefined ? null : folder.join("/"), style, fileName, snapshotName),

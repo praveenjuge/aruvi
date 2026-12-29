@@ -1,7 +1,7 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin"
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vitest/config"
-import { markdownOptimizer } from "../../packages/core/vitest.cloudflare.config.ts"
+import { markdownOptimizer } from "../../packages/core/vitest.config.ts"
 
 /** The Worker as it's deployed, inside Cloudflare's own runtime. Runs on Node, and needs the web build. */
 export default defineConfig({

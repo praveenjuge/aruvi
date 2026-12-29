@@ -516,7 +516,7 @@ export const strings = {
     exportTitle: "Export",
     exportHint: "Take it all with you.",
     deleteHint: "Removes your account and library.",
-    storageBackends: { disk: "On this server", s3: "In Cloudflare R2" },
+    storageWhere: "In Cloudflare R2",
     countWithSize: (n: number, size: string) => n === 0 ? "None" : `${n.toLocaleString()} · ${size}`,
     data: "Your data",
     exportMarkdown: "Markdown with files",

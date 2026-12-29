@@ -1,31 +1,6 @@
 import { Address } from "@aruvi/core/Address"
 import { Effect } from "effect"
-import { HttpMiddleware, HttpPlatform, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-
-/**
- * Compresses responses the browser can take compressed. Event streams are
- * left alone so each event arrives at once, and sign-in responses so a
- * secret in them can't be guessed from their size.
- */
-const compress = HttpMiddleware.compression({
-  compressible: (contentType) =>
-    !contentType.startsWith("text/event-stream") &&
-    (contentType.startsWith("text/") || contentType.startsWith("application/json") || contentType.includes("javascript") ||
-      contentType.startsWith("image/svg+xml") || contentType.endsWith("+json"))
-})
-
-export const Compression = HttpRouter.middleware(
-  Effect.gen(function*() {
-    const platform = yield* HttpPlatform.HttpPlatform
-    return (app) =>
-      Effect.gen(function*() {
-        const request = yield* HttpServerRequest.HttpServerRequest
-        if (request.url.startsWith("/api/auth/")) return yield* app
-        return yield* compress(app).pipe(Effect.provideService(HttpPlatform.HttpPlatform, platform))
-      })
-  }),
-  { global: true }
-)
+import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 
 /** A 53-bit hash of the body, quick enough to run on every response. */
 const hash = (bytes: Uint8Array) => {

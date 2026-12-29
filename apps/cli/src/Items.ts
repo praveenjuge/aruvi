@@ -1,7 +1,6 @@
 import { Effect, FileSystem, Option, Path, Stdio, Stream } from "effect"
 import { ItemSort } from "@aruvi/api/domain/Item"
-import { MAX_FILE_SIZE } from "@aruvi/core/files/FileTypes"
-import { MAX_IMPORT_SIZE } from "@aruvi/core/import/Import"
+import { MAX_FILE_SIZE, MAX_IMPORT_SIZE } from "@aruvi/api/Limits"
 import { Argument, Command, Flag } from "effect/cli"
 import { itemDetail, itemLines, shortId } from "./Format.ts"
 import { confirm, fail, folder, ids, print, reason, repeated, yes } from "./Root.ts"

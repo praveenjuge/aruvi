@@ -11,7 +11,7 @@ export const aruvi = Command.make("aruvi").pipe(
     )
   }),
   Command.withDescription(
-    "Aruvi is a bookmarking app you share with your AI agents. Run `aruvi serve` to start a server, or `aruvi login <url>` to use one from here."
+    "Aruvi is a bookmarking app you share with your AI agents. Run `aruvi login <url>` to use yours from here."
   )
 )
 

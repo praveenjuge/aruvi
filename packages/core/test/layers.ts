@@ -1,7 +1,4 @@
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { Effect, Layer, Redacted } from "effect"
+import { Effect, Layer } from "effect"
 import { PersistedQueue } from "effect/persistence"
 import { TestClock } from "effect/testing"
 import { expect } from "vitest"
@@ -27,20 +24,14 @@ import { KEEP_DELETED_FILES, PlatformLive } from "../src/Platform.ts"
 import { Secrets } from "../src/Secrets.ts"
 import { UserSettings } from "../src/UserSettings.ts"
 
-/** On Cloudflare there's no disk, so files go to the test's own R2 bucket. */
-export const onCloudflare = navigator.userAgent === "Cloudflare-Workers"
-const storage = onCloudflare
-  ? { s3: { bucket: "files", endpoint: undefined, region: undefined, accessKeyId: "", secretAccessKey: Redacted.make("") } }
-  : {}
-
-const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer, Shares.layer.pipe(Layer.provide(Address.layer))).pipe(
+const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer, Shares.layer.pipe(Layer.provide(Address.layerOf("http://localhost:4100")))).pipe(
   Layer.provideMerge(Layer.mergeAll(Library.layer, SafeFetch.layer, FileStorage.layer, UserSettings.layer)),
   Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, InstanceSettings.layer, AiSettings.layer, Ai.layer)),
   Layer.provideMerge(queues),
   Layer.provideMerge(DatabaseLive),
   Layer.provideMerge(Secrets.layer),
   Layer.provideMerge(PlatformLive),
-  Layer.provideMerge(Layer.suspend(() => AppConfig.layerTest(mkdtempSync(join(tmpdir(), "aruvi-core-")), storage)))
+  Layer.provideMerge(AppConfig.layerTest())
 )
 
 /** An in-memory library with real SQL, queues and events. */
@@ -62,17 +53,12 @@ export const agent = (userId: string, reason?: string): Caller => ({
   reason
 })
 
-/**
- * Removes the files of deleted items. Where they're kept for a while first,
- * this also checks that nothing goes early.
- */
+/** Removes the files of deleted items, and checks that nothing goes early. */
 export const purgeDeleted = Effect.fnUntraced(function*(count: number) {
   const files = yield* Files
-  if (KEEP_DELETED_FILES > 0) {
-    expect(yield* files.purgeOrphans).toBe(0)
-    yield* TestClock.adjust(KEEP_DELETED_FILES - 1)
-    expect(yield* files.purgeOrphans).toBe(0)
-    yield* TestClock.adjust(1)
-  }
+  expect(yield* files.purgeOrphans).toBe(0)
+  yield* TestClock.adjust(KEEP_DELETED_FILES - 1)
+  expect(yield* files.purgeOrphans).toBe(0)
+  yield* TestClock.adjust(1)
   expect(yield* files.purgeOrphans).toBe(count)
 })

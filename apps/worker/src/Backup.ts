@@ -1,4 +1,4 @@
-import { INSTALL_SECRET, makePartWriter, UPLOADS } from "@aruvi/core/platform/Cloudflare"
+import { INSTALL_SECRET, makePartWriter, UPLOADS } from "@aruvi/core/Platform"
 
 /**
  * A daily copy of the whole database in the bucket, for when the database

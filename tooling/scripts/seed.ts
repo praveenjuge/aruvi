@@ -12,8 +12,9 @@
 import * as NodeCrypto from "node:crypto"
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
+import { localSetupPassword } from "./local.ts"
 
-const root = NodePath.resolve(import.meta.dir, "../..")
+const root = NodePath.resolve(import.meta.dirname, "../..")
 const accountFile = NodePath.join(root, ".dev-account")
 const origin = (process.env.ARUVI_URL ?? `http://localhost:${process.env.PORT ?? "4100"}`).replace(/\/$/, "")
 
@@ -68,7 +69,7 @@ try {
 }
 
 if (saved === null) {
-  const created = await call("/api/auth/sign-up/email", { method: "POST", body: { email: account.email, password: account.password } })
+  const created = await call("/api/auth/sign-up/email", { method: "POST", body: { email: account.email, password: account.password, setupPassword: localSetupPassword } })
   if (created.status !== 200) {
     console.error(`Couldn't make ${account.email}: ${created.status} ${JSON.stringify(created.body)}`)
     console.error("If it already exists, put its email and password in .dev-account and run this again.")

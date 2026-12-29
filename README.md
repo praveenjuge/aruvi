@@ -41,7 +41,6 @@ bun run dev    # http://localhost:4100
 bun run seed   # a dev account and sample library; login in .dev-account
 bun run test
 bun run lint
-bun run build:binaries  # in dist/
 ```
 
 Issues are welcome on [GitHub](https://github.com/praveenjuge/aruvi/issues); outside pull requests aren't accepted for now.

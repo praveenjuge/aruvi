@@ -1,6 +1,5 @@
 import { isLoopback } from "@aruvi/api/urls"
-import { Context, Effect, Layer } from "effect"
-import { AppConfig } from "./AppConfig.ts"
+import { Context, Layer } from "effect"
 
 /** Where agents reach Aruvi, and whether they can at all. */
 export interface AgentUrls {
@@ -33,7 +32,4 @@ export class Address extends Context.Service<Address, {
   readonly agents: AgentUrls
 }>()("aruvi/Address") {
   static readonly layerOf = (publicUrl: string) => Layer.succeed(Address, Address.of({ publicUrl, agents: agentUrls(publicUrl) }))
-
-  /** The one address set when the server starts. */
-  static readonly layer = Layer.unwrap(Effect.map(AppConfig, (config) => Address.layerOf(config.publicUrl)))
 }

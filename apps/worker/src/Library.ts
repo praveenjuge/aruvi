@@ -1,12 +1,12 @@
-import { AddressServices, CoreServices, ServerRoutes } from "@aruvi/cli/server/App"
-import { encodeEvents, TabConnection } from "@aruvi/cli/server/http/EventsRoute"
+import { AddressServices, CoreServices, ServerRoutes } from "./server/App"
+import { encodeEvents, TabConnection } from "./server/http/EventsRoute"
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { type AiBinding, makeWorkersAi, WorkersAi } from "@aruvi/core/ai/WorkersAi"
 import { ReachPrivateNetworks } from "@aruvi/core/extract/SafeFetch"
 import { nextWork, workShift } from "@aruvi/core/jobs/Shift"
 import { LibraryEvents } from "@aruvi/core/library/Events"
-import { DurableStorage, FilesBucket, HttpServicesLive, makeAllowance, meterWrites } from "@aruvi/core/platform/Cloudflare"
+import { DurableStorage, FilesBucket, HttpServicesLive, makeAllowance, meterWrites } from "@aruvi/core/Platform"
 import { HISTORY, Hosting } from "@aruvi/core/ops/Hosting"
 import { parseCopySource } from "@aruvi/core/ops/UpdateWorkflow"
 import { WriteQuota } from "@aruvi/core/WriteQuota"
@@ -24,13 +24,7 @@ export interface Site {
 
 /** There's no disk, port or fixed address here. Files go to the one R2 bucket, which needs no settings either. */
 const configWith = (setupPassword: string) => Layer.succeed(AppConfig, AppConfig.of({
-  port: 0,
-  dataDir: "",
-  databasePath: "",
-  filesDir: "",
-  publicUrl: "",
   setupPassword: Redacted.make(setupPassword),
-  s3: { bucket: "files", endpoint: undefined, region: undefined, accessKeyId: "", secretAccessKey: Redacted.make("") },
   version
 }))
 

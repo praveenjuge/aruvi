@@ -43,8 +43,8 @@ export const DataSettings = Html.component({
               h.div.class("storage-total").children(
                 h.strong(sizeText(value.total)),
                 h.span.class("storage-where").children(
-                  icon(h, value.backend === "s3" ? "database" : "drive"),
-                  h.span(t.storageBackends[value.backend])
+                  icon(h, "database"),
+                  h.span(t.storageWhere)
                 )
               ),
               // A bar split by what takes the room. The list under it says the same in words.

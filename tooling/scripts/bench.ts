@@ -9,11 +9,14 @@
  *
  * Numbers vary between machines and runs; compare runs on one machine.
  */
-import { BunHttpServer, BunServices } from "@effect/platform-bun"
+import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { chromium, type BrowserContext, type CDPSession, type Page } from "@playwright/test"
 import { Console, Duration, Effect, FileSystem, Layer, Option, Path, Schedule } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpRouter, HttpServerResponse } from "effect/http"
+import { type ChildProcess, spawn } from "node:child_process"
+import { createServer } from "node:http"
 import * as NodeOs from "node:os"
+import { localAruvi, localSetupPassword } from "./local.ts"
 
 const appPort = 4191
 const pagesPort = 4192
@@ -53,7 +56,7 @@ const PagesServer = HttpRouter.add(
   })
 ).pipe(
   HttpRouter.serve,
-  Layer.provide([BunHttpServer.layer({ port: pagesPort }), HttpRouter.disableLogger])
+  Layer.provide([NodeHttpServer.layer(createServer, { port: pagesPort }), HttpRouter.disableLogger])
 )
 
 type Stats = { readonly median: number; readonly p95: number }
@@ -72,28 +75,30 @@ const timed = <A, E, R>(n: number, effect: Effect.Effect<A, E, R>) =>
       return performance.now() - start
     }))
 
-const run = (command: ReadonlyArray<string>, cwd: string, env: Record<string, string> = {}) =>
-  Effect.promise(() => Bun.spawn([...command], { cwd, env: { ...process.env, ...env }, stdout: "ignore", stderr: "inherit" }).exited).pipe(
+const exited = (child: ChildProcess) => new Promise<number | null>((resolve) => child.once("exit", resolve))
+
+const run = (command: ReadonlyArray<string>, cwd: string) =>
+  Effect.promise(() => exited(spawn(command[0]!, command.slice(1), { cwd, stdio: ["ignore", "ignore", "inherit"] }))).pipe(
     Effect.flatMap((code) => code === 0 ? Effect.void : Effect.die(new Error(`${command.join(" ")} exited with ${code}`)))
   )
 
 /** Aruvi on a fresh data directory, stopped when the scope closes. */
-const startAruvi = (root: string, webDir: string) =>
+const startAruvi = (root: string) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     // ARUVI_BENCH_DATA keeps the library afterwards, for looking at query plans.
     const kept = process.env.ARUVI_BENCH_DATA
     const dataDir = kept ?? (yield* fs.makeTempDirectoryScoped({ directory: NodeOs.tmpdir(), prefix: "aruvi-bench-" }))
     yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        Bun.spawn(["bun", "apps/cli/src/main.ts", "serve"], {
-          cwd: root,
-          env: { ...process.env, ARUVI_DATA_DIR: dataDir, ARUVI_WEB_DIR: webDir, PORT: String(appPort), ARUVI_LOG_LEVEL: "Warn" },
-          stdout: "ignore",
-          stderr: "inherit"
-        })
-      ),
-      (server) => Effect.promise(() => (server.kill(), server.exited))
+      Effect.sync(() => {
+        const [command, args, options] = localAruvi(root, { port: appPort, dataDir, reachPrivateNetworks: true })
+        return spawn(command, args, { ...options, stdio: ["ignore", "ignore", "inherit"] })
+      }),
+      (server) => Effect.promise(() => {
+        const stopped = exited(server)
+        server.kill()
+        return stopped
+      })
     )
     const client = yield* HttpClient.HttpClient
     yield* client.get(`${origin}/health`).pipe(
@@ -118,7 +123,7 @@ const signedInClient = Effect.gen(function*() {
   )
   const email = `bench-${Date.now()}@aruvi.test`
   const response = yield* HttpClientRequest.post("/api/auth/sign-up/email").pipe(
-    HttpClientRequest.bodyJson({ email, password: "a-long-bench-password", name: "Bench" }),
+    HttpClientRequest.bodyJson({ email, password: "a-long-bench-password", name: "Bench", setupPassword: localSetupPassword }),
     Effect.flatMap(client.execute)
   )
   const setCookie = response.headers["set-cookie"]
@@ -305,14 +310,14 @@ const assetSizes = (dist: string) =>
 const main = Effect.gen(function*() {
   const path = yield* Path.Path
   const fs = yield* FileSystem.FileSystem
-  const root = path.resolve(import.meta.dir, "../..")
+  const root = path.resolve(import.meta.dirname, "../..")
   const dist = path.join(root, "apps/web/dist")
   yield* Console.log("Building the web app…")
   yield* run(["bun", "run", "apps/web/scripts/build.ts"], root)
   const bundle = yield* assetSizes(dist)
 
   yield* Layer.launch(PagesServer).pipe(Effect.forkScoped)
-  yield* startAruvi(root, dist)
+  yield* startAruvi(root)
   const api = yield* signedInClient
   yield* Console.log(`Filling the library with ${notes} notes and ${links} links…`)
   const worker = yield* seed(api)
@@ -328,7 +333,7 @@ const main = Effect.gen(function*() {
   if (Option.isSome(file)) yield* fs.writeFileString(path.resolve(file.value), JSON.stringify(results, null, 2))
 }).pipe(Effect.scoped, Effect.timeout(Duration.minutes(20)))
 
-Effect.runPromise(main.pipe(Effect.provide(Layer.mergeAll(BunServices.layer, FetchHttpClient.layer)))).then(
+Effect.runPromise(main.pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer)))).then(
   () => process.exit(0),
   (error: unknown) => {
     console.error(error)

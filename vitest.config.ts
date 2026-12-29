@@ -5,6 +5,6 @@ const project = (name: string, dir: string) => ({ test: { name, dir, include: ["
 
 export default defineConfig({
   test: {
-    projects: [project("core", "packages/core"), project("cli", "apps/cli"), project("scripts", "tooling/scripts")]
+    projects: [project("cli", "apps/cli"), project("scripts", "tooling/scripts")]
   }
 })

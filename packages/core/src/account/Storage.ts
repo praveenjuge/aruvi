@@ -2,7 +2,6 @@ import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import type { StorageUsage } from "@aruvi/api/domain/Storage"
 import { decodeRows } from "../Database.ts"
-import { FileStorage } from "../files/FileStorage.ts"
 
 const decodeUsage = decodeRows(Schema.Struct({ count: Schema.Finite, bytes: Schema.Finite }))
 
@@ -14,7 +13,6 @@ export class Storage extends Context.Service<Storage, {
     Storage,
     Effect.gen(function*() {
       const sql = yield* SqlClient.SqlClient
-      const storage = yield* FileStorage
 
       const one = (rows: ReadonlyArray<unknown>) =>
         decodeUsage(rows).pipe(Effect.map(([row]) => row ?? { count: 0, bytes: 0 }))
@@ -71,8 +69,7 @@ export class Storage extends Context.Service<Storage, {
           text,
           searchIndex: searchIndex.bytes,
           trash,
-          total: items.bytes + originals.bytes + snapshots.bytes + text.bytes + searchIndex.bytes,
-          backend: storage.backend
+          total: items.bytes + originals.bytes + snapshots.bytes + text.bytes + searchIndex.bytes
         }
       }, Effect.orDie)
 

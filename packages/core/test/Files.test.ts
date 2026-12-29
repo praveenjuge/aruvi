@@ -7,7 +7,7 @@ import { Files } from "../src/files/Files.ts"
 import { extractFile, fetchLink } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { onCloudflare, person, purgeDeleted, TestLibrary, reachFakeServers } from "./layers.ts"
+import { person, purgeDeleted, TestLibrary, reachFakeServers } from "./layers.ts"
 
 /** A one-page PDF that says "Hogenakkal coracles". */
 const pdf = new TextEncoder().encode(`%PDF-1.4
@@ -57,7 +57,7 @@ describe("files", () => {
         const library = yield* Library
         const storage = { usage: (userId: string) => Storage.use((s) => s.usage(userId)).pipe(Effect.provide(Storage.layer)) }
         const empty = yield* storage.usage("alice")
-        expect(empty).toMatchObject({ items: { count: 0, bytes: 0 }, files: { count: 0, bytes: 0 }, trash: { count: 0, bytes: 0 }, total: 0, backend: onCloudflare ? "s3" : "disk" })
+        expect(empty).toMatchObject({ items: { count: 0, bytes: 0 }, files: { count: 0, bytes: 0 }, trash: { count: 0, bytes: 0 }, total: 0 })
         const { item } = yield* files.save(person("alice"), { file: png, name: "dot.png" })
         yield* files.save(person("bob"), { file: pdf, name: "bob.pdf" })
         const saved = yield* storage.usage("alice")

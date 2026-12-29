@@ -8,11 +8,14 @@ import * as NodeNet from "node:net"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
 import * as NodeZlib from "node:zlib"
+import { localSetupPassword } from "../../../tooling/scripts/local.ts"
 
 export const root = NodePath.resolve(import.meta.dirname, "../../..")
 export const password = "test-password-123"
-/** What the Worker\'s owner chose while deploying. `aruvi serve` has none and ignores it. */
-export const setupPassword = "test-setup-password"
+/** Where the Worker is bundled for the tests. */
+export const bundleDir = NodePath.join(root, "dist/e2e-worker")
+/** What the owner chose while deploying. */
+export const setupPassword = localSetupPassword
 export const adminEmail = "admin@aruvi.test"
 
 let counter = 0
@@ -131,17 +134,15 @@ const freePort = () =>
 export const startAruvi = async (env: Record<string, string> = {}) => {
   const port = await freePort()
   const origin = `http://127.0.0.1:${port}`
-  const dataDir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-e2e-"))
-  const server = spawn("bun", [NodePath.join(import.meta.dirname, "serve.ts")], {
+  const server = spawn("node", [NodePath.join(import.meta.dirname, "serve.ts")], {
     cwd: root,
-    env: { ...process.env, ...env, PORT: String(port), ARUVI_E2E_DATA_DIR: dataDir },
+    env: { ...process.env, ...env, PORT: String(port) },
     stdio: ["ignore", "ignore", "inherit"]
   })
   const exited = new Promise((resolve) => server.once("exit", resolve))
   const stop = async () => {
     if (server.exitCode === null && server.signalCode === null) server.kill()
     await exited
-    NodeFs.rmSync(dataDir, { recursive: true, force: true })
   }
   for (let tries = 0; !(await fetch(`${origin}/health`).then((r) => r.ok, () => false)); tries++) {
     if (tries > 300 || server.exitCode !== null) {
@@ -151,21 +152,11 @@ export const startAruvi = async (env: Record<string, string> = {}) => {
     }
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
-  return {
-    origin,
-    /** Where this Aruvi keeps its database and files, gone once it stops. */
-    dataDir,
-    stop
-  }
+  return { origin, stop }
 }
 
-/** How to run `aruvi`: the compiled binary in `ARUVI_E2E_BINARY`, else the CLI from source. */
-export const aruviCommand = (...args: Array<string>): [string, Array<string>] => {
-  const binary = process.env.ARUVI_E2E_BINARY
-  return binary === undefined || binary === ""
-    ? ["bun", [NodePath.join(root, "apps/cli/src/main.ts"), ...args]]
-    : [NodePath.resolve(root, binary), args]
-}
+/** How to run `aruvi` from source. */
+export const aruviCommand = (...args: Array<string>): [string, Array<string>] => ["node", [NodePath.join(root, "apps/cli/src/main.ts"), ...args]]
 
 export interface Run {
   readonly status: number | null

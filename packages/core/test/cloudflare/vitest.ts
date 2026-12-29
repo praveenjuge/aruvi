@@ -6,7 +6,7 @@ import { Effect, Layer, type Scope } from "effect"
 import { TestClock, TestConsole } from "effect/testing"
 // The real package. `@effect/vitest` itself points here while testing on Cloudflare.
 import * as Real from "effect-vitest"
-import { DurableStorage, FilesBucket } from "../../src/platform/Cloudflare.ts"
+import { DurableStorage, FilesBucket } from "../../src/Platform.ts"
 
 /**
  * `@effect/vitest` for Cloudflare's runtime: the same tests, each run inside a
@@ -27,16 +27,13 @@ const inObject = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
       )))
   )
 
-/** The backup test, which copies the database to a folder on a disk. */
-const needDisk = new Set(["keeps one copy a day, the newest few, each a whole database"])
-
 type Body = (...args: ReadonlyArray<any>) => Effect.Effect<any, any, any>
 
 const methods = (services: Layer.Layer<any, any>) => {
   const run = (self: Body): Body => (...args) =>
     inObject(self(...args).pipe(Effect.provide(services.pipe(Layer.provideMerge(TestServices)))))
   const effect = Object.assign(
-    (name: string, self: Body, options?: any) => Real.it.effect.skipIf(needDisk.has(name))(name, run(self), options),
+    (name: string, self: Body, options?: any) => Real.it.effect(name, run(self), options),
     {
       prop: (name: string, arbitraries: any, self: Body, options?: any) => Real.it.effect.prop(name, arbitraries, run(self) as any, options)
     }

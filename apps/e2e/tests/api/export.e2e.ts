@@ -4,8 +4,8 @@ import * as NodeOs from "node:os"
 import { createServer } from "node:http"
 import type * as NodeNet from "node:net"
 import * as NodePath from "node:path"
-import { adminEmail, failure, password, type Person, png, signIn, signUp, untar, upload } from "../../support/aruvi.ts"
-import { api, describe, expect, test, serverTest } from "../../support/test.ts"
+import { adminEmail, type Person, png, signUp, untar, upload } from "../../support/aruvi.ts"
+import { api, describe, expect, test } from "../../support/test.ts"
 
 /** Fills a library with folders, notes, a link, a trashed note and an image. */
 const fill = async (me: Person) => {
@@ -25,20 +25,6 @@ const fill = async (me: Person) => {
   await me.json("/api/v1/items/trash", { method: "POST", body: { ids: [trashed.id] } })
   expect((await upload(me, png, "tray.png", "image/png")).status).toBe(200)
 }
-
-/** Counts the rows left in each table of a stopped or running Aruvi's database. */
-const rowCounts = (dataDir: string, tables: Array<string>) =>
-  JSON.parse(execFileSync("bun", ["-e", `
-    const { Database } = require("bun:sqlite")
-    const db = new Database(process.argv[1], { readonly: true })
-    const tables = JSON.parse(process.argv[2])
-    console.log(JSON.stringify(Object.fromEntries(tables.map((t) => [t, db.query("SELECT COUNT(*) AS n FROM " + t).get().n]))))
-  `, NodePath.join(dataDir, "aruvi.db"), JSON.stringify(tables)], { encoding: "utf8" })) as Record<string, number>
-
-const filesUnder = (dir: string): Array<string> =>
-  NodeFs.existsSync(dir)
-    ? NodeFs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name)
-    : []
 
 describe("export", () => {
   test("exports Markdown with frontmatter, folders and original files, leaving out the trash", api, async ({ app, person: me }) => {
@@ -224,21 +210,6 @@ describe("page snapshots", () => {
 })
 
 describe("deleting accounts", () => {
-  // The Worker's own tests check this in its database and bucket.
-  serverTest("deleting an account takes its whole library and stored files", api, async ({ fresh }) => {
-    const me = await signUp(fresh.origin, adminEmail)
-    await fill(me)
-    expect(filesUnder(NodePath.join(fresh.dataDir, "files")).length).toBeGreaterThan(0)
-    expect((await me.json("/api/auth/delete-user", { method: "POST", body: { password: "not-my-password" } })).status).toBe(400)
-    const deleted = await me.json("/api/auth/delete-user", { method: "POST", body: { password } })
-    expect(deleted.status, JSON.stringify(deleted.body)).toBe(200)
-
-    const tables = ["items", "items_fts", "folders", "tags", "item_tags", "files", "activity", "chunks", "user", "session", "account"]
-    expect(rowCounts(fresh.dataDir, tables)).toEqual(Object.fromEntries(tables.map((table) => [table, 0])))
-    expect(filesUnder(NodePath.join(fresh.dataDir, "files"))).toEqual([])
-    expect(await failure(signIn(fresh.origin, adminEmail))).toMatch(/401/)
-  })
-
   test("the admin deletes someone else's account, and nobody else can", api, async ({ app, admin }) => {
     const member = await signUp(app.baseUrl!)
     await member.json("/api/v1/items/notes", { method: "POST", body: { note: "Mine" } })

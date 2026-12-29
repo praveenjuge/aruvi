@@ -1,11 +1,11 @@
 import { adminEmail, invite, password, setupPassword, signUp, uniqueEmail, visitor } from "../../support/aruvi.ts"
-import { asNewVisitor, cloudflareTest, describe, expect, inBrowser, onCloudflare, test, web } from "../../support/test.ts"
+import { asNewVisitor, describe, expect, inBrowser, test, web } from "../../support/test.ts"
 
 describe("signing in", () => {
   test("the first run creates the admin, who signs out and back in", web, async ({ app, screen, browser, fresh }) => {
     await app.open(`${fresh.origin}/`)
     await expect(screen.getByRole("heading", { name: "Create the admin account" })).toBeVisible()
-    if (onCloudflare) await screen.getByLabel("Setup password").fill(setupPassword)
+    await screen.getByLabel("Setup password").fill(setupPassword)
     await screen.getByLabel("Email").fill(adminEmail)
     await screen.getByLabel("Password", { exact: true }).fill(password)
     await screen.getByRole("button", { name: "Create account" }).click()
@@ -105,7 +105,7 @@ describe("forgotten passwords", () => {
     await expect(screen.getByText("This reset link has been used or has expired. Ask the admin for a new one.")).toBeVisible()
   })
 
-  cloudflareTest("the owner gets back in with the setup password", web, async ({ app, screen, browser, fresh }) => {
+  test("the owner gets back in with the setup password", web, async ({ app, screen, browser, fresh }) => {
     await signUp(fresh.origin, adminEmail)
     await asNewVisitor(browser)
     await app.open(`${fresh.origin}/login`)

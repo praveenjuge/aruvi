@@ -8,6 +8,8 @@ import { chromium, type Page } from "@playwright/test"
 import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
+import { spawn } from "node:child_process"
+import { localAruvi, localSetupPassword } from "../../../tooling/scripts/local.ts"
 
 const root = NodePath.resolve(import.meta.dir, "../../..")
 const out = NodePath.join(root, "apps/docs/public/screenshots")
@@ -19,12 +21,8 @@ NodeFs.mkdirSync(out, { recursive: true })
 if (Bun.spawnSync(["bun", "run", "apps/web/scripts/build.ts"], { cwd: root, stdout: "inherit", stderr: "inherit" }).exitCode !== 0) {
   process.exit(1)
 }
-const server = Bun.spawn(["bun", "apps/cli/src/main.ts", "serve"], {
-  cwd: root,
-  env: { ...process.env, ARUVI_DATA_DIR: dataDir, PORT: String(port) },
-  stdout: "ignore",
-  stderr: "inherit"
-})
+const [command, args, options] = localAruvi(root, { port, dataDir })
+const server = spawn(command, args, { ...options, stdio: ["ignore", "ignore", "inherit"] })
 for (let i = 0; i < 60; i++) {
   if (await fetch(`${origin}/api/v1/session`).then(() => true, () => false)) break
   await Bun.sleep(250)
@@ -35,8 +33,9 @@ try {
   const context = await browser.newContext({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: 2 })
   const page = await context.newPage()
   await page.goto(`${origin}/signup`)
+  await page.getByLabel("Setup password").fill(localSetupPassword)
   await page.getByLabel("Email").fill("me@example.com")
-  await page.getByLabel("Password").fill("a-long-password-here")
+  await page.getByLabel("Password", { exact: true }).fill("a-long-password-here")
   await page.getByRole("button", { name: "Create account" }).click()
   await page.getByRole("heading", { level: 1, name: "Everything" }).waitFor()
 

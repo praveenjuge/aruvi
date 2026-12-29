@@ -6,7 +6,7 @@
  */
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
-import { packagedSkill } from "../../apps/cli/src/server/mcp/Skill.ts"
+import { packagedSkill } from "../../apps/worker/src/server/mcp/Skill.ts"
 
 const file = NodePath.resolve(import.meta.dirname, "../../skills/aruvi/SKILL.md")
 NodeFs.mkdirSync(NodePath.dirname(file), { recursive: true })

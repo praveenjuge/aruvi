@@ -43,7 +43,7 @@ export const McpRoutes = Layer.unwrap(Effect.gen(function*() {
   const address = yield* Address
   if (!address.agents.enabled) {
     yield* Effect.logWarning(
-      "Agents can't connect: MCP and OAuth need HTTPS. Set ARUVI_PUBLIC_URL to an https:// address behind a reverse proxy."
+      "Agents can't connect: MCP and OAuth need HTTPS. Open Aruvi at its https:// address."
     )
     return Layer.empty
   }

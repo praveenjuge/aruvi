@@ -12,8 +12,8 @@ const encoder = new TextEncoder()
  * is theirs, and lets them back in when they forget their own password.
  */
 export class SetupPassword extends Context.Service<SetupPassword, {
-  /** Whether it's asked for, not needed here, or needed but not set (or too short). */
-  readonly state: "none" | "password" | "missing"
+  /** Whether it's set, or still missing (or too short). */
+  readonly state: "password" | "missing"
   /** Whether this is it. Never true when none is set. */
   readonly check: (password: string) => Effect.Effect<boolean>
 }>()("aruvi/SetupPassword") {
@@ -22,8 +22,8 @@ export class SetupPassword extends Context.Service<SetupPassword, {
     Effect.gen(function*() {
       const { setupPassword } = yield* AppConfig
       const digest = yield* Digest.Digest
-      const expected = setupPassword === undefined ? "" : Redacted.value(setupPassword)
-      const state = setupPassword === undefined ? "none" : expected.length < SETUP_PASSWORD_LENGTH ? "missing" : "password"
+      const expected = Redacted.value(setupPassword)
+      const state = expected.length < SETUP_PASSWORD_LENGTH ? "missing" : "password"
       // Comparing hashes takes the same time however close a guess is.
       const hash = (value: string) => digest.digestHex(Digest.sha256, encoder.encode(value)).pipe(Effect.orDie)
       const check = (password: string) =>

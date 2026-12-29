@@ -18,7 +18,7 @@ const markdownParser = {
 /** Bundles Defuddle with that parser before a test loads it. Other packages reach it through `@aruvi/core`. */
 export const markdownOptimizer = (defuddle: string) => ({ ssr: { enabled: true, include: [defuddle], rolldownOptions: { plugins: [markdownParser] } } })
 
-/** The core tests again, inside Cloudflare's own runtime with a Durable Object's SQLite. Runs on Node. */
+/** The core tests, inside Cloudflare's own runtime with a Durable Object's SQLite. */
 export default defineConfig({
   root: here("."),
   plugins: [
@@ -35,9 +35,8 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@effect\/vitest$/, replacement: here("./test/cloudflare/vitest.ts") },
-      { find: /^effect-vitest$/, replacement: require.resolve("@effect/vitest") },
-      { find: /^\.\/FakeServer\.ts$/, replacement: here("./test/cloudflare/FakeServer.ts") }
+      { find: /^effect-vitest$/, replacement: require.resolve("@effect/vitest") }
     ]
   },
-  test: { name: "cloudflare", include: ["test/**/*.test.ts"], isolate: false, deps: { optimizer: markdownOptimizer("defuddle/node") } }
+  test: { name: "core", include: ["test/**/*.test.ts"], isolate: false, deps: { optimizer: markdownOptimizer("defuddle/node") } }
 })

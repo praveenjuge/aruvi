@@ -8,7 +8,7 @@ export const SessionInfo = Schema.Struct({
   signupOpen: Schema.Boolean,
   firstRun: Schema.Boolean,
   /** Whether the first sign-up asks for the setup password, or can't happen until the owner sets one. */
-  setup: Schema.Literals(["none", "password", "missing"]),
+  setup: Schema.Literals(["password", "missing"]),
   /** The email a reset link is for, while the link works. */
   resetFor: Schema.NullOr(Schema.String)
 })

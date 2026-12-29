@@ -1,4 +1,4 @@
-import { makeAllowance } from "@aruvi/core/platform/Cloudflare"
+import { makeAllowance } from "@aruvi/core/Platform"
 import { abortAllDurableObjects, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"

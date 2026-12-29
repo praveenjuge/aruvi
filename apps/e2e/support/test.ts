@@ -14,9 +14,6 @@ export const web = { platforms: ["web"] } as const
 /** Runs a test with no browser, on the `api` target: REST, MCP and the `aruvi` command. */
 export const api = { platforms: ["none"] } as const
 
-/** The suite is testing the Cloudflare Worker, not `aruvi serve`. */
-export const onCloudflare = process.env.ARUVI_E2E_WORKER === "1"
-
 /** The admin of each Aruvi this worker has used, made once, so no test meets the first-run page by surprise. */
 const admins = new Map<string, Promise<Person>>()
 const adminOf = (origin: string) => {
@@ -36,7 +33,7 @@ export const test = base.extend<{
   /** The admin, signed in over HTTP only. */
   admin: Person
   /** An Aruvi of the test's own, still on its first run. */
-  fresh: { readonly origin: string; readonly dataDir: string }
+  fresh: { readonly origin: string }
   /** Makes sure the target's Aruvi is past its first run. */
   ready: void
 }, {}, typeof config>({
@@ -71,7 +68,7 @@ export const test = base.extend<{
   fresh: async ({}, use) => {
     // The pages these tests save, and the webhooks they get, are on this machine.
     const aruvi = await startAruvi({ ARUVI_REACH_PRIVATE_NETWORKS: "on" })
-    await use({ origin: aruvi.origin, dataDir: aruvi.dataDir })
+    await use({ origin: aruvi.origin })
     await aruvi.stop()
   }
 })
@@ -93,9 +90,3 @@ export const asNewVisitor = (browser: Browser) => {
   const ip = visitorIp()
   return browser.route(/\/api\/auth\//, (route) => route.continue({ headers: { ...route.request.headers, "x-forwarded-for": ip } }))
 }
-
-/** For what only `aruvi serve` has: a data directory and environment switches. */
-export const serverTest = test.skipIf(onCloudflare)
-
-/** For what only the Worker has: the setup password. */
-export const cloudflareTest = test.skipIf(!onCloudflare)

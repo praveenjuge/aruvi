@@ -1,50 +1,8 @@
-import { aiKey, catSummary } from "../../support/ai.ts"
 import { adminEmail, signUp, uniqueEmail } from "../../support/aruvi.ts"
-import { cloudflareTest, describe, expect, inBrowser, serverTest, signedIn, test, web } from "../../support/test.ts"
+import { describe, expect, inBrowser, signedIn, test, web } from "../../support/test.ts"
 
 describe("admin", () => {
-  serverTest("the admin sets up AI, and new items get summaries, tags and search by meaning", web, async ({ app, screen, browser, services, fresh }) => {
-    const admin = await signUp(fresh.origin, adminEmail)
-    await inBrowser(browser, admin)
-    await app.open(`${fresh.origin}/settings/admin`)
-    const ai = screen.getByRole("region", { name: "AI", exact: true })
-    await ai.getByRole("button", { name: "Set up AI" }).click()
-    await ai.getByRole("combobox", { name: "Provider" }).click()
-    await screen.getByRole("option", { name: "OpenAI-compatible" }).click()
-    await ai.getByLabel("Server address").first().fill("not an address")
-    await ai.getByRole("button", { name: "Check and save" }).click()
-    await expect(ai.getByText("Start the address with http:// or https://")).toBeVisible()
-
-    await ai.getByLabel("Server address").first().fill(services.ai.url)
-    await ai.getByLabel("Model", { exact: true }).fill("fake-chat")
-    await ai.getByLabel("API key", { exact: true }).fill("wrong-key")
-    await ai.getByLabel("Server address").nth(1).fill(services.ai.url)
-    await ai.getByLabel("Embedding model").fill("fake-embed")
-    await ai.getByRole("button", { name: "Check and save" }).click()
-    await expect(ai.getByRole("alert")).toContainText("API key")
-
-    await ai.getByLabel("API key", { exact: true }).fill(aiKey)
-    await ai.getByRole("button", { name: "Check and save" }).click()
-    await expect(ai.getByText("fake-chat")).toBeVisible()
-    await expect(ai.getByRole("heading", { name: "Jobs" })).toBeVisible()
-
-    // Everyone on this Aruvi uses its AI, members included.
-    const member = await signUp(fresh.origin, uniqueEmail("member"))
-    const { body } = await member.json("/api/v1/items/notes", { method: "POST", body: { note: "Feeding schedule for the cat: wet food in the morning, dry food at night." } })
-    await browser.clearCookies()
-    await inBrowser(browser, member)
-    await app.open(`${fresh.origin}/items/${body.item.id}`)
-    await expect(screen.getByRole("region", { name: "Summary" })).toContainText(catSummary, { timeout: 15_000 })
-    // Tags only AI added can be kept as the person's own.
-    await screen.getByRole("button", { name: "Make cats one of your tags" }).click()
-    await expect(screen.getByRole("button", { name: "Remove the tag cats" })).toBeVisible()
-
-    await app.open(`${fresh.origin}/`)
-    await screen.getByLabel("Search your library").fill("kitten")
-    await expect(screen.getByRole("link", { name: /Feeding schedule for the cat/ }).first()).toBeVisible({ timeout: 15_000 })
-  })
-
-  cloudflareTest("the admin turns on automatic updates from a page on GitHub with the file filled in", web, async ({ app, screen, browser, fresh }) => {
+  test("the admin turns on automatic updates from a page on GitHub with the file filled in", web, async ({ app, screen, browser, fresh }) => {
     await inBrowser(browser, await signUp(fresh.origin, adminEmail))
     await app.open(`${fresh.origin}/settings/admin`)
     const updates = screen.getByRole("region", { name: "Updates" })
@@ -56,7 +14,7 @@ describe("admin", () => {
     expect(page.searchParams.get("value")).toContain("node tooling/scripts/update.ts")
   })
 
-  cloudflareTest("AI is on from the start, and the admin can switch it off", web, async ({ app, screen, browser, fresh }) => {
+  test("AI is on from the start, and the admin can switch it off", web, async ({ app, screen, browser, fresh }) => {
     const admin = await signUp(fresh.origin, adminEmail)
     await inBrowser(browser, admin)
     await app.open(`${fresh.origin}/settings/admin`)
@@ -71,7 +29,7 @@ describe("admin", () => {
     await expect(use).not.toBeChecked()
   })
 
-  cloudflareTest("the admin sees what the Cloudflare account has left, and goes back in time only once there's a past", web, async ({ app, screen, browser, fresh }) => {
+  test("the admin sees what the Cloudflare account has left, and goes back in time only once there's a past", web, async ({ app, screen, browser, fresh }) => {
     const admin = await signUp(fresh.origin, adminEmail)
     await inBrowser(browser, admin)
     // Cloudflare keeps the database's history, which its local runtime doesn't, so only the page is tested here.

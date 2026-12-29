@@ -2,17 +2,16 @@ import { web } from "@e2e-dev/web"
 import { defineConfig, defineService } from "e2e"
 import { defineEngine } from "e2e/engine"
 import { execFileSync } from "node:child_process"
-import * as NodePath from "node:path"
-import { aiProvider } from "./support/ai.ts"
+import { bundleWorker } from "../../tooling/scripts/local.ts"
+import { bundleDir, root } from "./support/aruvi.ts"
 
 const ci = !!process.env.CI
 
-/** Builds the web app once for every server, unless the tests run against a compiled binary. */
-const webBuild = defineService({
+/** Builds the web app and the Worker once for every server. */
+const aruviBuild = defineService({
   async *start() {
-    if (!process.env.ARUVI_E2E_BINARY) {
-      execFileSync("bun", ["run", "apps/web/scripts/build.ts"], { cwd: NodePath.resolve(import.meta.dirname, "../.."), stdio: "inherit" })
-    }
+    execFileSync("bun", ["run", "apps/web/scripts/build.ts"], { cwd: root, stdio: "inherit" })
+    bundleWorker(root, bundleDir)
     yield {}
   }
 })
@@ -22,9 +21,9 @@ const aruvi = {
   url: "http://127.0.0.1:0",
   readyUrl: "http://127.0.0.1:{port}/health",
   command: {
-    executable: "bun",
+    executable: "node",
     args: ["support/serve.ts"],
-    env: { PORT: "{port}", ARUVI_E2E_BINARY: process.env.ARUVI_E2E_BINARY ?? "", ARUVI_E2E_WORKER: process.env.ARUVI_E2E_WORKER ?? "" },
+    env: { PORT: "{port}" },
     log: ".e2e/logs/aruvi.log"
   }
 }
@@ -33,7 +32,7 @@ const aruvi = {
 const none = defineEngine({ name: "none", version: "1.0.0", spiVersion: 1, platform: "none" })
 
 export default defineConfig({
-  services: { webBuild, ai: aiProvider },
+  services: { aruviBuild },
   targets: [
     { name: "desktop", engine: web(), app: aruvi },
     { name: "api", engine: none, app: aruvi }

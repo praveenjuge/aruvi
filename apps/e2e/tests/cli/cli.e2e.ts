@@ -1,6 +1,4 @@
 import * as NodeFs from "node:fs"
-import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
 import * as NodePath from "node:path"
 import { connectAgent, png, terminal, untar } from "../../support/aruvi.ts"
 import { api, describe, expect, test } from "../../support/test.ts"
@@ -190,26 +188,6 @@ describe("the aruvi command", () => {
       expect(result.status).not.toBe(0)
       expect(result.stderr).toContain("You're not signed in. Run `aruvi login <url>` first.")
     } finally {
-      shell.remove()
-    }
-  })
-
-  test("checks the local server's health on PORT, failing when it's down or unhealthy", api, async ({ app }) => {
-    const shell = terminal()
-    const unhealthy = createServer((_, response) => response.writeHead(503).end())
-    await new Promise<void>((resolve) => unhealthy.listen(0, "127.0.0.1", resolve))
-    try {
-      const port = new URL(app.baseUrl!).port
-      expect((await shell.run(["health"], { env: { PORT: port } })).stdout).toBe("Aruvi is healthy.")
-
-      const down = await shell.run(["health"], { env: { PORT: "1" } })
-      expect(down.status).toBe(1)
-
-      const sick = await shell.run(["health"], { env: { PORT: String((unhealthy.address() as AddressInfo).port) } })
-      expect(sick.status).toBe(1)
-      expect(sick.stderr).toMatch(/Aruvi at http:\/\/localhost:\d+\/health is unhealthy \(503\)\./)
-    } finally {
-      unhealthy.close()
       shell.remove()
     }
   })

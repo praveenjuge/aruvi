@@ -15,8 +15,6 @@ import { parseImport } from "./Parse.ts"
 
 /** The most links one import takes, so it stays one quick change. */
 export const MAX_IMPORT_LINKS = 50_000
-/** The largest import file the REST API accepts: `maxFileSize` on its multipart payload. */
-export const MAX_IMPORT_SIZE = 64 * 1024 * 1024
 
 /** What importing one link writes, at most: 14 rows for a plain one, and a few more for each tag. */
 const ROWS_PER_LINK = 25

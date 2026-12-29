@@ -2,7 +2,7 @@ name: Release
 
 # Release Please keeps a release PR open with the next version and changelog, built from
 # feat:/fix: commits. Merging it tags the release; this workflow then runs the full checks
-# and publishes the binaries, extension zips and Docker images.
+# and attaches the extension zips and the source that copies update to.
 on:
   push:
     branches: [main]
@@ -58,10 +58,10 @@ jobs:
     if: needs.release-please.outputs.created == 'true'
     uses: ./.github/workflows/ci.yml
 
-  binaries:
+  extension:
     needs: [release-please, checks]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -72,13 +72,10 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: bun run build:binaries --target=all
-        env:
-          ARUVI_VERSION: ${{ needs.release-please.outputs.version }}
       - run: bun run --cwd apps/extension build --zip
       - name: Collect files and checksums
         run: |
-          cp apps/extension/dist/aruvi-*.zip dist/
+          mkdir -p dist && cp apps/extension/dist/aruvi-*.zip dist/
           cd dist && sha256sum aruvi-* > SHA256SUMS
       - name: Attach files to the release
         run: gh release upload "$TAG" dist/aruvi-* dist/SHA256SUMS --clobber
@@ -105,61 +102,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release-please.outputs.tag }}
-
-  image:
-    needs: [release-please, checks]
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    permissions:
-      contents: read
-      packages: write
-      # Keyless cosign signatures and build provenance.
-      id-token: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.release-please.outputs.tag }}
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/login-action@v4
-        with:
-          username: praveenjuge
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: |
-            ghcr.io/${{ github.repository }}
-            docker.io/praveenjuge/aruvi
-          flavor: latest=false
-          tags: |
-            type=semver,pattern={{version}},value=${{ needs.release-please.outputs.tag }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release-please.outputs.tag }}
-            type=semver,pattern={{major}},value=${{ needs.release-please.outputs.tag }},enable=${{ !startsWith(needs.release-please.outputs.tag, 'v0.') }}
-            type=raw,value=latest
-      - id: build
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: ARUVI_VERSION=${{ needs.release-please.outputs.version }}
-          provenance: mode=max
-          sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - uses: sigstore/cosign-installer@v4.1.4
-      - name: Sign the images
-        run: |
-          cosign sign --yes \
-            "ghcr.io/${{ github.repository }}@$DIGEST" \
-            "docker.io/praveenjuge/aruvi@$DIGEST"
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}

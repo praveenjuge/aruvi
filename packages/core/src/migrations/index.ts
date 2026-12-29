@@ -394,6 +394,12 @@ const deletedFiles = Effect.gen(function*() {
   yield* sql`CREATE INDEX files_deleted ON files(deleted_at) WHERE item_id IS NULL AND cover_of IS NULL`
 })
 
+/** Every file is in the one bucket, so a row needn't say where. */
+const oneBucket = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`ALTER TABLE files DROP COLUMN backend`
+})
+
 export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
   "0001_library": library,
   "0002_access": access,
@@ -405,5 +411,6 @@ export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.S
   "0008_invites": invites,
   "0009_auth": authTables,
   "0010_import_parts": importParts,
-  "0011_deleted_files": deletedFiles
+  "0011_deleted_files": deletedFiles,
+  "0012_one_bucket": oneBucket
 }

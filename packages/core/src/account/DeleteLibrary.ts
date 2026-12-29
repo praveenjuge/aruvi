@@ -1,9 +1,9 @@
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { decodeRows } from "../Database.ts"
-import { FileStorage, StorageBackend } from "../files/FileStorage.ts"
+import { FileStorage } from "../files/FileStorage.ts"
 
-const decodeStoredFiles = decodeRows(Schema.Struct({ storage_key: Schema.String, backend: StorageBackend }))
+const decodeStoredFiles = decodeRows(Schema.Struct({ storage_key: Schema.String }))
 
 /**
  * Erases everything a person kept in Aruvi: items, folders, tags, files in
@@ -13,7 +13,7 @@ const decodeStoredFiles = decodeRows(Schema.Struct({ storage_key: Schema.String,
 export const deleteLibrary = Effect.fn("Account.deleteLibrary")(function*(userId: string) {
   const sql = yield* SqlClient.SqlClient
   const storage = yield* FileStorage
-  const files = yield* sql`SELECT storage_key, backend FROM files WHERE user_id = ${userId}`.pipe(
+  const files = yield* sql`SELECT storage_key FROM files WHERE user_id = ${userId}`.pipe(
     Effect.flatMap(decodeStoredFiles)
   )
   yield* Effect.gen(function*() {
@@ -40,6 +40,6 @@ export const deleteLibrary = Effect.fn("Account.deleteLibrary")(function*(userId
     yield* sql`DELETE FROM invites WHERE user_id = ${userId}`
   }).pipe(sql.withTransaction)
   // Stored files go once their rows are gone, so a failure here leaves no item pointing at a missing file.
-  for (const file of files) yield* storage.remove(file.storage_key, file.backend)
+  for (const file of files) yield* storage.remove(file.storage_key)
   yield* Effect.logInfo(`Deleted a library: ${files.length} files`)
 })

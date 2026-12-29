@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
-import { AiSetupInput, InstanceAi } from "./domain/AiSettings.ts"
+import { InstanceAi } from "./domain/AiSettings.ts"
 import { User } from "./domain/User.ts"
 import { Hosting, RestoreTo } from "./domain/Hosting.ts"
 import { InstanceSettingsData } from "./domain/InstanceSettings.ts"
@@ -57,15 +57,13 @@ export class AdminApi extends HttpApiGroup.make("admin")
     HttpApiEndpoint.post("createInvite", "/invites", { success: Schema.Struct({ invite: Invite, url: Schema.String }), error: Forbidden }),
     HttpApiEndpoint.delete("revokeInvite", "/invites/:id", { params: { id: Schema.String }, error: [Forbidden, NotFound] }),
     HttpApiEndpoint.get("ai", "/ai", { success: InstanceAi, error: Forbidden }),
-    HttpApiEndpoint.put("setAi", "/ai", { payload: AiSetupInput, success: InstanceAi, error: [Forbidden, BadRequest] }),
-    HttpApiEndpoint.delete("clearAi", "/ai", { success: InstanceAi, error: Forbidden }),
     HttpApiEndpoint.patch("setAiJobs", "/ai/jobs", {
       payload: Schema.Struct({
         summaries: Schema.optional(Schema.Boolean),
         tags: Schema.optional(Schema.Boolean),
         captions: Schema.optional(Schema.Boolean),
         embeddings: Schema.optional(Schema.Boolean),
-        /** Switches Cloudflare's own AI on or off as a whole. Does nothing where it isn't there. */
+        /** Switches AI on or off as a whole. */
         enabled: Schema.optional(Schema.Boolean)
       }),
       success: InstanceAi,

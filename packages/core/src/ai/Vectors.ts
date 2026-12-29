@@ -1,15 +1,14 @@
 import { Effect, Schema, Semaphore } from "effect"
 import { SqlClient, type Statement } from "effect/sql"
 import { decodeRows, inList } from "../Database.ts"
-import { EMBEDDING_MODEL } from "./WorkersAi.ts"
 
 /**
  * Cosine distances past which an item is too far off: from a search, and from
- * another item. Each model spreads its vectors differently. Cloudflare's puts
+ * another item. Each model spreads its vectors differently, and ours puts
  * everything close together: measured with 256 numbers on 520 texts and 100
  * searches, right answers are nearly all under 0.34 and unrelated texts around 0.45.
  */
-export const tooFar = (model: string) => model === EMBEDDING_MODEL ? { search: 0.34, related: 0.3 } : { search: 0.75, related: 0.6 }
+export const TOO_FAR = { search: 0.34, related: 0.3 }
 
 /** Stores a vector at unit length as float32 bytes, so cosine similarity is a dot product. */
 const toBlob = (vector: ReadonlyArray<number>) => {

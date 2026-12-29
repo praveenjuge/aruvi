@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
-import { itemVector, nearestItems, tooFar } from "../ai/Vectors.ts"
+import { itemVector, nearestItems, TOO_FAR } from "../ai/Vectors.ts"
 import { selectItems } from "./Rows.ts"
 
 /**
@@ -13,7 +13,7 @@ export const relatedItems = Effect.fnUntraced(function*(userId: string, itemId: 
   const others = sql`i.state = 'active' AND i.id != ${itemId}`
   const own = yield* itemVector(userId, itemId)
   if (own !== undefined) {
-    const near = yield* nearestItems({ userId, model: own.model, vector: own.vector, conditions: others, maxDistance: tooFar(own.model).related, limit })
+    const near = yield* nearestItems({ userId, model: own.model, vector: own.vector, conditions: others, maxDistance: TOO_FAR.related, limit })
     return yield* selectItems(userId, near.map((hit) => hit.id))
   }
   const rows = yield* sql<{ id: string }>`

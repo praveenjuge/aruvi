@@ -11,8 +11,9 @@ import { Library } from "../library/Library.ts"
 import { UserSettings } from "../UserSettings.ts"
 import { queueRules } from "../rules/Queue.ts"
 import { Ai, type AiFailed } from "./Ai.ts"
-import { AiSettings, type ResolvedAi } from "./AiSettings.ts"
-import { WORKERS_AI_IMAGE } from "./WorkersAi.ts"
+import type { AiJobs } from "@aruvi/api/domain/AiSettings"
+import { AiSettings } from "./AiSettings.ts"
+import { CHAT_MODEL, DIMENSIONS, EMBEDDING_MODEL, MAX_AI_IMAGE } from "./WorkersAi.ts"
 import { chunkText, replaceChunks } from "./Vectors.ts"
 
 const encoder = new TextEncoder()
@@ -38,10 +39,8 @@ const ContentRow = Schema.Struct({
 type ContentRow = typeof ContentRow.Type
 const decodeContentRows = decodeRows(ContentRow)
 
-/** A PDF with less text than this is taken for a scan, and AI reads it. */
-export const SCANNED_PDF_TEXT = 100
-/** The largest image or PDF sent to the AI provider. */
-const MAX_AI_FILE = 20 * 1024 * 1024
+/** Part of each content hash, from when other companies' AI was a choice. Changing it makes every library's AI work run again. */
+const PROVIDER = "workers-ai"
 
 /** The text a summary and tags are written from: a note's own text, else the item's content. */
 const enrichSource = (row: ContentRow) => (row.type === "note" ? row.note : row.markdown ?? "").trim()
@@ -61,18 +60,15 @@ const loadRow = Effect.fnUntraced(function*(userId: string, itemId: string) {
   return row
 })
 
-const caption = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: ContentRow) {
-  if (!ai.jobs.captions || row.file_id === null) return
-  // A PDF is read by AI only when it has no text of its own, such as a scan.
-  if (row.type !== "image" && !(row.type === "pdf" && (row.markdown ?? "").trim().length < SCANNED_PDF_TEXT)) return
+const caption = Effect.fnUntraced(function*(running: AiJobs, job: AiJob, row: ContentRow) {
   // Cloudflare's models read images, but not PDFs.
-  if (row.type === "pdf" && ai.provider === "workers-ai") return
-  const hash = yield* sha256(`${ai.provider}|${ai.chatModel}|${row.file_id}`)
+  if (!running.captions || row.file_id === null || row.type !== "image") return
+  const hash = yield* sha256(`${PROVIDER}|${CHAT_MODEL}|${row.file_id}`)
   if (row.captioned_hash === hash) return
   const files = yield* Files
   const image = yield* files.ofItem(job.userId, job.itemId)
-  if (image === undefined || image.size > (ai.provider === "workers-ai" ? WORKERS_AI_IMAGE : MAX_AI_FILE)) return
-  const result = yield* (yield* Ai).caption(ai, { mimeType: image.mimeType, bytes: yield* image.bytes })
+  if (image === undefined || image.size > MAX_AI_IMAGE) return
+  const result = yield* (yield* Ai).caption({ mimeType: image.mimeType, bytes: yield* image.bytes })
   const markdown = [result.caption, result.text].filter((part) => part !== "").join("\n\n")
   const sql = yield* SqlClient.SqlClient
   const contentHash = yield* sha256(markdown)
@@ -89,19 +85,19 @@ const caption = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Con
   yield* jobs.ai({ ...job, kind: "embed" })
 })
 
-const enrich = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: ContentRow) {
-  if (!ai.jobs.summaries && !ai.jobs.tags) return
+const enrich = Effect.fnUntraced(function*(running: AiJobs, job: AiJob, row: ContentRow) {
+  if (!running.summaries && !running.tags) return
   const text = enrichSource(row)
   if (text.length < 40) return
-  const hash = yield* sha256(`${ai.provider}|${ai.chatModel}|${text}`)
+  const hash = yield* sha256(`${PROVIDER}|${CHAT_MODEL}|${text}`)
   if (row.summarized_hash === hash) return
   const library = yield* Library
   const existingTags = (yield* library.listTags(job.userId)).map((tag) => tag.name)
   const settings = yield* (yield* UserSettings).get(job.userId)
   const input = { title: row.title, url: row.url, text, existingTags, instructions: settings.aiInstructions, existingTagsOnly: settings.aiExistingTagsOnly }
-  const result = yield* (yield* Ai).enrich(ai, input, {
-    summary: ai.jobs.summaries,
-    tags: ai.jobs.tags
+  const result = yield* (yield* Ai).enrich(input, {
+    summary: running.summaries,
+    tags: running.tags
   })
   const sql = yield* SqlClient.SqlClient
   const now = yield* Clock.currentTimeMillis
@@ -122,19 +118,18 @@ const enrich = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Cont
   yield* (yield* Jobs).ai({ ...job, kind: "embed" })
 })
 
-const embed = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: ContentRow) {
-  if (!ai.jobs.embeddings || ai.embedding === null) return
+const embed = Effect.fnUntraced(function*(running: AiJobs, job: AiJob, row: ContentRow) {
+  if (!running.embeddings) return
   const text = embedSource(row)
   if (text === "") return
-  const { model, dimensions } = ai.embedding
-  const hash = yield* sha256(`${ai.embedding.provider}|${model}|${dimensions}|${text}`)
+  const hash = yield* sha256(`${PROVIDER}|${EMBEDDING_MODEL}|${DIMENSIONS}|${text}`)
   if (row.embedded_hash === hash) return
   // Later passages carry the title too, so each one says what it's part of.
   const passages = chunkText(text).map((passage, index) => index === 0 || row.title === "" ? passage : `${row.title}\n\n${passage}`)
-  const vectors = yield* (yield* Ai).embed(ai, passages)
+  const vectors = yield* (yield* Ai).embed(passages)
   const sql = yield* SqlClient.SqlClient
   yield* Effect.gen(function*() {
-    yield* replaceChunks({ userId: job.userId, itemId: job.itemId, model, vectors })
+    yield* replaceChunks({ userId: job.userId, itemId: job.itemId, model: EMBEDDING_MODEL, vectors })
     yield* sql`UPDATE item_content SET embedded_hash = ${hash} WHERE item_id = ${job.itemId}`
   }).pipe(sql.withTransaction)
   yield* (yield* Ai).recordUsage(job.userId, "embedding", estimateTokens(passages.join("")))
@@ -148,12 +143,12 @@ const embed = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Conte
  * fail the job so the queue retries it later; other errors are logged.
  */
 export const runAiJob = Effect.fn("AiWork.run")(function*(job: AiJob, attempt: number, maxAttempts: number) {
-  const ai = yield* (yield* AiSettings).resolved
-  if (ai === undefined) return
+  const running = yield* (yield* AiSettings).running
+  if (running === undefined) return
   const row = yield* loadRow(job.userId, job.itemId)
   if (row === undefined || row.state === "trashed") return
   const step: Effect.Effect<void, AiFailed | SqlError.SqlError, Ai | Digest.Digest | Files | Jobs | Library | SqlClient.SqlClient | UserSettings> =
-    job.kind === "caption" ? caption(ai, job, row) : job.kind === "enrich" ? enrich(ai, job, row) : embed(ai, job, row)
+    job.kind === "caption" ? caption(running, job, row) : job.kind === "enrich" ? enrich(running, job, row) : embed(running, job, row)
   yield* step.pipe(
     Effect.catchTag("AiFailed", (error: AiFailed) =>
       error.retryable && attempt < maxAttempts
@@ -171,9 +166,8 @@ export const runBackfill = Effect.fn("AiWork.backfill")(function*(job: BackfillJ
     SELECT id, type FROM items WHERE user_id = ${job.userId} AND state != 'trashed' ORDER BY saved_at DESC
   `
   for (const row of rows) {
-    // A PDF's caption job reads it only when it's a scan with no text.
-    if (row.type === "image" || row.type === "pdf") yield* jobs.ai({ userId: job.userId, itemId: row.id, kind: "caption" })
-    if (row.type !== "image") {
+    if (row.type === "image") yield* jobs.ai({ userId: job.userId, itemId: row.id, kind: "caption" })
+    else {
       yield* jobs.ai({ userId: job.userId, itemId: row.id, kind: "enrich" })
       yield* jobs.ai({ userId: job.userId, itemId: row.id, kind: "embed" })
     }

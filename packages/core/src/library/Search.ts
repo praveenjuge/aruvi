@@ -2,7 +2,7 @@ import { Effect } from "effect"
 import { SqlClient, type Statement } from "effect/sql"
 import type { ItemPage, ItemSort } from "@aruvi/api/domain/Item"
 import { type Matches, parseSearch, type SearchFilters } from "@aruvi/api/domain/SearchQuery"
-import { nearestItems, tooFar } from "../ai/Vectors.ts"
+import { nearestItems, TOO_FAR } from "../ai/Vectors.ts"
 import { inList } from "../Database.ts"
 import { decodeItemRows, hydrateItems, itemColumnsSql, itemJoinsSql } from "./Rows.ts"
 
@@ -173,7 +173,7 @@ const hybridIds = Effect.fnUntraced(function*(
     model: semantic.model,
     vector: semantic.vector,
     conditions: sql.and(filterConditions(sql, userId, filters, input)),
-    maxDistance: tooFar(semantic.model).search,
+    maxDistance: TOO_FAR.search,
     limit: hybridDepth
   })
   const scores = new Map<string, number>()

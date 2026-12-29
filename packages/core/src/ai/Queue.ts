@@ -5,17 +5,17 @@ import { AiSettings } from "./AiSettings.ts"
 
 /**
  * Queues the AI work an item needs after its content changed: a caption for
- * an image, else a summary, tags and embeddings. Does nothing without AI.
+ * an image, else a summary, tags and embeddings. Does nothing while AI is off.
  */
 export const queueAi = Effect.fn("AiWork.queue")(function*(userId: string, itemId: string, type: string, kinds?: ReadonlyArray<AiJob["kind"]>) {
-  const ai = yield* (yield* AiSettings).resolved
-  if (ai === undefined) return
+  const running = yield* (yield* AiSettings).running
+  if (running === undefined) return
   const jobs = yield* Jobs
   const wanted = kinds ?? (type === "image" ? ["caption"] : ["enrich", "embed"])
   for (const kind of wanted) {
-    if (kind === "caption" && !ai.jobs.captions) continue
-    if (kind === "enrich" && !ai.jobs.summaries && !ai.jobs.tags) continue
-    if (kind === "embed" && (!ai.jobs.embeddings || ai.embedding === null)) continue
+    if (kind === "caption" && !running.captions) continue
+    if (kind === "enrich" && !running.summaries && !running.tags) continue
+    if (kind === "embed" && !running.embeddings) continue
     yield* jobs.ai({ userId, itemId, kind })
   }
 })

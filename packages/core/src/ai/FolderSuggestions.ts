@@ -42,8 +42,7 @@ const hostOf = (url: string | null) => {
  * changes: the person creates the ones they like, each one undoable.
  */
 export const suggestFolders = Effect.fn("FolderSuggestions.suggest")(function*(library: Library["Service"], userId: string) {
-  const ai = yield* (yield* AiSettings).resolved
-  if (ai === undefined) return yield* new BadRequest({ message: "Folder suggestions need AI. An admin can set it up in Settings › Admin." })
+  if ((yield* (yield* AiSettings).running) === undefined) return yield* new BadRequest({ message: "Folder suggestions need AI. An admin can switch it on in Settings › Admin." })
   const sql = yield* SqlClient.SqlClient
   const rows = yield* sql`
     SELECT i.id, i.title, i.url, i.site_name,
@@ -54,7 +53,7 @@ export const suggestFolders = Effect.fn("FolderSuggestions.suggest")(function*(l
   if (rows.length < MIN_ITEMS * 2) return [] as ReadonlyArray<FolderSuggestion>
   const folders = (yield* library.listFolders(userId)).filter((folder) => folder.parentId === null && folder.query === null)
   const service = yield* Ai
-  const result = yield* service.group(ai, {
+  const result = yield* service.group({
     items: rows.map((row) => ({
       title: row.title || row.url || "Untitled",
       site: row.site_name ?? hostOf(row.url),

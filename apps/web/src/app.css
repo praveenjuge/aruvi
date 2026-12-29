@@ -1,7 +1,6 @@
 @layer components {
   .pad { padding: var(--space-5); }
   .stack { display: flex; flex-direction: column; gap: var(--space-3); }
-  .stack.nested { border: 0; margin: 0; padding: 0 0 0 var(--space-4); border-inline-start: 2px solid var(--border); }
   .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 
   /* Sign-in, consent and device pages */
@@ -808,7 +807,6 @@
   }
   .subhead { margin-top: var(--space-2); font-size: var(--text-sm); font-weight: 600; }
   .load-more { display: flex; justify-content: center; padding: var(--space-3); border-top: 1px solid var(--border); }
-  .details { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); & dt { color: var(--text-muted); } }
   /* Rows inside a card, edge to edge with a line between them. */
   .plain-list { list-style: none; padding: 0; display: grid; margin-inline: calc(var(--space-5) * -1); border-block: 1px solid var(--border); }
   /* A list that ends its card runs to the card's bottom edge. */

@@ -51,11 +51,11 @@ it("summarizes, tags and finds by meaning from the start, with nothing to set up
 })
 
 it("does nothing once the admin switches it off", async () => {
-  expect(await (await setAi({ enabled: false })).json()).toMatchObject({ builtIn: true, setup: null })
+  expect(await (await setAi({ enabled: false })).json()).toMatchObject({ enabled: false })
   await saveNote("Nobody but me reads this note about the garden and its birds.")
   await new Promise((resolve) => setTimeout(resolve, 500))
   expect(run).not.toHaveBeenCalled()
-  expect(await (await setAi({ enabled: true })).json()).toMatchObject({ setup: { provider: "workers-ai" } })
+  expect(await (await setAi({ enabled: true })).json()).toMatchObject({ enabled: true })
   // It catches up on what was saved meanwhile.
   await vi.waitFor(() => expect(run).toHaveBeenCalled(), { timeout: 4000 })
 })

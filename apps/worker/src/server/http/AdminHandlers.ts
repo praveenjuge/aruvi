@@ -105,8 +105,6 @@ export const AdminHandlers = HttpApiBuilder.group(
         ))
       .handle("revokeInvite", ({ params }) => Effect.andThen(requireAdmin, invites.revoke(params.id)))
       .handle("ai", () => withAi(Effect.void))
-      .handle("setAi", ({ payload }) => withAi(ai.configure(payload)))
-      .handle("clearAi", () => withAi(ai.clear))
       .handle("setAiJobs", ({ payload }) => withAi(Effect.gen(function*() {
         const { enabled, ...jobs } = payload
         yield* ai.setJobs(jobs)

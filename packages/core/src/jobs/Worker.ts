@@ -1,5 +1,5 @@
 import { Clock, Effect, FileSystem, Layer, RcMap, Schedule, Schema, Semaphore } from "effect"
-import { runAiJob, runBackfill, SCANNED_PDF_TEXT, sha256 } from "../ai/AiWork.ts"
+import { runAiJob, runBackfill, sha256 } from "../ai/AiWork.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { WorkersAi } from "../ai/WorkersAi.ts"
 import { SqlClient } from "effect/sql"
@@ -208,7 +208,7 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
   yield* library.itemsChanged(job.userId, [job.itemId])
   yield* recheckRules(job.userId, job.itemId, "extracted")
   // A scan has no text of its own; AI reads it, then writes the summary and tags.
-  yield* queueAi(job.userId, job.itemId, "pdf", text.trim().length < SCANNED_PDF_TEXT ? ["caption"] : undefined)
+  yield* queueAi(job.userId, job.itemId, "pdf")
 })
 
 const fetchAttempts = 3
@@ -221,7 +221,7 @@ const snapshotWorkers = 2
 const snapshotAttempts = 3
 const aiAttempts = 8
 const webhookAttempts = 6
-/** A short pause between AI requests keeps a backfill under provider rate limits. */
+/** A short pause between AI requests keeps a backfill under Cloudflare's rate limits. */
 const aiPause = "400 millis"
 
 /** Runs the background workers for as long as the server runs. */
@@ -296,7 +296,7 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   const aiWorker = queues.ai.take((job, { attempts }) =>
     runAiJob(job, attempts, aiAttempts).pipe(Effect.andThen(Effect.sleep(aiPause)))
   ).pipe(
-    // A failed attempt means the provider was busy; the queue retries it later with a growing delay.
+    // A failed attempt means the AI was busy; the queue retries it later with a growing delay.
     Effect.catchCause((cause) => Effect.logInfo("AI work will be retried", cause)),
     Effect.andThen(roomToWrite),
     Effect.andThen(roomForAi),

@@ -1,5 +1,4 @@
 import { Context } from "effect"
-import type { PlainSetup, ResolvedAi } from "./AiSettings.ts"
 
 /** The part of Cloudflare's AI binding that Aruvi uses. */
 export interface AiBinding {
@@ -27,28 +26,19 @@ export const makeWorkersAi = (binding: AiBinding): WorkersAi => {
   }
 }
 
-/** Cloudflare's own AI, which needs no keys. It's only there when Aruvi runs on Cloudflare. */
+/** Cloudflare's own AI, which needs no keys. Missing only in tests that have no use for it, and then AI is off. */
 export const WorkersAi = Context.Reference<WorkersAi | undefined>("aruvi/WorkersAi", { defaultValue: () => undefined })
 
 /** Reads text and images, in many languages, and is on the free plan. */
-const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+export const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it"
 export const EMBEDDING_MODEL = "@cf/google/embeddinggemma-2"
 /** Short vectors, so a whole library's fit in memory. */
-const DIMENSIONS = 256
-
-/** The one setup there is with Cloudflare's AI. */
-export const workersAiSetup = {
-  provider: "workers-ai",
-  baseUrl: null,
-  chatModel: CHAT_MODEL,
-  apiKey: null,
-  embedding: { provider: "workers-ai", baseUrl: null, model: EMBEDDING_MODEL, dimensions: DIMENSIONS, apiKey: null }
-} satisfies PlainSetup & Omit<ResolvedAi, "jobs">
+export const DIMENSIONS = 256
 
 /** Item text sent for a summary. The start says what a page is about, and a day's allowance reaches much further. */
-export const WORKERS_AI_TEXT = 8_000
+export const MAX_AI_TEXT = 8_000
 /** The largest image sent. It travels as text, which takes a third more, in a Worker's 128 MB. */
-export const WORKERS_AI_IMAGE = 5 * 1024 * 1024
+export const MAX_AI_IMAGE = 5 * 1024 * 1024
 
 /** The daily allowance is used up. Being merely busy has another code. */
 const usedUp = (message: string) => /\b3036\b|daily free allocation/i.test(message)

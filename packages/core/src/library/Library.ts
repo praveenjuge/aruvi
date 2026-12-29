@@ -7,6 +7,7 @@ import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type H
 import { Ai } from "../ai/Ai.ts"
 import { AiSettings } from "../ai/AiSettings.ts"
 import { queueAi } from "../ai/Queue.ts"
+import { EMBEDDING_MODEL } from "../ai/WorkersAi.ts"
 import { queueWebhooks } from "../hooks/Queue.ts"
 import { queueRules } from "../rules/Queue.ts"
 import { Jobs } from "../jobs/Jobs.ts"
@@ -175,24 +176,22 @@ export class Library extends Context.Service<Library, {
         Effect.provideService(Jobs, jobs)
       )
 
-    // Recent query embeddings, so typing and paging don't ask the provider again.
+    // Recent query embeddings, so typing and paging don't ask AI again.
     const queryVectors = new Map<string, ReadonlyArray<number>>()
     /** The query's embedding when the library has embeddings, else nothing. Never fails. */
     const embedQuery = (userId: string, query: string): Effect.Effect<QueryVector | undefined> =>
       Effect.gen(function*() {
         const words = parseSearch(query).words
         if (toFtsQuery(words) === "") return undefined
-        const resolved = yield* aiSettings.resolved
-        if (resolved === undefined || resolved.embedding === null || !resolved.jobs.embeddings) return undefined
+        if ((yield* aiSettings.running)?.embeddings !== true) return undefined
         const text = words.join(" ").replace(/"/g, "")
-        const key = `${resolved.embedding.provider}|${resolved.embedding.baseUrl}|${resolved.embedding.model}|${text}`
-        const cached = queryVectors.get(key)
-        if (cached !== undefined) return { model: resolved.embedding.model, vector: cached }
-        const [vector] = yield* ai.embed(resolved, [text], "search").pipe(Effect.timeout("4 seconds"))
+        const cached = queryVectors.get(text)
+        if (cached !== undefined) return { model: EMBEDDING_MODEL, vector: cached }
+        const [vector] = yield* ai.embed([text], "search").pipe(Effect.timeout("4 seconds"))
         if (vector === undefined) return undefined
         if (queryVectors.size >= 500) queryVectors.delete(queryVectors.keys().next().value!)
-        queryVectors.set(key, vector)
-        return { model: resolved.embedding.model, vector }
+        queryVectors.set(text, vector)
+        return { model: EMBEDDING_MODEL, vector }
       }).pipe(
         Effect.catchCause((cause) => Effect.logDebug("Searching by keywords only", cause).pipe(Effect.as(undefined)))
       )

@@ -71,6 +71,9 @@ describe("addresses", () => {
   })
 })
 
+/** People's files, without Aruvi's own backups. */
+const savedFiles = async () => (await env.FILES.list()).objects.filter(({ key }) => !key.startsWith("aruvi/"))
+
 it("counts sign-in tries by the address Cloudflare saw, whatever the client claims", async () => {
   const guesser = visitor(ownDomain, "198.51.100.9")
   const statuses: Array<number> = []
@@ -85,9 +88,9 @@ it("deletes an account with its whole library, files included", async () => {
   const form = new FormData()
   form.set("file", new File(["\x89PNG\r\n\x1a\n0000"].map((text) => Uint8Array.from(text, (c) => c.charCodeAt(0))), "falls.png"))
   expect((await owner.fetch("/api/v1/items/files", { method: "POST", body: form })).status).toBe(200)
-  expect((await env.FILES.list()).objects).toHaveLength(1)
+  expect(await savedFiles()).toHaveLength(1)
 
   expect((await owner.send("/api/auth/delete-user", { password })).status).toBe(200)
-  expect((await env.FILES.list()).objects).toEqual([])
+  expect(await savedFiles()).toEqual([])
   expect(await rowCounts()).toEqual(Object.fromEntries(tables.map((table) => [table, 0])))
 })

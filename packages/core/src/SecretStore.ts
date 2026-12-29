@@ -1,7 +1,7 @@
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
 import { AppConfig } from "./AppConfig.ts"
 
-/** Keeps the install's one secret, apart from the library, so an export or backup of the library doesn't carry it. */
+/** Keeps the install's one secret, apart from the library, so an export of the library doesn't carry it. */
 export class SecretStore extends Context.Service<SecretStore, {
   /** The stored secret, or the one `create` makes on the first run. */
   readonly getOrCreate: (create: Effect.Effect<string>) => Effect.Effect<string>

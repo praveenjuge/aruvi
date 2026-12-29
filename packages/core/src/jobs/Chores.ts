@@ -9,6 +9,7 @@ import { InstanceSettings } from "../InstanceSettings.ts"
 import { Library } from "../library/Library.ts"
 import { checkLinks } from "../library/LinkHealth.ts"
 import { backupDays, dailyBackup } from "../ops/Backups.ts"
+import { Hosting } from "../ops/Hosting.ts"
 import { checkForUpdate } from "../ops/Updates.ts"
 import { canCopyDatabase } from "../Platform.ts"
 import { WriteQuota } from "../WriteQuota.ts"
@@ -33,6 +34,7 @@ export class Chores extends Context.Service<Chores, {
       const feeds = yield* Feeds
       const importer = yield* Importer
       const quota = yield* WriteQuota
+      const hosting = yield* Hosting
       const services = yield* Effect.context<SqlClient.SqlClient | SafeFetch | Library | InstanceSettings | AppConfig | FileSystem.FileSystem | Path.Path>()
       const keepBackups = yield* backupDays
 
@@ -63,7 +65,8 @@ export class Chores extends Context.Service<Chores, {
           ? [chore("The daily backup", "1 hour", dailyBackup(keepBackups).pipe(
             Effect.tap((file) => file === undefined ? Effect.void : Effect.logInfo(`Backed up the database to ${file}`))
           ))]
-          : [])
+          : []),
+        ...(hosting === undefined ? [] : [chore("The daily backup", "1 hour", Effect.tryPromise(hosting.backUp))])
       ]
 
       const oneAtATime = Semaphore.makeUnsafe(1)

@@ -41,6 +41,8 @@ const ROWS_FOR_PEOPLE = 20_000
 const SAVE_EVERY = 500
 const ROWS_WRITTEN = "rows-written"
 const PAID_PLAN = "paid-plan"
+/** Signs sessions and locks two-step secrets and webhook keys. */
+export const INSTALL_SECRET = "install-secret"
 
 /** Counts the rows written through a Durable Object's storage, as Cloudflare bills them, indexes included. */
 export const meterWrites = async (storage: DurableObjectStorage) => {
@@ -249,7 +251,7 @@ export const secretStoreLayer = Layer.effect(
   SecretStore,
   Effect.gen(function*() {
     const storage = yield* DurableStorage
-    const key = "install-secret"
+    const key = INSTALL_SECRET
     return SecretStore.of({
       getOrCreate: (create) =>
         Effect.gen(function*() {

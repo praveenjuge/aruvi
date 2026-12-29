@@ -11,6 +11,7 @@ import { WriteQuota } from "@aruvi/core/WriteQuota"
 import { Cause, Context, Effect, Layer, Logger, Redacted, Scope, Stream } from "effect"
 import { FetchHttpClient, HttpRouter, HttpServerResponse } from "effect/http"
 import { version } from "../../../package.json"
+import { backUp, loadBackup } from "./Backup.ts"
 import { type Ring, TAB_OWNER } from "./Tabs.ts"
 
 /** Aruvi as reached at one address. */
@@ -69,6 +70,7 @@ const noteUpdate = async (storage: DurableObjectStorage) => {
 export const startLibrary = async ({ storage: unmetered, files, ai, setupPassword, restart, ringTabs }: LibraryOptions) => {
   const meter = await meterWrites(unmetered)
   const { storage, quota, save: saveQuota } = meter
+  await loadBackup(unmetered, files)
   await noteUpdate(unmetered)
   const wentBack = async () => (await (await files.get(WENT_BACK))?.json<{ at: number; undo: string }>()) ?? null
   const hosting: Hosting = {
@@ -77,6 +79,7 @@ export const startLibrary = async ({ storage: unmetered, files, ai, setupPasswor
     isPaid: meter.isPaid,
     setPaid: meter.setPaid,
     updates: async () => (await storage.get<ReadonlyArray<Update>>(UPDATES) ?? []).flatMap(({ at, from }) => from === null ? [] : [{ at, version: from }]),
+    backUp: () => backUp(unmetered, files),
     wentBackAt: async () => {
       const last = await wentBack()
       return last !== null && last.at > Date.now() - HISTORY ? last.at : null

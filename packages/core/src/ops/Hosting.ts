@@ -14,6 +14,8 @@ export interface Hosting {
   readonly rowsWritten: () => number
   readonly isPaid: () => boolean
   readonly setPaid: (paid: boolean) => Promise<void>
+  /** Makes today's copy of the database, unless there's one. */
+  readonly backUp: () => Promise<void>
   readonly updates: () => Promise<HostingStatus["restore"]["updates"]>
   readonly wentBackAt: () => Promise<number | null>
   /** Puts the whole database back to how it was, then starts Aruvi again. */

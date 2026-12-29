@@ -13,7 +13,7 @@ export interface WriteQuota {
   readonly resetsAt: () => number
 }
 
-/** Without a daily limit, as anywhere but on Cloudflare, there's always room. */
+/** Unlimited unless the Worker provides its own count, which some tests have no use for. */
 export const WriteQuota = Context.Reference<WriteQuota>("aruvi/WriteQuota", {
   defaultValue: () => ({ left: () => Number.POSITIVE_INFINITY, resetsAt: () => 0 })
 })

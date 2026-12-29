@@ -1,7 +1,6 @@
 import type { Html } from "effect/ui/html"
 import Archive from "vadivam/icons/archive"
 import ArchiveRestore from "vadivam/icons/archive-arrow-up"
-import ArrowLeft from "vadivam/icons/arrow-left"
 import ArrowRight from "vadivam/icons/arrow-right"
 import BookCheck from "vadivam/icons/book-check"
 import BookOpen from "vadivam/icons/book-open"
@@ -65,7 +64,6 @@ import Users from "vadivam/icons/users"
 import X from "vadivam/icons/x"
 import Zap from "vadivam/icons/zap"
 import Rss from "vadivam/icons/rss"
-import Bell from "vadivam/icons/bell"
 import Shuffle from "vadivam/icons/shuffle"
 import Share from "vadivam/icons/share"
 import Highlighter from "vadivam/icons/highlighter"
@@ -79,14 +77,12 @@ type IconNode = typeof Search
 const icons = {
   archive: Archive,
   archiveRestore: ArchiveRestore,
-  arrowLeft: ArrowLeft,
   arrowRight: ArrowRight,
   bookCheck: BookCheck,
   later: BookOpen,
   pin: Pin,
   zap: Zap,
   rss: Rss,
-  bell: Bell,
   shuffle: Shuffle,
   share: Share,
   highlighter: Highlighter,

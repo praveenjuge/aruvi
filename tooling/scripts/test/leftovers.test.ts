@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest"
+import { execFileSync } from "node:child_process"
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+
+/** What `pnpm unused` can't see: leftovers inside objects, comments and settings. */
+const root = join(import.meta.dirname, "../../..")
+const files = (...patterns: ReadonlyArray<string>) =>
+  execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", ...patterns], { cwd: root, encoding: "utf8" })
+    .trim().split("\n").filter((file) => existsSync(join(root, file)))
+const read = (file: string) => readFileSync(join(root, file), "utf8")
+const code = (...patterns: ReadonlyArray<string>) => files(...patterns).map(read).join("\n")
+
+describe("nothing is left behind", () => {
+  it.each(["web", "extension"])("every text of the %s app is shown somewhere", (app) => {
+    const source = code(`apps/${app}/src/*.ts`, `apps/${app}/scripts/*.ts`, `:!apps/${app}/src/strings.ts`, `:!apps/${app}/src/locales`)
+    const used = new Set(source.match(/\w+/g))
+    const keys = Array.from(read(`apps/${app}/src/strings.ts`).matchAll(/^ +(\w+):/gm), ([, key]) => key!)
+    expect(keys.length).toBeGreaterThan(20)
+    expect(keys.filter((key) => !used.has(key))).toEqual([])
+  })
+
+  it("every icon of the web app is shown somewhere", () => {
+    const own = "apps/web/src/components/Icons.ts"
+    const used = new Set(code("apps/web/src/*.ts", `:!${own}`).match(/\w+/g))
+    const icons = Array.from(/const icons = \{([^}]*)\}/.exec(read(own))![1]!.matchAll(/(\w+)(?=:|,|\s*$)/gm), ([, name]) => name!)
+      .filter((name) => /^[a-z]/.test(name))
+    expect(icons.length).toBeGreaterThan(20)
+    expect(icons.filter((name) => !used.has(name))).toEqual([])
+  })
+
+  it("every file that notes and comments name is there", () => {
+    const missing = files("*.md", "*.ts", "*.yml", "*.jsonc", ":!CHANGELOG.md", ":!.claude", ":!packages/core/test/fixtures").flatMap((file) =>
+      Array.from(read(file).matchAll(/`((?:apps|packages|tooling|skills)\/[\w./-]+\.\w+)`/g), ([, path]) => path!)
+        .filter((path) => !existsSync(join(root, path)))
+        .map((path) => `${file} names ${path}`))
+    expect(missing).toEqual([])
+  })
+
+  it("every ARUVI_ setting that's given is read", () => {
+    const reads = new Set(Array.from(code("*.ts", ":!*.test.ts").matchAll(/\benv(?:\.|\[")(ARUVI_\w+)/g), ([, name]) => name!))
+    const given = new Set(code("*.ts", "*.md", "*.mdx", "*.json", "*.jsonc", "*.yml", "*.yaml", ".agents", ".dev.vars.example", ":!CHANGELOG.md").match(/\bARUVI_[A-Z_]+[A-Z]\b/g))
+    expect([...given].filter((name) => !reads.has(name))).toEqual([])
+  })
+})

@@ -60,7 +60,7 @@ const signInPaths = new Set([
 ])
 
 /** The header the sign-up page sends an invite link's token in. */
-export const INVITE_HEADER = "x-aruvi-invite"
+const INVITE_HEADER = "x-aruvi-invite"
 
 const stringIn = (body: unknown, field: string) => {
   const value = (body as Record<string, unknown> | undefined)?.[field]
@@ -164,7 +164,7 @@ const makeAuth = (options: MakeAuthOptions) => {
       // Two-step sign-in with an authenticator app's codes, and backup codes for a lost phone.
       ownerReset(options),
       twoFactor({ issuer: "Aruvi", backupCodeOptions: { amount: 10 } }),
-      ...(options.agents.enabled ? agentPlugins(options.agents) : [])
+      ...agentPlugins(options.agents)
     ],
     // These hooks run outside Better Auth's own transactions, so they can use
     // the shared connection. Database hooks would run inside them.
@@ -345,9 +345,7 @@ export class Auth extends Context.Service<Auth, {
         signedIn: (userId, userAgent) => run(log.signedIn(userId, userAgent)),
         failedSignIn: (email, userAgent) => run(log.failedSignIn(email, userAgent))
       })
-      if (address.agents.enabled) {
-        yield* Effect.tryPromise({ try: () => seedBuiltInClients(auth, address.agents), catch: (cause) => new AuthError({ cause }) })
-      }
+      yield* Effect.tryPromise({ try: () => seedBuiltInClients(auth, address.agents), catch: (cause) => new AuthError({ cause }) })
 
       const handler = (request: Request) => Effect.promise(() => auth.handler(request))
       const sessionUser = (headers: Headers) =>

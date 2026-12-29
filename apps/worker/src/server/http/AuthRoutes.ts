@@ -1,4 +1,4 @@
-import { Effect, Layer, Option } from "effect"
+import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Auth } from "../Auth.ts"
 
@@ -13,12 +13,9 @@ const toBetterAuth = Effect.gen(function*() {
   // A copy, since Cloudflare doesn't let a request's own headers change.
   const headers = new Headers(webRequest.headers)
   headers.delete(clientIpHeader)
-  // In-process requests (tests) have no peer, so the forwarded header stands in.
-  const ip = Option.orElse(
-    request.remoteAddress,
-    () => Option.fromNullishOr(request.headers["x-forwarded-for"]?.split(",")[0]?.trim())
-  )
-  if (Option.isSome(ip)) headers.set(clientIpHeader, ip.value)
+  // The Worker puts the address Cloudflare saw here, over anything a client sent.
+  const ip = request.headers["x-forwarded-for"]
+  if (ip !== undefined) headers.set(clientIpHeader, ip)
   const response = yield* auth.handler(new Request(webRequest, { headers }))
   return HttpServerResponse.fromWeb(response)
 })

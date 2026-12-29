@@ -3,9 +3,9 @@ import { SqlClient } from "effect/sql"
 
 /**
  * Better Auth's tables, as its own migration tool makes them for the plugins
- * in `apps/cli/src/server/Auth.ts`. Aruvi creates them itself because that tool
+ * in `apps/worker/src/server/Auth.ts`. Aruvi creates them itself because that tool
  * reads every table's columns first, and a Durable Object refuses that for
- * Cloudflare's own tables. A test in the CLI fails when Better Auth wants
+ * Cloudflare's own tables. `apps/worker/test/auth.test.ts` fails when Better Auth wants
  * something these don't have; add that as a new migration.
  *
  * `IF NOT EXISTS`, since libraries made before this migration have them.

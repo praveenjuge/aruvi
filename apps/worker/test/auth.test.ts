@@ -1,6 +1,7 @@
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { Address } from "@aruvi/core/Address"
 import { WorkersAi, makeWorkersAi } from "@aruvi/core/ai/WorkersAi"
+import { Hosting } from "@aruvi/core/ops/Hosting"
 import { DurableStorage, FilesBucket, HttpServicesLive, SqliteLive } from "@aruvi/core/Platform"
 import { runInDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
@@ -19,7 +20,9 @@ const inNewObject = (test: (storage: Layer.Layer<never>) => Promise<void>) => ()
     test(Layer.mergeAll(
       Layer.succeed(DurableStorage, state.storage),
       Layer.succeed(FilesBucket, env.FILES),
-      Layer.succeed(WorkersAi, makeWorkersAi(env.AI))
+      Layer.succeed(WorkersAi, makeWorkersAi(env.AI)),
+      // Never backs up, since no alarm runs here.
+      Layer.succeed(Hosting, { backUp: async () => {} } as Hosting)
     )))
 
 describe("sign-in tables", () => {

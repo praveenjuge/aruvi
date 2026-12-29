@@ -37,6 +37,7 @@ jobs:
           key: tsbuild-${{ hashFiles('pnpm-lock.yaml', '**/tsconfig*.json') }}-${{ github.sha }}
           restore-keys: tsbuild-${{ hashFiles('pnpm-lock.yaml', '**/tsconfig*.json') }}-
       - run: pnpm run lint
+      - run: pnpm run unused
       - run: pnpm run typecheck:tsc
 
   test:

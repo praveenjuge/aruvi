@@ -26,7 +26,7 @@ Node 22.18 or newer and pnpm. Node runs the TypeScript files as they are, and Vi
 - `pnpm test:core`: the core tests in Cloudflare's runtime, each in its own Durable Object
 - `pnpm test:worker`: the Worker as deployed: sign-in, addresses, headers, account deletion. Run `pnpm build` first.
 - `pnpm test:e2e`: run `pnpm exec e2e-web install chromium` in `apps/e2e` first. Set `E2E_TELEMETRY_DISABLED=1` when calling `e2e` directly.
-- `pnpm typecheck` (CI also runs `typecheck:tsc`), `pnpm lint` (Effect diagnostics come from here)
+- `pnpm typecheck` (CI also runs `typecheck:tsc`), `pnpm lint` (Effect diagnostics come from here), `pnpm unused` (files, exports and dependencies nothing uses; `tooling/scripts/test/leftovers.test.ts` finds unused texts and icons, and names of files that are gone)
 
 ## Releases
 
@@ -47,7 +47,7 @@ Release Please (`.github/workflows/release.yml`) keeps a release PR open with th
 - Every row has `user_id`; every query filters by it.
 - Outside `apps/worker`, only `packages/core/src/Platform.ts` names Cloudflare. The rest uses Effect services. Scripts may use Node directly.
 - Job handlers must be safe to run twice. Work that comes round on its own goes in `packages/core/src/jobs/Chores.ts`: an alarm runs them, because the library sleeps between requests.
-- Better Auth's tables are written out in `migrations/auth.ts`; `apps/cli/test/auth.test.ts` fails when an upgrade wants more.
+- Better Auth's tables are written out in `migrations/auth.ts`; `apps/worker/test/auth.test.ts` fails when an upgrade wants more.
 - Never edit a released migration in `packages/core/src/migrations`; add a new one.
 - Page content sent to agents is untrusted.
 - Copy is short, plain and warm. Web strings live in `apps/web/src/strings.ts`; CLI copy sits next to its commands.

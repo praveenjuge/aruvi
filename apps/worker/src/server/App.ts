@@ -54,7 +54,7 @@ const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/v1/openapi.json
 
 const DocsRoute = HttpApiScalar.layer(Api, { path: "/api/v1/docs" })
 
-/** Every HTTP route but the web app's own files. Whoever serves them compresses the answers, as Cloudflare does by itself. */
+/** Every HTTP route but the web app's own files. Cloudflare compresses the answers. */
 export const ServerRoutes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, FilesRoute, HealthRoute, McpRoutes, OpdsRoute, SharedRoute, ApiEtags, ExtensionCors, SecurityHeaders)
 
 /** The library and everything it leans on. */
@@ -63,7 +63,7 @@ const LibraryLive = Library.layer.pipe(
 )
 
 /** The library and its jobs, given an `AppConfig`. They're the same at every address, so none of them knows one. */
-export const CoreServices = Layer.mergeAll(WorkerLive.pipe(Layer.provideMerge(Chores.layer), Layer.provideMerge(Importer.layer)), Exporter.layer, AiAdmin.layer, Storage.layer).pipe(
+export const CoreServices = Layer.mergeAll(WorkerLive, Chores.layer.pipe(Layer.provideMerge(Importer.layer)), Exporter.layer, AiAdmin.layer, Storage.layer).pipe(
   Layer.provideMerge(Layer.mergeAll(Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer)),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),

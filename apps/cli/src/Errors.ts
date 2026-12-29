@@ -47,10 +47,10 @@ export class SignInRejected extends Schema.TaggedError<SignInRejected>()("SignIn
   }
 }
 
-/** The address didn't answer, answered like something else, or doesn't let apps sign in. */
+/** The address didn't answer, or answered like something else. */
 export class Unreachable extends Schema.TaggedError<Unreachable>()("Unreachable", {
   url: Schema.String,
-  reason: Schema.Literals(["offline", "not-aruvi", "no-agents", "other-version"])
+  reason: Schema.Literals(["offline", "not-aruvi", "other-version"])
 }) {
   override get message() {
     switch (this.reason) {
@@ -58,8 +58,6 @@ export class Unreachable extends Schema.TaggedError<Unreachable>()("Unreachable"
         return `Couldn't reach ${this.url}. Is Aruvi running there?`
       case "not-aruvi":
         return `${this.url} didn't answer like an Aruvi server.`
-      case "no-agents":
-        return `${this.url} doesn't let apps sign in. Aruvi needs HTTPS for that, or localhost.`
       case "other-version":
         return `${this.url} answered in a way this CLI doesn't understand. Is it the same version as the CLI?`
     }

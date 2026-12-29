@@ -22,10 +22,9 @@ const decodeDue = decodeRows(Schema.Struct({
 
 /**
  * Checks whether saved links still work, oldest check first. A page that's
- * gone (a 404 or 410, or a site whose name no longer resolves) twice in a
- * row marks the link broken; one that answers again clears it. Other errors,
- * such as a site that's down for a while, don't count either way. Safe to run
- * twice: each check only moves its own counters.
+ * gone (a 404 or 410) twice in a row marks the link broken; one that answers
+ * again clears it. Other errors, such as a site that's down for a while, don't
+ * count either way. Safe to run twice: each check only moves its own counters.
  */
 export const checkLinks = (options?: { readonly pause?: Effect.Effect<void> }) =>
   Effect.gen(function*() {

@@ -25,8 +25,12 @@ export interface Hosting {
   readonly goBack: (to: RestoreTo) => Promise<void>
 }
 
-/** Only there when Aruvi runs on Cloudflare. */
-export const Hosting = Context.Reference<Hosting | undefined>("aruvi/Hosting", { defaultValue: () => undefined })
+/** The Worker provides it. */
+export const Hosting = Context.Reference<Hosting>("aruvi/Hosting", {
+  defaultValue: () => {
+    throw new Error("Aruvi's Worker didn't say what it runs in.")
+  }
+})
 
 const GB = 1_000_000_000
 /** A day's Workers AI on every plan. More costs money on the paid one, and has to wait on the free one. */
@@ -47,10 +51,9 @@ const earliest = Effect.gen(function*() {
   return Math.max(first + 60_000, now - HISTORY + 3_600_000)
 })
 
-/** What's used of the account's limits, or nothing when Aruvi isn't on Cloudflare. */
+/** What's used of the account's limits. */
 export const hostingStatus = Effect.gen(function*() {
   const hosting = yield* Hosting
-  if (hosting === undefined) return null
   const sql = yield* SqlClient.SqlClient
   const quota = yield* WriteQuota
   const today = DateTime.formatIsoDate(yield* DateTime.now)
@@ -78,16 +81,12 @@ export const hostingStatus = Effect.gen(function*() {
   } satisfies HostingStatus
 })
 
-const onCloudflare = Hosting.pipe(
-  Effect.filterOrFail((hosting) => hosting !== undefined, () => new BadRequest({ message: "Only Aruvi on Cloudflare can do this." }))
-)
-
 export const setPaidPlan = (paid: boolean) =>
-  Effect.flatMap(onCloudflare, (hosting) => Effect.promise(() => hosting.setPaid(paid)))
+  Effect.flatMap(Hosting, (hosting) => Effect.promise(() => hosting.setPaid(paid)))
 
 /** Takes every library, account and setting back to how it was. It can be undone the same way. */
 export const goBack = Effect.fn("Hosting.goBack")(function*(to: RestoreTo) {
-  const hosting = yield* onCloudflare
+  const hosting = yield* Hosting
   if (to === "undo") {
     if ((yield* Effect.promise(hosting.wentBackAt)) === null) return yield* new BadRequest({ message: "There's nothing to undo." })
   } else {

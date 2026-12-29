@@ -22,7 +22,8 @@
     "test:e2e": "pnpm --dir apps/e2e test",
     "typecheck": "effect-tsgo tsrs -b",
     "typecheck:tsc": "effect-tsgo tsc -b",
-    "lint": "effect-tsgo oxlint --deny-warnings"
+    "lint": "effect-tsgo oxlint --deny-warnings",
+    "unused": "knip"
   },
   "cloudflare": {
     "bindings": {
@@ -42,6 +43,7 @@
     "@playwright/test": "1.65.2",
     "@types/node": "24.19.5",
     "effect": "4.2.0",
+    "knip": "6.59.0",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2",

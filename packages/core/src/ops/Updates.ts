@@ -59,7 +59,7 @@ export const checkForUpdate = (url: string = RELEASES_URL) =>
 
 /** Whether this copy takes new releases by itself, and the page on GitHub to change that or to update now. */
 export const automaticUpdates = Hosting.pipe(
-  Effect.map((hosting) => hosting?.source == null ? null : { on: hosting.source.updates, url: updatesPage(hosting.source) })
+  Effect.map((hosting) => hosting.source === null ? null : { on: hosting.source.updates, url: updatesPage(hosting.source) })
 )
 
 /** The newer release to tell the admin about, when the check is on and found one. */

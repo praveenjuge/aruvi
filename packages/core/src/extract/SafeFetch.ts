@@ -1,13 +1,13 @@
 import { Context, Effect, FileSystem, Layer, Option, Result, Schema, Sink, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
-import { Dns, IpNetwork, NetAddress } from "effect/net"
+import { IpNetwork, NetAddress } from "effect/net"
 import { sniffFile } from "../files/FileTypes.ts"
 
 export class FetchFailed extends Schema.TaggedError<FetchFailed>()("FetchFailed", {
   message: Schema.String,
   /** True when trying again later might work, such as a timeout or a 503. */
   retryable: Schema.Boolean,
-  /** True when the page or its site seems to be gone: a 404 or 410, or a name that doesn't resolve. */
+  /** True when the page or its site seems to be gone: a 404 or 410. */
   gone: Schema.optional(Schema.Boolean)
 }) {}
 
@@ -77,23 +77,17 @@ export const isPrivateAddress = (input: string) => {
   return privateNetworks.some((network) => IpNetwork.contains(network, address))
 }
 
-// Dns is experimental in Effect 4.2. It asks the operating system's resolver,
-// as connections do, so the address checked is the address fetched.
-// oxlint-disable-next-line effecttsgo/experimental-api-usage -- see above
-const checkHost = Effect.fnUntraced(function*(dns: Dns.Dns["Service"], url: URL, allowPrivate: boolean) {
+/**
+ * Refuses addresses that are plainly private. Names aren't looked up: a
+ * Worker's requests only ever reach the public internet, whatever a name points at.
+ */
+const checkHost = Effect.fnUntraced(function*(url: URL, allowPrivate: boolean) {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     return yield* new FetchFailed({ message: "Only web addresses can be fetched.", retryable: false })
   }
   if (allowPrivate) return
   const host = url.hostname.replace(/^\[|\]$/g, "")
-  const literal = Result.isSuccess(NetAddress.ipFromString(host))
-  const addresses = literal
-    ? [host]
-    : yield* dns.lookup(host).pipe(
-      Effect.map((found) => found.map(NetAddress.formatIp)),
-      Effect.mapError(() => new FetchFailed({ message: "That site's address couldn't be found.", retryable: true, gone: true }))
-    )
-  if (addresses.length === 0 || addresses.some(isPrivateAddress)) {
+  if (Result.isSuccess(NetAddress.ipFromString(host)) && isPrivateAddress(host)) {
     return yield* new FetchFailed({ message: "That address is on a private network, which this Aruvi doesn't fetch.", retryable: false })
   }
 })
@@ -123,8 +117,6 @@ export class SafeFetch extends Context.Service<SafeFetch, {
         HttpClient.mapRequest(HttpClientRequest.setHeaders({ "user-agent": userAgent, "accept-language": "en;q=0.9, *;q=0.5" }))
       )
       const everywhere = yield* ReachPrivateNetworks
-      // oxlint-disable-next-line effecttsgo/experimental-api-usage -- see checkHost
-      const dns = yield* Dns.Dns
 
       const fs = yield* FileSystem.FileSystem
       const tooLarge = new FetchFailed({ message: "That page is too large to save.", retryable: false })
@@ -172,7 +164,7 @@ export class SafeFetch extends Context.Service<SafeFetch, {
         const allowPrivate = everywhere || (yield* ReachPrivateNetworks)
         let url = new URL(input)
         for (let hop = 0; hop <= maxRedirects; hop++) {
-          yield* checkHost(dns, url, allowPrivate)
+          yield* checkHost(url, allowPrivate)
           const response = yield* client.get(url, { headers: { accept: options?.accept ?? "text/html,application/xhtml+xml,application/pdf,image/*;q=0.9,*/*;q=0.8" } }).pipe(
             Effect.timeout("20 seconds"),
             Effect.mapError((error) =>
@@ -220,7 +212,7 @@ export class SafeFetch extends Context.Service<SafeFetch, {
           try: () => new URL(input),
           catch: () => new FetchFailed({ message: "That isn't a web address.", retryable: false })
         })
-        yield* checkHost(dns, url, allowPrivate)
+        yield* checkHost(url, allowPrivate)
         const request = HttpClientRequest.post(url, { headers }).pipe(HttpClientRequest.bodyText(body, "application/json"))
         const response = yield* client.execute(request).pipe(
           Effect.timeout("10 seconds"),

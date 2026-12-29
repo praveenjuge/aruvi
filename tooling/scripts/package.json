@@ -2,11 +2,6 @@
   "name": "@aruvi/scripts",
   "private": true,
   "type": "module",
-  "scripts": {
-    "seed": "node seed.ts",
-    "bench": "node bench.ts",
-    "skill": "node skill.ts"
-  },
   "dependencies": {
     "@effect/platform-node": "4.2.0",
     "effect": "4.2.0"

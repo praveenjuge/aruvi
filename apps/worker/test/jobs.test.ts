@@ -156,4 +156,22 @@ describe("near the free plan's daily limit on writing", () => {
     expect(await statusOf(id)).toBe("pending")
     expect(await alarm()).toBeLessThanOrEqual((today() + 1) * 24 * 60 * MINUTE)
   })
+
+  it("carries on with a large import within a minute after a move to the paid plan", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("Gone", { status: 404 }))
+    await havingWritten(67_500)
+    expect(await importLinks(1200, 10_000)).toMatchObject({ imported: 500, later: 700 })
+    const setPaid = (paid: boolean) =>
+      owner.fetch("/api/v1/admin/hosting", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ paid }) })
+    // Leaves only the rest of the import to wait for, once the first alarm after a start is over.
+    await exec("DELETE FROM effect_queue")
+    await runDurableObjectAlarm(library())
+    expect(await alarm()).toBeGreaterThan(Date.now() + 2 * MINUTE)
+    expect((await setPaid(true)).status).toBe(200)
+    await vi.waitFor(async () => expect(await alarm()).toBeLessThanOrEqual(Date.now() + MINUTE))
+    // Started again, so its chores are due without the minute's wait.
+    await abortAllDurableObjects()
+    await runDurableObjectAlarm(library())
+    await vi.waitFor(async () => expect(await exec("SELECT * FROM import_parts")).toEqual([]), { timeout: 20_000 })
+  }, 60_000)
 })

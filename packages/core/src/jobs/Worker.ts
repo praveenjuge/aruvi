@@ -1,4 +1,4 @@
-import { Clock, Effect, FileSystem, Layer, RcMap, Schedule, Schema, Semaphore } from "effect"
+import { Clock, Effect, FileSystem, Layer, RcMap, Schema, Semaphore } from "effect"
 import { runAiJob, runBackfill, sha256 } from "../ai/AiWork.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { WorkersAi } from "../ai/WorkersAi.ts"
@@ -18,7 +18,6 @@ import { queueRules } from "../rules/Queue.ts"
 import { Rules } from "../rules/Rules.ts"
 import { takeSnapshot } from "../snapshot/Snapshot.ts"
 import { WriteQuota } from "../WriteQuota.ts"
-import { Chores } from "./Chores.ts"
 import { type ExtractFileJob, type FetchLinkJob, JobQueues, Jobs } from "./Jobs.ts"
 
 const decodeLinkRows = decodeRows(Schema.Struct({
@@ -224,7 +223,7 @@ const webhookAttempts = 6
 /** A short pause between AI requests keeps a backfill under Cloudflare's rate limits. */
 const aiPause = "400 millis"
 
-/** Runs the background workers for as long as the server runs. */
+/** Takes jobs from the queues for as long as the library is awake. The alarm's shift in `Shift.ts` wakes it for them, and runs the chores. */
 export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   const queues = yield* JobQueues
   const webhooks = yield* Webhooks
@@ -329,5 +328,4 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   yield* Effect.forkScoped(Effect.andThen(roomToWrite, webhookWorker))
   yield* Effect.forkScoped(Effect.andThen(roomToWrite, rulesWorker))
   yield* Effect.forkScoped(Effect.andThen(roomToWrite, extractWorker))
-  yield* Effect.forkScoped(Effect.repeat((yield* Chores).runDue, Schedule.spaced("1 minute")))
 }))

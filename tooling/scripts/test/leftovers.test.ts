@@ -45,7 +45,7 @@ describe("nothing is left behind", () => {
       new Set(Array.from(read(file).matchAll(/^#+ (.+)$/gm), ([, heading]) => slug(heading!)))
     ]))
     const lost = [...docs, "README.md", "SECURITY.md"].flatMap((file) =>
-      Array.from(read(file).matchAll(/(?:\]\(|href=")(?:https:\/\/aruvi\.praveenjuge\.com)?(\/[\w-]*|(?=#))(?:#([\w-]+))?["\)]/g))
+      Array.from(read(file).matchAll(/(?:\]\(|href=")(?:https:\/\/aruvi\.praveenjuge\.com)?(\/[\w-]*|(?=#))(?:#([\w-]+))?[")]/g))
         .filter(([, page, heading]) => {
           const headings = pages.get(page === "" ? basename(file, ".mdx").replace(/^\d+-/, "") : page!.slice(1))
           return headings === undefined || (heading !== undefined && !headings.has(heading))
@@ -56,6 +56,13 @@ describe("nothing is left behind", () => {
 
   it("names places in the app one way, as Settings › Admin", () => {
     expect(files("*.md", "*.mdx", "*.ts", ":!CHANGELOG.md", ":!packages/core/test/fixtures").filter((file) => /\bSettings(?:\*\*)? ?(?:→|>|->) ?[A-Z]/.test(read(file)))).toEqual([])
+    // Cloudflare's dashboard has the last one.
+    const pages = [...Array.from(/sections: \{([^}]*)\}/.exec(read("apps/web/src/strings.ts"))![1]!.matchAll(/"([^"]+)"/g), ([, name]) => name!), "Variables and Secrets"]
+    const wrong = files("*.md", "*.mdx", "*.ts", ":!CHANGELOG.md").flatMap((file) =>
+      Array.from(read(file).matchAll(/Settings › ([^*\n]+)/g), ([, rest]) => rest!)
+        .filter((rest) => !pages.some((page) => rest.startsWith(page)))
+        .map((rest) => `${file} names Settings › ${rest}`))
+    expect(wrong).toEqual([])
   })
 
   it("every ARUVI_ setting that's given is read", () => {

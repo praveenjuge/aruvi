@@ -1,5 +1,5 @@
 import { adminEmail, invite, password, setupPassword, signUp, uniqueEmail, visitor } from "../../support/aruvi.ts"
-import { asNewVisitor, describe, expect, inBrowser, test, web } from "../../support/test.ts"
+import { asNewVisitor, describe, expect, inBrowser, signedIn, test, web } from "../../support/test.ts"
 
 describe("signing in", () => {
   test("the first run creates the admin, who signs out and back in", web, async ({ app, screen, browser, fresh }) => {
@@ -68,6 +68,23 @@ describe("signing in", () => {
     await app.open("/signup")
     await expect(screen.getByText("You need an invite link to make an account. Ask the admin for one.")).toBeVisible()
     await expect(screen.getByLabel("Email")).toHaveCount(0)
+  })
+})
+
+describe("connecting an agent", () => {
+  signedIn("Allow sends back only what was signed, and goes where the answer says", web, async ({ app, screen, browser }) => {
+    const sent: Array<unknown> = []
+    await browser.route("**/api/auth/oauth2/public-client?*", (route) => route.fulfill({ json: { client_id: "https://agent.example/client.json", client_name: "River Agent" } }))
+    await browser.route("**/api/auth/oauth2/consent", (route) => {
+      sent.push(JSON.parse(route.request.postData!))
+      return route.fulfill({ json: { redirect: true, url: `${app.baseUrl}/later?code=from-aruvi` } })
+    })
+    const signed = "client_id=https%3A%2F%2Fagent.example%2Fclient.json&state=a+b&ba_param=ba_param&ba_param=client_id&ba_param=state&sig=abc"
+    await app.open(`/consent?${signed}&unsigned=1`)
+    await expect(screen.getByRole("heading", { name: "Allow River Agent to use your library?" })).toBeVisible()
+    await screen.getByRole("button", { name: "Allow" }).click()
+    await expect(browser).toHaveURL(/\/later\?code=from-aruvi$/)
+    expect(sent).toEqual([{ accept: true, oauth_query: signed }])
   })
 })
 

@@ -68,11 +68,26 @@ const trim = async (cache: Cache) => {
   for (const key of keys.slice(0, Math.max(0, keys.length - API_ENTRIES))) await cache.delete(key)
 }
 
+const assetsIn = (html: string): ReadonlyArray<string> => html.match(/\/assets\/[\w.-]+/g) ?? []
+
+/** Keeps the page, and after an update lets go of the files only the old version used. */
+const keepPage = async (response: Response) => {
+  const shell = await caches.open(SHELL)
+  const before = assetsIn(await (await shell.match("/"))?.text() ?? "")
+  const now = assetsIn(await response.clone().text())
+  await shell.put("/", response)
+  if (now.join() === before.join()) return
+  for (const request of await shell.keys()) {
+    const { pathname } = new URL(request.url)
+    if (pathname.startsWith("/assets/") && !now.includes(pathname)) await shell.delete(request)
+  }
+}
+
 /** The page is always asked for first; offline, the last copy opens the app. */
 const page = async (request: Request) => {
   try {
     const response = await fetch(request)
-    if (response.ok) await (await caches.open(SHELL)).put("/", response.clone())
+    if (response.ok) await keepPage(response.clone())
     return response
   } catch (error) {
     const saved = await caches.match("/", { cacheName: SHELL })

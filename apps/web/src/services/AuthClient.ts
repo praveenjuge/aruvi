@@ -1,6 +1,3 @@
-import { oauthDeviceAuthorizationClient, oauthProviderClient } from "@better-auth/oauth-provider/client"
-import { createAuthClient } from "better-auth/client"
-import { twoFactorClient } from "better-auth/client/plugins"
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { strings } from "../strings.ts"
 
@@ -8,108 +5,114 @@ class AuthFailed extends Schema.TaggedError<AuthFailed>()("AuthFailed", {
   message: Schema.String
 }) {}
 
-type Result<T> = { data: T | null; error: object | null }
+type Json = Readonly<Record<string, unknown>>
 
-const messageOf = (error: object) => {
-  const { message, error_description } = error as { message?: unknown; error_description?: unknown }
-  return typeof message === "string" ? message : typeof error_description === "string" ? error_description : strings.auth.genericError
+/**
+ * The part of the page's address that Better Auth signed when an agent asked to
+ * connect. Going back with each request, it lets a sign-in carry on to that agent.
+ */
+const signedQuery = () => {
+  const params = new URLSearchParams(location.search)
+  const names = new Set(params.getAll("ba_param"))
+  if (!params.has("sig") || names.size === 0) return undefined
+  return new URLSearchParams([...params].filter(([name]) => name === "sig" || name === "ba_param" || names.has(name))).toString()
+}
+
+const messageOf = ({ message, error_description }: Json) =>
+  typeof message === "string" ? message : typeof error_description === "string" ? error_description : strings.auth.genericError
+
+/** Goes where the answer says. Only to a site or an app, never to something that runs here. */
+const follow = (url: unknown) => {
+  if (typeof url !== "string") return
+  const { href, protocol } = new URL(url, location.href)
+  if (!["javascript:", "data:", "vbscript:", "blob:"].includes(protocol)) location.href = href
 }
 
 /**
- * Runs a Better Auth call. When it continues an OAuth sign-in, the response
- * says to redirect and the client follows it, so callers mustn't navigate.
+ * Asks Better Auth. When it continues an OAuth sign-in, the answer says to
+ * redirect and this follows it, so callers mustn't navigate.
  */
-const call = <T>(run: () => Promise<Result<T>>) =>
+const send = (method: "GET" | "POST", path: string, body?: Json, headers?: Record<string, string>) =>
   Effect.tryPromise({
-    try: run,
+    try: async () => {
+      const oauthQuery = signedQuery()
+      const response = await fetch(`/api/auth${path}`, {
+        method,
+        headers: { ...headers, ...(method === "POST" ? { "content-type": "application/json" } : {}) },
+        ...(method === "POST" ? { body: JSON.stringify({ ...body, ...(oauthQuery === undefined ? {} : { oauth_query: oauthQuery }) }) } : {})
+      })
+      return { ok: response.ok, data: await response.json().catch(() => null) as Json | null }
+    },
     catch: () => new AuthFailed({ message: strings.auth.genericError })
   }).pipe(
-    Effect.flatMap((result) =>
-      result.error !== null
-        ? Effect.fail(new AuthFailed({ message: messageOf(result.error) }))
-        : Effect.succeed({
-          data: result.data,
-          redirecting: (result.data as { redirect?: unknown } | null)?.redirect === true
-        })
-    )
+    Effect.filterOrFail(({ ok }) => ok, ({ data }) => new AuthFailed({ message: messageOf(data ?? {}) })),
+    Effect.map(({ data }) => {
+      const redirecting = data?.["redirect"] === true
+      if (redirecting) follow(data["url"])
+      return { data, redirecting }
+    })
   )
 
-const make = () => {
-  const client = createAuthClient({
-    basePath: "/api/auth",
-    plugins: [oauthProviderClient(), oauthDeviceAuthorizationClient(), twoFactorClient()]
-  })
-  return {
-    // Passwords stay redacted until they're handed to Better Auth.
-    // With two-step sign-in on, the password alone answers `needsCode` and no session yet.
-    signIn: ({ email, password }: { email: string; password: Redacted.Redacted<string> }) =>
-      call(() => client.signIn.email({ email, password: Redacted.value(password) })).pipe(
-        Effect.map((result) => ({ ...result, needsCode: (result.data as { twoFactorRedirect?: unknown } | null)?.twoFactorRedirect === true }))
-      ),
-    // Aruvi doesn't ask for a name; the server fills in Better Auth's required one.
-    signUp: ({ email, password, invite, setupPassword }: {
-      email: string
-      password: Redacted.Redacted<string>
-      invite: string | null
-      /** Proves the first account is the owner's. */
-      setupPassword: Redacted.Redacted<string> | null
-    }) =>
-      call(() =>
-        client.signUp.email(
-          { name: "", email, password: Redacted.value(password), ...(setupPassword === null ? {} : { setupPassword: Redacted.value(setupPassword) }) },
-          invite === null ? undefined : { headers: { "x-aruvi-invite": invite } }
-        )
-      ),
-    /** Chooses a new password with a reset link's token. */
-    resetPassword: ({ token, password }: { token: string; password: Redacted.Redacted<string> }) =>
-      call(() => client.resetPassword({ token, newPassword: Redacted.value(password) })),
-    /** The setup password answers with a token to reset the owner's own password. */
-    resetOwner: (setupPassword: Redacted.Redacted<string>) =>
-      call(() => client.$fetch<{ token: string }>("/reset-owner", { method: "POST", body: { setupPassword: Redacted.value(setupPassword) } })).pipe(
-        Effect.map(({ data }) => (data as { token: string }).token)
-      ),
-    /** The second step of signing in: a 6-digit code from the app, or a backup code. */
-    verifyCode: (code: string) => {
-      const clean = code.replace(/\s/g, "")
-      return /^\d{6}$/.test(clean)
-        ? call(() => client.twoFactor.verifyTotp({ code: clean }))
-        : call(() => client.twoFactor.verifyBackupCode({ code: clean }))
-    },
-    /** Starts two-step sign-in: the app's secret and backup codes. It's on once a code from the app is checked. */
-    enableTwoStep: (password: Redacted.Redacted<string>) =>
-      call(() => client.twoFactor.enable({ password: Redacted.value(password) })).pipe(
-        Effect.map(({ data }) => data as { totpURI: string; backupCodes: Array<string> })
-      ),
-    confirmTwoStep: (code: string) => call(() => client.twoFactor.verifyTotp({ code: code.replace(/\s/g, "") })),
-    disableTwoStep: (password: Redacted.Redacted<string>) => call(() => client.twoFactor.disable({ password: Redacted.value(password) })),
-    newBackupCodes: (password: Redacted.Redacted<string>) =>
-      call(() => client.twoFactor.generateBackupCodes({ password: Redacted.value(password) })).pipe(
-        Effect.map(({ data }) => (data as { backupCodes: Array<string> }).backupCodes)
-      ),
-    // Read later kept for offline goes with the sign-in.
-    signOut: call(() => client.signOut()).pipe(
-      Effect.tap(() => Effect.sync(() => navigator.serviceWorker?.controller?.postMessage({ type: "signed-out" })))
+const post = (path: string, body: Json = {}, headers?: Record<string, string>) => send("POST", path, body, headers)
+const get = (path: string, query: Record<string, string>) => send("GET", `${path}?${new URLSearchParams(query)}`)
+
+const auth = {
+  // Passwords stay redacted until they're handed to Better Auth.
+  // With two-step sign-in on, the password alone answers `needsCode` and no session yet.
+  signIn: ({ email, password }: { email: string; password: Redacted.Redacted<string> }) =>
+    post("/sign-in/email", { email, password: Redacted.value(password) }).pipe(
+      Effect.map((result) => ({ ...result, needsCode: result.data?.["twoFactorRedirect"] === true }))
     ),
-    /** Accepts or denies an OAuth client's request. The response redirects back to the agent. */
-    consent: (accept: boolean) => call(() => client.oauth2.consent({ accept })),
-    publicClient: (clientId: string) =>
-      call(() => client.oauth2.publicClient({ query: { client_id: clientId } })).pipe(
-        Effect.map(({ data }) => data as { client_id: string; client_name?: string; client_uri?: string; logo_uri?: string } | null)
-      ),
-    /** Claims a device code for the signed-in person and returns what it asks for. */
-    lookupDevice: (userCode: string) =>
-      call(() => client.device({ query: { user_code: userCode } })).pipe(
-        Effect.map(({ data }) => data as { user_code: string; status: string; client_id?: string; scope?: string } | null)
-      ),
-    approveDevice: (userCode: string) => call(() => client.device.approve({ userCode })),
-    denyDevice: (userCode: string) => call(() => client.device.deny({ userCode })),
-    /** Deletes the account and its whole library after checking the password. */
-    deleteAccount: (password: Redacted.Redacted<string>) => call(() => client.deleteUser({ password: Redacted.value(password) })),
-    client
-  }
+  // Aruvi doesn't ask for a name; the server fills in Better Auth's required one.
+  signUp: ({ email, password, invite, setupPassword }: {
+    email: string
+    password: Redacted.Redacted<string>
+    invite: string | null
+    /** Proves the first account is the owner's. */
+    setupPassword: Redacted.Redacted<string> | null
+  }) =>
+    post(
+      "/sign-up/email",
+      { name: "", email, password: Redacted.value(password), ...(setupPassword === null ? {} : { setupPassword: Redacted.value(setupPassword) }) },
+      invite === null ? undefined : { "x-aruvi-invite": invite }
+    ),
+  /** Chooses a new password with a reset link's token. */
+  resetPassword: ({ token, password }: { token: string; password: Redacted.Redacted<string> }) =>
+    post("/reset-password", { token, newPassword: Redacted.value(password) }),
+  /** The setup password answers with a token to reset the owner's own password. */
+  resetOwner: (setupPassword: Redacted.Redacted<string>) =>
+    Effect.map(post("/reset-owner", { setupPassword: Redacted.value(setupPassword) }), ({ data }) => (data as { token: string }).token),
+  /** The second step of signing in: a 6-digit code from the app, or a backup code. */
+  verifyCode: (code: string) => {
+    const clean = code.replace(/\s/g, "")
+    return post(/^\d{6}$/.test(clean) ? "/two-factor/verify-totp" : "/two-factor/verify-backup-code", { code: clean })
+  },
+  /** Whether this account asks for a code after the password. */
+  hasTwoStep: Effect.map(get("/get-session", { disableCookieCache: "true" }), ({ data }) =>
+    (data?.["user"] as { twoFactorEnabled?: boolean | null } | undefined)?.twoFactorEnabled === true),
+  /** Starts two-step sign-in: the app's secret and backup codes. It's on once a code from the app is checked. */
+  enableTwoStep: (password: Redacted.Redacted<string>) =>
+    Effect.map(post("/two-factor/enable", { password: Redacted.value(password) }), ({ data }) => data as { totpURI: string; backupCodes: Array<string> }),
+  confirmTwoStep: (code: string) => post("/two-factor/verify-totp", { code: code.replace(/\s/g, "") }),
+  disableTwoStep: (password: Redacted.Redacted<string>) => post("/two-factor/disable", { password: Redacted.value(password) }),
+  newBackupCodes: (password: Redacted.Redacted<string>) =>
+    Effect.map(post("/two-factor/generate-backup-codes", { password: Redacted.value(password) }), ({ data }) => (data as { backupCodes: Array<string> }).backupCodes),
+  /** Accepts or denies an OAuth client's request. The response redirects back to the agent. */
+  consent: (accept: boolean) => post("/oauth2/consent", { accept }),
+  publicClient: (clientId: string) =>
+    Effect.map(get("/oauth2/public-client", { client_id: clientId }), ({ data }) =>
+      data as { client_id: string; client_name?: string; client_uri?: string; logo_uri?: string } | null),
+  /** Claims a device code for the signed-in person and returns what it asks for. */
+  lookupDevice: (userCode: string) =>
+    Effect.map(get("/device", { user_code: userCode }), ({ data }) =>
+      data as { user_code: string; status: string; client_id?: string; scope?: string } | null),
+  approveDevice: (userCode: string) => post("/device/approve", { userCode }),
+  denyDevice: (userCode: string) => post("/device/deny", { userCode }),
+  /** Deletes the account and its whole library after checking the password. */
+  deleteAccount: (password: Redacted.Redacted<string>) => post("/delete-user", { password: Redacted.value(password) })
 }
 
-/** Better Auth's browser client, with each call as an Effect. */
-export class AuthClient extends Context.Service<AuthClient, ReturnType<typeof make>>()("aruvi/web/AuthClient") {
-  static readonly layer = Layer.sync(AuthClient, make)
+/** The few requests Aruvi makes to Better Auth's own endpoints, each as an Effect. */
+export class AuthClient extends Context.Service<AuthClient, typeof auth>()("aruvi/web/AuthClient") {
+  static readonly layer = Layer.succeed(AuthClient, auth)
 }

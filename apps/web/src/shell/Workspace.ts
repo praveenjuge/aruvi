@@ -12,7 +12,6 @@ import { AddPage } from "../pages/AddPage.ts"
 import { ShufflePage } from "../pages/ShufflePage.ts"
 import { ItemPage } from "../pages/ItemPage.ts"
 import { LibraryPage, PaletteMode } from "../pages/LibraryPage.ts"
-import { SettingsPage } from "../pages/SettingsPage.ts"
 import { SharePage } from "../pages/SharePage.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
@@ -24,10 +23,16 @@ import { SidebarOpen } from "../services/Layout.ts"
 import { LiveUpdates } from "../services/LiveUpdates.ts"
 import { strings } from "../strings.ts"
 import { CommandPalette } from "./CommandPalette.ts"
+import { awaitPage, lazyFallback } from "./LazyPages.ts"
 import { logo } from "../components/Logo.ts"
 import { modKey } from "../components/Shortcuts.ts"
 import { IconButton } from "../components/Tooltip.ts"
 import { Sidebar } from "./Sidebar.ts"
+
+// Most visits never open Settings.
+const SettingsPage = Component.lazy("SettingsPage", () => import("../pages/SettingsPage.ts").then((m) => m.SettingsPage))
+
+const isSettings = (route: AppRoute) => route._tag === "Settings" || route._tag === "SettingsPage"
 
 const UserSchema = Schema.Struct({
   id: Schema.String,
@@ -54,6 +59,7 @@ const BodyMessage = UiSchema.TaggedEnum({
   ClosedMenu: {},
   ToggledSidebar: {},
   PressedTheme: {},
+  LoadedPage: { name: Schema.String },
   PressedGo: { to: Schema.Literals(["library", "pinned", "later", "archive", "trash", "settings", "keyboard", "add"]) },
   RequestedSignOut: {}
 })
@@ -61,6 +67,10 @@ type BodyMessage = typeof BodyMessage.Type
 
 const AppNavigation = Router.navigable(AppRoute)
 const none = () => []
+const preloadSettings = () => {
+  void SettingsPage.preload()
+  return []
+}
 
 const go = (to: typeof BodyMessage.cases.PressedGo.Type["to"]) => BodyMessage.PressedGo({ to })
 
@@ -106,6 +116,7 @@ const WorkspaceBody = Html.component({
   model: Schema.Struct({
     palette: Schema.Struct({ open: Schema.Boolean, mode: PaletteMode }),
     menuOpen: Schema.Boolean,
+    loadedPages: Schema.Array(Schema.String),
     selection: Schema.Struct({ route: Schema.String, ids: Schema.Array(Schema.String) })
   }),
   message: BodyMessage,
@@ -113,7 +124,7 @@ const WorkspaceBody = Html.component({
   queries: { folders: { query: ListFolders, args: () => ({}) }, settings: { query: GetSettings, args: () => ({}) } },
   reads: { sidebarOpen: SidebarOpen, preview: ItemPreview }
 }).make({
-  init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, selection: { route: "", ids: [] } }),
+  init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, loadedPages: [], selection: { route: "", ids: [] } }),
   update: ($, message) => {
     // Pasting on a smart folder's page saves to no folder, since nothing can be filed in one.
     const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
@@ -126,6 +137,7 @@ const WorkspaceBody = Html.component({
         $.props.route._tag === "Add" ? $.model : $.run(SaveLink.make({ url: text.trim(), folderId }).pipe(Command.asNoop)),
       PastedFiles: ({ files }) =>
         $.props.route._tag === "Add" ? $.model : $.run(UploadFiles.make({ files, folderId }).pipe(Command.asNoop)),
+      LoadedPage: ({ name }) => $.evolve({ loadedPages: (pages) => [...pages, name] }),
       ClosedPalette: () => $.evolve({ palette: { open: false, mode: "all" } }),
       ChangedPaletteMode: ({ mode }) => $.evolve({ palette: { open: true, mode } }),
       SelectionChanged: ({ ids }) => $.evolve({ selection: { route: routeKey($.props.route), ids } }),
@@ -160,7 +172,8 @@ const WorkspaceBody = Html.component({
       RequestedSignOut: () => $.emit(WorkspaceEvents.RequestedSignOut())
     })
   },
-  subscriptions: ({ model }) => [
+  subscriptions: ({ model, props }) => [
+    ...awaitPage(isSettings(props.route) ? { name: "settings", lazy: SettingsPage } : undefined, model.loadedPages, (name) => BodyMessage.LoadedPage({ name })),
     // Captured, so a sequence such as g then t runs before a page's own t.
     HtmlSubscription.keySequences(shortcutsFor(model.menuOpen), { capture: true }),
     pastedLinks,
@@ -175,8 +188,8 @@ const WorkspaceBody = Html.component({
       Shuffle: none,
       Item: (route) => [Router.page(ItemPage, { id: route.params.id, edit: route.search.edit === "note" })],
       Add: none,
-      Settings: none,
-      SettingsPage: none,
+      Settings: preloadSettings,
+      SettingsPage: preloadSettings,
       SignIn: none,
       SignUp: none,
       Reset: none,
@@ -282,7 +295,8 @@ const page = (
     case "SettingsPage":
       return SettingsPage(h, {
         props: { email: user.email, isAdmin: user.role === "admin", section: route._tag === "Settings" ? null : route.params.section },
-        onEmit: { RequestedSignOut: () => BodyMessage.RequestedSignOut() }
+        onEmit: { RequestedSignOut: () => BodyMessage.RequestedSignOut() },
+        fallback: lazyFallback(h, false)
       })
     case "Share":
       return SharePage(h, { key: AppRoute.printPath(route), props: route.search })

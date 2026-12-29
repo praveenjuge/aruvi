@@ -7,7 +7,36 @@ const keptUrls = () =>
 /** Whether the page the service worker has kept to open offline is the app. */
 const keepsTheApp = () => caches.match("/", { cacheName: "aruvi-shell-1" }).then((page) => page?.text()).then((html) => html?.includes("manifest.webmanifest") ?? false)
 
+/** What the browser keeps to open the app with. */
+const keptAssets = () =>
+  caches.open("aruvi-shell-1").then((cache) => cache.keys()).then((keys) => keys.map((request) => new URL(request.url).pathname).filter((path) => path.startsWith("/assets/")))
+
 describe("offline reading", () => {
+  signedIn("the app loads in one go, and an update clears out the files of the version before", web, async ({ app, browser, screen }) => {
+    const opened = async () => {
+      await app.open("/")
+      await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
+    }
+    await opened()
+    await browser.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+    // The session comes with the page and is asked for once, and Settings waits until it's opened.
+    const asked = await browser.evaluate(() => performance.getEntriesByType("resource").map(({ name }) => new URL(name).pathname))
+    expect(asked.filter((path) => path === "/api/v1/session")).toHaveLength(1)
+    expect(asked.filter((path) => path.includes("SettingsPage"))).toEqual([])
+    await opened()
+    await expect.poll(async () => (await browser.evaluate(keptAssets)).filter((path) => path.startsWith("/assets/App-"))).toHaveLength(1)
+
+    await browser.evaluate(async () => {
+      const cache = await caches.open("aruvi-shell-1")
+      await cache.put("/", new Response(`<script src="/assets/App-older.js"></script>`))
+      await cache.put("/assets/App-older.js", new Response("old"))
+      return true
+    })
+    await opened()
+    // Only the App of now is left.
+    await expect.poll(async () => (await browser.evaluate(keptAssets)).filter((path) => path.startsWith("/assets/App-")).map((path) => path.includes("older"))).toEqual([false])
+  })
+
   signedIn("the service worker keeps Read later and its items, and lets them go at sign-out", web, async ({ app, browser, screen, me }) => {
     const sw = await me.fetch("/sw.js")
     expect(sw.ok).toBe(true)

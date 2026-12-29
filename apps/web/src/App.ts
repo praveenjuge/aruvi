@@ -15,8 +15,7 @@ import { strings } from "./strings.ts"
 
 const AppNavigation = Router.navigable(AppRoute)
 
-// Pages most visits never show load from chunks of their own, along with the
-// Better Auth client only they use.
+// Pages most visits never show load from chunks of their own.
 const AuthPage = Component.lazy("AuthPage", () => import("./pages/AuthPage.ts").then((m) => m.AuthPage))
 const ResetPage = Component.lazy("ResetPage", () => import("./pages/ResetPage.ts").then((m) => m.ResetPage))
 const ConsentPage = Component.lazy("ConsentPage", () => import("./pages/ConsentPage.ts").then((m) => m.ConsentPage))
@@ -33,12 +32,13 @@ const AppMessage = UiSchema.TaggedEnum({
 
 class SignOut extends Command.Service<SignOut>()("aruvi/SignOut", { success: AppMessage }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
-    // A plain request, so signing out doesn't need the Better Auth client.
     const client = yield* HttpClient.HttpClient
     const reactivity = yield* Reactivity.Reactivity
     return () =>
       client.execute(HttpClientRequest.post(`${globalThis.location.origin}/api/auth/sign-out`)).pipe(
         Effect.ignore,
+        // Read later kept for offline goes with the sign-in.
+        Effect.andThen(Effect.sync(() => navigator.serviceWorker?.controller?.postMessage({ type: "signed-out" }))),
         Effect.andThen(Effect.sync(() => applyTheme("system"))),
         Effect.andThen(reactivity.invalidate([Keys.session])),
         Effect.as(AppMessage.SignedOut())

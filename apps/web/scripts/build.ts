@@ -93,6 +93,30 @@ const writeCsp = (outdir: string, dev: boolean) =>
   })
 
 /**
+ * Has the browser ask for the app and the session along with the page, instead
+ * of one after the other. The start module waits for the language before it
+ * loads the app, so nothing else would tell the browser that it's needed.
+ */
+const writePreloads = (outdir: string) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const page = path.join(outdir, "index.html")
+    const html = yield* fs.readFileString(page)
+    const read = (name: string) => fs.readFileString(path.join(outdir, "assets", name))
+    const files = yield* fs.readDirectory(path.join(outdir, "assets"))
+    const app = files.find((name) => /^App-.*\.js$/.test(name))
+    if (app === undefined) return yield* new BundleError({ message: "There's no App chunk to preload.", cause: files })
+    // The app, and what it can't start without, found from its static imports.
+    const needed = new Set([app])
+    for (const name of needed) {
+      for (const [, imported] of (yield* read(name)).matchAll(/(?:from|import)\s*"\.\/([\w.-]+\.js)"/g)) needed.add(imported!)
+    }
+    const links = [...needed].filter((name) => !html.includes(name)).map((name) => `<link rel="modulepreload" crossorigin href="/assets/${name}" />`)
+    yield* fs.writeFileString(page, html.replace("</head>", `${links.join("")}<link rel="preload" as="fetch" crossorigin href="/api/v1/session" /></head>`))
+  })
+
+/**
  * What Cloudflare needs to serve the build itself: the headers to send, and
  * the files to leave out. The headers match `SecurityHeaders` in `ResponseMiddleware.ts`.
  */
@@ -100,6 +124,12 @@ const writeCloudflareFiles = (outdir: string) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
+    const html = yield* fs.readFileString(path.join(outdir, "index.html"))
+    // A domain with Early Hints on sends these before the page itself.
+    const hints = [
+      ...Array.from(html.matchAll(/href="(\/assets\/[\w.-]+\.css)"/g), ([, href]) => `<${href}>; rel=preload; as=style; crossorigin`),
+      ...Array.from(html.matchAll(/(?:src|href)="(\/assets\/[\w.-]+\.js)"/g), ([, href]) => `<${href}>; rel=preload; as=script; crossorigin`)
+    ]
     const headers = `/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
@@ -108,6 +138,9 @@ const writeCloudflareFiles = (outdir: string) =>
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()
   Strict-Transport-Security: max-age=31536000
   Cache-Control: no-cache
+
+/
+  Link: ${hints.join(", ")}
 
 /assets/*
   ! Cache-Control
@@ -175,6 +208,7 @@ const build = (outdir: string, dev: boolean) =>
     yield* fs.remove(outdir, { recursive: true, force: true })
     yield* bundle(outdir, dev)
     yield* writeManifest(outdir)
+    yield* writePreloads(outdir)
     yield* writeCsp(outdir, dev)
     yield* writeApiReference(outdir)
     yield* writeCloudflareFiles(outdir)

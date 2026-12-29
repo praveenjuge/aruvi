@@ -19,10 +19,7 @@ class TwoStepStatus extends Query.Service<TwoStepStatus>()("aruvi/TwoStepStatus"
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const auth = yield* AuthClient
-    return () =>
-      Effect.promise(() => auth.client.getSession({ query: { disableCookieCache: true } })).pipe(
-        Effect.map(({ data }) => (data?.user as { twoFactorEnabled?: boolean | null } | undefined)?.twoFactorEnabled === true)
-      )
+    return () => Effect.orDie(auth.hasTwoStep)
   }))
 }
 

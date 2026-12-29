@@ -47,8 +47,8 @@ The name, bucket and domains you chose stay as they are.
 ## Backups
 
 - **Go back in time.** In **Settings › Admin**, go back to an hour ago, yesterday, last week or just before an update. It changes everything for everyone, and you can undo it. Cloudflare keeps 30 days of history.
-- **A daily copy.** Each day Aruvi puts a copy of its database in your R2 bucket, next to your files, and keeps a week of them.
-- **Your own copy.** Anyone can [export their library](/using#your-data) as Markdown with the original files.
+- **A daily copy.** Each day Aruvi puts a copy of its database in your R2 bucket, next to your files, and keeps a week of them. **Settings › Admin** shows when the last one was made.
+- **Your own copy.** Anyone can [export their library](/account#your-data) as Markdown with the original files.
 
 If the Worker is ever deleted, the bucket stays. Press the deploy button again and choose the old bucket, and the new Aruvi starts from the latest copy, with everyone's accounts, items and files.
 
@@ -70,7 +70,3 @@ npx wrangler secret put SETUP_PASSWORD
 ```
 
 To update, pull the newest release, then run `pnpm install`, `pnpm build` and `pnpm run deploy` again.
-
-## Coming from 0.1.0
-
-Version 0.1.0 ran as a binary or a Docker image. From 0.2.0 on, Aruvi runs only on Cloudflare, and a new one starts empty. To bring your links along, export them from the old one with **Settings → Your data** as a bookmarks file and [import that](/move-in).

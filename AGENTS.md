@@ -24,13 +24,13 @@ Node 22.18 or newer and pnpm. Node runs the TypeScript files as they are, and Vi
 - `pnpm seed`: with dev running, makes a dev account (login in gitignored `.dev-account`) and a sample library
 - `pnpm test`: every test but the end-to-end ones. `--project` picks one of `cli`, `scripts`, `core` (each test in its own Durable Object) and `worker` (the Worker as deployed: sign-in, addresses, headers, account deletion).
 - `pnpm test:e2e`: run `pnpm exec e2e-web install chromium` in `apps/e2e` first. Set `E2E_TELEMETRY_DISABLED=1` when calling `e2e` directly.
-- `pnpm typecheck` (CI also runs `typecheck:tsc`), `pnpm lint` (Effect diagnostics come from here), `pnpm unused` (files, exports and dependencies nothing uses; `tooling/scripts/test/leftovers.test.ts` finds unused texts and icons, and names of files that are gone)
+- `pnpm typecheck`, `pnpm lint` (Effect diagnostics come from here), `pnpm unused` (files, exports and dependencies nothing uses; `tooling/scripts/test/leftovers.test.ts` finds unused texts and icons, names of files that are gone, and docs links that lead nowhere)
 
 ## Releases
 
 Release Please (`.github/workflows/release.yml`) keeps a release PR open with the next version and `CHANGELOG.md`. Merging it tags `vX.Y.Z`, runs CI, then publishes the `aruvi` command to npm as `aruvi-cli` and attaches the extension zips and `aruvi-source.tar.gz` to the GitHub release.
 
-- `pnpm build` and then `pnpm run deploy` put Aruvi on Cloudflare; the deploy button fills in both, and shows the notes under `cloudflare` in `package.json`. A deploy uses the web build that is there, so build first. A button's copy holds the code it was made with. Cloudflare leaves our workflows out of copies, so Settings > Admin links to a GitHub page that adds `update.yml` (`packages/core/src/ops/UpdateWorkflow.ts`); `deploy.ts` tells the app the copy's repository and whether that file is there. Each day it picks a release (`tooling/scripts/releases.ts`) and commits `aruvi-release.json`, and `deploy.ts` fetches that release, checks it and lets it deploy itself. Copies never get newer versions of `update.yml`, `update.ts`, `releases.ts` or the fetching part of `deploy.ts`, so keep them small and never rename `aruvi-source.tar.gz`.
+- `pnpm build` and then `pnpm run deploy` put Aruvi on Cloudflare; the deploy button fills in both, and shows the notes under `cloudflare` in `package.json`. A deploy uses the web build that is there, so build first. A button's copy holds the code it was made with. Cloudflare leaves our workflows out of copies, so **Settings › Admin** links to a GitHub page that adds `update.yml` (`packages/core/src/ops/UpdateWorkflow.ts`); `deploy.ts` tells the app the copy's repository and whether that file is there. Each day it picks a release (`tooling/scripts/releases.ts`) and commits `aruvi-release.json`, and `deploy.ts` fetches that release, checks it and lets it deploy itself. Copies never get newer versions of `update.yml`, `update.ts`, `releases.ts` or the fetching part of `deploy.ts`, so keep them small and never rename `aruvi-source.tar.gz`.
 - Copies take a release after three days. Write a security fix as `fix(security): …`: copies take that release at once.
 - Our own workflows run only in `praveenjuge/aruvi`; give every new job that guard.
 - Write commits as Conventional Commits: `feat:` bumps the minor, `fix:` and `perf:` the patch, `feat!:` or a `BREAKING CHANGE:` footer is breaking (minor before 1.0). `chore:`, `docs:`, `test:`, `ci:` and `refactor:` stay out of the changelog. The text after the prefix is the changelog line, so write it for users.
@@ -48,28 +48,9 @@ Release Please (`.github/workflows/release.yml`) keeps a release PR open with th
 - Better Auth's tables are written out in `migrations/auth.ts`; `apps/worker/test/auth.test.ts` fails when an upgrade wants more.
 - Never edit a released migration in `packages/core/src/migrations`; add a new one.
 - Page content sent to agents is untrusted.
-- Copy is short, plain and warm. Web strings live in `apps/web/src/strings.ts`; CLI copy sits next to its commands.
-
-## UI
-
-A classy, minimal SaaS tool: white, true-neutral greys, one meadow green accent, high contrast. Tokens live in `apps/web/src/styles.css`; layout in `app.css`.
-
-- Use tokens only: no raw hex, px font sizes or one-off spacing in components. The theme previews are the one exception.
-- Colour: white main area, a faint `--bg-sunken` sidebar, hairline `--border`. Dark mode is near-black neutral. No shadows.
-- Green (`--accent`) is for primary buttons, the selected nav item (soft tint, green icon), focus rings, links, switches, checks and selection. Nothing else.
-- Text: `--text` for content, labels and nav. `--text-muted` only for metadata and hints. Icons stay muted. Keep text pairs at WCAG AA.
-- Type: the system font, 13px base. Hierarchy comes from weight: titles semibold with slight negative tracking, not bigger sizes.
-- Corners: 6px controls, 10px cards and panels.
-- Hover is a faint neutral (`--bg-hover`). Cards and panels are white with a hairline border, not fills.
-- Buttons: primary (solid green), secondary (white, hairline), quiet (borderless), danger (red text; solid red only in a confirm dialog). At most one primary per page or dialog.
-- Inputs: white, hairline border that darkens on hover, 2px green focus ring.
-- Lists: rows in a bordered card, split by hairlines. A selected grid card gets a 2px green ring; a selected row a soft green tint.
-- Toasts: bottom centre, inverted pill (`--inverse-bg`).
-- Empty states: small icon, short title, one hint line, and one action when there's an obvious next step.
-- Density: compact rows and controls, generous page margins and section gaps.
-- Changes that can be undone happen at once with an Undo toast; only irreversible ones ask first.
-- Motion: 100–150ms colour and opacity transitions, nothing that bounces or slides far.
-- Check every UI change in the browser, in light and dark, before calling it done.
+- Copy is short, plain and warm. Web strings live in `apps/web/src/strings.ts`; CLI copy sits next to its commands. Name a place in the app as **Settings › Admin**.
+- Before changing anything people see, in the app or the extension, read `apps/web/AGENTS.md`.
+- CI stops a Worker over 6.3 MB or a first screen over 1 MB of code. Look at what grew before raising either.
 
 ## Effect
 

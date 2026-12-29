@@ -7,7 +7,7 @@ The API is under `/api/v1`. Your instance serves its reference at `/api/v1/docs`
 
 ## Sign in
 
-The quickest way is a personal token. In **Settings → Sign-in & agents → API tokens**, name it, choose **Can change** or **Read only**, and copy it; it shows once. Send it as `Authorization: Bearer aruvi_…`. Deleting it stops it at once.
+The quickest way is a personal token. In **Settings › Sign-in & agents › API tokens**, name it, choose **Can change** or **Read only**, and copy it; it shows once. Send it as `Authorization: Bearer aruvi_…`. Deleting it stops it at once.
 
 For an app that signs in on its own, use the OAuth device flow with the public client `aruvi-cli`:
 
@@ -46,7 +46,7 @@ Import takes a bookmarks file, a CSV or JSON export with a `url` column, or a li
 
 ## Webhooks
 
-In **Settings → Sign-in & agents → Webhooks**, add an address. Each change to your library, and each undo and redo, arrives there as a JSON `POST`:
+In **Settings › Sign-in & agents › Webhooks**, add an address. Each change to your library, and each undo and redo, arrives there as a JSON `POST`:
 
 ```json
 {

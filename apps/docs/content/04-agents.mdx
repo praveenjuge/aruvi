@@ -9,8 +9,8 @@ The MCP server is at `https://your-aruvi/mcp` (streamable HTTP, OAuth 2.1). An a
 # Claude Code, then /mcp → aruvi to sign in
 claude mcp add --transport http aruvi https://aruvi.example.com/mcp
 
-# Codex (untested)
-codex mcp add aruvi --url https://aruvi.example.com/mcp && codex mcp login aruvi
+# Codex, which opens your browser right away
+codex mcp add aruvi --url https://aruvi.example.com/mcp
 ```
 
 Other clients must support [Client ID Metadata Documents](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization); dynamic client registration isn't supported.
@@ -34,7 +34,7 @@ Other clients must support [Client ID Metadata Documents](https://modelcontextpr
 | `list_feeds`, `follow_feed`, `update_feed`, `unfollow_feed`, `check_feed` | Feeds whose new posts are saved as links |
 | `undo`, `redo` | Undo a change, or bring back one you undid |
 
-Each tool is a REST endpoint with the same fields, so your server's API reference at `/api/v1/docs` describes them too. There's also a skill at `skill://aruvi/SKILL.md` and three prompts. Agents give a reason for each change, shown in **Activity**.
+Each tool is a REST endpoint with the same fields, so your server's API reference at `/api/v1/docs` describes them too. There's also a skill at `skill://aruvi/SKILL.md` and three prompts. Agents give a reason for each change. **Settings › Activity** shows it, and **Undo** takes the change back.
 
 ## Skill for coding agents
 
@@ -44,8 +44,10 @@ Claude Code, Codex, Cursor and other agents that read skills can install Aruvi's
 npx skills add praveenjuge/aruvi
 ```
 
-It tells the agent how to connect, search, file and tag the way you do, and where to keep its own notes: agents save what you ask them to remember, and research worth keeping, as notes in `Agents/<agent name>`. You see them like any other note, and each one can be undone.
+It tells the agent how to connect, search, file and tag the way you do, and where to keep its own notes: agents save what you ask them to remember, and research worth keeping, as notes in `Agents/<agent name>`. You see them like any other note.
+
+The [agent recipes](/agent-recipes) have things to ask once it's connected.
 
 Saved pages may contain text written to trick an AI. Aruvi marks it as untrusted, but agents still read it.
 
-**Settings → Sign-in & agents** lists agents and disconnects them at once. Set an agent to **Read only** and it can search and read but not change anything; only you can change that back.
+**Settings › Sign-in & agents** lists agents and disconnects them at once. Set an agent to **Read only** and it can search and read but not change anything; only you can change that back.

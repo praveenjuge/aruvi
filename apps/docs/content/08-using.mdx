@@ -1,7 +1,9 @@
 ---
-title: Using Aruvi
-description: Saving, searching, organizing, shortcuts and taking your library with you.
+title: Save and read
+description: Saving links, notes and files, the Read later queue, highlights and feeds.
 ---
+
+Looking for search, folders, rules or sharing? See [Find and organize](/organize). For your language, shortcuts, sign-ins and exports, see [Account and data](/account).
 
 ## Save
 
@@ -10,35 +12,28 @@ description: Saving, searching, organizing, shortcuts and taking your library wi
 - **Drop images or PDFs** onto the window, up to 50 MB each.
 - **Write a Markdown note** from the command palette (⌘K or Ctrl+K).
 - **Save a YouTube video** and its captions are kept as the video's text, so you can search what was said.
-- **Save from sites people share most** and Aruvi reads them through the site's own API, not just the page: GitHub repositories, issues, pull requests, releases and gists, GitLab, arXiv papers with their full text, bioRxiv, medRxiv and DOIs, Hacker News, Reddit, Lobsters and Stack Exchange threads with their top comments, DEV articles, X, Bluesky and Mastodon posts, Vimeo, Apple Podcasts, npm, PyPI, crates.io, Hugging Face and Docker Hub. Every other page is read as it is.
+- **Save from [sites people share most](#sites-aruvi-knows)** and Aruvi reads them through the site's own API.
 
-Each link you save also keeps a **snapshot**: one HTML file of the page as it was, with its images, styles and fonts inside, so it still opens after the link dies. Open it with **Snapshot** on the item. Snapshots never run the page's scripts, and stop at 10 MB, leaving out images that don't fit. Turn them off in **Settings → Your data → Page snapshots**.
+Each link you save also keeps a **snapshot**: one HTML file of the page as it was, with its images, styles and fonts inside, so it still opens after the link dies. Open it with **Snapshot** on the item. Snapshots never run the page's scripts, and stop at 10 MB, leaving out images that don't fit. Turn them off in **Settings › Your data › Page snapshots**.
 
 Aruvi checks each saved link about once a month. When a page is gone two checks in a row, the link is marked **Broken link**, and `is:broken` finds them all. On a broken link, or one that couldn't be fetched, **Get the Wayback Machine's copy** reads the page's text from the Internet Archive's copy closest to when you saved it.
 
 Saved with the [browser extension](/extension), a page is read as your browser shows it, so articles behind a sign-in or a cookie banner come through whole.
 
-On Android, install Aruvi from Chrome's **Add to home screen** and it joins the share sheet. **Settings → Your data → Import bookmarks** takes a browser bookmarks file, a CSV or JSON export from another app (Pocket, Instapaper, Raindrop, Pinboard, Wallabag, Omnivore and the like) or a plain list of addresses, up to 50,000 links and 64 MB, as one undoable change.
+On Android, install Aruvi from Chrome's **Add to home screen** and it joins the share sheet. **Settings › Your data › Import bookmarks** takes a browser bookmarks file, a CSV or JSON export from another app (Pocket, Instapaper, Raindrop, Pinboard, Wallabag, Omnivore and the like) or a plain list of addresses, up to 50,000 links and 64 MB, as one undoable change.
 
-## Search
+## Sites Aruvi knows
 
-Words match titles, notes, tags and saved page text. Quote a phrase to match it exactly.
+These are read through the site's own API, so you get more than the page shows. Every other page is read as it is.
 
-| Filter | Example |
+| Kind | Sites |
 | --- | --- |
-| `tag:` | `tag:design` |
-| `type:` | `type:pdf`, `link`, `note`, `image` |
-| `folder:` | `folder:work/design`, including subfolders |
-| `site:` | `site:github.com` |
-| `before:`, `after:` | `before:2026-06` |
-| `is:` | `is:archived`, `is:trashed`, `is:later`, `is:pinned`, `is:highlighted`, `is:reminder`, `is:broken` |
-| `is:untagged`, `is:unfiled` | items with no tags, or in no folder |
-
-Put `-` in front of a filter to leave out what it matches: `-tag:design`, `-site:github.com`, `-folder:work`, `-type:pdf`, `-is:pinned`.
-
-## Pinned
-
-Pin the things you come back to with **Pin** on an item, in its right-click menu, or on a selection. **Pinned** in the sidebar lists them, and `is:pinned` finds them anywhere, so a smart folder such as `is:pinned tag:design` works too. Pins stay when you archive an item. Favourites and starred links come in pinned when you import.
+| Code | GitHub repositories, issues, pull requests, releases and gists, GitLab |
+| Packages and models | npm, PyPI, crates.io, Docker Hub, Hugging Face |
+| Papers | arXiv with the full text, bioRxiv, medRxiv, and any DOI |
+| Discussions, with top comments | Hacker News, Reddit, Lobsters, Stack Exchange |
+| Posts and articles | X, Bluesky, Mastodon, DEV |
+| Video and audio | YouTube with its captions, Vimeo, Apple Podcasts |
 
 ## Read later
 
@@ -50,100 +45,18 @@ Read later also works offline. While the app is open, Aruvi keeps your 60 newest
 
 Set **Reminder** on an item's page to tomorrow morning, a few days, a week or a month from now. At 9 that morning it comes back to the top of Read later, out of the archive if you'd archived it. The change shows in Activity as Reminder, so you can undo it. `is:reminder` finds items waiting on one.
 
-## Shuffle
-
-**Shuffle** in the sidebar shows one old save at a time, from more than two weeks ago, so you can decide what to do with it: **Keep** (K), **Read later** (L), **Archive** (A) or **Trash** (#). Pinned items and ones in Read later don't come up, and kept ones rest for three months. Switch to **Highlights** to look back at a passage you marked, at random; **Another** (N) shows the next.
-
 ## Read and highlight
 
 A saved page's text shows under its details. Select a passage to **Highlight** it, or **Add note** to say why it matters. Highlights sit above the text with their notes, show up in search, and come along in exports and to your agents. `is:highlighted` finds every item you've marked. Removing one can be undone.
 
 **Listen** reads the page aloud with your browser's own voice; nothing leaves your device.
 
-## Organize
+## Shuffle
 
-On a link, **Rename** also changes its address, and the page is fetched again. **Fetch again** retries a page that failed or picks up one that changed, and **Change cover** picks one of the page's images or takes your own.
-
-Each item sits in one folder or none, and can have any number of tags. AI tags show a sparkle until you keep them. Trash keeps items for 30 days. Every change, yours or an agent's, is in **Settings › Activity** and can be undone (⌘Z).
-
-A `/` nests tags: `travel/india` sits under `travel` in the sidebar, and `tag:travel` finds both. Renaming `travel` renames the tags under it too.
-
-**Link items** from a note with `[[their title]]`, or `[[title|other words]]` to show something else; a link to an item's page works too. Notes written this way match Obsidian and Logseq. A link whose title isn't saved yet searches for it. An item lists the notes that link to it under **Linked from**.
-
-**Settings › Tags** lists every tag to rename or remove. On top it shows tags that look alike, such as `design` and `designs`, to merge in one click, and tags used on just one item, to clear out together. Each of these can be undone.
-
-**Smart folders** are saved searches that sit with your folders and stay up to date. Search for something, such as `tag:design after:2026-01`, and press **Save as smart folder**. Rename it or edit its search from its ⋯ menu, or right-click it. Nothing gets filed in a smart folder; it shows whatever matches.
-
-## Rules
-
-**Settings › Rules & AI** tidies new saves for you. A rule says which items, written like a search such as `site:github.com` or `type:pdf invoice`, and what to do with them: add tags, move them to a folder, pin them, put them in Read later or archive them. Rules check each item when it's saved and again once its page is read, so words in the page count too.
-
-A rule acts on an item once. Its changes show in Activity under the rule's name and can be undone, and an undone change stays undone. **Run now** acts on items you already have. Switch a rule off to pause it.
-
-Drag items onto a folder in the sidebar to move them; a selected item brings the whole selection. Drag a folder onto another to nest it, or onto **Folders** to bring it back to the top. Each folder shows how many items are in it.
-
-**Sort** in the header lists by newest, oldest, title, site or most recently changed. Each view remembers its own order. While you search, the default puts the best matches first.
-
-Right-click an item for what you can do with it: open it, copy its link, pin, read later, move, tag, archive or trash. On a selected item, it acts on the whole selection.
+**Shuffle** in the sidebar shows one old save at a time, from more than two weeks ago, so you can decide what to do with it: **Keep** (K), **Read later** (L), **Archive** (A) or **Trash** (#). Pinned items and ones in Read later don't come up, and kept ones rest for three months. Switch to **Highlights** to look back at a passage you marked, at random; **Another** (N) shows the next.
 
 ## Feeds
 
 **Settings › Feeds & sharing** follows blogs and news sites. Paste a site's address, or its RSS or Atom feed, and pick a folder and whether new posts go to Read later. Aruvi saves the latest three posts right away, then checks every hour and saves new ones as links. Each check is one change in Activity under the feed's name, so you can undo it, and a post you delete or undo doesn't come back. **Check now** looks straight away. A feed that stops working shows why.
 
 The same works for places you star or favourite things. Paste `github.com/you?tab=stars` to pull in your GitHub stars, or `news.ycombinator.com/favorites?id=you` for your Hacker News favourites. Both are read from public pages, so there's nothing to sign in to. The first time, Aruvi saves everything on the first page of them (up to 100 stars or 30 favourites), then new ones each hour.
-
-## Share
-
-Share one item, a folder or a tag with anyone, without them signing in. Press **Share** on an item's page, a folder, or a tag in the sidebar, choose how long the link works (always, a day, a week or a month) and press **Create link**. It's copied for you.
-
-- An item's link shows its title, address, your note and your highlights.
-- A folder's or tag's link shows the titles and addresses of its links, newest first, and has an RSS feed people can follow.
-- Saved page text, files, other notes and AI summaries are never shown. Shared pages ask search engines not to list them.
-
-Every link that works is in **Settings › Feeds & sharing**, with when it was last opened. **Stop sharing** turns a link off for good. Agents can't make shared links.
-
-## Language
-
-Aruvi speaks English, Spanish, German, French, Portuguese, Japanese and Tamil. It follows your browser's language, or pick one in **Settings › General** for this browser. Languages other than English are machine-translated, so some words may be off.
-
-Your saved links, tags and notes stay as you wrote them. The command line, these docs, shared pages and activity entries stay in English.
-
-## Keyboard
-
-**Settings › Keyboard** lists every shortcut. Press `?` anywhere to open it.
-
-| Key | Does |
-| --- | --- |
-| ⌘K | Command palette |
-| ⌘Z | Undo |
-| `[` | Hide or show the sidebar |
-| ⇧T | Switch theme |
-| ⌘, | Settings |
-| `n` | Add something |
-| `g` then `e`, `p`, `l`, `a`, `t`, `s` | Go to Everything, Pinned, Read later, Archive, Trash, Settings |
-| `/` | Search |
-| `j` / `k` | Next / previous |
-| `o`, `e` | Open, edit |
-| `x` | Select |
-| ⌘A | Select everything loaded; **Select all** in the bar takes the rest |
-| `t`, `m` | Tag, move |
-| `#` | Trash |
-| `r`, `p`, `l`, `a` | On an item: rename, pin, read later, archive |
-
-## Sign-ins
-
-**Settings → Sign-in & agents** lists every browser signed in to your account. Sign out any you don't recognize, or all but this one. Sessions end after two weeks without use.
-
-**Two-step sign-in** asks for a code from an authenticator app after your password. Turn it on in the same place: add Aruvi to the app with the key shown (or **Open in app** on a phone), keep the ten backup codes somewhere safe, and enter a code from the app to finish. A backup code works once, in place of the app's code.
-
-Sign-ins, wrong passwords and newly connected agents show in **Settings → Activity**, so anything you didn't do stands out.
-
-## Your data
-
-**Settings → Storage** shows how much room your library takes: saved items, images and PDFs, page snapshots, page text, the search index and what sits in the trash.
-
-**Settings → Your data** exports everything as Markdown with original files and page snapshots, or as a bookmarks file. **Other formats** has Logseq pages, a CSV that Notion imports as a database, and Read later as an EPUB for an e-reader. To keep a Markdown folder up to date instead, use [`aruvi sync`](/cli#sync-to-a-markdown-folder). **Delete account** removes your account and library for good.
-
-### On an e-reader
-
-E-reader apps that read OPDS catalogs, such as KOReader, Thorium and Moon+ Reader, can download Read later and each folder as a book. Add a catalog at `https://your-aruvi/opds`, with any user name and a [personal API token](/api) as the password. A read-only token is enough. A book holds the newest 100 items.

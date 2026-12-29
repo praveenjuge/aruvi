@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 
 /** What `pnpm unused` can't see: leftovers inside objects, comments and settings. */
 const root = join(import.meta.dirname, "../../..")
@@ -35,6 +35,27 @@ describe("nothing is left behind", () => {
         .filter((path) => !existsSync(join(root, path)))
         .map((path) => `${file} names ${path}`))
     expect(missing).toEqual([])
+  })
+
+  it("every link in the docs leads to a page and a heading", () => {
+    const docs = files("apps/docs/content/*.mdx")
+    const slug = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").trim().replace(/\s/g, "-")
+    const pages = new Map(docs.map((file) => [
+      basename(file, ".mdx").replace(/^\d+-|^index$/, ""),
+      new Set(Array.from(read(file).matchAll(/^#+ (.+)$/gm), ([, heading]) => slug(heading!)))
+    ]))
+    const lost = [...docs, "README.md", "SECURITY.md"].flatMap((file) =>
+      Array.from(read(file).matchAll(/(?:\]\(|href=")(?:https:\/\/aruvi\.praveenjuge\.com)?(\/[\w-]*|(?=#))(?:#([\w-]+))?["\)]/g))
+        .filter(([, page, heading]) => {
+          const headings = pages.get(page === "" ? basename(file, ".mdx").replace(/^\d+-/, "") : page!.slice(1))
+          return headings === undefined || (heading !== undefined && !headings.has(heading))
+        })
+        .map(([link]) => `${file} links to ${link}`))
+    expect(lost).toEqual([])
+  })
+
+  it("names places in the app one way, as Settings › Admin", () => {
+    expect(files("*.md", "*.mdx", "*.ts", ":!CHANGELOG.md", ":!packages/core/test/fixtures").filter((file) => /\bSettings(?:\*\*)? ?(?:→|>|->) ?[A-Z]/.test(read(file)))).toEqual([])
   })
 
   it("every ARUVI_ setting that's given is read", () => {

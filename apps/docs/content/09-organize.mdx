@@ -1,0 +1,60 @@
+---
+title: Find and organize
+description: Search filters, pins, folders, tags, rules and shared links.
+---
+
+## Search
+
+Words match titles, notes, tags and saved page text. Quote a phrase to match it exactly.
+
+| Filter | Example |
+| --- | --- |
+| `tag:` | `tag:design` |
+| `type:` | `type:pdf`, `link`, `note`, `image` |
+| `folder:` | `folder:work/design`, including subfolders |
+| `site:` | `site:github.com` |
+| `before:`, `after:` | `before:2026-06` |
+| `is:` | `is:archived`, `is:trashed`, `is:later`, `is:pinned`, `is:highlighted`, `is:reminder`, `is:broken` |
+| `is:untagged`, `is:unfiled` | items with no tags, or in no folder |
+
+Put `-` in front of a filter to leave out what it matches: `-tag:design`, `-site:github.com`, `-folder:work`, `-type:pdf`, `-is:pinned`.
+
+## Pinned
+
+Pin the things you come back to with **Pin** on an item, in its right-click menu, or on a selection. **Pinned** in the sidebar lists them, and `is:pinned` finds them anywhere, so a smart folder such as `is:pinned tag:design` works too. Pins stay when you archive an item. Favourites and starred links come in pinned when you import.
+
+## Organize
+
+On a link, **Rename** also changes its address, and the page is fetched again. **Fetch again** retries a page that failed or picks up one that changed, and **Change cover** picks one of the page's images or takes your own.
+
+Each item sits in one folder or none, and can have any number of tags. AI tags show a sparkle until you keep them. Trash keeps items for 30 days. Every change, yours or an agent's, is in **Settings › Activity** for a year and can be undone (⌘Z).
+
+Drag items onto a folder in the sidebar to move them; a selected item brings the whole selection. Drag a folder onto another to nest it, or onto **Folders** to bring it back to the top. Each folder shows how many items are in it.
+
+**Sort** in the header lists by newest, oldest, title, site or most recently changed. Each view remembers its own order. While you search, the default puts the best matches first.
+
+Right-click an item for what you can do with it: open it, copy its link, pin, read later, move, tag, archive or trash. On a selected item, it acts on the whole selection.
+
+A `/` nests tags: `travel/india` sits under `travel` in the sidebar, and `tag:travel` finds both. Renaming `travel` renames the tags under it too.
+
+**Link items** from a note with `[[their title]]`, or `[[title|other words]]` to show something else; a link to an item's page works too. Notes written this way match Obsidian and Logseq. A link whose title isn't saved yet searches for it. An item lists the notes that link to it under **Linked from**.
+
+**Settings › Tags** lists every tag to rename or remove. On top it shows tags that look alike, such as `design` and `designs`, to merge in one click, and tags used on just one item, to clear out together. Each of these can be undone.
+
+**Smart folders** are saved searches that sit with your folders and stay up to date. Search for something, such as `tag:design after:2026-01`, and press **Save as smart folder**. Rename it or edit its search from its ⋯ menu, or right-click it. Nothing gets filed in a smart folder; it shows whatever matches.
+
+## Rules
+
+**Settings › Rules & AI** tidies new saves for you. A rule says which items, written like a search such as `site:github.com` or `type:pdf invoice`, and what to do with them: add tags, move them to a folder, pin them, put them in Read later or archive them. Rules check each item when it's saved and again once its page is read, so words in the page count too.
+
+A rule acts on an item once. Its changes show in Activity under the rule's name and can be undone, and an undone change stays undone. **Run now** acts on items you already have. Switch a rule off to pause it.
+
+## Share
+
+Share one item, a folder or a tag with anyone, without them signing in. Press **Share** on an item's page, a folder, or a tag in the sidebar, choose how long the link works (always, a day, a week or a month) and press **Create link**. It's copied for you.
+
+- An item's link shows its title, address, your note and your highlights.
+- A folder's or tag's link shows the titles and addresses of its links, newest first, and has an RSS feed people can follow.
+- Saved page text, files, other notes and AI summaries are never shown. Shared pages ask search engines not to list them.
+
+Every link that works is in **Settings › Feeds & sharing**, with when it was last opened. **Stop sharing** turns a link off for good. Agents can't make shared links.

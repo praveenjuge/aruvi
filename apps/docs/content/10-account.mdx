@@ -1,0 +1,50 @@
+---
+title: Account and data
+description: Language, shortcuts, sign-ins, and taking your library with you.
+---
+
+## Language
+
+Aruvi speaks English, Spanish, German, French, Portuguese, Japanese and Tamil. It follows your browser's language, or pick one in **Settings › General** for this browser. Languages other than English are machine-translated, so some words may be off.
+
+Your saved links, tags and notes stay as you wrote them. The command line, these docs, shared pages and activity entries stay in English.
+
+## Keyboard
+
+**Settings › Keyboard** lists every shortcut. Press `?` anywhere to open it.
+
+| Key | Does |
+| --- | --- |
+| ⌘K | Command palette |
+| ⌘Z | Undo |
+| `[` | Hide or show the sidebar |
+| ⇧T | Switch theme |
+| ⌘, | Settings |
+| `n` | Add something |
+| `g` then `e`, `p`, `l`, `a`, `t`, `s` | Go to Everything, Pinned, Read later, Archive, Trash, Settings |
+| `/` | Search |
+| `j` / `k` | Next / previous |
+| `o`, `e` | Open, edit |
+| `x` | Select |
+| ⌘A | Select everything loaded; **Select all** in the bar takes the rest |
+| `t`, `m` | Tag, move |
+| `#` | Trash |
+| `r`, `p`, `l`, `a` | On an item: rename, pin, read later, archive |
+
+## Sign-ins
+
+**Settings › Sign-in & agents** lists every browser signed in to your account. Sign out any you don't recognize, or all but this one. Sessions end after two weeks without use.
+
+**Two-step sign-in** asks for a code from an authenticator app after your password. Turn it on in the same place: add Aruvi to the app with the key shown (or **Open in app** on a phone), keep the ten backup codes somewhere safe, and enter a code from the app to finish. A backup code works once, in place of the app's code.
+
+Sign-ins, wrong passwords and newly connected agents show in **Settings › Activity**, so anything you didn't do stands out.
+
+## Your data
+
+**Settings › Storage** shows how much room your library takes: saved items, images and PDFs, page snapshots, page text, the search index and what sits in the trash.
+
+**Settings › Your data** exports everything as Markdown with original files and page snapshots, or as a bookmarks file. **Other formats** has Logseq pages, a CSV that Notion imports as a database, and Read later as an EPUB for an e-reader. To keep a Markdown folder up to date instead, use [`aruvi sync`](/cli#sync-to-a-markdown-folder). **Delete account** removes your account and library for good.
+
+### On an e-reader
+
+E-reader apps that read OPDS catalogs, such as KOReader, Thorium and Moon+ Reader, can download Read later and each folder as a book. Add a catalog at `https://your-aruvi/opds`, with any user name and a [personal API token](/api) as the password. A read-only token is enough. A book holds the newest 100 items.

@@ -3,14 +3,13 @@ import { Effect, Stream } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Storage } from "../src/account/Storage.ts"
 import { Files } from "../src/files/Files.ts"
-import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { fetchLink } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
 import { archivePage, MAX_SNAPSHOT_SIZE } from "../src/snapshot/Archive.ts"
 import { takeSnapshot } from "../src/snapshot/Snapshot.ts"
 import { UserSettings } from "../src/UserSettings.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { person, purgeDeleted, TestLibrary } from "./layers.ts"
+import { person, purgeDeleted, TestLibrary, reachFakeServers } from "./layers.ts"
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
 const font = Uint8Array.from([0x77, 0x4f, 0x46, 0x32, 9, 9, 9, 9])
@@ -78,7 +77,6 @@ describe("page snapshots", () => {
     it.effect("keeps a self-contained copy of a saved page without its scripts", () =>
       Effect.gen(function*() {
         const server = yield* serve
-        yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
         const library = yield* Library
         const { item } = yield* library.saveLink(person("alice"), { url: `${server}/coracles` })
         yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
@@ -118,18 +116,17 @@ describe("page snapshots", () => {
         const usage = yield* Storage.use((s) => s.usage("alice")).pipe(Effect.provide(Storage.layer))
         expect(usage.snapshots).toEqual({ count: 1, bytes: again.detail.snapshot!.size })
         expect(usage.files.count).toBe(0)
-      }))
+      }).pipe(reachFakeServers))
 
     it.effect("takes none when the person turned snapshots off", () =>
       Effect.gen(function*() {
         const server = yield* serve
-        yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
         yield* (yield* UserSettings).update("alice", { snapshots: false })
         const library = yield* Library
         const { item } = yield* library.saveLink(person("alice"), { url: `${server}/coracles` })
         yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
         yield* takeSnapshot({ userId: "alice", itemId: item.id }, 1, 3)
         expect((yield* library.getItem("alice", item.id)).snapshot).toBeNull()
-      }))
+      }).pipe(reachFakeServers))
   })
 })

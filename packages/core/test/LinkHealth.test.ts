@@ -4,12 +4,11 @@ import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { SafeFetch } from "../src/extract/SafeFetch.ts"
 import { waybackCopy, WaybackHosts, waybackTimestamp } from "../src/extract/Wayback.ts"
-import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { fetchLink } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
 import { checkLinks } from "../src/library/LinkHealth.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { person, TestLibrary, TestLibraryOnTestClock } from "./layers.ts"
+import { person, TestLibrary, TestLibraryOnTestClock, reachFakeServers } from "./layers.ts"
 
 const alice = person("alice")
 const day = 24 * 60 * 60 * 1000
@@ -53,7 +52,6 @@ layer(TestLibrary, { buildPerTest: true })("Page HTML from the browser", (it) =>
         }
         return HttpServerResponse.text(page("From the archive."), { contentType: "text/html" })
       }))
-      yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
       const { get } = yield* SafeFetch
       const at = Date.UTC(2024, 0, 2, 3, 4, 5)
       expect(waybackTimestamp(at)).toBe("20240102030405")
@@ -77,7 +75,7 @@ layer(TestLibrary, { buildPerTest: true })("Page HTML from the browser", (it) =>
       yield* library.refetchItems(alice, [lost.id], "wayback")
       yield* fetchLink({ userId: "alice", itemId: lost.id }, 1, 3).pipe(Effect.provideService(WaybackHosts, hosts))
       expect(yield* library.getItem("alice", lost.id)).toMatchObject({ fetchStatus: "failed", fetchError: "The Wayback Machine has no copy of this page." })
-    }))
+    }).pipe(reachFakeServers))
 
   it.effect("asking for the Wayback copy is logged, can't be undone, and only works on links", () =>
     Effect.gen(function*() {
@@ -97,7 +95,6 @@ layer(TestLibraryOnTestClock, { buildPerTest: true })("Link health", (it) => {
       const status = yield* Ref.make(200)
       const server = yield* fakeServer(Effect.map(Ref.get(status), (code) =>
         code === 200 ? HttpServerResponse.text(page("Here."), { contentType: "text/html" }) : HttpServerResponse.empty({ status: code })))
-      yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
       const library = yield* Library
       const { item } = yield* library.saveLink(alice, { url: `${server}/post` })
       const { item: other } = yield* library.saveLink(person("bob"), { url: `${server}/post` })
@@ -133,5 +130,5 @@ layer(TestLibraryOnTestClock, { buildPerTest: true })("Link health", (it) => {
       yield* Ref.set(status, 200)
       yield* checkLinks()
       expect((yield* library.getItem("alice", item.id)).brokenAt).toBeNull()
-    }))
+    }).pipe(reachFakeServers))
 })

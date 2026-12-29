@@ -1,4 +1,5 @@
 import { AppConfig } from "@aruvi/core/AppConfig"
+import { ReachPrivateNetworks } from "@aruvi/core/extract/SafeFetch"
 import { HttpServerLive } from "@aruvi/core/Platform"
 import { Config, Effect, Layer, Logger, References } from "effect"
 import { HttpRouter } from "effect/http"
@@ -40,8 +41,12 @@ const Logging = Layer.unwrap(Effect.gen(function*() {
   )
 }))
 
+/** As the Worker's setting of the same name. */
+const Reach = Layer.effect(ReachPrivateNetworks, Config.Literals(["on", "off"], "ARUVI_REACH_PRIVATE_NETWORKS").pipe(Config.withDefault("off"), Effect.map((value) => value === "on")))
+
 const Main = Layer.mergeAll(Startup, HttpServer).pipe(
   Layer.provide(Services),
+  Layer.provide(Reach),
   Layer.provide(AppConfig.layer),
   Layer.provide(Logging)
 )

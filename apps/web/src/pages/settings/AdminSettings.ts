@@ -42,7 +42,6 @@ class ListUsers extends Query.Service<ListUsers>()("aruvi/ListUsers", {
 
 class UpdateAdminSettings extends Command.Service<UpdateAdminSettings>()("aruvi/UpdateAdminSettings", {
   args: {
-    allowPrivateNetworkFetch: Schema.optional(Schema.Boolean),
     updateCheck: Schema.optional(Schema.Boolean)
   }
 }) {
@@ -55,7 +54,6 @@ class UpdateAdminSettings extends Command.Service<UpdateAdminSettings>()("aruvi/
 
 const AdminMessage = UiSchema.TaggedEnum({
   ToggledUpdateCheck: { on: Schema.Boolean },
-  ToggledPrivateFetch: { on: Schema.Boolean },
   ClickedDelete: { id: Schema.String },
   CancelledDelete: {},
   ConfirmedDelete: { id: Schema.String, email: Schema.String },
@@ -127,7 +125,7 @@ const updates = (h: Html.H<typeof AdminMessage.Type>, { version, update, updateC
     )
   )
 
-/** The settings for this whole Aruvi: fetching, its AI, and the accounts on it. */
+/** The settings for this whole Aruvi: updates, its AI, and the accounts on it. */
 export const AdminSettings = Html.component({
   name: "AdminSettings",
   model: Schema.Struct({
@@ -144,7 +142,6 @@ export const AdminSettings = Html.component({
   init: () => ({ confirming: null, deleting: false, reset: null }),
   update: ($, message) =>
     AdminMessage.match(message, {
-      ToggledPrivateFetch: ({ on }) => $.run(UpdateAdminSettings.make({ allowPrivateNetworkFetch: on })),
       ToggledUpdateCheck: ({ on }) => $.run(UpdateAdminSettings.make({ updateCheck: on })),
       ClickedDelete: ({ id }) => $.evolve({ confirming: id }),
       CancelledDelete: () => $.model.deleting ? $.model : $.evolve({ confirming: null }),
@@ -160,20 +157,8 @@ export const AdminSettings = Html.component({
       AsyncResult.match(h.queries.settings, {
         onInitial: () => h.p.class("muted").children(strings.loading),
         onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
-        onSuccess: ({ value }) =>
-          h.section.class("card-section").attr("aria-labelledby", "instance-title").children(
-            h.div.class("section-intro").children(h.h2.id("instance-title").children(t.instance), h.p.class("setting-hint").children(t.instanceHint)),
-            h.div.class("setting-rows").children(
-            settingSwitch(h, {
-              label: t.privateFetch,
-              hint: t.privateFetchHint,
-              checked: value.allowPrivateNetworkFetch,
-              onToggle: (on) => AdminMessage.ToggledPrivateFetch({ on })
-            })
-            )
-          )
+        onSuccess: ({ value }) => updates(h, value)
       }),
-      AsyncResult.isSuccess(h.queries.settings) && updates(h, h.queries.settings.value),
       HostingSection(h, {}),
       AiSection(h, {}),
       h.section.class("card-section").attr("aria-labelledby", "users-title").children(

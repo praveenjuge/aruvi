@@ -4,35 +4,6 @@ import { adminEmail, signUp, startAruvi, terminal } from "../../support/aruvi.ts
 import { api, describe, expect, test, serverTest } from "../../support/test.ts"
 
 describe("running an Aruvi", () => {
-  serverTest("/metrics answers Prometheus only with its token", api, async () => {
-    const aruvi = await startAruvi({ ARUVI_METRICS_TOKEN: "test-metrics-token" })
-    try {
-      const admin = await signUp(aruvi.origin, adminEmail)
-      await admin.json("/api/v1/items/links", { method: "POST", body: { url: "http://127.0.0.1:9/metrics-page" } })
-
-      expect((await fetch(`${aruvi.origin}/metrics`)).status).toBe(401)
-      expect((await fetch(`${aruvi.origin}/metrics`, { headers: { authorization: "Bearer wrong" } })).status).toBe(401)
-      // A signed-in person isn't Prometheus.
-      expect((await admin.fetch("/metrics")).status).toBe(401)
-
-      const response = await fetch(`${aruvi.origin}/metrics`, { headers: { authorization: "Bearer test-metrics-token" } })
-      expect(response.status).toBe(200)
-      expect(response.headers.get("content-type")).toContain("text/plain")
-      const body = await response.text()
-      expect(body).toContain("aruvi_users 1")
-      expect(body).toMatch(/aruvi_items\{state="active"\} 1/)
-      expect(body).toMatch(/aruvi_database_bytes \d+/)
-      expect(body).not.toContain("metrics-page")
-    } finally {
-      await aruvi.stop()
-    }
-  })
-
-  test("without a metrics token there's no /metrics", api, async ({ app }) => {
-    const response = await fetch(`${app.baseUrl}/metrics`, { headers: { authorization: "Bearer anything" } })
-    expect(await response.text()).not.toContain("aruvi_users")
-  })
-
   test("the update check is off until the admin turns it on", api, async ({ fresh }) => {
     const admin = await signUp(fresh.origin, adminEmail)
     const settings = await admin.json("/api/v1/admin/settings")

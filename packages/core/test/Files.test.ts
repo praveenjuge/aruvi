@@ -4,11 +4,10 @@ import { HttpServerResponse } from "effect/http"
 import { Storage } from "../src/account/Storage.ts"
 import { sniffFile } from "../src/files/FileTypes.ts"
 import { Files } from "../src/files/Files.ts"
-import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { extractFile, fetchLink } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { onCloudflare, person, purgeDeleted, TestLibrary } from "./layers.ts"
+import { onCloudflare, person, purgeDeleted, TestLibrary, reachFakeServers } from "./layers.ts"
 
 /** A one-page PDF that says "Hogenakkal coracles". */
 const pdf = new TextEncoder().encode(`%PDF-1.4
@@ -80,14 +79,13 @@ describe("files", () => {
     it.effect("turns a saved link to a PDF into a PDF item", () =>
       Effect.gen(function*() {
         const server = yield* fakeServer(Effect.succeed(HttpServerResponse.uint8Array(pdf, { contentType: "application/pdf" })))
-        yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
         const library = yield* Library
         const { item } = yield* library.saveLink(person("alice"), { url: `${server}/papers/monsoon-study.pdf` })
         yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
         yield* extractFile({ userId: "alice", itemId: item.id })
         const detail = yield* library.getItem("alice", item.id)
         expect(detail).toMatchObject({ type: "pdf", title: "monsoon study", fetchStatus: "ok", file: { mimeType: "application/pdf" } })
-      }))
+      }).pipe(reachFakeServers))
 
     it.effect("uploads a link's cover, keeps it through undo and redo, and removes it with the link", () =>
       Effect.gen(function*() {

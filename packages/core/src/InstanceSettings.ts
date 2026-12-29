@@ -4,7 +4,7 @@ import { InstanceSettingsData, type InstanceSettingsPatch } from "@aruvi/api/dom
 
 export { InstanceSettingsData, type InstanceSettingsPatch }
 
-const defaults: InstanceSettingsData = { allowPrivateNetworkFetch: false, updateCheck: false }
+const defaults: InstanceSettingsData = { updateCheck: false }
 
 const Row = Schema.Struct({ key: Schema.String, value: Schema.fromJsonString(Schema.Unknown) })
 

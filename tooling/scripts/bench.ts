@@ -135,7 +135,6 @@ const signedInClient = Effect.gen(function*() {
 /** Fills the library: folders, notes with tags, and links to the local page server. */
 const seed = (api: Effect.Success<typeof signedInClient>) =>
   Effect.gen(function*() {
-    yield* api.json("PATCH", "/api/v1/admin/settings", { allowPrivateNetworkFetch: true })
     const folderIds: Array<string> = []
     for (const name of ["Design", "Recipes", "Reading", "Code", "Trips"]) {
       const created = (yield* api.json("POST", "/api/v1/folders", { name })) as { folder: { id: string } }

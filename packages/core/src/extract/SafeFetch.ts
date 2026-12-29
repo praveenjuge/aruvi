@@ -2,7 +2,6 @@ import { Context, Effect, FileSystem, Layer, Option, Result, Schema, Sink, Strea
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { Dns, IpNetwork, NetAddress } from "effect/net"
 import { sniffFile } from "../files/FileTypes.ts"
-import { InstanceSettings } from "../InstanceSettings.ts"
 
 export class FetchFailed extends Schema.TaggedError<FetchFailed>()("FetchFailed", {
   message: Schema.String,
@@ -38,7 +37,10 @@ const nullBodyStatuses = new Set([101, 204, 205, 304])
 const userAgent = "Mozilla/5.0 (compatible; Aruvi/1.0; +https://github.com/praveenjuge/aruvi)"
 const maxRedirects = 5
 
-/** Networks a fetch must never reach unless the admin allows private networks. */
+/** Lets fetches reach this machine and private networks. Only for tests and development, whose pages are served there. */
+export const ReachPrivateNetworks = Context.Reference<boolean>("aruvi/ReachPrivateNetworks", { defaultValue: () => false })
+
+/** Networks a fetch must never reach. */
 const privateNetworks = [
   "0.0.0.0/8",
   "10.0.0.0/8",
@@ -98,8 +100,7 @@ const checkHost = Effect.fnUntraced(function*(dns: Dns.Dns["Service"], url: URL,
 
 /**
  * Fetches public web pages for saved links. Every redirect is checked again,
- * bodies are capped, and private network addresses are refused unless the
- * admin allows them.
+ * bodies are capped, and private network addresses are refused.
  */
 export class SafeFetch extends Context.Service<SafeFetch, {
   readonly get: (url: string, options?: FetchOptions) => Effect.Effect<FetchedPage, FetchFailed>
@@ -121,7 +122,7 @@ export class SafeFetch extends Context.Service<SafeFetch, {
       const client = base.pipe(
         HttpClient.mapRequest(HttpClientRequest.setHeaders({ "user-agent": userAgent, "accept-language": "en;q=0.9, *;q=0.5" }))
       )
-      const settings = yield* InstanceSettings
+      const everywhere = yield* ReachPrivateNetworks
       // oxlint-disable-next-line effecttsgo/experimental-api-usage -- see checkHost
       const dns = yield* Dns.Dns
 
@@ -168,10 +169,10 @@ export class SafeFetch extends Context.Service<SafeFetch, {
 
       const get = Effect.fn("SafeFetch.get")(function*(input: string, options?: FetchOptions) {
         const maxBytes = options?.maxBytes ?? 15 * 1024 * 1024
-        const { allowPrivateNetworkFetch } = yield* settings.get
+        const allowPrivate = everywhere || (yield* ReachPrivateNetworks)
         let url = new URL(input)
         for (let hop = 0; hop <= maxRedirects; hop++) {
-          yield* checkHost(dns, url, allowPrivateNetworkFetch)
+          yield* checkHost(dns, url, allowPrivate)
           const response = yield* client.get(url, { headers: { accept: options?.accept ?? "text/html,application/xhtml+xml,application/pdf,image/*;q=0.9,*/*;q=0.8" } }).pipe(
             Effect.timeout("20 seconds"),
             Effect.mapError((error) =>
@@ -214,12 +215,12 @@ export class SafeFetch extends Context.Service<SafeFetch, {
       })
 
       const postJson = Effect.fn("SafeFetch.postJson")(function*(input: string, body: string, headers: Record<string, string>) {
-        const { allowPrivateNetworkFetch } = yield* settings.get
+        const allowPrivate = everywhere || (yield* ReachPrivateNetworks)
         const url = yield* Effect.try({
           try: () => new URL(input),
           catch: () => new FetchFailed({ message: "That isn't a web address.", retryable: false })
         })
-        yield* checkHost(dns, url, allowPrivateNetworkFetch)
+        yield* checkHost(dns, url, allowPrivate)
         const request = HttpClientRequest.post(url, { headers }).pipe(HttpClientRequest.bodyText(body, "application/json"))
         const response = yield* client.execute(request).pipe(
           Effect.timeout("10 seconds"),

@@ -69,7 +69,8 @@ export const test = base.extend<{
   },
   // oxlint-disable-next-line no-empty-pattern -- fixtures name what they use by destructuring, and this uses nothing
   fresh: async ({}, use) => {
-    const aruvi = await startAruvi()
+    // The pages these tests save, and the webhooks they get, are on this machine.
+    const aruvi = await startAruvi({ ARUVI_REACH_PRIVATE_NETWORKS: "on" })
     await use({ origin: aruvi.origin, dataDir: aruvi.dataDir })
     await aruvi.stop()
   }
@@ -93,7 +94,7 @@ export const asNewVisitor = (browser: Browser) => {
   return browser.route(/\/api\/auth\//, (route) => route.continue({ headers: { ...route.request.headers, "x-forwarded-for": ip } }))
 }
 
-/** For what only `aruvi serve` has: a data directory, metrics and environment switches. */
+/** For what only `aruvi serve` has: a data directory and environment switches. */
 export const serverTest = test.skipIf(onCloudflare)
 
 /** For what only the Worker has: the setup password. */

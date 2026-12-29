@@ -3,6 +3,7 @@ import { encodeEvents, TabConnection } from "@aruvi/cli/server/http/EventsRoute"
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { type AiBinding, makeWorkersAi, WorkersAi } from "@aruvi/core/ai/WorkersAi"
+import { ReachPrivateNetworks } from "@aruvi/core/extract/SafeFetch"
 import { nextWork, workShift } from "@aruvi/core/jobs/Shift"
 import { LibraryEvents } from "@aruvi/core/library/Events"
 import { DurableStorage, FilesBucket, HttpServicesLive, makeAllowance, meterWrites } from "@aruvi/core/platform/Cloudflare"
@@ -41,6 +42,7 @@ export interface LibraryOptions {
   readonly ai: AiBinding
   /** Where this copy's code is, as the deploy wrote it down. */
   readonly source: string | undefined
+  readonly reachPrivateNetworks: boolean
   /** Stops this object once the current answer is out. The next request starts it again. */
   readonly restart: () => void
   /** Tells open tabs about changes. */
@@ -70,7 +72,7 @@ const noteUpdate = async (storage: DurableObjectStorage) => {
 }
 
 /** Opens the library in a Durable Object's storage and an R2 bucket, and starts its jobs. */
-export const startLibrary = async ({ storage: unmetered, files, ai, setupPassword, source, restart, ringTabs }: LibraryOptions) => {
+export const startLibrary = async ({ storage: unmetered, files, ai, setupPassword, source, reachPrivateNetworks, restart, ringTabs }: LibraryOptions) => {
   const meter = await meterWrites(unmetered)
   const { storage, quota, save: saveQuota } = meter
   await loadBackup(unmetered, files)
@@ -109,6 +111,7 @@ export const startLibrary = async ({ storage: unmetered, files, ai, setupPasswor
       Layer.succeed(DurableStorage, storage),
       Layer.succeed(WriteQuota, quota),
       Layer.succeed(Hosting, hosting),
+      Layer.succeed(ReachPrivateNetworks, reachPrivateNetworks),
       Layer.succeed(WorkersAi, makeWorkersAi(ai)),
       Layer.succeed(FilesBucket, files),
       Layer.succeed(FetchHttpClient.Fetch, allowance.fetch)

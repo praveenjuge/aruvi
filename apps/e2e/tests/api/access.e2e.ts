@@ -61,8 +61,6 @@ describe("tokens, agent access and webhooks", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
     const { port } = server.address() as { port: number }
     try {
-      // The receiver is on this machine, which Aruvi only reaches when the admin allows it.
-      expect((await admin.json("/api/v1/admin/settings", { method: "PATCH", body: { allowPrivateNetworkFetch: true } })).status).toBe(200)
       const made = await admin.json("/api/v1/me/webhooks", { method: "POST", body: { url: `http://127.0.0.1:${port}/hook` } })
       expect(made.status, JSON.stringify(made.body)).toBe(200)
       expect(made.body.secret).toMatch(/^whsec_/)

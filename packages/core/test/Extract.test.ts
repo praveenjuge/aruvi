@@ -3,11 +3,10 @@ import { Effect } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { extractPage, isYoutubeVideo, tidyMarkdown } from "../src/extract/Extract.ts"
 import { isPrivateAddress, SafeFetch } from "../src/extract/SafeFetch.ts"
-import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { fetchLink } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { person, TestLibrary } from "./layers.ts"
+import { person, TestLibrary, reachFakeServers } from "./layers.ts"
 
 const article = `<!doctype html><html><head>
   <title>Waterfalls of Tamil Nadu | Travel</title>
@@ -46,7 +45,6 @@ describe("fetching links", () => {
       Effect.gen(function*() {
         const server = yield* serve
         const library = yield* Library
-        yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
         const { item } = yield* library.saveLink(person("alice"), { url: `${server}/redirect` })
         yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
         const detail = yield* library.getItem("alice", item.id)
@@ -60,14 +58,13 @@ describe("fetching links", () => {
         expect(detail.content).not.toContain("Copyright")
         const found = yield* library.search("alice", { query: "coracle" })
         expect(found.items.map((i) => i.id)).toEqual([item.id])
-      }))
+      }).pipe(reachFakeServers))
 
     it.effect("fetches a link again, keeping the title and cover chosen for it", () =>
       Effect.gen(function*() {
         let page = article
         const server = yield* fakeServer(Effect.sync(() => HttpServerResponse.text(page, { contentType: "text/html" })))
         const library = yield* Library
-        yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
         const { item } = yield* library.saveLink(person("alice"), { url: `${server}/article` })
         yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
         yield* library.updateItem(person("alice"), item.id, { title: "Falls to visit", coverUrl: "https://images.example/kaveri.jpg" })
@@ -89,7 +86,7 @@ describe("fetching links", () => {
         expect(entry).toMatchObject({ action: "refetch", canUndo: false, itemIds: [item.id] })
         const { item: note } = yield* library.saveNote(person("alice"), { note: "Pack a towel" })
         expect((yield* Effect.flip(library.refetchItems(person("alice"), [note.id]))).message).toBe("Only links can be fetched again.")
-      }))
+      }).pipe(reachFakeServers))
 
     it.effect("changing a link's address fetches the new page, and undo brings the old one back", () =>
       Effect.gen(function*() {
@@ -100,7 +97,6 @@ describe("fetching links", () => {
           )))
         const library = yield* Library
         const alice = person("alice")
-        yield* (yield* InstanceSettings).update({ allowPrivateNetworkFetch: true })
         const { item } = yield* library.saveLink(alice, { url: `${server}/article` })
         yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
         const moved = yield* library.updateItem(alice, item.id, { url: `${server}/moved?utm_source=mail` })
@@ -124,7 +120,7 @@ describe("fetching links", () => {
         const { item: note } = yield* library.saveNote(alice, { note: "Pack a towel" })
         expect((yield* Effect.flip(library.updateItem(alice, note.id, { url: "https://example.com" }))).message).toBe("Only links have an address and a cover.")
         expect((yield* Effect.flip(library.updateItem(alice, item.id, { coverUrl: "javascript:alert(1)" }))).message).toBe("A cover needs the web address of an image.")
-      }))
+      }).pipe(reachFakeServers))
 
     it.effect("marks the item when the page is on a private network", () =>
       Effect.gen(function*() {

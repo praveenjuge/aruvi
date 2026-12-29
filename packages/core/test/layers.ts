@@ -10,7 +10,7 @@ import { AiSettings } from "../src/ai/AiSettings.ts"
 import { Address } from "../src/Address.ts"
 import { AppConfig } from "../src/AppConfig.ts"
 import { DatabaseLive } from "../src/Database.ts"
-import { SafeFetch } from "../src/extract/SafeFetch.ts"
+import { ReachPrivateNetworks, SafeFetch } from "../src/extract/SafeFetch.ts"
 import { FileStorage } from "../src/files/FileStorage.ts"
 import { Files } from "../src/files/Files.ts"
 import { ApiTokens } from "../src/account/ApiTokens.ts"
@@ -51,6 +51,9 @@ export const TestLibrary = library(JobQueueLive)
  * retries with the database's clock; this one uses Effect's, so `TestClock` drives them.
  */
 export const TestLibraryOnTestClock = library(PersistedQueue.layer.pipe(Layer.provide(PersistedQueue.layerStoreMemory)))
+
+/** For a test whose pages come from a server on this machine. */
+export const reachFakeServers = Effect.provideService(ReachPrivateNetworks, true)
 
 export const person = (userId: string): Caller => ({ userId, actor: { _tag: "Person", source: "web" } })
 export const agent = (userId: string, reason?: string): Caller => ({

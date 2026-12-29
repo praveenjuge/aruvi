@@ -34,7 +34,6 @@ export class AdminApi extends HttpApiGroup.make("admin")
     HttpApiEndpoint.get("settings", "/settings", { success: AdminSettings, error: Forbidden }),
     HttpApiEndpoint.patch("updateSettings", "/settings", {
       payload: Schema.Struct({
-        allowPrivateNetworkFetch: Schema.optional(Schema.Boolean),
         updateCheck: Schema.optional(Schema.Boolean)
       }),
       success: AdminSettings,

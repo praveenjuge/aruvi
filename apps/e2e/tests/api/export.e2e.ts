@@ -194,7 +194,6 @@ const site = async () => {
 describe("page snapshots", () => {
   test("a saved link keeps a sandboxed copy of its page, exported next to its Markdown", api, async ({ fresh }) => {
     const me = await signUp(fresh.origin, adminEmail)
-    await me.json("/api/v1/admin/settings", { method: "PATCH", body: { allowPrivateNetworkFetch: true } })
     const page = await site()
     try {
       const { body: { item } } = await me.json("/api/v1/items/links", { method: "POST", body: { url: page.url } })

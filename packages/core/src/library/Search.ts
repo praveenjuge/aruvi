@@ -203,7 +203,8 @@ const orderedIds = Effect.fnUntraced(function*(
   input: SearchInput,
   semantic: QueryVector | undefined,
   offset: number,
-  limit: number
+  limit: number,
+  knownTotal?: number
 ) {
   const sql = yield* SqlClient.SqlClient
   const filters = parseSearch(input.query)
@@ -221,35 +222,29 @@ const orderedIds = Effect.fnUntraced(function*(
     return { ids: rows.map((row) => row.id), total: ids.length }
   }
 
-  const [rows, total] = fts === ""
-    ? yield* Effect.all([
-      sql<{ id: string }>`
-        SELECT i.id FROM items i WHERE ${conditions}
-        ORDER BY ${order ?? sql.literal(orderSql.newest)} LIMIT ${limit} OFFSET ${offset}
-      `,
-      sql<{ n: number }>`SELECT COUNT(*) AS n FROM items i WHERE ${conditions}`
-    ])
-    : yield* Effect.all([
-      sql<{ id: string }>`
-        SELECT i.id FROM ${sql.literal(matchJoin)}
-        WHERE items_fts MATCH ${fts} AND ${conditions}
-        ORDER BY ${order ?? sql.literal("bm25(items_fts, 10.0, 4.0, 4.0, 1.0, 6.0), i.saved_at DESC")}
-        LIMIT ${limit} OFFSET ${offset}
-      `,
-      sql<{ n: number }>`
-        SELECT COUNT(*) AS n FROM ${sql.literal(matchJoin)}
-        WHERE items_fts MATCH ${fts} AND ${conditions}
-      `
-    ])
-  return { ids: rows.map((row) => row.id), total: total[0]?.n ?? 0 }
+  const rows = fts === ""
+    ? yield* sql<{ id: string }>`
+      SELECT i.id FROM items i WHERE ${conditions}
+      ORDER BY ${order ?? sql.literal(orderSql.newest)} LIMIT ${limit} OFFSET ${offset}
+    `
+    : yield* sql<{ id: string }>`
+      SELECT i.id FROM ${sql.literal(matchJoin)}
+      WHERE items_fts MATCH ${fts} AND ${conditions}
+      ORDER BY ${order ?? sql.literal("bm25(items_fts, 10.0, 4.0, 4.0, 1.0, 6.0), i.saved_at DESC")}
+      LIMIT ${limit} OFFSET ${offset}
+    `
+  const ids = rows.map((row) => row.id)
+  // A page that isn't full is the last one, so it says how many there are. Counting reads every match.
+  if (ids.length < limit && (ids.length > 0 || offset === 0)) return { ids, total: offset + ids.length }
+  return { ids, total: knownTotal ?? (yield* countItems(userId, input)) }
 })
 
-/** A page of a list or search, in the order `orderedIds` describes. */
-export const searchItems = Effect.fnUntraced(function*(userId: string, input: SearchInput, semantic?: QueryVector) {
+/** A page of a list or search, in the order `orderedIds` describes. `knownTotal` is how many match, when an earlier page counted them. */
+export const searchItems = Effect.fnUntraced(function*(userId: string, input: SearchInput, semantic?: QueryVector, knownTotal?: number) {
   const sql = yield* SqlClient.SqlClient
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200)
   const offset = Math.max(input.offset ?? 0, 0)
-  const { ids, total } = yield* orderedIds(userId, input, semantic, offset, limit)
+  const { ids, total } = yield* orderedIds(userId, input, semantic, offset, limit, knownTotal)
   const rows = ids.length === 0 ? [] : yield* sql`
     SELECT ${sql.literal(itemColumnsSql)} FROM items i ${sql.literal(itemJoinsSql)}
     WHERE i.user_id = ${userId} AND ${inList(sql, "i.id", ids)}

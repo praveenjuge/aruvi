@@ -44,6 +44,8 @@ export const ItemColumns = [
   "saved_at"
 ] as const
 export type ItemColumn = (typeof ItemColumns)[number]
+/** The columns the search index holds. Writing any other leaves it alone, since rewriting it means the whole page text. */
+const IndexedColumns: ReadonlySet<ItemColumn> = new Set(["title", "summary", "note", "url"])
 export type ItemFields = { readonly [K in ItemColumn]?: string | number | null }
 
 const FieldValue = Schema.NullOr(Schema.Union([Schema.String, Schema.Finite]))
@@ -116,6 +118,8 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
   const created = new Set<string>()
   const highlights = new Map<string, HighlightRow | null>()
   const highlightItems = new Set<string>()
+  /** Items whose words changed. */
+  const reworded = new Set<string>()
   const changedFolders = new Set<string>()
   let tagsChanged = false
 
@@ -131,6 +135,7 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
     for (const column of columns) {
       if (current[column] === fields[column]) continue
       changed = true
+      if (IndexedColumns.has(column)) reworded.add(id)
       if (!(column in before) && !created.has(id)) before[column] = current[column] ?? null
     }
     if (!changed) return
@@ -164,9 +169,10 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
       })
     }`
     yield* sql`INSERT INTO item_content ${
-      sql.insert({ item_id: item.id, user_id: userId, fetch_status: item.type === "link" ? "pending" : "skipped" })
+      sql.insert({ item_id: item.id, user_id: userId, fetch_status: item.type === "link" ? "pending" : "skipped", link_checked_at: item.type === "link" ? now : null })
     }`
     created.add(item.id)
+    reworded.add(item.id)
   })
 
   const tagId = Effect.fnUntraced(function*(name: string) {
@@ -189,6 +195,8 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
     const key = `${itemId}\u0000${name}`
     if (!tags.has(key)) tags.set(key, { itemId, name, origin: previous })
     tagsChanged = true
+    // Who added a tag isn't in the index, only which tags there are.
+    if (previous === null || origin === null) reworded.add(itemId)
     const id = yield* tagId(name)
     if (origin === null) {
       yield* sql`DELETE FROM item_tags WHERE item_id = ${itemId} AND tag_id = ${id}`
@@ -260,6 +268,7 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
 
   const rememberHighlight = Effect.fnUntraced(function*(id: string, itemId: string) {
     highlightItems.add(itemId)
+    reworded.add(itemId)
     if (highlights.has(id)) return
     highlights.set(id, yield* highlightRow(id))
   })
@@ -300,8 +309,10 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
     deleteFolder,
     setHighlight,
     plan,
-    /** Ids of items whose fields, tags or highlights changed, for re-indexing and live updates. */
+    /** Ids of items whose fields, tags or highlights changed, for live updates. */
     changedItems: () => [...new Set([...items.keys(), ...created, ...highlightItems])],
+    /** Ids of items the search index has to be rewritten for. */
+    rewordedItems: () => [...reworded],
     changedFolders: () => [...changedFolders],
     tagsChanged: () => tagsChanged
   }
@@ -367,7 +378,7 @@ const actorColumns = (actor: Actor) =>
 /**
  * The one way the library changes: `change` runs a body in one transaction,
  * records it in the activity log with its undo plan, re-indexes what it
- * touched and tells open tabs.
+ * reworded and tells open tabs.
  */
 export const makeChangeRunner = (
   sql: SqlClient.SqlClient,
@@ -420,7 +431,7 @@ export const makeChangeRunner = (
           })
         }`
       }
-      yield* reindexItems(recorder.changedItems())
+      yield* reindexItems(recorder.rewordedItems())
       const change: ChangeResult = { activityId: options.undoable === false ? null : activityId, summary }
       return { result, change, recorder, logged: activityId }
     }).pipe(
@@ -444,7 +455,7 @@ export const makeChangeRunner = (
         UPDATE activity SET undo = ${JSON.stringify(recorder.plan())}, undone_at = ${undone ? recorder.now : null}
         WHERE id = ${activityId} AND user_id = ${userId}
       `
-      yield* reindexItems(recorder.changedItems())
+      yield* reindexItems(recorder.rewordedItems())
       return recorder
     }).pipe(
       sql.withTransaction,

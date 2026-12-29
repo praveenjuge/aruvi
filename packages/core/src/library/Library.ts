@@ -494,6 +494,10 @@ export class Library extends Context.Service<Library, {
         return result
       })
 
+    /** Works through ids a batch at a time, each in its own transaction, so a run cut short keeps what it did. */
+    const inBatches = <E, R>(ids: ReadonlyArray<string>, run: (ids: ReadonlyArray<string>) => Effect.Effect<unknown, E, R>) =>
+      Effect.forEach(Array.from({ length: Math.ceil(ids.length / MAX_BULK) }, (_, n) => ids.slice(n * MAX_BULK, (n + 1) * MAX_BULK)), run, { discard: true })
+
     /** Deletes items and their content for good. Files are removed by the purge job. */
     const deleteRows = (userId: string, ids: ReadonlyArray<string>) =>
       Effect.gen(function*() {
@@ -522,13 +526,12 @@ export class Library extends Context.Service<Library, {
     const emptyTrash = Effect.fn("Library.emptyTrash")(function*(caller: Caller) {
       const rows = yield* orDie(sql<{ id: string }>`SELECT id FROM items WHERE user_id = ${caller.userId} AND state = 'trashed'`)
       if (rows.length === 0) return { activityId: null, summary: "The trash is already empty" }
-      const ids = rows.map((row) => row.id)
-      const { change: result } = yield* change(caller, "delete", () =>
-        deleteRows(caller.userId, ids).pipe(
-          Effect.as({ result: undefined, summary: `Emptied the trash (${plural(ids.length, "item")})`, itemIds: ids })
-        ), { undoable: false })
-      yield* events.publish(caller.userId, { kind: "items", ids })
-      return result
+      yield* inBatches(rows.map((row) => row.id), (ids) =>
+        change(caller, "delete", () =>
+          deleteRows(caller.userId, ids).pipe(
+            Effect.as({ result: undefined, summary: `Emptied the trash (${plural(ids.length, "item")})`, itemIds: ids })
+          ), { undoable: false }).pipe(Effect.andThen(events.publish(caller.userId, { kind: "items", ids }))))
+      return { activityId: null, summary: `Emptied the trash (${plural(rows.length, "item")})` }
     })
 
     const purgeExpiredTrash = Effect.gen(function*() {
@@ -538,15 +541,15 @@ export class Library extends Context.Service<Library, {
       `)
       const byUser = Map.groupBy(rows, (row) => row.user_id)
       for (const [userId, items] of byUser) {
-        const ids = items.map((row) => row.id)
-        yield* change({ userId, actor: { _tag: "Person", source: "web" } }, "purge", () =>
-          deleteRows(userId, ids).pipe(
-            Effect.as({ result: undefined, summary: `Removed ${plural(ids.length, "item")} after ${TRASH_DAYS} days in the trash`, itemIds: ids })
-          ), { undoable: false }).pipe(
-            Effect.andThen(sql`UPDATE activity SET actor_kind = 'system' WHERE user_id = ${userId} AND action = 'purge' AND actor_kind = 'person'`),
-            orDie
-          )
-        yield* events.publish(userId, { kind: "items", ids })
+        yield* inBatches(items.map((row) => row.id), (ids) =>
+          change({ userId, actor: { _tag: "Person", source: "web" } }, "purge", () =>
+            deleteRows(userId, ids).pipe(
+              Effect.as({ result: undefined, summary: `Removed ${plural(ids.length, "item")} after ${TRASH_DAYS} days in the trash`, itemIds: ids })
+            ), { undoable: false }).pipe(
+              Effect.andThen(sql`UPDATE activity SET actor_kind = 'system' WHERE user_id = ${userId} AND action = 'purge' AND actor_kind = 'person'`),
+              orDie,
+              Effect.andThen(events.publish(userId, { kind: "items", ids }))
+            ))
       }
       return rows.length
     })
@@ -685,9 +688,19 @@ export class Library extends Context.Service<Library, {
       return { input: { ...input, scope: smart, folderId, ...roots }, semantic }
     })
 
+    /** How many items each person's latest search matched, so its next pages needn't count again. */
+    const totals = new Map<string, { readonly key: string; readonly version: number; readonly total: number }>()
+
     const search = Effect.fn("Library.search")(function*(userId: string, input: SearchInput) {
       const prepared = yield* prepareSearch(userId, input)
-      return yield* searchItems(userId, prepared.input, prepared.semantic).pipe(Effect.orDie)
+      const { offset, limit: _, ...asked } = prepared.input
+      const key = JSON.stringify(asked)
+      const version = events.version(userId)
+      const last = totals.get(userId)
+      const known = (offset ?? 0) > 0 && last?.key === key && last.version === version ? last.total : undefined
+      const page = yield* searchItems(userId, prepared.input, prepared.semantic, known).pipe(Effect.orDie)
+      totals.set(userId, { key, version, total: page.total })
+      return page
     })
 
     const searchAllIds = Effect.fn("Library.searchIds")(function*(userId: string, input: SearchInput) {

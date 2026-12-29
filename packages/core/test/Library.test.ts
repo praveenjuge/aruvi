@@ -43,6 +43,50 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect((yield* library.search("alice", { query: "tag:many" })).total).toBe(0)
     }))
 
+  it.effect("rewrites an item's search entry only when its words change", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const sql = yield* SqlClient.SqlClient
+      const { item } = yield* library.saveNote(alice, { title: "Kaveri", note: "A river in the south.", tags: ["trips"] })
+      const { item: folder } = yield* library.saveNote(alice, { title: "Other", note: "" })
+      const indexed = Effect.map(sql`SELECT 1 FROM items_fts f JOIN items i ON i.seq = f.rowid WHERE i.id = ${item.id}`, (rows) => rows.length === 1)
+      // Taken out behind the library's back, so it only returns when something writes it.
+      yield* sql`DELETE FROM items_fts WHERE rowid = (SELECT seq FROM items WHERE id = ${item.id})`
+      const change = yield* library.updateItems(alice, [item.id, folder.id], { archived: true })
+      yield* library.undo(alice, change.activityId!)
+      yield* library.updateItems(alice, [item.id], { pinned: true, readLater: true })
+      expect(yield* indexed).toBe(false)
+      yield* library.updateItems(alice, [item.id], { addTags: ["south"] })
+      expect(yield* indexed).toBe(true)
+      expect((yield* library.search("alice", { query: "south" })).total).toBe(1)
+    }))
+
+  it.effect("empties a large trash in steps, and says how many went", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const ids: Array<string> = []
+      for (let n = 0; n < 620; n++) ids.push((yield* library.saveNote(alice, { title: `Note ${n}`, note: "" })).item.id)
+      yield* library.trashItems(alice, ids.slice(0, 500))
+      yield* library.trashItems(alice, ids.slice(500, 610))
+      expect((yield* library.emptyTrash(alice)).summary).toBe("Emptied the trash (610 items)")
+      expect((yield* library.search("alice", { query: "is:trashed" })).total).toBe(0)
+      const { entries } = yield* library.listActivity("alice", { limit: 2 })
+      expect(entries.map(({ summary }) => summary)).toEqual(["Emptied the trash (110 items)", "Emptied the trash (500 items)"])
+    }))
+
+  it.effect("says how many match on every page, also when the library changes in between", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      for (let n = 0; n < 7; n++) yield* library.saveNote(alice, { title: `Boat ${n}`, note: "" })
+      const total = (query: string, offset: number) => Effect.map(library.search("alice", { query, limit: 3, offset }), ({ total }) => total)
+      for (const query of ["boat", ""]) {
+        for (const offset of [0, 3, 6, 9]) expect(yield* total(query, offset)).toBe(7)
+      }
+      expect(yield* total("boat", 0)).toBe(7)
+      yield* library.saveNote(alice, { title: "Boat 8", note: "" })
+      expect(yield* total("boat", 3)).toBe(8)
+    }))
+
   it.effect("site: finds a site, the pages under it and its subdomains, however long its name is", () =>
     Effect.gen(function*() {
       const library = yield* Library

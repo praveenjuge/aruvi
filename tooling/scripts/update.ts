@@ -1,0 +1,25 @@
+import { readFile, writeFile } from "node:fs/promises"
+import { join } from "node:path"
+import { type GitHubRelease, nextRelease, type Pinned, PINNED } from "./releases.ts"
+
+/**
+ * Moves a copy of Aruvi to the next release by naming it in `aruvi-release.json`.
+ * `.github/workflows/update.yml` runs this every day and commits the change,
+ * which starts Cloudflare's build. `--now` skips the three-day wait.
+ */
+const root = join(import.meta.dirname, "../..")
+const readJson = async <A>(file: string) => JSON.parse(await readFile(join(root, file), "utf8")) as A
+
+const own = await readJson<{ readonly version: string }>("package.json")
+const pinned = await readJson<Pinned>(PINNED).catch(() => undefined)
+
+const response = await fetch("https://api.github.com/repos/praveenjuge/aruvi/releases?per_page=30", {
+  headers: { accept: "application/vnd.github+json", "user-agent": "Aruvi" }
+})
+if (!response.ok) throw new Error(`GitHub answered with ${response.status}. The next run tries again.`)
+const next = nextRelease(await response.json() as ReadonlyArray<GitHubRelease>, pinned?.version ?? own.version, Date.now(), process.argv.includes("--now") ? "away" : "after the wait")
+if (next === undefined) console.log(`Aruvi ${pinned?.version ?? own.version} is up to date.`)
+else {
+  await writeFile(join(root, PINNED), `${JSON.stringify(next, null, 2)}\n`)
+  console.log(`Moving to Aruvi ${next.version}.`)
+}

@@ -2,9 +2,9 @@
  * Builds the web app and compiles the `aruvi` command, server included, into one executable per target,
  * with the web build embedded.
  *
- *   bun run build                     # the current platform
- *   bun run build --target=linux-x64  # one or more, comma separated
- *   bun run build --target=all
+ *   bun run build:binaries                     # the current platform
+ *   bun run build:binaries --target=linux-x64  # one or more, comma separated
+ *   bun run build:binaries --target=all
  */
 import { Config, Console, Effect, FileSystem, Option, Path, Schema } from "effect"
 import { Command, Flag } from "effect/cli"

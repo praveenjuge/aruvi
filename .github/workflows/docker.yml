@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   docker:
+    if: github.repository == 'praveenjuge/aruvi'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

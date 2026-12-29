@@ -1,0 +1,124 @@
+import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { describe, expect, it } from "vitest"
+import { deploy, readOwnConfig } from "../deploy.ts"
+import { type GitHubRelease, nextRelease, SOURCE, WAIT } from "../releases.ts"
+
+const root = join(import.meta.dirname, "../../..")
+const now = Date.parse("2027-02-10T06:00:00Z")
+const digest = "a".repeat(64)
+const release = (version: string, age: number, more: Partial<GitHubRelease> = {}): GitHubRelease => ({
+  tag_name: `v${version}`,
+  draft: false,
+  prerelease: false,
+  body: "### Features\n\n* a new thing",
+  assets: [{ name: SOURCE, created_at: new Date(now - age).toISOString(), digest: `sha256:${digest}` }],
+  ...more
+})
+const security = { body: "### Bug Fixes\n\n* **security:** check every redirect" }
+const next = (releases: ReadonlyArray<GitHubRelease>, right: "away" | "after the wait" = "after the wait") => nextRelease(releases, "0.2.9", now, right)?.version
+
+describe("the release a copy moves to", () => {
+  it("is the newest that has been out for three days", () => {
+    expect(next([release("0.4.0", WAIT - 1), release("0.2.10", WAIT), release("0.3.0", WAIT)])).toBe("0.3.0")
+    expect(next([release("0.4.0", WAIT - 1)])).toBeUndefined()
+    expect(next([release("0.4.0", WAIT - 1)], "away")).toBe("0.4.0")
+  })
+
+  it("is taken at once when it fixes a security problem", () => {
+    expect(next([release("0.4.0", 0), release("0.3.1", 0, security), release("0.3.0", WAIT)])).toBe("0.3.1")
+  })
+
+  it("is never an older one, a draft, a preview, or one whose tests haven't passed", () => {
+    expect(next([release("0.2.9", WAIT), release("0.2.8", WAIT, security), release("0.1.0", WAIT)], "away")).toBeUndefined()
+    expect(next([release("0.5.0", WAIT, { draft: true }), release("0.5.0", WAIT, { prerelease: true }), release("0.5.0", WAIT, { assets: [] })], "away")).toBeUndefined()
+  })
+})
+
+/** A copy on its own code, and a newer release for it to fetch. */
+const copyAndRelease = () => {
+  const dir = mkdtempSync(join(tmpdir(), "aruvi-test-"))
+  const copy = join(dir, "copy")
+  const source = join(dir, "aruvi")
+  mkdirSync(copy)
+  mkdirSync(source)
+  writeFileSync(join(copy, "package.json"), JSON.stringify({ version: "0.2.0" }))
+  writeFileSync(join(source, "package.json"), JSON.stringify({ version: "0.3.0", packageManager: "pnpm@12.1.0+sha512.abc" }))
+  execFileSync("tar", ["-czf", join(dir, SOURCE), "-C", dir, "aruvi"])
+  const archive = new Uint8Array(readFileSync(join(dir, SOURCE)))
+  const pin = (version: string, sha256 = createHash("sha256").update(archive).digest("hex")) =>
+    writeFileSync(join(copy, "aruvi-release.json"), JSON.stringify({ version, sha256 }))
+  const commands: Array<{ command: string; version: string; env: unknown }> = []
+  const start = () =>
+    deploy(copy, ["--dry-run"], {
+      get: async () => archive,
+      run: (command, cwd, env) => void commands.push({ command: command.join(" "), version: JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")).version, env })
+    })
+  return { copy, pin, start, commands }
+}
+
+describe("a deploy", () => {
+  it("fetches the release a copy is on, and lets it deploy itself with its own tools", async () => {
+    const { copy, pin, start, commands } = copyAndRelease()
+    pin("0.3.0")
+    await start()
+    expect(commands).toEqual([
+      { command: "npx --yes pnpm@12.1.0 install --frozen-lockfile", version: "0.3.0", env: undefined },
+      { command: "npx --yes pnpm@12.1.0 run deploy --dry-run", version: "0.3.0", env: { ARUVI_COPY: copy } }
+    ])
+  })
+
+  it("refuses a file that isn't the one released", async () => {
+    const { pin, start, commands } = copyAndRelease()
+    pin("0.3.0", digest)
+    await expect(start()).rejects.toThrow("isn't the file that was released")
+    expect(commands).toEqual([])
+  })
+
+  it("uses the copy's own code when that's as new", async () => {
+    const { pin, start, commands } = copyAndRelease()
+    pin("0.2.0")
+    await start()
+    expect(commands.map(({ command, version }) => [command, version])).toEqual([
+      ["bun run apps/web/scripts/build.ts", "0.2.0"],
+      ["npx wrangler deploy --dry-run", "0.2.0"]
+    ])
+  })
+
+  it("keeps the copy's name, bucket and domain, and takes everything else from the release", async () => {
+    const { copy } = copyAndRelease()
+    writeFileSync(join(copy, "wrangler.jsonc"), `{
+      // Changed by its owner.
+      "name": "my-links", "main": "old.ts", "compatibility_date": "2026-01-01", "workers_dev": false,
+      "routes": [{ "pattern": "links.example.com", "custom_domain": true }],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "my-files" }]
+    }`)
+    const dir = mkdtempSync(join(tmpdir(), "aruvi-test-"))
+    for (const file of ["package.json", "wrangler.jsonc"]) writeFileSync(join(dir, file), readFileSync(join(root, file)))
+    const commands: Array<string> = []
+    await deploy(dir, [], { copy, run: (command) => void commands.push(command.join(" ")) })
+    expect(commands.at(-1)).toBe("npx wrangler deploy --config wrangler.copy.json")
+    expect(JSON.parse(readFileSync(join(dir, "wrangler.copy.json"), "utf8"))).toEqual({
+      ...await readOwnConfig(root),
+      name: "my-links",
+      workers_dev: false,
+      routes: [{ pattern: "links.example.com", custom_domain: true }],
+      r2_buckets: [{ binding: "FILES", bucket_name: "my-files" }]
+    })
+  })
+})
+
+describe("our own workflows", () => {
+  const folder = join(root, ".github/workflows")
+  it.each(readdirSync(folder).filter((file) => file !== "update.yml"))("%s does nothing in someone's copy", (file) => {
+    const jobs = readFileSync(join(folder, file), "utf8").split(/^jobs:\n/m)[1]!.split(/^(?=  [\w-]+:$)/m).filter((job) => /^  [\w-]+:/.test(job))
+    expect(jobs.length).toBeGreaterThan(0)
+    for (const job of jobs) {
+      // A job that needs a skipped one is skipped too.
+      if (!/^    needs: /m.test(job)) expect(job).toContain("if: github.repository == 'praveenjuge/aruvi'")
+    }
+  })
+})

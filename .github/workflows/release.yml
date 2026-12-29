@@ -22,6 +22,8 @@ concurrency:
 
 jobs:
   release-please:
+    # Copies of Aruvi have this file too, and nothing to release.
+    if: github.repository == 'praveenjuge/aruvi'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -70,7 +72,7 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: bun run build --target=all
+      - run: bun run build:binaries --target=all
         env:
           ARUVI_VERSION: ${{ needs.release-please.outputs.version }}
       - run: bun run --cwd apps/extension build --zip
@@ -80,6 +82,26 @@ jobs:
           cd dist && sha256sum aruvi-* > SHA256SUMS
       - name: Attach files to the release
         run: gh release upload "$TAG" dist/aruvi-* dist/SHA256SUMS --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+
+  # What copies made with the deploy button update to. It goes up only after the checks above
+  # passed, and a copy ignores a release without it.
+  source:
+    needs: [release-please, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - name: Attach the source to the release
+        run: |
+          git archive --format=tar.gz --prefix=aruvi/ -o aruvi-source.tar.gz HEAD
+          gh release upload "$TAG" aruvi-source.tar.gz --clobber
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release-please.outputs.tag }}

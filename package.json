@@ -16,7 +16,8 @@
     "seed": "bun run --cwd tooling/scripts seed",
     "bench": "bun run --cwd tooling/scripts bench",
     "skill": "bun run --cwd tooling/scripts skill",
-    "build": "bun run --cwd tooling/scripts build",
+    "build:binaries": "bun run --cwd tooling/scripts build",
+    "deploy": "node tooling/scripts/deploy.ts",
     "test": "bun --bun vitest run",
     "test:cloudflare": "vitest run --config packages/core/vitest.cloudflare.config.ts",
     "test:worker": "vitest run --config apps/worker/vitest.config.ts",
@@ -24,6 +25,12 @@
     "typecheck": "effect-tsgo tsrs -b",
     "typecheck:tsc": "effect-tsgo tsc -b",
     "lint": "effect-tsgo oxlint --deny-warnings"
+  },
+  "cloudflare": {
+    "bindings": {
+      "SETUP_PASSWORD": { "description": "Pick a password of at least 10 characters. Aruvi asks for it when you create your account, and it lets you back in if you forget your own password." },
+      "FILES": { "description": "Keeps your images, PDFs, page snapshots and a daily backup. To move an Aruvi to a new deploy, pick its old bucket." }
+    }
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.13.2",

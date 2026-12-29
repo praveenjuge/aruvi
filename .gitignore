@@ -19,3 +19,4 @@ dist-dev/
 .dev-account
 .wrangler/
 .dev.vars
+wrangler.copy.json

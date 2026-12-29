@@ -61,4 +61,4 @@ In **Settings → Sign-in & agents → Webhooks**, add an address. Each change t
 }
 ```
 
-`x-aruvi-signature` is `sha256=` and the HMAC-SHA256 of the body with the webhook's secret, in hex. A receiver that's down is tried again for about an hour with the same `x-aruvi-delivery`, so skip one you've seen. **Test** sends `"event": "test"`. Addresses on your own network need **Fetch links on private networks** on the Admin page.
+`x-aruvi-signature` is `sha256=` and the HMAC-SHA256 of the body with the webhook's secret, in hex. A receiver that's down is tried again for about an hour with the same `x-aruvi-delivery`, so skip one you've seen. **Test** sends `"event": "test"`. Aruvi can only reach addresses on the internet, not ones on your own network.

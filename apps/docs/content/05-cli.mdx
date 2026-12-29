@@ -1,9 +1,13 @@
 ---
 title: CLI
-description: The aruvi command runs the server and manages your library from a terminal.
+description: Save, search and organize your library from a terminal with the aruvi command.
 ---
 
-The `aruvi` binary from [Install](/install) is also a CLI. `aruvi serve` runs the server; every other command talks to an Aruvi over its [REST API](/api).
+```bash
+npm install -g aruvi
+```
+
+Or put `npx` in front of any command below to run it without installing. It needs [Node](https://nodejs.org) 22.18 or newer, and talks to your Aruvi over its [REST API](/api).
 
 ## Sign in
 
@@ -95,7 +99,3 @@ aruvi sync ~/Notes/Aruvi --watch   # keep it in sync, every 5 minutes (--every 1
 `aruvi sync` keeps your library as Markdown files in a folder, such as an Obsidian vault, with folders as folders and details in the frontmatter. After the first run it only writes what changed, moves files when items move, and removes items you've trashed. Aruvi's side wins: an edit made in the folder is replaced the next time that item changes. It keeps what it wrote in `.aruvi-sync.json` and never touches other files.
 
 Every command takes `--json`. Scripts must pass `--yes` to `delete` and `empty-trash`. Errors go to standard error with exit code 1. `aruvi --help` lists every flag, and `aruvi --wizard` builds a command interactively.
-
-## Run the server
-
-`aruvi serve` reads the variables in [Configuration](/configuration). `aruvi health` checks the local server and exits 1 if it's unhealthy. `aruvi doctor` checks the whole setup and says how to fix what it finds. `aruvi backup <file>` copies the database safely while the server runs, using the same `ARUVI_DATA_DIR`.

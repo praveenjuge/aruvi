@@ -1,0 +1,23 @@
+---
+title: Your own domain
+description: Use your own address instead of workers.dev. Add it in Cloudflare, and Aruvi works there at once.
+---
+
+Aruvi works at its `workers.dev` address from the start, over HTTPS. If you have a domain on Cloudflare, it can live there too.
+
+1. Open **Workers & Pages** in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages) and choose your Aruvi.
+2. On the **Domains** tab, choose **Add Domain** and type the address, such as `aruvi.example.com`.
+
+Cloudflare makes the DNS record and the certificate. There's nothing to change in Aruvi: it answers at every address you give it, and links it makes use the one you're on.
+
+## Moving to a new address
+
+Your library is the same at each address, but sign-ins belong to one. After a move:
+
+- Sign in again at the new address. Two-step sign-in works as before.
+- Connect agents, the [extension](/extension) and the [CLI](/cli) again with the new address.
+- Shared links, feeds and e-reader catalogs keep working at the old address for as long as it's there, so leave it in place if you've given any out.
+
+## Check it
+
+`https://aruvi.example.com/health` answers `{"status":"ok"}` when Aruvi is up.

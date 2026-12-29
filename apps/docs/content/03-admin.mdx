@@ -1,0 +1,28 @@
+---
+title: Running it
+description: What the admin can do. Let people in, reset passwords, and see what Aruvi uses.
+---
+
+The first account is the admin's, and has an **Admin** page in Settings. The admin can't open anyone else's library.
+
+## Let someone in
+
+Make an **invite link** and send it to them. Each link makes one account and works for seven days. It shows only once, so copy it then. There's no other way to join.
+
+## Forgotten passwords
+
+If someone forgets their password, make them a **reset link** with the key button next to their account. It works once, for a day.
+
+If it's the admin who forgot, choose **Forgot your password?** on the sign-in page and use the setup password.
+
+The setup password is a secret called `SETUP_PASSWORD` on your Worker. To change it, open the Worker in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), then **Settings › Variables and Secrets**.
+
+## Accounts
+
+Deleting an account removes the person's library for good. Copies of the database made before that still have it, for up to 7 days in your bucket and up to 30 in Cloudflare's own history.
+
+## Also there
+
+- **AI:** switch it, or any one job, on or off. See [AI](/ai).
+- **Cloudflare:** what Aruvi uses of your account, and [going back in time](/install#backups).
+- **Updates:** install releases [automatically](/install#updates), or only hear about them. The check asks GitHub once a day and sends nothing about you.

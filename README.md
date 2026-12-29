@@ -1,12 +1,12 @@
 # Aruvi
 
-Aruvi (அருவி, "waterfall") is a self-hosted bookmarking app where you and your AI agents share one library. One program, one SQLite file, no telemetry. MIT licensed.
+Aruvi (அருவி, "waterfall") is a self-hosted bookmarking app where you and your AI agents share one library. It runs in your own Cloudflare account, and the free plan is enough. No telemetry. MIT licensed.
 
 ![The library in a grid, with folders and tags in the sidebar](apps/docs/public/screenshots/library.png)
 
 - Save links, Markdown notes, images and PDFs, and search their full text.
 - Agents use the same library through MCP, a REST API or the CLI. Every change is logged and can be undone.
-- Optional AI summaries, tags and search by meaning, with the provider you choose.
+- AI summaries, tags and search by meaning, from Cloudflare's AI in your own account. No keys, and you can switch it off.
 
 | | |
 | --- | --- |
@@ -17,19 +17,9 @@ Aruvi (அருவி, "waterfall") is a self-hosted bookmarking app where you 
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/praveenjuge/aruvi)
 
-This puts Aruvi on your own Cloudflare account. It's new, so try it with things you can afford to lose until version 0.2.0 is out. Pick a setup password on that page, leave the location hint empty, and use the setup password to create your account.
+This makes a copy of the code in your GitHub account and puts Aruvi on your Cloudflare account. Choose a setup password on that page, leave the rest as it is, and use the password to create your account when it's ready.
 
-Or run it on your own machine.
-
-Download a binary from [Releases](https://github.com/praveenjuge/aruvi/releases/latest) and run `aruvi serve`, or:
-
-```bash
-docker run -d -p 4100:4100 -v aruvi-data:/data ghcr.io/praveenjuge/aruvi:latest
-```
-
-The image is also on Docker Hub as [`praveenjuge/aruvi`](https://hub.docker.com/r/praveenjuge/aruvi).
-
-Open http://localhost:4100 and sign up; the first account is the admin. See the [docs](https://aruvi.praveenjuge.com) for HTTPS, agents and the CLI.
+Then open **Settings › Admin** to turn on automatic updates and invite others. The [docs](https://aruvi.praveenjuge.com) cover [your own domain](https://aruvi.praveenjuge.com/domain), [backups](https://aruvi.praveenjuge.com/install#backups), [agents](https://aruvi.praveenjuge.com/agents) and the [`aruvi` command](https://aruvi.praveenjuge.com/cli).
 
 ## Develop
 

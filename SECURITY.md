@@ -2,13 +2,13 @@
 
 ## Reporting a problem
 
-Please report security problems privately through [GitHub security advisories](https://github.com/praveenjuge/aruvi/security/advisories/new), not in a public issue. Include what you found, how to reproduce it, and which version you ran (`aruvi --version`).
+Please report security problems privately through [GitHub security advisories](https://github.com/praveenjuge/aruvi/security/advisories/new), not in a public issue. Include what you found, how to reproduce it, and which version you ran (it's in Settings, under Admin).
 
 Once a fix is released, the advisory is published with credit to you, unless you'd rather stay anonymous.
 
 ## Supported versions
 
-Only the latest release gets security fixes. Aruvi updates its database on start, so moving to the latest release is always the fix.
+Only the latest release gets security fixes. A copy with automatic updates takes them within a day; the others can [turn updates on](https://aruvi.praveenjuge.com/install#updates).
 
 ## In scope
 
@@ -19,6 +19,6 @@ Only the latest release gets security fixes. Aruvi updates its database on start
 
 ## Out of scope
 
-- An admin doing what the admin can do, such as turning on private-network fetching.
-- Problems that need someone else's unlocked device, or a server already compromised.
+- An admin doing what the admin can do, such as going back in time or deleting an account.
+- Problems that need someone else's unlocked device, or access to your Cloudflare or GitHub account.
 - Missing security headers with no way to exploit them, and reports from automated scanners alone.

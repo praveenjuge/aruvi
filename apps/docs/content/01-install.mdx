@@ -1,88 +1,76 @@
 ---
 title: Install
-description: Run Aruvi from one binary or one Docker image. Everything it keeps lives in one data directory.
+description: Put Aruvi on your own Cloudflare account with one button. The free plan is enough.
 ---
 
-## With the binary
+Aruvi runs on Cloudflare, in your own account. There's no server to look after, and your library stays yours.
 
-Linux and macOS binaries (x64, arm64, so a Raspberry Pi 4 or 5 on a 64-bit OS works too) are on [GitHub Releases](https://github.com/praveenjuge/aruvi/releases/latest) with `SHA256SUMS`.
+## Put it on Cloudflare
 
-```bash
-curl -L -o aruvi https://github.com/praveenjuge/aruvi/releases/latest/download/aruvi-linux-x64
-chmod +x aruvi
-sudo mv aruvi /usr/local/bin/
-ARUVI_DATA_DIR=/var/lib/aruvi aruvi serve
-```
+You need a [Cloudflare account](https://dash.cloudflare.com/sign-up) and a GitHub account. Both can be free. If you haven't used R2, Cloudflare's storage for files, it asks you to add that first; 10 GB are free.
 
-The binary includes the web app and is also the [CLI](/cli). A systemd unit to keep it running:
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/praveenjuge/aruvi)
 
-```ini /etc/systemd/system/aruvi.service
-[Unit]
-Description=Aruvi
-After=network-online.target
+1. Press the button. Cloudflare makes a copy of Aruvi's code in your GitHub account.
+2. Choose a **setup password** of at least 10 characters, and keep it somewhere safe. It proves this Aruvi is yours.
+3. Leave the rest as it is. The location hint can stay empty.
+4. Press **Create and deploy**, and wait a few minutes.
+5. Open the address Cloudflare shows, such as `https://aruvi.your-name.workers.dev`, and make your account with the setup password.
 
-[Service]
-ExecStart=/usr/local/bin/aruvi serve
-Environment=ARUVI_DATA_DIR=/var/lib/aruvi
-Environment=ARUVI_PUBLIC_URL=https://aruvi.example.com
-User=aruvi
-Restart=on-failure
+The first account is the admin's. Everyone else joins with an [invite link](/admin#let-someone-in).
 
-[Install]
-WantedBy=multi-user.target
-```
+Two things worth doing next: turn on [automatic updates](#updates), and give it [your own domain](/domain).
 
-## With Docker
+## What fits in the free plan
 
-The same image is on two registries, for amd64 and arm64. Use whichever you like:
+One person or a household fits comfortably. **Settings › Admin** shows how much you've used.
 
-- GitHub: [`ghcr.io/praveenjuge/aruvi`](https://github.com/praveenjuge/aruvi/pkgs/container/aruvi)
-- Docker Hub: [`praveenjuge/aruvi`](https://hub.docker.com/r/praveenjuge/aruvi)
+| | On the free plan |
+| --- | --- |
+| Database | 5 GB |
+| Images, PDFs and snapshots | 10 GB |
+| Changes written | 100,000 rows a day, a few thousand saves |
+| AI | A few hundred items a day |
 
-`latest` is the newest release. To stay on one version, use a tag like `0.1.0`, or `0.1` for its fixes. The image keeps its data in `/data`.
+When a day's allowance runs out, Aruvi waits and carries on by itself the next day, so a big import can take a few days to fill in. The numbers are Cloudflare's and [can change](https://developers.cloudflare.com/workers/platform/pricing/).
 
-```yaml compose.yaml
-services:
-  aruvi:
-    image: ghcr.io/praveenjuge/aruvi:latest
-    restart: unless-stopped
-    ports:
-      - "4100:4100"
-    environment:
-      ARUVI_PUBLIC_URL: https://aruvi.example.com
-    volumes:
-      - aruvi-data:/data
+With Workers Paid, switch on **This account is on Workers Paid** in **Settings › Admin** to lift the daily limits Aruvi keeps to. Cloudflare may then charge for what you use.
 
-volumes:
-  aruvi-data:
-```
+## Updates
 
-```bash
-docker compose up -d
-```
+In **Settings › Admin › Updates**, press **Turn on**. GitHub opens with a small file filled in; press **Commit changes** and confirm. That's all, and there's no token to make.
 
-`GET /health` returns `200` when healthy and `503` when the database isn't.
+From then on, each release arrives three days after it's out, and security fixes at once. To take one now, press **Update now**, then **Run workflow** on GitHub. To stop updates, delete `.github/workflows/update.yml` from your copy on GitHub.
 
-Open Aruvi and sign up. The first account is the admin, who can't see anyone else's library.
+The name, bucket and domains you chose stay as they are.
 
-## Back up
+## Backups
 
-Everything lives in the data directory: `aruvi.db`, `files/`, and `auth-secret` (signs sessions and encrypts API keys). Copying it is a full backup.
+- **Go back in time.** In **Settings › Admin**, go back to an hour ago, yesterday, last week or just before an update. It changes everything for everyone, and you can undo it. Cloudflare keeps 30 days of history.
+- **A daily copy.** Each day Aruvi puts a copy of its database in your R2 bucket, next to your files, and keeps a week of them.
+- **Your own copy.** Anyone can [export their library](/using#your-data) as Markdown with the original files.
 
-Aruvi copies the database to `backups/aruvi-YYYY-MM-DD.db` in the data directory once a day and keeps a week of them; `ARUVI_BACKUP_DAYS` changes that. Those copies sit on the same disk, so also copy the data directory somewhere else. For a copy on demand while Aruvi runs:
+If the Worker is ever deleted, the bucket stays. Press the deploy button again and choose the old bucket, and the new Aruvi starts from the latest copy, with everyone's accounts, items and files.
+
+## Remove it
+
+Delete the Worker and the `aruvi-files` bucket in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), and your copy of the code on GitHub.
+
+## Without the button
+
+With [Node](https://nodejs.org) 22.18 or newer and [pnpm](https://pnpm.io), you can deploy from your computer:
 
 ```bash
-aruvi backup /backups/aruvi.db
+git clone https://github.com/praveenjuge/aruvi && cd aruvi
+pnpm install
+npx wrangler login
+npx wrangler r2 bucket create aruvi-files
+pnpm build && pnpm run deploy
+npx wrangler secret put SETUP_PASSWORD
 ```
 
-Then copy `files` and `auth-secret` beside it, and keep `auth-secret` private. If you use S3, back up the bucket too.
+To update, pull the newest release, then run `pnpm install`, `pnpm build` and `pnpm run deploy` again.
 
-To restore, stop Aruvi, put the copy in place of `aruvi.db` (with the same `auth-secret`), and start it again.
+## Coming from 0.1.0
 
-## Update
-
-Replace the binary or pull the image and restart. Database changes run on start.
-
-```bash
-docker compose pull && docker compose up -d
-```
+Version 0.1.0 ran as a binary or a Docker image. From 0.2.0 on, Aruvi runs only on Cloudflare, and a new one starts empty. To bring your links along, export them from the old one with **Settings → Your data** as a bookmarks file and [import that](/move-in).

@@ -1,40 +1,24 @@
 ---
 title: AI
-description: Optional summaries, tags, image captions and search by meaning.
+description: Summaries, tags, image captions and search by meaning, from Cloudflare's AI in your own account.
 ---
 
-AI is off, and nothing is sent anywhere, until the admin sets up a provider for everyone on the **Admin** page. API keys are stored encrypted.
+AI is on from the start and needs no key. It runs on [Workers AI](https://developers.cloudflare.com/workers-ai/) in your own Cloudflare account, so what you save doesn't go to another company. Cloudflare says it [doesn't train models](https://developers.cloudflare.com/workers-ai/platform/data-usage/) on it.
 
-| Provider | Summaries, tags, captions | Search by meaning |
-| --- | --- | --- |
-| OpenAI | Yes | Yes |
-| Anthropic | Yes | Needs OpenAI or a compatible server for embeddings |
-| OpenAI-compatible (Ollama, LM Studio, OpenRouter…) | Yes | If it has an embeddings endpoint |
-
-For a compatible server, use the address ending in `/v1`, such as `http://localhost:11434/v1`.
-
-## Run it on your own machine with Ollama
-
-Nothing leaves your server. Install [Ollama](https://ollama.com), then pull a model that reads images and one for embeddings:
-
-```bash
-ollama pull gemma3:4b
-ollama pull nomic-embed-text
-```
-
-On the **Admin** page choose **Ollama** as the provider. It fills in `http://localhost:11434/v1` and both models; **Check and save** tries them. If Aruvi runs in Docker, use `http://host.docker.internal:11434/v1` instead (on Linux, add `--add-host=host.docker.internal:host-gateway`). Bigger models, such as `gemma3:12b`, write better summaries if your machine has the memory.
+The free plan covers a few hundred items a day. After that, new items wait for the next day, and search goes on with words alone.
 
 ## What it does
 
 - **Summaries** of each item in a line or two.
 - **Tags**, up to three, marked with a sparkle. AI never moves items into folders.
 - **Image captions**, including text in screenshots. The caption becomes the image's alt text, and the text it reads is searchable and tagged.
-- **Scanned PDFs**: a PDF with no text of its own is read by the model, so it becomes searchable too. This needs a provider that takes PDFs (OpenAI, Anthropic, and some compatible servers).
-- **Search by meaning**, merged with word matches. Falls back to words if the provider is down.
-- **Related items** under each item, by meaning. Without embeddings, items that share tags show instead.
+- **Search by meaning**, merged with word matches.
+- **Related items** under each item, by meaning. When search by meaning is off, items that share tags show instead.
 
 Each person can shape their own summaries and tags in **Settings › Rules & AI**: write instructions, such as "Write summaries in Spanish", and turn on **Only use my tags** so AI picks from tags you already have and never makes new ones.
 
 **Suggested folders**, also in **Settings › Rules & AI**, asks AI to group your newest unfiled items into a few folders. Nothing moves until you choose **Make folder**, and that can be undone.
 
-Each job can be turned off in Settings › Admin, which also shows 30 days of usage. Items are only re-sent when their content or the model changes.
+## Turn it off
+
+The admin can switch off all of it, or one job, in **Settings › Admin**, which also shows 30 days of usage. Items are only read again when their content changes.

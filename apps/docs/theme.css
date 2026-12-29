@@ -42,7 +42,7 @@
   opacity: 0.85;
 }
 
-.home img {
+.home img:not([alt="Deploy to Cloudflare"]) {
   width: 100%;
   margin-top: 3rem;
   border: 1px solid var(--blume-border);

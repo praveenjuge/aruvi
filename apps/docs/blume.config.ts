@@ -31,6 +31,11 @@ export default defineConfig({
   deployment: {
     site: "https://aruvi.praveenjuge.com"
   },
+  // Where these pages were before Aruvi moved to Cloudflare.
+  redirects: [
+    { from: "/https", to: "/domain" },
+    { from: "/configuration", to: "/admin" }
+  ],
   footer: {
     copyright: "MIT licensed"
   }

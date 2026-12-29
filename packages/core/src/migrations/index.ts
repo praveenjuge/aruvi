@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
+import { authTables } from "./auth.ts"
 
 /**
  * Aruvi's own tables. Better Auth manages its tables separately, and
@@ -381,5 +382,6 @@ export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.S
   "0005_feeds": feeds,
   "0006_resurface": resurface,
   "0007_links": links,
-  "0008_invites": invites
+  "0008_invites": invites,
+  "0009_auth": authTables
 }

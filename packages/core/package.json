@@ -2,6 +2,12 @@
   "name": "@aruvi/core",
   "private": true,
   "type": "module",
+  "imports": {
+    "#platform": {
+      "workerd": "./src/platform/Cloudflare.ts",
+      "default": "./src/platform/Bun.ts"
+    }
+  },
   "exports": {
     "./*": "./src/*.ts",
     "./test/*": "./test/*.ts"
@@ -12,6 +18,7 @@
     "@effect/ai-openai-compat": "4.2.0",
     "@effect/platform-bun": "4.2.0",
     "@effect/sql-sqlite-bun": "4.2.0",
+    "@effect/sql-sqlite-do": "4.2.0",
     "defuddle": "0.19.13",
     "effect": "4.2.0",
     "linkedom": "0.18.15",

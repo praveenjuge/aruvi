@@ -1,5 +1,4 @@
 import { oauthDeviceAuthorizationClient, oauthProviderClient } from "@better-auth/oauth-provider/client"
-import { passkeyClient } from "@better-auth/passkey/client"
 import { createAuthClient } from "better-auth/client"
 import { twoFactorClient } from "better-auth/client/plugins"
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
@@ -38,7 +37,7 @@ const call = <T>(run: () => Promise<Result<T>>) =>
 const make = () => {
   const client = createAuthClient({
     basePath: "/api/auth",
-    plugins: [passkeyClient(), oauthProviderClient(), oauthDeviceAuthorizationClient(), twoFactorClient()]
+    plugins: [oauthProviderClient(), oauthDeviceAuthorizationClient(), twoFactorClient()]
   })
   return {
     // Passwords stay redacted until they're handed to Better Auth.
@@ -73,7 +72,6 @@ const make = () => {
       call(() => client.twoFactor.generateBackupCodes({ password: Redacted.value(password) })).pipe(
         Effect.map(({ data }) => (data as { backupCodes: Array<string> }).backupCodes)
       ),
-    signInWithPasskey: call(() => client.signIn.passkey()),
     // Read later kept for offline goes with the sign-in.
     signOut: call(() => client.signOut()).pipe(
       Effect.tap(() => Effect.sync(() => navigator.serviceWorker?.controller?.postMessage({ type: "signed-out" })))
@@ -91,8 +89,6 @@ const make = () => {
       ),
     approveDevice: (userCode: string) => call(() => client.device.approve({ userCode })),
     denyDevice: (userCode: string) => call(() => client.device.deny({ userCode })),
-    addPasskey: (name: string) => call(() => client.passkey.addPasskey({ name })),
-    deletePasskey: (id: string) => call(() => client.passkey.deletePasskey({ id })),
     /** Deletes the account and its whole library after checking the password. */
     deleteAccount: (password: Redacted.Redacted<string>) => call(() => client.deleteUser({ password: Redacted.value(password) })),
     client

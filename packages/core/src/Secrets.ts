@@ -1,7 +1,8 @@
-import { Context, Effect, FileSystem, Layer, Path, Redacted, Result } from "effect"
+import { Context, Effect, Layer, Redacted, Result } from "effect"
 import { Aead, Kdf, SecureRandom } from "effect/crypto"
 import { Base64Url } from "effect/encoding"
-import { AppConfig } from "./AppConfig.ts"
+import { secretStoreLayer } from "./Platform.ts"
+import { SecretStore } from "./SecretStore.ts"
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -15,7 +16,7 @@ const concat = (a: Uint8Array, b: Uint8Array) => {
 }
 
 /**
- * The install's secret, created in the data directory on first run so no
+ * The install's secret, created on first run so no
  * environment variable is needed. It signs sessions and encrypts stored API keys.
  */
 export class Secrets extends Context.Service<Secrets, {
@@ -28,22 +29,11 @@ export class Secrets extends Context.Service<Secrets, {
   static readonly layer = Layer.effect(
     Secrets,
     Effect.gen(function*() {
-      const config = yield* AppConfig
-      const fs = yield* FileSystem.FileSystem
-      const path = yield* Path.Path
       const random = yield* SecureRandom.SecureRandom
       const kdf = yield* Kdf.Kdf
       const aead = yield* Aead.Aead
 
-      const file = path.join(config.dataDir, "auth-secret")
-      const secret = (yield* fs.exists(file))
-        ? (yield* fs.readFileString(file)).trim()
-        : yield* Effect.gen(function*() {
-          yield* fs.makeDirectory(config.dataDir, { recursive: true, mode: 0o700 })
-          const created = Base64Url.encode(yield* random.randomBytes(48))
-          yield* fs.writeFileString(file, created, { mode: 0o600 })
-          return created
-        })
+      const secret = yield* (yield* SecretStore).getOrCreate(Effect.map(random.randomBytes(48), Base64Url.encode))
 
       const keyBytes = yield* kdf.derive(Kdf.hkdfSha256, encoder.encode(secret), {
         salt: encoder.encode("aruvi"),
@@ -73,5 +63,5 @@ export class Secrets extends Context.Service<Secrets, {
 
       return Secrets.of({ installSecret: Redacted.make(secret), seal, open })
     }).pipe(Effect.orDie)
-  )
+  ).pipe(Layer.provide(secretStoreLayer))
 }

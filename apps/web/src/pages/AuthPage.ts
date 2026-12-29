@@ -46,7 +46,6 @@ export const AuthMessage = UiSchema.TaggedEnum({
   SubmittedCode: {},
   ClickedBack: {},
   NeedsCode: {},
-  ClickedPasskey: {},
   SucceededAuth: {},
   Redirecting: {},
   FailedAuth: { message: Schema.String }
@@ -107,16 +106,6 @@ export class SignUp extends Command.Service<SignUp>()("aruvi/SignUp", {
     const auth = yield* AuthClient
     const reactivity = yield* Reactivity.Reactivity
     return (input) => toMessage(auth.signUp(input).pipe(Effect.tap(() => reactivity.invalidate([Keys.session]))))
-  }))
-}
-
-class SignInWithPasskey extends Command.Service<SignInWithPasskey>()("aruvi/SignInWithPasskey", {
-  success: AuthMessage
-}) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const auth = yield* AuthClient
-    const reactivity = yield* Reactivity.Reactivity
-    return () => toMessage(auth.signInWithPasskey.pipe(Effect.tap(() => reactivity.invalidate([Keys.session]))))
   }))
 }
 
@@ -188,7 +177,6 @@ export const AuthPage = Html.component({
       return $.evolve({ submitting: true, error: null }).run(VerifyCode.make({ code: $.model.code.trim() }))
     },
     ClickedBack: ($) => $.evolve({ askingCode: false, code: "", error: null }),
-    ClickedPasskey: ($) => $.model.submitting ? $.model : $.evolve({ submitting: true, error: null }).run(SignInWithPasskey.make()),
     // Once signed in, the form lets go of the password.
     SucceededAuth: ($) => $.evolve({ form: SignUpForm.change("password", Redacted.make("")), submitting: false }).emit(AuthEvents.Authenticated()),
     Redirecting: ($) => $.evolve({ form: SignUpForm.change("password", Redacted.make("")) }),
@@ -219,7 +207,7 @@ export const AuthPage = Html.component({
                   type: "email",
                   value: fields.email.value,
                   check: fields.email,
-                  autocomplete: signingUp ? "email" : "username webauthn",
+                  autocomplete: signingUp ? "email" : "username",
                   onUpdate: (value) => AuthMessage.UpdatedEmail({ value })
                 }),
                 // The value is unwrapped only to fill the input, and wrapped again as it leaves.
@@ -239,11 +227,6 @@ export const AuthPage = Html.component({
                 }).children(signingUp ? (busy ? t.signingUp : t.signUp) : (busy ? t.signingIn : t.signIn))
               )
           }),
-        !signingUp && Button(h, {
-          element: h.button.class("button", "block"),
-          props: { disabled: busy, focusableWhenDisabled: true },
-          onPress: AuthMessage.ClickedPasskey()
-        }).children(t.passkey),
         !firstRun && (signingUp || signupOpen) && h.p.class("alt").children(
           signingUp
             ? h.a.attr("href", AppRoute.SignIn.href()).children(t.signInInstead)
@@ -254,6 +237,6 @@ export const AuthPage = Html.component({
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(SignIn.layer, SignUp.layer, SignInWithPasskey.layer, VerifyCode.layer).pipe(Layer.provide(AuthClient.layer))
+    Layer.mergeAll(SignIn.layer, SignUp.layer, VerifyCode.layer).pipe(Layer.provide(AuthClient.layer))
   )
 )

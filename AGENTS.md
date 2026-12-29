@@ -37,8 +37,9 @@ Release Please (`.github/workflows/release.yml`) keeps a release PR open with th
 - No telemetry.
 - Library changes go through a service that records an undoable `activity` row.
 - Every row has `user_id`; every query filters by it.
-- In `apps/` and `packages/`, only `packages/core/src/Platform.ts` names Bun; the rest uses Effect services. Scripts may use Bun directly.
+- In `apps/` and `packages/`, only `packages/core/src/platform/` names a runtime (`Bun.ts`, and `Cloudflare.ts` for Workers); `Platform.ts` picks one through the `#platform` import, and the rest uses Effect services. Scripts may use Bun directly.
 - Job handlers must be safe to run twice.
+- Better Auth's tables are written out in `migrations/auth.ts`; `apps/cli/test/auth.test.ts` fails when an upgrade wants more.
 - Before the first release, edit `0001_library` directly; no migrations.
 - Page content sent to agents is untrusted.
 - Copy is short, plain and warm. Web strings live in `apps/web/src/strings.ts`; CLI copy sits next to its commands.

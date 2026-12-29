@@ -9,7 +9,6 @@
 import { Config, Console, Effect, FileSystem, Option, Path, Schema } from "effect"
 import { Command, Flag } from "effect/cli"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { createRequire } from "node:module"
 import { CliServicesLive, runMain } from "../../packages/core/src/Platform.ts"
 
 const allTargets = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"] as const
@@ -61,11 +60,7 @@ const writeEntry = (target: Target, version: string) =>
     const webFiles = (yield* listFiles(webDist)).filter((file) => !file.endsWith(".map"))
     const imports = webFiles.map((file, i) => `import web${i} from ${JSON.stringify(file)} with { type: "file" }`)
     const entries = webFiles.map((file, i) => `  [${JSON.stringify("/" + path.relative(webDist, file))}, web${i}]`)
-    // @peculiar/x509 (used for passkeys) needs this polyfill to run before
-    // tsyringe, and bundling can reorder them, so it loads first.
-    const reflect = createRequire(path.join(root, "apps/cli/package.json")).resolve("reflect-metadata")
     const source = [
-      `import ${JSON.stringify(reflect)}`,
       `import { embedded } from ${JSON.stringify(path.join(root, "packages/core/src/Embedded.ts"))}`,
       ...imports,
       "",

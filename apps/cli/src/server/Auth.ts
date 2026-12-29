@@ -2,7 +2,6 @@ import { cimd } from "@better-auth/cimd"
 import { fetchClientMetadataResource } from "@better-auth/cimd/node"
 import { mcp } from "@better-auth/mcp"
 import { DEVICE_CODE_GRANT_TYPE, oauthDeviceAuthorization } from "@better-auth/oauth-provider"
-import { passkey } from "@better-auth/passkey"
 import { deleteLibrary } from "@aruvi/core/account/DeleteLibrary"
 import { type AgentUrls, AppConfig } from "@aruvi/core/AppConfig"
 import { FileStorage } from "@aruvi/core/files/FileStorage"
@@ -12,7 +11,6 @@ import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { Invites } from "@aruvi/core/account/Invites"
 import { betterAuth } from "better-auth"
 import { APIError, createAuthMiddleware } from "better-auth/api"
-import { getMigrations } from "better-auth/db/migration"
 import { jwt } from "better-auth/plugins/jwt"
 import { twoFactor } from "better-auth/plugins/two-factor"
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
@@ -48,7 +46,6 @@ interface MakeAuthOptions {
 const signInPaths = new Set([
   "/sign-in/email",
   "/sign-up/email",
-  "/passkey/verify-authentication",
   "/two-factor/verify-totp",
   "/two-factor/verify-backup-code"
 ])
@@ -114,8 +111,6 @@ const makeAuth = (options: MakeAuthOptions) => {
         "/sign-up/email": { window: 60, max: 5 },
         "/change-password": { window: 60, max: 5 },
         "/delete-user": { window: 60, max: 5 },
-        "/passkey/generate-authenticate-options": { window: 60, max: 20 },
-        "/passkey/verify-authentication": { window: 60, max: 10 },
         // Agents poll for the device code every 5 seconds while the person approves it.
         "/device/code": { window: 60, max: 10 },
         "/device/token": { window: 60, max: 30 },
@@ -133,13 +128,7 @@ const makeAuth = (options: MakeAuthOptions) => {
     // Session JWTs aren't used; JWTs are only OAuth access tokens for agents.
     disabledPaths: ["/token"],
     plugins: [
-      passkey({
-        rpID: url.hostname,
-        rpName: "Aruvi",
-        origin: url.origin
-      }),
       // Two-step sign-in with an authenticator app's codes, and backup codes for a lost phone.
-      // A passkey already proves two things, so it skips the code.
       twoFactor({ issuer: "Aruvi", backupCodeOptions: { amount: 10 } }),
       ...(options.agents.enabled ? agentPlugins(options.agents) : [])
     ],
@@ -281,14 +270,6 @@ export class Auth extends Context.Service<Auth, {
         signedIn: (userId, userAgent) => run(log.signedIn(userId, userAgent)),
         failedSignIn: (email, userAgent) => run(log.failedSignIn(email, userAgent))
       })
-      yield* Effect.tryPromise({
-        try: async () => {
-          const { runMigrations } = await getMigrations(auth.options)
-          await runMigrations()
-        },
-        catch: (cause) => new AuthError({ cause })
-      })
-
       if (config.agents.enabled) {
         yield* Effect.tryPromise({ try: () => seedBuiltInClients(auth, config.agents), catch: (cause) => new AuthError({ cause }) })
       }

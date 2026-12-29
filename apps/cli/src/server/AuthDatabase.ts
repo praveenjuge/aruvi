@@ -1,4 +1,4 @@
-import { Duration, Effect, Exit, Scope } from "effect"
+import { Deferred, Duration, Effect, Exit, Fiber, Option } from "effect"
 import { type SqlClient, type SqlConnection } from "effect/sql"
 import {
   CompiledQuery,
@@ -37,24 +37,73 @@ const runSurfacingSqliteErrors = async <A, E>(effect: Effect.Effect<A, E>) => {
   throw error
 }
 
+const waitForConnection = Effect.timeoutOrElse({
+  duration: acquireTimeout,
+  orElse: () => Effect.die(new Error("Better Auth waited too long for the database connection."))
+})
+
+const reserve = (sql: SqlClient.SqlClient) => waitForConnection(sql.reserve)
+
+/** Ends the transaction's fiber when Better Auth asks for a rollback. */
+const rolledBack = { _tag: "RolledBack" } as const
+
 const readsRows = (sql: string) => /^\s*(select|with|pragma|explain)\b/i.test(sql) || /\breturning\b/i.test(sql)
 
+type Run = <A, E>(use: (connection: SqlConnection.Connection) => Effect.Effect<A, E>) => Promise<A>
+
+/** What Better Auth holds while it works. Queries go straight to the database, or to the open transaction. */
 class EffectConnection implements DatabaseConnection {
-  constructor(
-    readonly connection: SqlConnection.Connection,
-    readonly scope: Scope.Closeable
-  ) {}
+  transaction: { readonly run: Run; readonly end: (outcome: "commit" | "rollback") => Promise<void> } | undefined
+  constructor(readonly sql: SqlClient.SqlClient) {}
+
+  /** Holds the one SQLite connection for a single query. */
+  readonly runAlone: Run = (use) =>
+    runSurfacingSqliteErrors(Effect.scoped(Effect.flatMap(reserve(this.sql), use)))
 
   async executeQuery<R>(compiled: CompiledQuery): Promise<QueryResult<R>> {
     const params = compiled.parameters as ReadonlyArray<unknown>
-    const connection = this.connection
-    return runSurfacingSqliteErrors(Effect.gen(function*() {
+    const run = this.transaction?.run ?? this.runAlone
+    return run((connection) => Effect.gen(function*() {
       const rows = yield* connection.execute(compiled.sql, params, undefined)
       if (readsRows(compiled.sql)) return { rows: rows as Array<R> } as QueryResult<R>
       const [info] = yield* connection.execute("SELECT changes() AS changes, last_insert_rowid() AS id", [], undefined)
       const { changes, id } = info as { changes: number; id: number }
       return { rows: [] as Array<R>, numAffectedRows: BigInt(changes), insertId: BigInt(id) } as QueryResult<R>
     }))
+  }
+
+  /**
+   * Opens a transaction the way the runtime wants it: a Durable Object refuses
+   * `BEGIN` and only knows a callback. So one fiber sits inside Effect's
+   * transaction, lending out its connection until Better Auth commits.
+   */
+  async begin() {
+    const sql = this.sql
+    const opened = Deferred.makeUnsafe<SqlConnection.Connection>()
+    const ended = Deferred.makeUnsafe<void, typeof rolledBack>()
+    const fiber = Effect.runFork(sql.withTransaction(Effect.gen(function*() {
+      const [connection] = Option.getOrThrow(yield* Effect.serviceOption(sql.transactionService))
+      yield* Deferred.succeed(opened, connection)
+      yield* Deferred.await(ended)
+    })))
+    const connection = await runSurfacingSqliteErrors(
+      Effect.raceFirst(Deferred.await(opened), Effect.andThen(Fiber.join(fiber), Effect.never)).pipe(waitForConnection)
+    ).catch((error: unknown) => {
+      fiber.interruptUnsafe()
+      throw error
+    })
+    this.transaction = {
+      run: (use) => runSurfacingSqliteErrors(use(connection)),
+      end: (outcome) => {
+        this.transaction = undefined
+        return runSurfacingSqliteErrors(
+          (outcome === "commit" ? Deferred.succeed(ended, undefined) : Deferred.fail(ended, rolledBack)).pipe(
+            Effect.andThen(Fiber.join(fiber)),
+            Effect.catchIf((error) => error === rolledBack, () => Effect.void)
+          )
+        )
+      }
+    }
   }
 
   streamQuery(): AsyncIterableIterator<QueryResult<never>> {
@@ -67,37 +116,23 @@ class EffectDriver implements Driver {
 
   async init() {}
 
-  /** Reserves the one SQLite connection until Better Auth releases it. */
   async acquireConnection(): Promise<DatabaseConnection> {
-    const sql = this.sql
-    return Effect.runPromise(Effect.gen(function*() {
-      const scope = yield* Scope.make()
-      const connection = yield* sql.reserve.pipe(
-        Scope.provide(scope),
-        Effect.timeoutOrElse({
-          duration: acquireTimeout,
-          orElse: () => Effect.die(new Error("Better Auth waited too long for the database connection."))
-        })
-      )
-      return new EffectConnection(connection, scope) as DatabaseConnection
-    }))
+    return new EffectConnection(this.sql)
   }
 
   async beginTransaction(connection: DatabaseConnection) {
-    await connection.executeQuery(CompiledQuery.raw("BEGIN IMMEDIATE"))
+    await (connection as EffectConnection).begin()
   }
 
   async commitTransaction(connection: DatabaseConnection) {
-    await connection.executeQuery(CompiledQuery.raw("COMMIT"))
+    await (connection as EffectConnection).transaction?.end("commit")
   }
 
   async rollbackTransaction(connection: DatabaseConnection) {
-    await connection.executeQuery(CompiledQuery.raw("ROLLBACK"))
+    await (connection as EffectConnection).transaction?.end("rollback")
   }
 
-  async releaseConnection(connection: DatabaseConnection) {
-    await Effect.runPromise(Scope.close((connection as EffectConnection).scope, Exit.void))
-  }
+  async releaseConnection() {}
 
   async destroy() {}
 }

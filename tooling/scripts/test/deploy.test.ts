@@ -194,6 +194,12 @@ describe("a copy's updates", () => {
   })
 })
 
+it("has a library in use move to a new version within a minute, like the web app it serves", async () => {
+  const { durable_objects } = await readOwnConfig(root) as { durable_objects: { code_update_strategy?: { max_delay?: number } } }
+  // Cloudflare's own choice is five minutes.
+  expect(durable_objects.code_update_strategy?.max_delay ?? 300).toBeLessThanOrEqual(60)
+})
+
 it("fills in both commands on Cloudflare's setup page, and explains every field a person has to look at", () => {
   const { scripts, cloudflare } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
   expect(scripts.build).toBe("node tooling/scripts/deploy.ts build")

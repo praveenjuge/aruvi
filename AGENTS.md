@@ -30,7 +30,7 @@ Node 22.18 or newer and pnpm. Node runs the TypeScript files as they are, and Vi
 
 ## Releases
 
-Release Please (`.github/workflows/release.yml`) keeps a release PR open with the next version and `CHANGELOG.md`. Merging it tags `vX.Y.Z`, runs CI, then publishes the `aruvi` command to npm and attaches the extension zips and `aruvi-source.tar.gz` to the GitHub release.
+Release Please (`.github/workflows/release.yml`) keeps a release PR open with the next version and `CHANGELOG.md`. Merging it tags `vX.Y.Z`, runs CI, then publishes the `aruvi` command to npm as `aruvi-cli` and attaches the extension zips and `aruvi-source.tar.gz` to the GitHub release.
 
 - `pnpm build` and then `pnpm run deploy` put Aruvi on Cloudflare; the deploy button fills in both, and shows the notes under `cloudflare` in `package.json`. A deploy uses the web build that is there, so build first. A button's copy holds the code it was made with. Cloudflare leaves our workflows out of copies, so Settings > Admin links to a GitHub page that adds `update.yml` (`packages/core/src/ops/UpdateWorkflow.ts`); `deploy.ts` tells the app the copy's repository and whether that file is there. Each day it picks a release (`tooling/scripts/releases.ts`) and commits `aruvi-release.json`, and `deploy.ts` fetches that release, checks it and lets it deploy itself. Copies never get newer versions of `update.yml`, `update.ts`, `releases.ts` or the fetching part of `deploy.ts`, so keep them small and never rename `aruvi-source.tar.gz`.
 - Copies take a release after three days. Write a security fix as `fix(security): …`: copies take that release at once.

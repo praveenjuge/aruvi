@@ -7,14 +7,15 @@ import packageJson from "../../../package.json" with { type: "json" }
 /**
  * Bundles the `aruvi` command into one file, in a package of its own at
  * `apps/cli/dist` that's ready for `npm publish`. With nothing to install
- * beside it, `npx aruvi` starts fast and brings no one else's code later.
+ * beside it, `npx aruvi-cli` starts fast and brings no one else's code later.
  */
 const root = import.meta.dirname + "/.."
 
 class BuildError extends Schema.TaggedError<BuildError>()("BuildError", { message: Schema.String, cause: Schema.Defect() }) {}
 
 const manifest = {
-  name: "aruvi",
+  // npm refuses plain "aruvi", as too close to "argv".
+  name: "aruvi-cli",
   version: packageJson.version,
   description: "Save to and search your Aruvi library from the command line.",
   keywords: ["aruvi", "bookmarks", "notes", "self-hosted", "cli", "agents"],

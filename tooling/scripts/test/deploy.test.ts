@@ -219,3 +219,13 @@ describe("our own workflows", () => {
     }
   })
 })
+
+it("tells people to install the package that's published, whose name isn't the command's", () => {
+  const read = (file: string) => readFileSync(join(root, file), "utf8")
+  const name = /^  name: "(.+)",$/m.exec(read("apps/cli/scripts/build.ts"))![1]
+  expect(read(".github/workflows/release.yml")).toContain(`npm view "${name}@$VERSION"`)
+  for (const file of ["apps/cli/README.md", "apps/docs/content/05-cli.mdx"]) {
+    const named = Array.from(read(file).matchAll(/(?:npm install -g|npx) ([@\w/-]+)/g), ([, named]) => named)
+    expect(new Set(named), file).toEqual(new Set([name]))
+  }
+})

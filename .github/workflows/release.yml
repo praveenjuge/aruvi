@@ -2,7 +2,7 @@ name: Release
 
 # Release Please keeps a release PR open with the next version and changelog, built from
 # feat:/fix: commits. Merging it tags the release; this workflow then runs the full checks
-# publishes the `aruvi` command to npm, and attaches the extension zips and the source that copies update to.
+# publishes the `aruvi` command to npm as `aruvi-cli`, and attaches the extension zips and the source that copies update to.
 on:
   push:
     branches: [main]
@@ -105,7 +105,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --dir apps/cli build
       - name: Publish, unless this version is already there
-        run: npm view "aruvi@$VERSION" version 2>/dev/null | grep . || npm publish ./apps/cli/dist --access public
+        run: npm view "aruvi-cli@$VERSION" version 2>/dev/null | grep . || npm publish ./apps/cli/dist --access public
         env:
           VERSION: ${{ needs.release-please.outputs.version }}
 

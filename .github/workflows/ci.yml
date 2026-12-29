@@ -76,7 +76,7 @@ jobs:
           key: bun-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
       - run: bun run test:cloudflare
-      # Builds the web app too, which the next step tests.
+      - run: bun run build
       - run: bun run deploy --dry-run
       - run: bun run test:worker
 

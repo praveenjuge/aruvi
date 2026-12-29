@@ -17,7 +17,8 @@
     "bench": "bun run --cwd tooling/scripts bench",
     "skill": "bun run --cwd tooling/scripts skill",
     "build:binaries": "bun run --cwd tooling/scripts build",
-    "deploy": "node tooling/scripts/deploy.ts",
+    "build": "node tooling/scripts/deploy.ts build",
+    "deploy": "node tooling/scripts/deploy.ts deploy",
     "test": "bun --bun vitest run",
     "test:cloudflare": "vitest run --config packages/core/vitest.cloudflare.config.ts",
     "test:worker": "vitest run --config apps/worker/vitest.config.ts",
@@ -29,7 +30,7 @@
   "cloudflare": {
     "bindings": {
       "SETUP_PASSWORD": { "description": "Pick a password of at least 10 characters. Aruvi asks for it when you create your account, and it lets you back in if you forget your own password." },
-      "FILES": { "description": "Keeps your images, PDFs, page snapshots and a daily backup. To move an Aruvi to a new deploy, pick its old bucket." }
+      "FILES": { "description": "Keeps your images, PDFs, page snapshots and a daily backup. To move an Aruvi to a new deploy, pick its old bucket. **Location hint** can stay empty: Cloudflare then picks the place closest to you." }
     }
   },
   "devDependencies": {

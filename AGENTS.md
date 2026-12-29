@@ -22,7 +22,7 @@ Self-hosted bookmarking app for people and AI agents. One Bun process, one SQLit
 - `bun run seed`: with dev running, makes a dev account (login in gitignored `.dev-account`) and a sample library
 - `bun run test` (`--project core|cli`)
 - `bun run test:cloudflare`: the core tests again on Cloudflare's runtime, each in its own Durable Object. It needs Node.
-- `bun run test:worker`: the Worker as deployed: addresses, headers, account deletion. Run `bun run apps/web/scripts/build.ts` first.
+- `bun run test:worker`: the Worker as deployed: addresses, headers, account deletion. Run `bun run build` first.
 - `bun run test:e2e`: run `bunx e2e-web install chromium` in `apps/e2e` first; `ARUVI_E2E_BINARY=dist/aruvi-linux-x64` tests a binary and `ARUVI_E2E_WORKER=1` the Worker. Set `E2E_TELEMETRY_DISABLED=1` when calling `e2e` directly.
 - `bun run typecheck` (CI also runs `typecheck:tsc`), `bun run lint` (Effect diagnostics come from here), `bun run build:binaries`
 
@@ -30,7 +30,7 @@ Self-hosted bookmarking app for people and AI agents. One Bun process, one SQLit
 
 Release Please (`.github/workflows/release.yml`) keeps a release PR open with the next version and `CHANGELOG.md`. Merging it tags `vX.Y.Z`, runs CI, then attaches the binaries and extension zips to the GitHub release and pushes signed images to `ghcr.io/praveenjuge/aruvi` and `docker.io/praveenjuge/aruvi`.
 
-- `bun run deploy` puts Aruvi on Cloudflare; the deploy button runs it too. A button's copy holds the code it was made with. Each day its `update.yml` picks a release (`tooling/scripts/releases.ts`) and commits `aruvi-release.json`, and `deploy.ts` fetches that release, checks it and lets it deploy itself. Copies never get newer versions of `update.yml`, `update.ts`, `releases.ts` or the fetching part of `deploy.ts`, so keep them small and never rename `aruvi-source.tar.gz`.
+- `bun run build` and then `bun run deploy` put Aruvi on Cloudflare; the deploy button fills in both, and shows the notes under `cloudflare` in `package.json`. A deploy uses the web build that is there, so build first. A button's copy holds the code it was made with. Each day its `update.yml` picks a release (`tooling/scripts/releases.ts`) and commits `aruvi-release.json`, and `deploy.ts` fetches that release, checks it and lets it deploy itself. Copies never get newer versions of `update.yml`, `update.ts`, `releases.ts` or the fetching part of `deploy.ts`, so keep them small and never rename `aruvi-source.tar.gz`.
 - Copies take a release after three days. Write a security fix as `fix(security): …`: copies take that release at once.
 - Our own workflows run only in `praveenjuge/aruvi`; give every new job that guard.
 - Write commits as Conventional Commits: `feat:` bumps the minor, `fix:` and `perf:` the patch, `feat!:` or a `BREAKING CHANGE:` footer is breaking (minor before 1.0). `chore:`, `docs:`, `test:`, `ci:` and `refactor:` stay out of the changelog. The text after the prefix is the changelog line, so write it for users.

@@ -15,6 +15,12 @@ Aruvi (அருவி, "waterfall") is a self-hosted bookmarking app where you 
 
 ## Run it
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/praveenjuge/aruvi)
+
+This puts Aruvi on your own Cloudflare account. It's new, so try it with things you can afford to lose until version 0.2.0 is out. Pick a setup password on that page, leave the location hint empty, and use the setup password to create your account.
+
+Or run it on your own machine.
+
 Download a binary from [Releases](https://github.com/praveenjuge/aruvi/releases/latest) and run `aruvi serve`, or:
 
 ```bash

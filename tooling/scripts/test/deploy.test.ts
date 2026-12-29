@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { deploy, readOwnConfig } from "../deploy.ts"
+import { build, deploy, readOwnConfig } from "../deploy.ts"
 import { type GitHubRelease, nextRelease, SOURCE, WAIT } from "../releases.ts"
 
 const root = join(import.meta.dirname, "../../..")
@@ -47,27 +47,41 @@ const copyAndRelease = () => {
   mkdirSync(source)
   writeFileSync(join(copy, "package.json"), JSON.stringify({ version: "0.2.0" }))
   writeFileSync(join(source, "package.json"), JSON.stringify({ version: "0.3.0", packageManager: "pnpm@12.1.0+sha512.abc" }))
+  // Each test has a release of its own, so none finds what another left.
+  writeFileSync(join(source, "id"), dir)
   execFileSync("tar", ["-czf", join(dir, SOURCE), "-C", dir, "aruvi"])
   const archive = new Uint8Array(readFileSync(join(dir, SOURCE)))
   const pin = (version: string, sha256 = createHash("sha256").update(archive).digest("hex")) =>
     writeFileSync(join(copy, "aruvi-release.json"), JSON.stringify({ version, sha256 }))
   const commands: Array<{ command: string; version: string; env: unknown }> = []
-  const start = () =>
-    deploy(copy, ["--dry-run"], {
-      get: async () => archive,
-      run: (command, cwd, env) => void commands.push({ command: command.join(" "), version: JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")).version, env })
-    })
+  const options = {
+    get: async () => archive,
+    run: (command: ReadonlyArray<string>, cwd: string, env?: Record<string, string>) => {
+      commands.push({ command: command.join(" "), version: JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")).version, env })
+      // The web build leaves its page behind, which is how a deploy knows it ran.
+      if (/ build$|build\.ts$/.test(command.join(" "))) {
+        mkdirSync(join(cwd, "apps/web/dist"), { recursive: true })
+        writeFileSync(join(cwd, "apps/web/dist/index.html"), "")
+      }
+    }
+  }
+  const start = async (steps = "build and deploy") => {
+    if (steps === "build and deploy") await build(copy, options)
+    await deploy(copy, ["--dry-run"], options)
+  }
   return { copy, pin, start, commands }
 }
 
 describe("a deploy", () => {
-  it("fetches the release a copy is on, and lets it deploy itself with its own tools", async () => {
+  it.each(["build and deploy", "deploy alone"])("fetches the release a copy is on once, and lets it deploy itself with its own tools: %s", async (steps) => {
     const { copy, pin, start, commands } = copyAndRelease()
     pin("0.3.0")
-    await start()
+    await start(steps)
+    const env = { ARUVI_COPY: copy }
     expect(commands).toEqual([
       { command: "npx --yes pnpm@12.1.0 install --frozen-lockfile", version: "0.3.0", env: undefined },
-      { command: "npx --yes pnpm@12.1.0 run deploy --dry-run", version: "0.3.0", env: { ARUVI_COPY: copy } }
+      { command: "npx --yes pnpm@12.1.0 run build", version: "0.3.0", env },
+      { command: "npx --yes pnpm@12.1.0 run deploy --dry-run", version: "0.3.0", env }
     ])
   })
 
@@ -109,6 +123,14 @@ describe("a deploy", () => {
       r2_buckets: [{ binding: "FILES", bucket_name: "my-files" }]
     })
   })
+})
+
+it("fills in both commands on Cloudflare's setup page, and explains every field a person has to look at", () => {
+  const { scripts, cloudflare } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
+  expect(scripts.build).toBe("node tooling/scripts/deploy.ts build")
+  expect(scripts.deploy).toBe("node tooling/scripts/deploy.ts deploy")
+  expect(cloudflare.bindings.FILES.description).toContain("Location hint")
+  expect(cloudflare.bindings.SETUP_PASSWORD.description).toContain("at least 10 characters")
 })
 
 describe("our own workflows", () => {

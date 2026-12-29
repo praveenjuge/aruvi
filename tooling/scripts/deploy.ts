@@ -1,18 +1,18 @@
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync } from "node:fs"
-import { mkdtemp, readFile, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { isNewer, type Pinned, PINNED, SOURCE } from "./releases.ts"
 
 /**
- * Puts Aruvi on Cloudflare: `bun run deploy`, which is also what Cloudflare
- * runs for a copy made with the deploy button. Anything after it goes to
- * `wrangler deploy`, such as `--dry-run`.
+ * Puts Aruvi on Cloudflare: `bun run build`, then `bun run deploy`. Cloudflare
+ * runs both for a copy made with the deploy button. Anything after `deploy`
+ * goes to `wrangler deploy`, such as `--dry-run`.
  *
  * A copy that has moved to a newer release fetches that release and hands over
- * to its own deploy command, with `ARUVI_COPY` saying where the copy is. So
+ * to its own build and deploy commands, with `ARUVI_COPY` saying where the copy is. So
  * the only parts that can't change once a copy is made are the ones that fetch.
  */
 const readJson = async <A>(file: string) => JSON.parse(await readFile(file, "utf8")) as A
@@ -31,6 +31,9 @@ const download = async (version: string) => {
   return new Uint8Array(await response.arrayBuffer())
 }
 
+/** Where the build leaves a release for the deploy that follows it. */
+const releaseDir = ({ version, sha256 }: Pinned) => join(tmpdir(), `aruvi-${version}-${sha256.slice(0, 12)}`)
+
 /** Fetches the release a copy is on, checks that it's the one that was picked, and unpacks it. */
 export const fetchRelease = async (pinned: Pinned, get = download) => {
   const archive = await get(pinned.version)
@@ -41,7 +44,10 @@ export const fetchRelease = async (pinned: Pinned, get = download) => {
   const file = join(dir, SOURCE)
   await writeFile(file, archive)
   run(["tar", "-xzf", file, "-C", dir, "--strip-components=1"], dir)
-  return dir
+  const place = releaseDir(pinned)
+  await rm(place, { recursive: true, force: true })
+  await rename(dir, place)
+  return place
 }
 
 /** What a copy decides for itself: its name, addresses and bucket. The rest comes with the release. */
@@ -72,21 +78,45 @@ export const mergeConfig = (release: Config, copy: Config): Config => {
 export const readOwnConfig = async (dir: string) =>
   JSON.parse((await readFile(join(dir, "wrangler.jsonc"), "utf8")).replace(/^\s*\/\/.*$/gm, "")) as Config
 
-export const deploy = async (root: string, args: ReadonlyArray<string>, options: { readonly copy?: string | undefined; readonly run?: Run; readonly get?: typeof download } = {}) => {
-  const exec = options.run ?? run
-  const own = await readJson<{ readonly version: string }>(join(root, "package.json"))
+interface Options {
+  readonly copy?: string | undefined
+  readonly run?: Run
+  readonly get?: typeof download
+}
+
+/** The release a copy has moved to, or nothing when its own code is the newest. */
+const pinnedRelease = async (root: string, { copy }: Options) => {
   // A release that was handed a copy is the one to deploy, so it never looks further.
-  if (options.copy === undefined && existsSync(join(root, PINNED))) {
-    const pinned = await readJson<Pinned>(join(root, PINNED))
-    if (isNewer(pinned.version, own.version)) {
-      console.log(`This copy is on Aruvi ${pinned.version}.`)
-      const release = await fetchRelease(pinned, options.get)
-      const { packageManager } = await readJson<{ readonly packageManager: string }>(join(release, "package.json"))
-      const manager = ["npx", "--yes", packageManager.split("+")[0]!]
-      exec([...manager, "install", "--frozen-lockfile"], release)
-      return exec([...manager, "run", "deploy", ...args], release, { ARUVI_COPY: root })
-    }
-  }
+  if (copy !== undefined || !existsSync(join(root, PINNED))) return undefined
+  const own = await readJson<{ readonly version: string }>(join(root, "package.json"))
+  const pinned = await readJson<Pinned>(join(root, PINNED))
+  return isNewer(pinned.version, own.version) ? pinned : undefined
+}
+
+/** Runs one of a release's own scripts with the package manager it asks for. */
+const inRelease = async (release: string, args: ReadonlyArray<string>, exec: Run, env?: Record<string, string>) => {
+  const { packageManager } = await readJson<{ readonly packageManager: string }>(join(release, "package.json"))
+  exec(["npx", "--yes", packageManager.split("+")[0]!, ...args], release, env)
+}
+
+const isBuilt = (dir: string) => existsSync(join(dir, "apps/web/dist/index.html"))
+
+export const build = async (root: string, options: Options = {}) => {
+  const exec = options.run ?? run
+  const pinned = await pinnedRelease(root, options)
+  if (pinned === undefined) return exec(["bun", "run", "apps/web/scripts/build.ts"], root)
+  console.log(`This copy is on Aruvi ${pinned.version}.`)
+  const release = await fetchRelease(pinned, options.get)
+  await inRelease(release, ["install", "--frozen-lockfile"], exec)
+  await inRelease(release, ["run", "build"], exec, { ARUVI_COPY: root })
+}
+
+export const deploy = async (root: string, args: ReadonlyArray<string>, options: Options = {}) => {
+  const exec = options.run ?? run
+  const pinned = await pinnedRelease(root, options)
+  // Whoever clears the build command still gets a whole deploy.
+  if (!isBuilt(pinned === undefined ? root : releaseDir(pinned))) await build(root, options)
+  if (pinned !== undefined) return inRelease(releaseDir(pinned), ["run", "deploy", ...args], exec, { ARUVI_COPY: root })
   const config: Array<string> = []
   if (options.copy !== undefined) {
     const { unstable_readConfig } = await import("wrangler")
@@ -95,8 +125,12 @@ export const deploy = async (root: string, args: ReadonlyArray<string>, options:
     await writeFile(join(root, "wrangler.copy.json"), JSON.stringify(merged, null, 2))
     config.push("--config", "wrangler.copy.json")
   }
-  exec(["bun", "run", "apps/web/scripts/build.ts"], root)
   exec(["npx", "wrangler", "deploy", ...config, ...args], root)
 }
 
-if (import.meta.main) await deploy(join(import.meta.dirname, "../.."), process.argv.slice(2), { copy: process.env["ARUVI_COPY"] })
+if (import.meta.main) {
+  const root = join(import.meta.dirname, "../..")
+  const [command, ...args] = process.argv.slice(2)
+  const copy = process.env["ARUVI_COPY"]
+  await (command === "build" ? build(root, { copy }) : deploy(root, args, { copy }))
+}

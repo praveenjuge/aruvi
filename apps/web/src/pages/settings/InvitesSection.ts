@@ -63,7 +63,7 @@ const InvitesMessage = UiSchema.TaggedEnum({
   ClickedRevoke: { id: Schema.String }
 })
 
-/** Invite links: each lets one person make an account, even with sign-ups off, for a week. */
+/** Invite links: each lets one person make an account, for a week. */
 export const InvitesSection = Html.component({
   name: "InvitesSection",
   model: Schema.Struct({ url: Schema.NullOr(Schema.String) }),

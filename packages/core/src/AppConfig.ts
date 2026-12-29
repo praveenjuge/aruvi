@@ -23,8 +23,8 @@ export class AppConfig extends Context.Service<AppConfig, {
   readonly filesDir: string
   /** The public URL without a trailing slash. Only for `Address` and `aruvi doctor`. */
   readonly publicUrl: string
-  /** True when `ARUVI_DISABLE_SIGNUP` forces sign-ups off. */
-  readonly signupForcedOff: boolean
+  /** Asked for at the first sign-up. Undefined where only the owner can reach a new Aruvi; empty when they forgot to set one. */
+  readonly setupPassword: Redacted.Redacted<string> | undefined
   readonly s3: S3Config | undefined
   readonly version: string
 }>()("aruvi/AppConfig") {
@@ -32,7 +32,6 @@ export class AppConfig extends Context.Service<AppConfig, {
     const port = yield* Config.Port("PORT").pipe(Config.withDefault(4100))
     const dataDir = NodePath.resolve(yield* Config.String("ARUVI_DATA_DIR").pipe(Config.withDefault("./aruvi-data")))
     const publicUrl = yield* Config.URL("ARUVI_PUBLIC_URL").pipe(Config.option)
-    const signupForcedOff = yield* Config.Boolean("ARUVI_DISABLE_SIGNUP").pipe(Config.withDefault(false))
     const bucket = yield* Config.String("ARUVI_S3_BUCKET").pipe(Config.option)
     const s3 = Option.isSome(bucket)
       ? {
@@ -53,7 +52,7 @@ export class AppConfig extends Context.Service<AppConfig, {
       databasePath: NodePath.join(dataDir, "aruvi.db"),
       filesDir: NodePath.join(dataDir, "files"),
       publicUrl: url,
-      signupForcedOff,
+      setupPassword: undefined,
       s3,
       version: yield* version
     })
@@ -71,7 +70,7 @@ export class AppConfig extends Context.Service<AppConfig, {
         databasePath: ":memory:",
         filesDir: NodePath.join(dataDir, "files"),
         publicUrl: "http://localhost:4100",
-        signupForcedOff: false,
+        setupPassword: undefined,
         s3: undefined,
         version: "test",
         ...overrides

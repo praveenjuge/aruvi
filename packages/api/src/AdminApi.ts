@@ -8,7 +8,6 @@ import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
 
 export const AdminSettings = Schema.Struct({
   ...InstanceSettingsData.fields,
-  signupForcedOff: Schema.Boolean,
   /** A newer release, once the update check found one. */
   update: Schema.NullOr(Schema.Struct({ version: Schema.String, url: Schema.String }))
 })
@@ -30,7 +29,6 @@ export class AdminApi extends HttpApiGroup.make("admin")
     HttpApiEndpoint.get("settings", "/settings", { success: AdminSettings, error: Forbidden }),
     HttpApiEndpoint.patch("updateSettings", "/settings", {
       payload: Schema.Struct({
-        signupEnabled: Schema.optional(Schema.Boolean),
         allowPrivateNetworkFetch: Schema.optional(Schema.Boolean),
         updateCheck: Schema.optional(Schema.Boolean)
       }),
@@ -39,6 +37,12 @@ export class AdminApi extends HttpApiGroup.make("admin")
     }),
     HttpApiEndpoint.get("users", "/users", { success: Schema.Array(AdminUser), error: Forbidden }),
     HttpApiEndpoint.delete("deleteUser", "/users/:id", { params: { id: Schema.String }, error: [Forbidden, BadRequest, NotFound] }),
+    // Someone who forgot their password chooses a new one with this link, once. It shows only here.
+    HttpApiEndpoint.post("createResetLink", "/users/:id/reset-link", {
+      params: { id: Schema.String },
+      success: Schema.Struct({ url: Schema.String }),
+      error: [Forbidden, BadRequest, NotFound]
+    }),
     HttpApiEndpoint.get("invites", "/invites", { success: Schema.Array(Invite), error: Forbidden }),
     // The link shows only here, once.
     HttpApiEndpoint.post("createInvite", "/invites", { success: Schema.Struct({ invite: Invite, url: Schema.String }), error: Forbidden }),

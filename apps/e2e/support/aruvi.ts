@@ -11,6 +11,8 @@ import * as NodeZlib from "node:zlib"
 
 export const root = NodePath.resolve(import.meta.dirname, "../../..")
 export const password = "test-password-123"
+/** What the Worker\'s owner chose while deploying. `aruvi serve` has none and ignores it. */
+export const setupPassword = "test-setup-password"
 export const adminEmail = "admin@aruvi.test"
 
 let counter = 0
@@ -75,10 +77,25 @@ const person = (origin: string, email: string, client: ReturnType<typeof visitor
   json: client.json
 })
 
-/** Creates an account and returns its owner, signed in. Fails if Aruvi refuses. */
+const admins = new Map<string, Promise<Person>>()
+
+/** An invite link's token, made by the instance's admin. */
+export const invite = async (origin: string): Promise<string> => {
+  const signedIn = admins.get(origin) ?? signIn(origin, adminEmail)
+  admins.set(origin, signedIn)
+  const made = await (await signedIn).json("/api/v1/admin/invites", { method: "POST" })
+  return new URL(made.body.url).searchParams.get("invite")!
+}
+
+/** Creates an account and returns its owner, signed in: the first as the owner would, the rest with an invite link. */
 export const signUp = async (origin: string, email = uniqueEmail("person")): Promise<Person> => {
   const client = visitor(origin)
-  const response = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email, password } })
+  const { firstRun } = (await client.json("/api/v1/session")).body
+  const response = await client.json("/api/auth/sign-up/email", {
+    method: "POST",
+    headers: firstRun ? {} : { "x-aruvi-invite": await invite(origin) },
+    body: { email, password, ...(firstRun ? { setupPassword } : {}) }
+  })
   if (response.status !== 200) throw new Error(`Signing up ${email} failed: ${response.status} ${JSON.stringify(response.body)}`)
   return person(origin, email, client)
 }
@@ -93,7 +110,7 @@ export const signIn = async (origin: string, email: string): Promise<Person> => 
 /** The instance's admin: the first account, made by whichever test gets there first. */
 export const admin = async (origin: string): Promise<Person> => {
   const client = visitor(origin)
-  const created = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email: adminEmail, password } })
+  const created = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email: adminEmail, password, setupPassword } })
   return created.status === 200 ? person(origin, adminEmail, client) : signIn(origin, adminEmail)
 }
 

@@ -6,6 +6,7 @@ const workersDev = "https://aruvi.someone.workers.dev"
 const ownDomain = "https://links.example.com"
 const email = "owner@example.com"
 const password = "test-password-123"
+const setupPassword = "test-setup-password"
 
 /** Someone at one of the library's addresses, keeping the cookies they're given. */
 const visitor = (origin: string, ip = "203.0.113.7") => {
@@ -35,7 +36,13 @@ const rowCounts = () =>
 
 const owner = visitor(workersDev)
 beforeAll(async () => {
-  expect((await owner.send("/api/auth/sign-up/email", { email, password })).status).toBe(200)
+  // Whoever finds the address first still isn't the owner.
+  const stranger = visitor(workersDev, "203.0.113.66")
+  expect(await stranger.json("/api/v1/session")).toMatchObject({ firstRun: true, setup: "password" })
+  expect((await stranger.send("/api/auth/sign-up/email", { email: "stranger@example.com", password })).status).toBe(403)
+  expect((await stranger.send("/api/auth/sign-up/email", { email: "stranger@example.com", password, setupPassword: "a guess at it" })).status).toBe(403)
+  expect((await stranger.send("/api/auth/reset-owner", { setupPassword: "a guess at it" })).status).toBe(403)
+  expect((await owner.send("/api/auth/sign-up/email", { email, password, setupPassword })).status).toBe(200)
 })
 
 describe("addresses", () => {

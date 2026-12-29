@@ -95,3 +95,6 @@ export const asNewVisitor = (browser: Browser) => {
 
 /** For what only `aruvi serve` has: a data directory, metrics and environment switches. */
 export const serverTest = test.skipIf(onCloudflare)
+
+/** For what only the Worker has: the setup password. */
+export const cloudflareTest = test.skipIf(!onCloudflare)

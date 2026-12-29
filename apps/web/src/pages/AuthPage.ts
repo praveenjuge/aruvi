@@ -1,3 +1,4 @@
+import { SessionInfo } from "@aruvi/api/SessionApi"
 import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import { Command, Component, Head, UiSchema, Validation } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -21,26 +22,29 @@ const Secret = Schema.Redacted(Schema.String)
 const [isEmail] = Validation.Rule.email()
 const email = { required: t.emailRequired, rules: [[(value: string) => isEmail(value.trim(), {}), t.emailInvalid] as const] }
 
-// Signing up checks the password's length, as the server does;
-// signing in only needs something in each field. Both share one form state.
-const SignUpForm = Validation.make({
-  email,
-  password: {
-    value: Secret,
-    required: t.passwordRequired,
-    rules: [[(password) => Redacted.value(password).length >= 10, t.passwordTooShort]]
-  }
-})
-
+// Signing up checks the password's length, as the server does; signing in
+// only needs something in each field; the owner also gives the setup
+// password. All share one form state.
+const newPassword = {
+  value: Secret,
+  required: t.passwordRequired,
+  rules: [[(password: Redacted.Redacted<string>) => Redacted.value(password).length >= 10, t.passwordTooShort] as const]
+}
+const SignUpForm = Validation.make({ email, password: newPassword, setupPassword: { value: Secret } })
+const OwnerForm = Validation.make({ email, password: newPassword, setupPassword: { value: Secret, required: t.setupPasswordRequired } })
 const SignInForm = Validation.make({
   email,
-  password: { value: Secret, required: t.passwordRequired }
+  password: { value: Secret, required: t.passwordRequired },
+  setupPassword: { value: Secret }
 })
+const formFor = (props: { mode: AuthMode; firstRun: boolean; setup: SessionInfo["setup"] }) =>
+  props.mode === "signIn" ? SignInForm : props.firstRun && props.setup === "password" ? OwnerForm : SignUpForm
 
 export const AuthMessage = UiSchema.TaggedEnum({
   UpdatedEmail: { value: Schema.String },
   // The password travels redacted, so the message log never shows it.
   UpdatedPassword: { value: Secret },
+  UpdatedSetupPassword: { value: Secret },
   UpdatedCode: { value: Schema.String },
   SubmittedForm: {},
   SubmittedCode: {},
@@ -99,7 +103,7 @@ class VerifyCode extends Command.Service<VerifyCode>()("aruvi/VerifyCode", {
 }
 
 export class SignUp extends Command.Service<SignUp>()("aruvi/SignUp", {
-  args: { email: Schema.String, password: Secret, invite: Schema.NullOr(Schema.String) },
+  args: { email: Schema.String, password: Secret, invite: Schema.NullOr(Schema.String), setupPassword: Schema.NullOr(Secret) },
   success: AuthMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
@@ -134,11 +138,17 @@ const codeStep = (h: Html.H<typeof AuthMessage.Type>, model: { submitting: boole
     )
   )
 
-const blank = SignUpForm.init({ email: "", password: Redacted.make("") })
+const blank = SignUpForm.init({ email: "", password: Redacted.make(""), setupPassword: Redacted.make("") })
 
 export const AuthPage = Html.component({
   name: "AuthPage",
-  props: Schema.Struct({ mode: AuthMode, firstRun: Schema.Boolean, signupOpen: Schema.Boolean, invite: Schema.NullOr(Schema.String) }),
+  props: Schema.Struct({
+    mode: AuthMode,
+    firstRun: Schema.Boolean,
+    setup: SessionInfo.fields.setup,
+    signupOpen: Schema.Boolean,
+    invite: Schema.NullOr(Schema.String)
+  }),
   model: Schema.Struct({
     form: SignUpForm.State,
     submitting: Schema.Boolean,
@@ -154,17 +164,18 @@ export const AuthPage = Html.component({
   update: {
     UpdatedEmail: ($, { value }) => $.evolve({ form: SignUpForm.change("email", value) }),
     UpdatedPassword: ($, { value }) => $.evolve({ form: SignUpForm.change("password", value) }),
+    UpdatedSetupPassword: ($, { value }) => $.evolve({ form: SignUpForm.change("setupPassword", value) }),
     SubmittedForm: ($) => {
       if ($.model.submitting) return $.model
       const signingUp = $.props.mode === "signUp"
       const form = SignUpForm.submit($.model.form)
-      const checked = signingUp ? SignUpForm.validate(form) : SignInForm.validate(form)
+      const checked = formFor($.props).validate(form)
       return Option.match(checked.value, {
         onNone: () => $.evolve({ form: () => form }),
-        onSome: ({ email, password }) =>
+        onSome: ({ email, password, setupPassword }) =>
           $.evolve({ form: () => form, submitting: true, error: null }).run(
             signingUp
-              ? SignUp.make({ email: email.trim(), password, invite: $.props.invite })
+              ? SignUp.make({ email: email.trim(), password, invite: $.props.invite, setupPassword: $.props.setup === "password" && $.props.firstRun ? setupPassword : null })
               : SignIn.make({ email: email.trim(), password })
           )
       })
@@ -185,22 +196,31 @@ export const AuthPage = Html.component({
   },
   head: ($) => [Head.title($.props.mode === "signUp" ? t.signUpTitle : t.signInTitle)],
   view: (h, model) => {
-    const { mode, firstRun, signupOpen } = h.props
+    const { mode, firstRun, setup, signupOpen } = h.props
     const signingUp = mode === "signUp"
     const busy = model.submitting
     if (model.askingCode) return codeStep(h, model)
     const title = firstRun ? t.firstRunTitle : signingUp ? t.signUpTitle : t.signInTitle
     const closed = signingUp && !signupOpen
-    const { fields } = signingUp ? SignUpForm.validate(model.form) : SignInForm.validate(model.form)
+    const { fields } = formFor(h.props).validate(model.form)
     return h.main.class("centered-page").id("main").children(
       h.div.class("auth-card").children(
         h.header(logo(h), h.h1(title)),
         closed
-          ? h.p.class("notice").children(h.props.invite === null ? t.signupClosed : t.inviteUsed)
+          ? h.p.class("notice").children(firstRun ? t.setupMissing : h.props.invite === null ? t.signupClosed : t.inviteUsed)
           : Form(h, {
             onEmit: () => AuthMessage.SubmittedForm(),
             view: (form) =>
               form.root(h.form).children(
+                firstRun && setup === "password" && textField(h, {
+                  key: "setup-password",
+                  label: t.setupPassword,
+                  hint: t.setupPasswordHint,
+                  type: "password",
+                  value: Redacted.value(fields.setupPassword.value),
+                  check: fields.setupPassword,
+                  onUpdate: (value) => AuthMessage.UpdatedSetupPassword({ value: Redacted.make(value) })
+                }),
                 textField(h, {
                   key: "email",
                   label: t.email,
@@ -227,10 +247,10 @@ export const AuthPage = Html.component({
                 }).children(signingUp ? (busy ? t.signingUp : t.signUp) : (busy ? t.signingIn : t.signIn))
               )
           }),
-        !firstRun && (signingUp || signupOpen) && h.p.class("alt").children(
+        !firstRun && h.p.class("alt").children(
           signingUp
             ? h.a.attr("href", AppRoute.SignIn.href()).children(t.signInInstead)
-            : h.a.attr("href", AppRoute.SignUp.href()).children(t.createOne)
+            : h.a.attr("href", AppRoute.Reset.href({ search: {} })).children(t.forgot)
         )
       )
     )

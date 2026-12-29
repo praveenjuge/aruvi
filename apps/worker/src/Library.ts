@@ -13,20 +13,27 @@ export interface Site {
 }
 
 /** There's no disk, port or fixed address here. Files go to the one R2 bucket, which needs no settings either. */
-const config = Layer.succeed(AppConfig, AppConfig.of({
+const configWith = (setupPassword: string) => Layer.succeed(AppConfig, AppConfig.of({
   port: 0,
   dataDir: "",
   databasePath: "",
   filesDir: "",
   publicUrl: "",
-  signupForcedOff: false,
+  setupPassword: Redacted.make(setupPassword),
   s3: { bucket: "files", endpoint: undefined, region: undefined, accessKeyId: "", secretAccessKey: Redacted.make("") },
   version
 }))
 
+export interface LibraryOptions {
+  readonly storage: DurableObjectStorage
+  readonly files: R2Bucket
+  /** What the owner chose while deploying, or nothing. */
+  readonly setupPassword: string
+}
+
 /** Opens the library in a Durable Object's storage and an R2 bucket, and starts its jobs. */
-export const startLibrary = async (storage: DurableObjectStorage, files: R2Bucket) => {
-  const platform = Layer.mergeAll(config, HttpServicesLive, Logger.layer([Logger.consoleJson])).pipe(
+export const startLibrary = async ({ storage, files, setupPassword }: LibraryOptions) => {
+  const platform = Layer.mergeAll(configWith(setupPassword), HttpServicesLive, Logger.layer([Logger.consoleJson])).pipe(
     Layer.provideMerge(Layer.mergeAll(Layer.succeed(DurableStorage, storage), Layer.succeed(FilesBucket, files)))
   )
   // Never closed: Cloudflare stops the object without a word, and SQLite keeps what was written.

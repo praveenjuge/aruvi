@@ -1,0 +1,3 @@
+# Pick a password of at least 10 characters. Aruvi asks for it when you create your account,
+# and it lets you back in if you forget your own password.
+SETUP_PASSWORD=

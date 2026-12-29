@@ -47,12 +47,26 @@ const make = () => {
         Effect.map((result) => ({ ...result, needsCode: (result.data as { twoFactorRedirect?: unknown } | null)?.twoFactorRedirect === true }))
       ),
     // Aruvi doesn't ask for a name; the server fills in Better Auth's required one.
-    signUp: ({ email, password, invite }: { email: string; password: Redacted.Redacted<string>; invite: string | null }) =>
+    signUp: ({ email, password, invite, setupPassword }: {
+      email: string
+      password: Redacted.Redacted<string>
+      invite: string | null
+      /** Proves the first account is the owner's. */
+      setupPassword: Redacted.Redacted<string> | null
+    }) =>
       call(() =>
         client.signUp.email(
-          { name: "", email, password: Redacted.value(password) },
+          { name: "", email, password: Redacted.value(password), ...(setupPassword === null ? {} : { setupPassword: Redacted.value(setupPassword) }) },
           invite === null ? undefined : { headers: { "x-aruvi-invite": invite } }
         )
+      ),
+    /** Chooses a new password with a reset link's token. */
+    resetPassword: ({ token, password }: { token: string; password: Redacted.Redacted<string> }) =>
+      call(() => client.resetPassword({ token, newPassword: Redacted.value(password) })),
+    /** The setup password answers with a token to reset the owner's own password. */
+    resetOwner: (setupPassword: Redacted.Redacted<string>) =>
+      call(() => client.$fetch<{ token: string }>("/reset-owner", { method: "POST", body: { setupPassword: Redacted.value(setupPassword) } })).pipe(
+        Effect.map(({ data }) => (data as { token: string }).token)
       ),
     /** The second step of signing in: a 6-digit code from the app, or a backup code. */
     verifyCode: (code: string) => {

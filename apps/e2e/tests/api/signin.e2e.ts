@@ -17,9 +17,8 @@ const totp = (uri: string, at = Date.now()) => {
 }
 
 describe("invite links", () => {
-  test("let one person in while sign-ups are off, once", api, async ({ fresh }) => {
+  test("are the only way in, and work once", api, async ({ fresh }) => {
     const admin = await signUp(fresh.origin, adminEmail)
-    await admin.json("/api/v1/admin/settings", { method: "PATCH", body: { signupEnabled: false } })
     const made = await admin.json("/api/v1/admin/invites", { method: "POST" })
     expect(made.status).toBe(200)
     const token = new URL(made.body.url).searchParams.get("invite")!
@@ -49,7 +48,6 @@ describe("invite links", () => {
 
   test("a link turned off or used for a taken email stays as it should", api, async ({ fresh }) => {
     const admin = await signUp(fresh.origin, adminEmail)
-    await admin.json("/api/v1/admin/settings", { method: "PATCH", body: { signupEnabled: false } })
     const first = await admin.json("/api/v1/admin/invites", { method: "POST" })
     const token = new URL(first.body.url).searchParams.get("invite")!
 
@@ -65,13 +63,47 @@ describe("invite links", () => {
     expect((await admin.json(`/api/v1/admin/invites/${first.body.invite.id}`, { method: "DELETE" })).status).toBe(204)
     expect((await visitor(fresh.origin).json(`/api/v1/session?invite=${token}`)).body.signupOpen).toBe(false)
 
-    const member = await signUp(fresh.origin, uniqueEmail("member")).catch(() => undefined)
-    expect(member).toBeUndefined()
+    const uninvited = await visitor(fresh.origin).json("/api/auth/sign-up/email", { method: "POST", body: { email: uniqueEmail("member"), password } })
+    expect(uninvited.status).toBe(403)
   })
 
   test("only the admin makes them", api, async ({ person }) => {
     expect((await person.json("/api/v1/admin/invites", { method: "POST" })).status).toBe(403)
     expect((await person.json("/api/v1/admin/invites")).status).toBe(403)
+  })
+})
+
+describe("reset links", () => {
+  const tokenOf = (url: string) => new URL(url).searchParams.get("token")!
+  const choose = (origin: string, token: string, newPassword: string) =>
+    visitor(origin).json("/api/auth/reset-password", { method: "POST", body: { token, newPassword } })
+
+  test("a newer link turns the older one off, and each works once", api, async ({ admin, person }) => {
+    const { id } = (await person.json("/api/v1/session")).body.user
+    const make = async () => tokenOf((await admin.json(`/api/v1/admin/users/${id}/reset-link`, { method: "POST" })).body.url)
+    const older = await make()
+    const newer = await make()
+    const resetFor = async (token: string) => (await visitor(admin.origin).json(`/api/v1/session?reset=${token}`)).body.resetFor
+    expect(await resetFor(older)).toBeNull()
+    expect(await resetFor(newer)).toBe(person.email)
+
+    expect((await choose(admin.origin, older, "chosen-with-the-old-link")).status).toBe(400)
+    expect((await choose(admin.origin, newer, "chosen-with-the-new-link")).status).toBe(200)
+    expect((await choose(admin.origin, newer, "chosen-a-second-time")).status).toBe(400)
+    expect(await resetFor(newer)).toBeNull()
+
+    const signInWith = (secret: string) =>
+      visitor(admin.origin).json("/api/auth/sign-in/email", { method: "POST", body: { email: person.email, password: secret } })
+    expect((await signInWith(password)).status).toBe(401)
+    expect((await signInWith("chosen-with-the-new-link")).status).toBe(200)
+  })
+
+  test("only the admin makes them, for someone else", api, async ({ admin, person }) => {
+    const mine = (await person.json("/api/v1/session")).body.user.id
+    const admins = (await admin.json("/api/v1/session")).body.user.id
+    expect((await person.json(`/api/v1/admin/users/${mine}/reset-link`, { method: "POST" })).status).toBe(403)
+    expect((await admin.json(`/api/v1/admin/users/${admins}/reset-link`, { method: "POST" })).status).toBe(400)
+    expect((await admin.json("/api/v1/admin/users/nobody/reset-link", { method: "POST" })).status).toBe(404)
   })
 })
 

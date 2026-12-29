@@ -6,6 +6,8 @@ export interface Env {
   readonly ARUVI: DurableObjectNamespace<Aruvi>
   readonly ASSETS: Fetcher
   readonly FILES: R2Bucket
+  /** A secret the owner sets while deploying. */
+  readonly SETUP_PASSWORD?: string
 }
 
 /** A Worker with a wildcard route could be asked for at any number of addresses. Only the latest few stay loaded. */
@@ -22,7 +24,8 @@ export class Aruvi extends DurableObject<Env> {
 
   /** The app at the address a request came to. Each address gets its own sign-in, on the same library. */
   async #site(origin: string) {
-    this.#library ??= import("./Library.ts").then(({ startLibrary }) => startLibrary(this.ctx.storage, this.env.FILES))
+    this.#library ??= import("./Library.ts").then(({ startLibrary }) => 
+      startLibrary({ storage: this.ctx.storage, files: this.env.FILES, setupPassword: this.env.SETUP_PASSWORD?.trim() ?? "" }))
     const library = await this.#library.catch((error: unknown) => {
       // The next request tries again, rather than finding the same failure.
       this.#library = undefined

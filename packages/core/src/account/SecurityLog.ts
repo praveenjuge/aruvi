@@ -14,6 +14,8 @@ export class SecurityLog extends Context.Service<SecurityLog, {
   readonly signedIn: (userId: string, userAgent: string | null) => Effect.Effect<void>
   /** A wrong password for an account, by its email. Unknown emails are ignored. */
   readonly failedSignIn: (email: string, userAgent: string | null) => Effect.Effect<void>
+  /** A new password, chosen with a reset link. */
+  readonly passwordReset: (userId: string, userAgent: string | null) => Effect.Effect<void>
   readonly agentConnected: (userId: string, clientId: string, clientName: string) => Effect.Effect<void>
 }>()("aruvi/SecurityLog") {
   static readonly layer = Layer.effect(
@@ -66,11 +68,19 @@ export class SecurityLog extends Context.Service<SecurityLog, {
           })
         }).pipe(Effect.orDie)
 
+      const passwordReset = (userId: string, userAgent: string | null) =>
+        record(userId, {
+          actorKind: "person",
+          source: "web",
+          action: "reset-password",
+          summary: `Chose a new password with a reset link from ${describeDevice(userAgent)}`
+        }).pipe(Effect.orDie)
+
       const agentConnected = (userId: string, clientId: string, clientName: string) =>
         record(userId, { actorKind: "agent", clientId, clientName, source: "mcp", action: "connect-agent", summary: `Connected ${clientName}` })
           .pipe(Effect.orDie)
 
-      return SecurityLog.of({ signedIn, failedSignIn, agentConnected })
+      return SecurityLog.of({ signedIn, failedSignIn, passwordReset, agentConnected })
     })
   )
 }

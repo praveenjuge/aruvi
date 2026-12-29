@@ -18,6 +18,7 @@ const AppNavigation = Router.navigable(AppRoute)
 // Pages most visits never show load from chunks of their own, along with the
 // Better Auth client only they use.
 const AuthPage = Component.lazy("AuthPage", () => import("./pages/AuthPage.ts").then((m) => m.AuthPage))
+const ResetPage = Component.lazy("ResetPage", () => import("./pages/ResetPage.ts").then((m) => m.ResetPage))
 const ConsentPage = Component.lazy("ConsentPage", () => import("./pages/ConsentPage.ts").then((m) => m.ConsentPage))
 const DevicePage = Component.lazy("DevicePage", () => import("./pages/DevicePage.ts").then((m) => m.DevicePage))
 
@@ -25,6 +26,7 @@ const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   RequestedSignOut: {},
   SignedOut: {},
+  GotResetToken: { token: Schema.String },
   Authenticated: {},
   LoadedPage: { name: Schema.String }
 })
@@ -44,12 +46,16 @@ class SignOut extends Command.Service<SignOut>()("aruvi/SignOut", { success: App
   }))
 }
 
+const resetOf = (route: AppRoute) => route._tag === "Reset" ? route.search.token ?? null : null
+
 const isAuthRoute = (route: AppRoute) => route._tag === "SignIn" || route._tag === "SignUp"
 
 /** The page loaded on demand that the route shows, once the session says who's here. */
 const lazyPageOf = (route: AppRoute, session: AsyncResult.AsyncResult<SessionInfo, unknown>) =>
   !AsyncResult.isSuccess(session)
     ? undefined
+    : route._tag === "Reset"
+    ? { name: "reset", lazy: ResetPage }
     : session.value.user === null
     ? { name: "auth", lazy: AuthPage }
     : route._tag === "Consent"
@@ -61,19 +67,26 @@ const lazyPageOf = (route: AppRoute, session: AsyncResult.AsyncResult<SessionInf
 export const App = Html.component({
   name: "App",
   props: Schema.Struct({ route: AppRoute }),
-  model: Schema.Struct({ route: AppRoute, loadedPages: Schema.Array(Schema.String), invite: Schema.NullOr(Schema.String) }),
+  model: Schema.Struct({
+    route: AppRoute,
+    loadedPages: Schema.Array(Schema.String),
+    invite: Schema.NullOr(Schema.String),
+    reset: Schema.NullOr(Schema.String)
+  }),
   message: AppMessage,
-  queries: { session: { query: GetSession, args: ({ model }) => ({ invite: model.invite }) } }
+  queries: { session: { query: GetSession, args: ({ model }) => ({ invite: model.invite, reset: model.reset }) } }
 }).make({
-  // An invite link opens the sign-up page; its token stays for the whole visit.
+  // An invite link opens the sign-up page, and a reset link its own; the token stays for the whole visit.
   init: ($) => ({
     route: $.props.route,
     loadedPages: [],
-    invite: $.props.route._tag === "SignUp" ? $.props.route.search.invite ?? null : null
+    invite: $.props.route._tag === "SignUp" ? $.props.route.search.invite ?? null : null,
+    reset: resetOf($.props.route)
   }),
   update: {
-    ChangedRoute: ($, { route }) => $.evolve({ route }),
+    ChangedRoute: ($, { route }) => $.evolve({ route, reset: resetOf(route) ?? $.model.reset }),
     RequestedSignOut: ($) => $.run(SignOut.make()),
+    GotResetToken: ($, { token }) => $.run(AppNavigation.Reset.replace({ search: { token } }).pipe(Command.asNoop)),
     SignedOut: ($) => $.run(AppNavigation.SignIn.replace().pipe(Command.asNoop)),
     Authenticated: ($) =>
       isAuthRoute($.model.route) ? $.run(AppNavigation.Library.replace({ search: {} }).pipe(Command.asNoop)) : $.model,
@@ -91,7 +104,10 @@ export const App = Html.component({
     AsyncResult.match(h.queries.session, {
       onInitial: () => h.div.class("splash").attr("aria-busy", "true").children(strings.loading),
       onFailure: () => h.div.class("splash").attr("role", "alert").children(strings.errors.generic),
-      onSuccess: ({ value }) => value.user === null ? signedOut(h, model.route, value) : signedIn(h, model.route, value.user)
+      onSuccess: ({ value }) =>
+        model.route._tag === "Reset"
+          ? resetting(h, model.route.search.token ?? null, value)
+          : value.user === null ? signedOut(h, model.route, value) : signedIn(h, model.route, value.user)
     })
 }).pipe(
   Component.provide(
@@ -101,11 +117,26 @@ export const App = Html.component({
 
 type H = Html.H<typeof AppMessage.Type>
 
+/** Shown signed in or not, since someone still signed in here may have forgotten their password too. */
+const resetting = (h: H, token: string | null, session: SessionInfo) =>
+  ResetPage(h, {
+    key: "reset",
+    props: { token, email: session.resetFor, hasSetupPassword: session.setup === "password" && !session.firstRun },
+    onEmit: { GotToken: ({ token }) => AppMessage.GotResetToken({ token }) },
+    fallback: lazyFallback(h, true)
+  })
+
 const signedOut = (h: H, route: AppRoute, session: SessionInfo) => {
   const mode = session.firstRun || route._tag === "SignUp" ? "signUp" : "signIn"
   return AuthPage(h, {
     key: mode,
-    props: { mode, firstRun: session.firstRun, signupOpen: session.signupOpen, invite: route._tag === "SignUp" ? route.search.invite ?? null : null },
+    props: {
+      mode,
+      firstRun: session.firstRun,
+      setup: session.setup,
+      signupOpen: session.signupOpen,
+      invite: route._tag === "SignUp" ? route.search.invite ?? null : null
+    },
     onEmit: { Authenticated: () => AppMessage.Authenticated() },
     fallback: lazyFallback(h, true)
   })

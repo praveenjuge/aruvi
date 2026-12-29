@@ -8,6 +8,7 @@ import { spawn } from "node:child_process"
 import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
+import { setupPassword } from "./aruvi.ts"
 
 const root = NodePath.resolve(import.meta.dirname, "../../..")
 const port = process.env.PORT ?? "4100"
@@ -18,7 +19,7 @@ const worker = process.env.ARUVI_E2E_WORKER === "1"
 const [command, args] = worker
   ? ["node", [
     "node_modules/wrangler/bin/wrangler.js", "dev", "--ip", "127.0.0.1", "--port", port, "--inspector-port", "0",
-    "--persist-to", dataDir, "--show-interactive-dev-session=false", "--log-level", "warn"
+    "--persist-to", dataDir, "--var", `SETUP_PASSWORD:${setupPassword}`, "--show-interactive-dev-session=false", "--log-level", "warn"
   ]]
   : binary === undefined || binary === ""
   ? ["bun", ["apps/cli/src/main.ts", "serve"]]

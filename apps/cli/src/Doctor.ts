@@ -16,7 +16,7 @@ const ok = (title: string, detail: string): Check => ({ status: "ok", title, det
 const warn = (title: string, detail: string): Check => ({ status: "warn", title, detail })
 const problem = (title: string, detail: string): Check => ({ status: "fail", title, detail })
 
-const SessionInfo = Schema.Struct({ signupOpen: Schema.Boolean, firstRun: Schema.Boolean })
+const SessionInfo = Schema.Struct({ firstRun: Schema.Boolean })
 
 /** Whether others on this machine can read a file or folder. */
 const othersCanRead = (mode: number) => (mode & 0o077) !== 0
@@ -63,12 +63,10 @@ const doctorCheck = Effect.gen(function*() {
       ? undefined
       : yield* HttpClientResponse.schemaBodyJson(SessionInfo)(response.value).pipe(Effect.orElseSucceed(() => undefined))
     if (session !== undefined) {
-      const { signupOpen, firstRun } = session
+      const { firstRun } = session
       checks.push(
         firstRun
           ? warn("Sign-ups", "There's no account yet, and the first person to sign up becomes the admin. Sign up now.")
-          : signupOpen
-          ? warn("Sign-ups", "Anyone who finds this server can make an account. Turn sign-ups off on the Admin page, or set ARUVI_DISABLE_SIGNUP=true.")
           : ok("Sign-ups", "Only people you invite can make an account.")
       )
     }

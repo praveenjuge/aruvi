@@ -9,11 +9,14 @@ import { Secrets } from "@aruvi/core/Secrets"
 import { SecurityLog } from "@aruvi/core/account/SecurityLog"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { Invites } from "@aruvi/core/account/Invites"
+import { SetupPassword } from "@aruvi/core/account/SetupPassword"
 import { betterAuth } from "better-auth"
-import { APIError, createAuthMiddleware } from "better-auth/api"
+import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api"
 import { jwt } from "better-auth/plugins/jwt"
 import { twoFactor } from "better-auth/plugins/two-factor"
-import { Context, Effect, Layer, Redacted, Schema } from "effect"
+import { Context, Duration, Effect, Layer, Redacted, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { Base64Url } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 import { BUILT_IN_CLIENTS } from "@aruvi/api/Authorization"
 import { effectSqliteDialect } from "./AuthDatabase.ts"
@@ -28,8 +31,14 @@ interface MakeAuthOptions {
   readonly agents: AgentUrls
   readonly secret: string
   readonly sql: SqlClient.SqlClient
-  /** Whether a new account may be created right now. True on a fresh install. */
-  readonly canSignUp: () => Promise<boolean>
+  /** True until the first account exists. */
+  readonly firstRun: () => Promise<boolean>
+  readonly setup: "none" | "password" | "missing"
+  readonly checkSetupPassword: (password: string) => Promise<boolean>
+  /** Starts a reset for the admin who typed the setup password, and answers with its token. */
+  readonly resetAdmin: () => Promise<string>
+  /** Turns off a person's other reset links once one is used, and notes it in their activity log. */
+  readonly passwordReset: (userId: string, userAgent: string | null) => Promise<void>
   /** Holds an invite link for a sign-up, and settles it once the sign-up is done. */
   readonly claimInvite: (token: string) => Promise<boolean>
   readonly settleInvite: (token: string, userId: string | undefined) => Promise<void>
@@ -52,6 +61,24 @@ const signInPaths = new Set([
 
 /** The header the sign-up page sends an invite link's token in. */
 export const INVITE_HEADER = "x-aruvi-invite"
+
+const stringIn = (body: unknown, field: string) => {
+  const value = (body as Record<string, unknown> | undefined)?.[field]
+  return typeof value === "string" ? value : ""
+}
+
+/** Lets the owner back in with the setup password: it answers with a reset token for the admin's account. */
+const ownerReset = (options: MakeAuthOptions) => ({
+  id: "aruvi-owner-reset",
+  endpoints: {
+    resetOwner: createAuthEndpoint("/reset-owner", { method: "POST" }, async (ctx) => {
+      if (!(await options.checkSetupPassword(stringIn(ctx.body, "setupPassword")))) {
+        throw new APIError("FORBIDDEN", { message: "That isn't this Aruvi's setup password." })
+      }
+      return ctx.json({ token: await options.resetAdmin() })
+    })
+  }
+})
 
 const agentScopes = ["openid", "profile", "email", "offline_access"]
 
@@ -88,8 +115,12 @@ const makeAuth = (options: MakeAuthOptions) => {
       enabled: true,
       minPasswordLength: 10,
       maxPasswordLength: 256,
-      autoSignIn: true
+      autoSignIn: true,
+      revokeSessionsOnPasswordReset: true,
+      onPasswordReset: ({ user }, request) => options.passwordReset(user.id, request?.headers.get("user-agent") ?? null)
     },
+    // Only a hash of a reset link's token is kept, as with invites.
+    verification: { storeIdentifier: { default: "plain", overrides: { "reset-password": "hashed" } } },
     user: {
       additionalFields: {
         role: { type: "string", required: false, defaultValue: "member", input: false }
@@ -109,6 +140,8 @@ const makeAuth = (options: MakeAuthOptions) => {
       customRules: {
         "/sign-in/email": { window: 60, max: 10 },
         "/sign-up/email": { window: 60, max: 5 },
+        "/reset-owner": { window: 60, max: 5 },
+        "/reset-password": { window: 60, max: 10 },
         "/change-password": { window: 60, max: 5 },
         "/delete-user": { window: 60, max: 5 },
         // Agents poll for the device code every 5 seconds while the person approves it.
@@ -129,6 +162,7 @@ const makeAuth = (options: MakeAuthOptions) => {
     disabledPaths: ["/token"],
     plugins: [
       // Two-step sign-in with an authenticator app's codes, and backup codes for a lost phone.
+      ownerReset(options),
       twoFactor({ issuer: "Aruvi", backupCodeOptions: { amount: 10 } }),
       ...(options.agents.enabled ? agentPlugins(options.agents) : [])
     ],
@@ -137,13 +171,18 @@ const makeAuth = (options: MakeAuthOptions) => {
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== "/sign-up/email") return
-        // An invite link works once, whether or not sign-ups are open.
+        const refuse = (message: string) => new APIError("FORBIDDEN", { message })
         const invite = ctx.headers?.get(INVITE_HEADER) ?? ""
-        const invited = invite !== "" && await options.claimInvite(invite)
-        if (!invited && !(await options.canSignUp())) {
-          throw new APIError("FORBIDDEN", {
-            message: invite === "" ? "Sign-ups are turned off on this Aruvi." : "This invite link has been used or has expired. Ask for a new one."
-          })
+        if (await options.firstRun()) {
+          // The first account becomes the admin, so it has to be the owner's.
+          if (options.setup === "missing") throw refuse("This Aruvi needs a setup password first. Add SETUP_PASSWORD to its Worker on Cloudflare.")
+          if (options.setup === "password" && !(await options.checkSetupPassword(stringIn(ctx.body, "setupPassword")))) {
+            throw refuse("That isn't this Aruvi's setup password. It's the one you chose on Cloudflare.")
+          }
+        } else if (invite === "") {
+          throw refuse("Only people with an invite link can make an account here.")
+        } else if (!(await options.claimInvite(invite))) {
+          throw refuse("This invite link has been used or has expired. Ask for a new one.")
         }
         // Aruvi doesn't ask for a name, but Better Auth's user table needs one.
         // It stays internal: everywhere a person is shown, Aruvi uses their email.
@@ -236,6 +275,10 @@ export class Auth extends Context.Service<Auth, {
   readonly auth: BetterAuth
   /** Deletes an account and its library, for an admin removing someone. */
   readonly deleteAccount: (userId: string) => Effect.Effect<void>
+  /** Makes the token for a link that lets someone choose a new password, once. Their earlier links stop working. */
+  readonly createReset: (userId: string, lasts: Duration.Input) => Effect.Effect<string>
+  /** The email of the account a reset token is for, while it works. */
+  readonly resetFor: (token: string) => Effect.Effect<string | undefined>
   readonly handler: (request: Request) => Effect.Effect<Response>
   /** Resolves the signed-in user from session cookies, if any. */
   readonly sessionUser: (headers: Headers) => Effect.Effect<SessionUser | undefined>
@@ -251,12 +294,44 @@ export class Auth extends Context.Service<Auth, {
       const services = yield* Effect.context<SqlClient.SqlClient | FileStorage>()
       const run = Effect.runPromiseWith(services)
       const invites = yield* Invites
+      const setup = yield* SetupPassword
+      const random = yield* SecureRandom.SecureRandom
+
+      // Better Auth's own reset links, found by whose they are. Its two-step
+      // sign-in keeps the same kind of row, so only hashed ones go.
+      const forgetResets = (userId: string) =>
+        sql`DELETE FROM verification WHERE value = ${userId} AND identifier NOT LIKE '2fa-%'`.pipe(Effect.asVoid, Effect.orDie)
+      const createReset = Effect.fn("Auth.createReset")(function*(userId: string, lasts: Duration.Input) {
+        yield* forgetResets(userId)
+        const token = Base64Url.encode(yield* random.randomBytes(24))
+        const { internalAdapter } = yield* Effect.promise(() => auth.$context)
+        const expiresAt = new Date(Date.now() + Duration.toMillis(lasts))
+        yield* Effect.promise(() => internalAdapter.createVerificationValue({ identifier: `reset-password:${token}`, value: userId, expiresAt }))
+        return token
+      })
+      const resetFor = (token: string) =>
+        Effect.promise(async () => {
+          const { internalAdapter } = await auth.$context
+          const reset = await internalAdapter.findVerificationValue(`reset-password:${token}`)
+          if (reset === null || reset.expiresAt < new Date()) return undefined
+          return (await internalAdapter.findUserById(reset.value))?.email
+        })
+
       const auth = makeAuth({
         publicUrl: address.publicUrl,
         agents: address.agents,
         secret: Redacted.value(secrets.installSecret),
         sql,
-        canSignUp: () => run(settings.signupOpen),
+        firstRun: () => run(settings.firstRun),
+        setup: setup.state,
+        checkSetupPassword: (password) => run(setup.check(password)),
+        resetAdmin: () =>
+          run(Effect.gen(function*() {
+            const [admin] = yield* sql<{ id: string }>`SELECT id FROM user WHERE role = 'admin' ORDER BY createdAt, id LIMIT 1`.pipe(Effect.orDie)
+            if (admin === undefined) return yield* Effect.die(new Error("There's no account to reset yet."))
+            return yield* createReset(admin.id, "15 minutes")
+          })),
+        passwordReset: (userId, userAgent) => run(Effect.andThen(forgetResets(userId), log.passwordReset(userId, userAgent))),
         claimInvite: (token) => run(invites.claim(token)),
         settleInvite: (token, userId) => run(invites.settle(token, userId)),
         ensureAdmin: () =>
@@ -297,7 +372,7 @@ export class Auth extends Context.Service<Auth, {
           yield* Effect.promise(() => context.internalAdapter.deleteUser(userId))
         }).pipe(Effect.orDie)
 
-      return Auth.of({ auth, deleteAccount, handler, sessionUser })
+      return Auth.of({ auth, deleteAccount, createReset, resetFor, handler, sessionUser })
     })
   )
 }

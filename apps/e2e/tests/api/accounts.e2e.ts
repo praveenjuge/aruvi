@@ -1,5 +1,5 @@
-import { adminEmail, failure, signUp, startAruvi, uniqueEmail, visitor } from "../../support/aruvi.ts"
-import { api, describe, expect, test, serverTest } from "../../support/test.ts"
+import { adminEmail, password, setupPassword, signUp, uniqueEmail, visitor } from "../../support/aruvi.ts"
+import { api, describe, expect, test } from "../../support/test.ts"
 
 describe("accounts", () => {
   test("the first account is the admin, and later ones are members", api, async ({ fresh }) => {
@@ -14,25 +14,13 @@ describe("accounts", () => {
     expect((await member.json("/api/v1/admin/users")).status).toBe(403)
   })
 
-  test("the admin turns sign-ups off", api, async ({ fresh }) => {
-    const admin = await signUp(fresh.origin, adminEmail)
-    const update = await admin.json("/api/v1/admin/settings", { method: "PATCH", body: { signupEnabled: false } })
-    expect(update.body).toMatchObject({ signupEnabled: false, signupForcedOff: false })
-
+  test("after the first account, nobody gets in without an invite link", api, async ({ fresh }) => {
+    await signUp(fresh.origin, adminEmail)
     const stranger = visitor(fresh.origin)
     expect((await stranger.json("/api/v1/session")).body.signupOpen).toBe(false)
-    const refused = await stranger.json("/api/auth/sign-up/email", { method: "POST", body: { email: uniqueEmail("late"), password: "test-password-123" } })
+    // The setup password only makes the first account.
+    const refused = await stranger.json("/api/auth/sign-up/email", { method: "POST", body: { email: uniqueEmail("late"), password, setupPassword } })
     expect(refused.status).toBe(403)
-  })
-
-  serverTest("ARUVI_DISABLE_SIGNUP lets the first account in, then nobody else", api, async () => {
-    const aruvi = await startAruvi({ ARUVI_DISABLE_SIGNUP: "true" })
-    try {
-      await signUp(aruvi.origin, adminEmail)
-      expect(await failure(signUp(aruvi.origin))).toMatch(/403/)
-    } finally {
-      await aruvi.stop()
-    }
   })
 
   test("the API refuses calls without a session, and writes from other sites", api, async ({ app, admin }) => {
@@ -42,7 +30,7 @@ describe("accounts", () => {
     const crossSite = await admin.json("/api/v1/admin/settings", {
       method: "PATCH",
       headers: { origin: "https://evil.example" },
-      body: { signupEnabled: true }
+      body: { updateCheck: true }
     })
     expect(crossSite.status).toBe(403)
   })

@@ -15,7 +15,7 @@ export interface Client {
     path: string,
     init?: Omit<RequestInit, "body"> & { body?: unknown }
   ) => Effect.Effect<{ status: number; body: T }>
-  readonly signUp: (email: string, password?: string) => Effect.Effect<HttpClientResponse.HttpClientResponse>
+  readonly signUp: (email: string, invite?: string) => Effect.Effect<HttpClientResponse.HttpClientResponse>
   /** A `fetch` for full URLs on the app, such as one to give `FetchHttpClient`. */
   readonly webFetch: typeof globalThis.fetch
 }
@@ -59,14 +59,16 @@ const makeClient = (handler: Handler, number: number) => Effect.sync((): Client 
     const url = new URL(input instanceof Request ? input.url : input)
     return send(url.pathname + url.search, init)
   }) as typeof globalThis.fetch
-  const postJson = (path: string, body: unknown) =>
-    fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
   return {
     webFetch,
     fetch,
     json,
-    signUp: (email, password = testPassword) =>
-      postJson("/api/auth/sign-up/email", { email, password })
+    signUp: (email, invite) =>
+      fetch("/api/auth/sign-up/email", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(invite === undefined ? {} : { "x-aruvi-invite": invite }) },
+        body: JSON.stringify({ email, password: testPassword })
+      })
   }
 })
 
@@ -75,6 +77,8 @@ export class TestApp extends Context.Service<TestApp, {
   /** A new browser with no cookies. */
   readonly client: Effect.Effect<Client>
   readonly dataDir: string
+  /** The first person `signedUp` made, who invites the rest. */
+  readonly admin: { client?: Client }
 }>()("test/TestApp") {
   static readonly layer = (overrides: Partial<AppConfig["Service"]> = {}) =>
     Layer.effect(
@@ -92,7 +96,7 @@ export class TestApp extends Context.Service<TestApp, {
         const { handler, dispose } = HttpRouter.toWebHandler(app, { disableLogger: true })
         yield* Effect.addFinalizer(() => Effect.promise(dispose))
         let clients = 0
-        return TestApp.of({ dataDir, client: Effect.suspend(() => makeClient(handler, ++clients)) })
+        return TestApp.of({ dataDir, admin: {}, client: Effect.suspend(() => makeClient(handler, ++clients)) })
       })
     ).pipe(Layer.provideMerge(PlatformLive))
 }
@@ -103,7 +107,11 @@ export const client = Effect.flatMap(TestApp, (app) => app.client)
 /** A new browser, signed up as `email`. */
 export const signedUp = (email: string) =>
   Effect.gen(function*() {
+    const { admin } = yield* TestApp
     const browser = yield* client
-    yield* browser.signUp(email)
+    const made = admin.client === undefined ? undefined : yield* admin.client.json("/api/v1/admin/invites", { method: "POST" })
+    const response = yield* browser.signUp(email, made === undefined ? undefined : new URL(made.body.url).searchParams.get("invite")!)
+    if (response.status !== 200) return yield* Effect.die(new Error(`Signing up ${email} answered ${response.status}.`))
+    admin.client ??= browser
     return browser
   })

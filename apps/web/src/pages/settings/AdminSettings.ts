@@ -10,6 +10,8 @@ import { icon } from "../../components/Icons.ts"
 import { exactTime } from "../../components/Time.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
+import { CopyText } from "../../services/Commands.ts"
+import { secretBox } from "./AccessSections.ts"
 import { InvitesSection } from "./InvitesSection.ts"
 import { strings } from "../../strings.ts"
 
@@ -39,7 +41,6 @@ class ListUsers extends Query.Service<ListUsers>()("aruvi/ListUsers", {
 
 class UpdateAdminSettings extends Command.Service<UpdateAdminSettings>()("aruvi/UpdateAdminSettings", {
   args: {
-    signupEnabled: Schema.optional(Schema.Boolean),
     allowPrivateNetworkFetch: Schema.optional(Schema.Boolean),
     updateCheck: Schema.optional(Schema.Boolean)
   }
@@ -52,13 +53,16 @@ class UpdateAdminSettings extends Command.Service<UpdateAdminSettings>()("aruvi/
 }
 
 const AdminMessage = UiSchema.TaggedEnum({
-  ToggledSignup: { on: Schema.Boolean },
   ToggledUpdateCheck: { on: Schema.Boolean },
   ToggledPrivateFetch: { on: Schema.Boolean },
   ClickedDelete: { id: Schema.String },
   CancelledDelete: {},
   ConfirmedDelete: { id: Schema.String, email: Schema.String },
-  FinishedDelete: {}
+  FinishedDelete: {},
+  ClickedReset: { id: Schema.String, email: Schema.String },
+  MadeReset: { email: Schema.String, url: Schema.String },
+  FailedReset: {},
+  ClickedCopyReset: {}
 })
 
 class DeleteUser extends Command.Service<DeleteUser>()("aruvi/DeleteUser", {
@@ -79,26 +83,48 @@ class DeleteUser extends Command.Service<DeleteUser>()("aruvi/DeleteUser", {
   }))
 }
 
-/** The settings for this whole Aruvi: sign-ups, fetching, its AI, and the accounts on it. */
+class CreateResetLink extends Command.Service<CreateResetLink>()("aruvi/CreateResetLink", {
+  args: { id: Schema.String, email: Schema.String },
+  success: AdminMessage
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    const changes = yield* ChangeLog
+    return ({ id, email }) =>
+      api.admin.createResetLink({ params: { id } }).pipe(
+        Effect.map(({ url }) => AdminMessage.MadeReset({ email, url })),
+        Effect.catch(() => Effect.as(changes.notify(strings.errors.generic, "error"), AdminMessage.FailedReset()))
+      )
+  }))
+}
+
+/** The settings for this whole Aruvi: fetching, its AI, and the accounts on it. */
 export const AdminSettings = Html.component({
   name: "AdminSettings",
-  model: Schema.Struct({ confirming: Schema.NullOr(Schema.String), deleting: Schema.Boolean }),
+  model: Schema.Struct({
+    confirming: Schema.NullOr(Schema.String),
+    deleting: Schema.Boolean,
+    reset: Schema.NullOr(Schema.Struct({ email: Schema.String, url: Schema.String }))
+  }),
   message: AdminMessage,
   queries: {
     settings: { query: GetAdminSettings, args: () => ({}) },
     users: { query: ListUsers, args: () => ({}) }
   }
 }).make({
-  init: () => ({ confirming: null, deleting: false }),
+  init: () => ({ confirming: null, deleting: false, reset: null }),
   update: ($, message) =>
     AdminMessage.match(message, {
-      ToggledSignup: ({ on }) => $.run(UpdateAdminSettings.make({ signupEnabled: on })),
       ToggledPrivateFetch: ({ on }) => $.run(UpdateAdminSettings.make({ allowPrivateNetworkFetch: on })),
       ToggledUpdateCheck: ({ on }) => $.run(UpdateAdminSettings.make({ updateCheck: on })),
       ClickedDelete: ({ id }) => $.evolve({ confirming: id }),
       CancelledDelete: () => $.model.deleting ? $.model : $.evolve({ confirming: null }),
       ConfirmedDelete: ({ id, email }) => $.model.deleting ? $.model : $.evolve({ deleting: true }).run(DeleteUser.make({ id, email })),
-      FinishedDelete: () => $.evolve({ confirming: null, deleting: false })
+      FinishedDelete: () => $.evolve({ confirming: null, deleting: false }),
+      ClickedReset: ({ id, email }) => $.evolve({ reset: null }).run(CreateResetLink.make({ id, email })),
+      MadeReset: ({ email, url }) => $.evolve({ reset: { email, url } }),
+      FailedReset: () => $.model,
+      ClickedCopyReset: () => $.model.reset === null ? $.model : $.run(CopyText.make({ text: $.model.reset.url, done: strings.settings.copied }))
     }),
   view: (h, model) =>
     h.div.class("stack").children(
@@ -109,14 +135,6 @@ export const AdminSettings = Html.component({
           h.section.class("card-section").attr("aria-labelledby", "instance-title").children(
             h.div.class("section-intro").children(h.h2.id("instance-title").children(t.instance), h.p.class("setting-hint").children(t.instanceHint)),
             h.div.class("setting-rows").children(
-            // When the environment forces sign-ups off, the switch is locked and says why.
-            settingSwitch(h, {
-              label: t.signups,
-              hint: value.signupForcedOff ? t.signupsForced : undefined,
-              checked: value.signupEnabled && !value.signupForcedOff,
-              disabled: value.signupForcedOff,
-              onToggle: (on) => AdminMessage.ToggledSignup({ on })
-            }),
             settingSwitch(h, {
               label: t.privateFetch,
               hint: t.privateFetchHint,
@@ -156,9 +174,11 @@ export const AdminSettings = Html.component({
                   h.td(user.role === "admin" ? t.adminRole : t.memberRole),
                   h.td(exactTime(user.createdAt)),
                   h.td(
-                    user.role === "admin"
-                      ? null
-                      : confirmDialog(h, {
+                    user.role === "admin" ? null : h.div.class("row-actions").children(
+                      h.button.class("button", "small").attrs({ type: "button", "aria-label": t.makeReset(user.email), title: t.makeReset(user.email) })
+                        .disabled(h.isRunning(CreateResetLink)).on("click", AdminMessage.ClickedReset({ id: user.id, email: user.email }))
+                        .children(icon(h, "key")),
+                      confirmDialog(h, {
                         key: user.id,
                         open: model.confirming === user.id,
                         trigger: h.button.class("button", "small", "danger").attr("aria-label", t.deleteUser(user.email)).children(icon(h, "trash")),
@@ -173,17 +193,19 @@ export const AdminSettings = Html.component({
                           onPress: AdminMessage.ConfirmedDelete({ id: user.id, email: user.email })
                         }).children(t.confirmDeleteButton)
                       })
+                    )
                   )
                 )
               ))
             ))
-        })
+        }),
+        model.reset !== null && secretBox(h, model.reset.url, t.resetShownOnce(model.reset.email), AdminMessage.ClickedCopyReset())
       ),
       InvitesSection(h, {})
     )
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetAdminSettings.layer, ListUsers.layer, UpdateAdminSettings.layer, DeleteUser.layer).pipe(
+    Layer.mergeAll(GetAdminSettings.layer, ListUsers.layer, UpdateAdminSettings.layer, DeleteUser.layer, CreateResetLink.layer, CopyText.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )

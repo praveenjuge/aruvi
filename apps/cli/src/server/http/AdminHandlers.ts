@@ -37,7 +37,7 @@ export const AdminHandlers = HttpApiBuilder.group(
     const current = Effect.gen(function*() {
       const data = yield* settings.get
       const update = yield* availableUpdate.pipe(Effect.provideService(InstanceSettings, settings), Effect.provideService(SqlClient.SqlClient, sql), Effect.provideService(AppConfig, config))
-      return { ...data, signupForcedOff: settings.signupForcedOff, update }
+      return { ...data, update }
     })
 
     return handlers
@@ -80,6 +80,17 @@ export const AdminHandlers = HttpApiBuilder.group(
           const [row] = yield* sql<{ id: string }>`SELECT id FROM user WHERE id = ${params.id}`.pipe(Effect.orDie)
           if (row === undefined) return yield* new NotFound({ message: "That account doesn't exist." })
           yield* auth.deleteAccount(params.id)
+        }))
+      .handle("createResetLink", ({ params }) =>
+        Effect.gen(function*() {
+          const admin = yield* requireAdmin
+          // Someone at the admin's open browser mustn't be able to take the account over.
+          if (params.id === admin.id) {
+            return yield* new BadRequest({ message: "Reset your own password from the sign-in page." })
+          }
+          const [row] = yield* sql<{ id: string }>`SELECT id FROM user WHERE id = ${params.id}`.pipe(Effect.orDie)
+          if (row === undefined) return yield* new NotFound({ message: "That account doesn't exist." })
+          return { url: `${address.publicUrl}/reset?token=${yield* auth.createReset(params.id, "1 day")}` }
         }))
       .handle("invites", () => Effect.andThen(requireAdmin, invites.list))
       .handle("createInvite", () =>

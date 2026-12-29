@@ -22,8 +22,7 @@ export interface Invite {
 const encoder = new TextEncoder()
 
 /**
- * Invite links: each lets one person make an account, even while sign-ups
- * are off, for a week. Only a hash of the token is kept, so a link shows
+ * Invite links: each lets one person make an account, for a week. Only a hash of the token is kept, so a link shows
  * once, when the admin makes it.
  */
 export class Invites extends Context.Service<Invites, {

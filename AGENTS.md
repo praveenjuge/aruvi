@@ -22,9 +22,7 @@ Node 22.18 or newer and pnpm. Node runs the TypeScript files as they are, and Vi
 - `pnpm dev`: app on :4100 in Cloudflare's local runtime (setup password `local-setup-password`, library in `.data`), Effect UI devtools MCP on :4774 (`inspecting-web-ui` skill)
 - `pnpm aruvi <command>`: the CLI from source
 - `pnpm seed`: with dev running, makes a dev account (login in gitignored `.dev-account`) and a sample library
-- `pnpm test`: the CLI and the scripts (`--project cli|scripts`)
-- `pnpm test:core`: the core tests in Cloudflare's runtime, each in its own Durable Object
-- `pnpm test:worker`: the Worker as deployed: sign-in, addresses, headers, account deletion. Run `pnpm build` first.
+- `pnpm test`: every test but the end-to-end ones. `--project` picks one of `cli`, `scripts`, `core` (each test in its own Durable Object) and `worker` (the Worker as deployed: sign-in, addresses, headers, account deletion).
 - `pnpm test:e2e`: run `pnpm exec e2e-web install chromium` in `apps/e2e` first. Set `E2E_TELEMETRY_DISABLED=1` when calling `e2e` directly.
 - `pnpm typecheck` (CI also runs `typecheck:tsc`), `pnpm lint` (Effect diagnostics come from here)
 

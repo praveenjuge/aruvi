@@ -53,7 +53,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run test
 
-  # The core tests and the Worker's own, on Cloudflare's runtime with a Durable Object's SQLite.
+  # What a deploy would send to Cloudflare.
   cloudflare:
     if: github.repository == 'praveenjuge/aruvi'
     runs-on: ubuntu-latest
@@ -66,7 +66,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run test:core
       - run: pnpm run build
       # The library reads all of its code each time it wakes, so growth here should be a choice.
       - name: Check that the Worker deploys, in under 8 MB
@@ -75,7 +74,6 @@ jobs:
           size=$(stat -c %s "$RUNNER_TEMP/worker/index.js")
           echo "The Worker is $size bytes."
           test "$size" -lt 8000000
-      - run: pnpm run test:worker
 
   # The end-to-end suite (e2e.com), against the Worker on Cloudflare's local runtime.
   e2e:

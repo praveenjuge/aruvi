@@ -13,7 +13,6 @@ test-results/
 # Libraries from before 0.2.0, so an old checkout never commits one.
 aruvi-data/
 .cloudflare/
-.amp/portals/
 .tsbuild/
 dist-dev/
 .dev-account

@@ -1,10 +1,10 @@
 /**
  * Takes the README screenshots from the real app: starts Aruvi on a fresh
- * data directory, fills a small library, and saves PNGs to apps/docs/public/screenshots.
+ * data directory, fills a small library, and saves WebP images to apps/docs/public/screenshots.
  *
  *   pnpm --dir apps/docs screenshots
  */
-import { chromium, type Page } from "@playwright/test"
+import { chromium } from "@playwright/test"
 import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
@@ -74,7 +74,7 @@ try {
 
   // Let pages be fetched and read before taking pictures.
   await page.waitForTimeout(12_000)
-  const shot = (name: string) => page.screenshot({ path: NodePath.join(out, `${name}.png`) })
+  const shot = (name: string) => page.screenshot({ path: NodePath.join(out, `${name}.webp`), type: "webp", quality: 85 })
 
   await page.goto(origin)
   await page.getByText("Dosa batter").first().waitFor()
@@ -102,13 +102,6 @@ try {
   await page.goto(`${origin}/activity`)
   await page.waitForTimeout(800)
   await shot("activity-dark")
-
-  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, storageState: await context.storageState() })
-  const phonePage: Page = await phone.newPage()
-  await phonePage.goto(origin)
-  await phonePage.getByText("Dosa batter").first().waitFor()
-  await phonePage.waitForTimeout(800)
-  await phonePage.screenshot({ path: NodePath.join(out, "phone.png") })
   console.log(`Saved screenshots to ${out}`)
 } finally {
   await browser.close()

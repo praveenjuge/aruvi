@@ -50,12 +50,12 @@
 }
 
 /* Show the screenshot that matches the color mode. */
-.home img[src$="library-dark.png"],
-:root[data-theme="dark"] .home img[src$="library.png"] {
+.home img[src$="library-dark.webp"],
+:root[data-theme="dark"] .home img[src$="library.webp"] {
   display: none;
 }
 
-:root[data-theme="dark"] .home img[src$="library-dark.png"] {
+:root[data-theme="dark"] .home img[src$="library-dark.webp"] {
   display: block;
 }
 

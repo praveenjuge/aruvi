@@ -2,7 +2,7 @@
 
 Aruvi (அருவி, "waterfall") is a self-hosted bookmarking app where you and your AI agents share one library. It runs in your own Cloudflare account, and the free plan is enough. No telemetry. MIT licensed.
 
-![The library in a grid, with folders and tags in the sidebar](apps/docs/public/screenshots/library.png)
+![The library in a grid, with folders and tags in the sidebar](apps/docs/public/screenshots/library.webp)
 
 - Save links, Markdown notes, images and PDFs, and search their full text.
 - Agents use the same library through MCP, a REST API or the CLI. Every change is logged and can be undone.
@@ -10,8 +10,8 @@ Aruvi (அருவி, "waterfall") is a self-hosted bookmarking app where you 
 
 | | |
 | --- | --- |
-| ![A note with its Markdown rendered beside it](apps/docs/public/screenshots/note.png) | ![The command palette searching for "design"](apps/docs/public/screenshots/command-palette.png) |
-| ![The library in the dark theme](apps/docs/public/screenshots/library-dark.png) | ![The activity log in the dark theme](apps/docs/public/screenshots/activity-dark.png) |
+| ![A note with its Markdown rendered beside it](apps/docs/public/screenshots/note.webp) | ![The command palette searching for "design"](apps/docs/public/screenshots/command-palette.webp) |
+| ![The library in the dark theme](apps/docs/public/screenshots/library-dark.webp) | ![The activity log in the dark theme](apps/docs/public/screenshots/activity-dark.webp) |
 
 ## Run it
 

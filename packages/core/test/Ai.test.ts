@@ -5,7 +5,7 @@ import { AiSettings } from "../src/ai/AiSettings.ts"
 import { suggestFolders } from "../src/ai/FolderSuggestions.ts"
 import { makeWorkersAi, WorkersAi } from "../src/ai/WorkersAi.ts"
 import { Jobs } from "../src/jobs/Jobs.ts"
-import { WorkerLive } from "../src/jobs/Worker.ts"
+import { Workers } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
 import { UserSettings } from "../src/UserSettings.ts"
 import { person, TestLibraryOnTestClock } from "./layers.ts"
@@ -43,7 +43,7 @@ const advanceUntil = <E>(what: string, done: Effect.Effect<boolean, E>) =>
 
 const alice = person("alice")
 
-layer(WorkerLive.pipe(Layer.provideMerge(TestLibraryOnTestClock), Layer.provide(FakeAi)), { buildPerTest: true })("AI work", (it) => {
+layer(Layer.effectDiscard(Effect.flatMap(Workers, ({ start }) => start)).pipe(Layer.provide(Workers.layer), Layer.provideMerge(TestLibraryOnTestClock), Layer.provide(FakeAi)), { buildPerTest: true })("AI work", (it) => {
   it.effect("retries after a rate limit with a delay, then a backfill costs nothing", () =>
     Effect.gen(function*() {
       const clock = yield* Clock.Clock

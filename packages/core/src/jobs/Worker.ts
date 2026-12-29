@@ -1,4 +1,4 @@
-import { Clock, Effect, Layer, RcMap, Schema, Semaphore } from "effect"
+import { Clock, Context, Effect, FiberMap, Layer, RcMap, Schema, Semaphore } from "effect"
 import { runAiJob, runBackfill, sha256 } from "../ai/AiWork.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { WorkersAi } from "../ai/WorkersAi.ts"
@@ -223,109 +223,112 @@ const webhookAttempts = 6
 /** A short pause between AI requests keeps a backfill under Cloudflare's rate limits. */
 const aiPause = "400 millis"
 
-/** Takes jobs from the queues for as long as the library is awake. The alarm's shift in `Shift.ts` wakes it for them, and runs the chores. */
-export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
-  const queues = yield* JobQueues
-  const webhooks = yield* Webhooks
-  const rules = yield* Rules
+/** The workers that take jobs from the queues. They're there only during a shift, in `jobs/Shift.ts`. */
+export class Workers extends Context.Service<Workers, {
+  /** Has every worker at work that may be. One stops by itself once the day's writing or AI is used up. */
+  readonly start: Effect.Effect<void>
+  /** Sends them home. A job cut short goes back to its queue. */
+  readonly stop: Effect.Effect<void>
+}>()("aruvi/Workers") {
+  static readonly layer = Layer.effect(Workers, Effect.gen(function*() {
+    const queues = yield* JobQueues
+    const webhooks = yield* Webhooks
+    const rules = yield* Rules
 
-  // A permit count per site, dropped a minute after its last fetch.
-  const sql = yield* SqlClient.SqlClient
-  const hosts = yield* RcMap.make<string, Semaphore.Semaphore, never, never>({
-    lookup: () => Semaphore.make(fetchesPerHost),
-    idleTimeToLive: "1 minute"
-  })
-  const hostOf = (job: FetchLinkJob) =>
-    sql<{ url: string | null }>`SELECT url FROM items WHERE id = ${job.itemId} AND user_id = ${job.userId}`.pipe(
-      Effect.map(([row]) => {
-        try {
-          return row?.url == null ? undefined : new URL(row.url).host
-        } catch {
-          return undefined
-        }
-      }),
-      Effect.orElseSucceed(() => undefined)
-    )
-  const fetchLimited = (job: FetchLinkJob, attempts: number) =>
-    hostOf(job).pipe(
-      Effect.flatMap((host) =>
-        host === undefined
-          ? fetchLink(job, attempts, fetchAttempts)
-          : Effect.scoped(
-            Effect.flatMap(RcMap.get(hosts, host), (permits) => Semaphore.withPermits(permits, 1)(fetchLink(job, attempts, fetchAttempts)))
-          )
+    // A permit count per site, dropped a minute after its last fetch.
+    const sql = yield* SqlClient.SqlClient
+    const hosts = yield* RcMap.make<string, Semaphore.Semaphore, never, never>({
+      lookup: () => Semaphore.make(fetchesPerHost),
+      idleTimeToLive: "1 minute"
+    })
+    const hostOf = (job: FetchLinkJob) =>
+      sql<{ url: string | null }>`SELECT url FROM items WHERE id = ${job.itemId} AND user_id = ${job.userId}`.pipe(
+        Effect.map(([row]) => {
+          try {
+            return row?.url == null ? undefined : new URL(row.url).host
+          } catch {
+            return undefined
+          }
+        }),
+        Effect.orElseSucceed(() => undefined)
       )
+    const fetchLimited = (job: FetchLinkJob, attempts: number) =>
+      hostOf(job).pipe(
+        Effect.flatMap((host) =>
+          host === undefined
+            ? fetchLink(job, attempts, fetchAttempts)
+            : Effect.scoped(
+              Effect.flatMap(RcMap.get(hosts, host), (permits) => Semaphore.withPermits(permits, 1)(fetchLink(job, attempts, fetchAttempts)))
+            )
+        )
+      )
+
+    const quota = yield* WriteQuota
+    const workersAi = yield* WorkersAi
+    // Once today's writing is used up, jobs stay in the queue until tomorrow.
+    const roomToWrite = () => quota.left() > 0
+    // When Cloudflare's daily AI allowance runs out, only AI waits for the next day.
+    const roomForAi = () => roomToWrite() && workersAi.pausedUntil() === undefined
+
+    const fetchWorker = queues.fetchLink.take((job, { attempts }) =>
+      fetchLimited(job, attempts).pipe(
+        Effect.catchDefect((defect) => Effect.logError("A link fetch crashed", defect).pipe(Effect.andThen(Effect.die(defect))))
+      )
+    ).pipe(Effect.catchCause((cause) => Effect.logDebug("Fetch will be retried", cause)))
+
+    const extractWorker = queues.extractFile.take((job) => extractFile(job)).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("File extraction will be retried", cause))
     )
 
-  // Once today's writing is used up, jobs stay in the queue until tomorrow.
-  const quota = yield* WriteQuota
-  const roomToWrite = Effect.gen(function*() {
-    while (quota.left() <= 0) yield* Effect.sleep("1 minute")
-  })
-
-  const fetchWorker = queues.fetchLink.take((job, { attempts }) =>
-    fetchLimited(job, attempts).pipe(
-      Effect.catchDefect((defect) => Effect.logError("A link fetch crashed", defect).pipe(Effect.andThen(Effect.die(defect))))
+    const snapshotWorker = queues.snapshot.take((job, { attempts }) => takeSnapshot(job, attempts, snapshotAttempts)).pipe(
+      Effect.catchCause((cause) => Effect.logDebug("Snapshot will be retried", cause))
     )
-  ).pipe(
-    Effect.catchCause((cause) => Effect.logDebug("Fetch will be retried", cause)),
-    Effect.andThen(roomToWrite),
-    Effect.forever
-  )
 
-  const extractWorker = queues.extractFile.take((job) => extractFile(job)).pipe(
-    Effect.catchCause((cause) => Effect.logWarning("File extraction will be retried", cause)),
-    Effect.andThen(roomToWrite),
-    Effect.forever
-  )
+    const aiWorker = queues.ai.take((job, { attempts }) =>
+      runAiJob(job, attempts, aiAttempts).pipe(Effect.andThen(Effect.sleep(aiPause)))
+    ).pipe(
+      // A failed attempt means the AI was busy; the queue retries it later with a growing delay.
+      Effect.catchCause((cause) => Effect.logInfo("AI work will be retried", cause))
+    )
 
-  const snapshotWorker = queues.snapshot.take((job, { attempts }) => takeSnapshot(job, attempts, snapshotAttempts)).pipe(
-    Effect.catchCause((cause) => Effect.logDebug("Snapshot will be retried", cause)),
-    Effect.andThen(roomToWrite),
-    Effect.forever
-  )
+    const webhookWorker = queues.webhook.take((job, { attempts }) => webhooks.deliver(job, attempts >= webhookAttempts)).pipe(
+      Effect.catchCause((cause) => Effect.logInfo("A webhook delivery will be retried", cause))
+    )
 
-  // When Cloudflare's daily AI allowance runs out, only AI waits for the next day.
-  const workersAi = yield* WorkersAi
-  const roomForAi = Effect.gen(function*() {
-    while (workersAi.pausedUntil() !== undefined) yield* Effect.sleep("1 minute")
-  })
+    const rulesWorker = queues.rules.take((job) => rules.apply(job.userId, job.itemIds)).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("Rules will be checked again", cause))
+    )
 
-  // One AI worker, so a library's backfill goes through one request at a time.
-  const aiWorker = queues.ai.take((job, { attempts }) =>
-    runAiJob(job, attempts, aiAttempts).pipe(Effect.andThen(Effect.sleep(aiPause)))
-  ).pipe(
-    // A failed attempt means the AI was busy; the queue retries it later with a growing delay.
-    Effect.catchCause((cause) => Effect.logInfo("AI work will be retried", cause)),
-    Effect.andThen(roomToWrite),
-    Effect.andThen(roomForAi),
-    Effect.forever
-  )
+    const backfillWorker = queues.backfill.take((job) => runBackfill(job)).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("AI backfill will be retried", cause))
+    )
 
-  const webhookWorker = queues.webhook.take((job, { attempts }) => webhooks.deliver(job, attempts >= webhookAttempts)).pipe(
-    Effect.catchCause((cause) => Effect.logInfo("A webhook delivery will be retried", cause)),
-    Effect.andThen(roomToWrite),
-    Effect.forever
-  )
-
-  // One at a time, so two checks of the same item never race to act on it.
-  const rulesWorker = queues.rules.take((job) => rules.apply(job.userId, job.itemIds)).pipe(
-    Effect.catchCause((cause) => Effect.logWarning("Rules will be checked again", cause)),
-    Effect.andThen(roomToWrite),
-    Effect.forever
-  )
-
-  const backfillWorker = queues.backfill.take((job) => runBackfill(job)).pipe(
-    Effect.catchCause((cause) => Effect.logWarning("AI backfill will be retried", cause)),
-    Effect.andThen(roomToWrite),
-    Effect.forever
-  )
-
-  for (let n = 0; n < fetchWorkers; n++) yield* Effect.forkScoped(Effect.andThen(roomToWrite, fetchWorker))
-  for (let n = 0; n < snapshotWorkers; n++) yield* Effect.forkScoped(Effect.andThen(roomToWrite, snapshotWorker))
-  yield* Effect.forkScoped(Effect.andThen(roomToWrite, aiWorker))
-  yield* Effect.forkScoped(Effect.andThen(roomToWrite, backfillWorker))
-  yield* Effect.forkScoped(Effect.andThen(roomToWrite, webhookWorker))
-  yield* Effect.forkScoped(Effect.andThen(roomToWrite, rulesWorker))
-  yield* Effect.forkScoped(Effect.andThen(roomToWrite, extractWorker))
-}))
+    /** Takes one job after another for as long as there's room. */
+    const taking = <R>(work: Effect.Effect<void, never, R>, room = roomToWrite) => Effect.whileLoop({ while: room, body: () => work, step: () => {} })
+    const taken = {
+      ai: taking(aiWorker, roomForAi),
+      backfill: taking(backfillWorker),
+      webhook: taking(webhookWorker),
+      rules: taking(rulesWorker),
+      extract: taking(extractWorker),
+      fetch: taking(fetchWorker),
+      snapshot: taking(snapshotWorker)
+    }
+    type Services = Effect.Services<(typeof taken)[keyof typeof taken]>
+    const workers: ReadonlyArray<Effect.Effect<void, never, Services>> = [
+      // One AI worker, so a library's backfill goes through one request at a time. And one
+      // for rules, so two checks of the same item never race to act on it.
+      taken.ai, taken.rules, taken.backfill, taken.webhook, taken.extract,
+      ...Array.from({ length: fetchWorkers }, () => taken.fetch),
+      ...Array.from({ length: snapshotWorkers }, () => taken.snapshot)
+    ]
+    const services = yield* Effect.context<Services>()
+    const working = yield* FiberMap.make<number>()
+    return Workers.of({
+      start: Effect.forEach(workers, (worker, n) => FiberMap.run(working, n, worker, { onlyIfMissing: true }), { discard: true }).pipe(
+        Effect.provideContext(services)
+      ),
+      stop: FiberMap.clear(working)
+    })
+  }))
+}

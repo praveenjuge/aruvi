@@ -35,6 +35,17 @@ describe("while nobody is there", () => {
     await vi.waitFor(async () => expect(await statusOf(id)).toBe("ok"))
   })
 
+  it("leaves the queue alone between alarms", async () => {
+    await runDurableObjectAlarm(library())
+    const fetched = () => exec("SELECT state, attempts FROM effect_queue WHERE queue_name = 'fetch-link'")
+    await exec("UPDATE effect_queue SET state = 'pending', attempts = 0, visible_at = datetime('now', '-1 second') WHERE queue_name = 'fetch-link'")
+    // Longer than the queue waits between looks for due jobs.
+    await new Promise((resolve) => setTimeout(resolve, 6000))
+    expect(await fetched()).toEqual([{ state: "pending", attempts: 0 }])
+    await runDurableObjectAlarm(library())
+    expect(await fetched()).toEqual([{ state: "completed", attempts: 1 }])
+  }, 15_000)
+
   it("then sleeps until the next hourly round, or a reminder before it", async () => {
     await runDurableObjectAlarm(library())
     const round = (await alarm())!

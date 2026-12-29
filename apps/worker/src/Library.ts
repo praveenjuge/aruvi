@@ -142,7 +142,7 @@ export const startLibrary = async ({ storage: unmetered, files, ai, setupPasswor
     newTurn: allowance.refill,
     /** After a change, makes sure its jobs and reminders happen even if this object is put to sleep first. */
     finishLater: async () => {
-      await wakeBy(Math.max(await run(nextWork), Date.now() + 1000))
+      await wakeBy(await run(nextWork))
       await saveQuota()
     },
     /** Works through the jobs for a while, then sets the alarm for the next time there's something to do. */

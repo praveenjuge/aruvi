@@ -18,7 +18,7 @@ import { Files } from "@aruvi/core/files/Files"
 import { Importer } from "@aruvi/core/import/Import"
 import { JobQueueLive, Jobs } from "@aruvi/core/jobs/Jobs"
 import { Chores } from "@aruvi/core/jobs/Chores"
-import { WorkerLive } from "@aruvi/core/jobs/Worker"
+import { Workers } from "@aruvi/core/jobs/Worker"
 import { LibraryEvents } from "@aruvi/core/library/Events"
 import { Library } from "@aruvi/core/library/Library"
 import { PlatformLive } from "@aruvi/core/Platform"
@@ -60,7 +60,7 @@ const LibraryLive = Library.layer.pipe(
 )
 
 /** The library and its jobs, given an `AppConfig`. They're the same at every address, so none of them knows one. */
-export const CoreServices = Layer.mergeAll(WorkerLive, Chores.layer.pipe(Layer.provideMerge(Importer.layer)), Exporter.layer, AiAdmin.layer, Storage.layer).pipe(
+export const CoreServices = Layer.mergeAll(Workers.layer, Chores.layer.pipe(Layer.provideMerge(Importer.layer)), Exporter.layer, AiAdmin.layer, Storage.layer).pipe(
   Layer.provideMerge(Layer.mergeAll(Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer)),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),

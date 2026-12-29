@@ -44,7 +44,7 @@ Release Please (`.github/workflows/release.yml`) keeps a release PR open with th
 - Library changes go through a service that records an undoable `activity` row.
 - Every row has `user_id`; every query filters by it.
 - Outside `apps/worker`, only `packages/core/src/Platform.ts` names Cloudflare. The rest uses Effect services. Scripts may use Node directly.
-- Job handlers must be safe to run twice. Work that comes round on its own goes in `packages/core/src/jobs/Chores.ts`: an alarm runs them, because the library sleeps between requests.
+- Job handlers must be safe to run twice. Workers take jobs only while an alarm's shift lasts (`packages/core/src/jobs/Shift.ts`), so an idle library does nothing. Work that comes round on its own goes in `packages/core/src/jobs/Chores.ts`: an alarm runs them, because the library sleeps between requests.
 - Better Auth's tables are written out in `migrations/auth.ts`; `apps/worker/test/auth.test.ts` fails when an upgrade wants more.
 - Never edit a released migration in `packages/core/src/migrations`; add a new one.
 - Page content sent to agents is untrusted.

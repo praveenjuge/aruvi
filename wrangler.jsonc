@@ -3,7 +3,7 @@
   "name": "aruvi",
   "main": "apps/worker/src/index.ts",
   "compatibility_date": "2026-12-01",
-  // Waiting workers would otherwise keep the library in memory, and billed, all day. Its alarm wakes it instead.
+  // The job queue's timers would otherwise keep the library in memory, and billed, all day. Its alarm wakes it instead.
   "compatibility_flags": ["nodejs_compat", "durable_object_io_tasks_do_not_prevent_eviction"],
   // One object is the whole library, with its SQLite database. The other holds open tabs' connections, so the library can sleep.
   "durable_objects": {

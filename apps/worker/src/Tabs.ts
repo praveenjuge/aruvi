@@ -12,8 +12,8 @@ export interface Ring {
 /**
  * Holds the connections of open tabs, and rings them when their library
  * changes. It keeps no timers or data, so Cloudflare can put it to sleep with
- * the connections still open. The library couldn't: its workers always wait
- * for something, and an open tab would keep it awake and billed all day.
+ * the connections still open. The library couldn't: its job queue always keeps a
+ * timer, and an open tab would keep it awake and billed all day.
  */
 export class Tabs extends DurableObject {
   constructor(state: DurableObjectState, env: unknown) {

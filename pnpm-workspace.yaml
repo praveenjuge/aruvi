@@ -6,3 +6,5 @@ packages:
 allowBuilds:
   esbuild: false
   workerd: false
+# pnpm's own wait of a day. Written out, it also stops an install here, and not only the frozen ones in CI and on Cloudflare.
+minimumReleaseAge: 1440

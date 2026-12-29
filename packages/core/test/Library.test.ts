@@ -399,6 +399,50 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect((yield* Effect.flip(library.related("bob", main)))._tag).toBe("NotFound")
     }))
 
+  it.effect("reads vectors once, then only the ones that changed", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const sql = yield* SqlClient.SqlClient
+      const save = (note: string) => library.saveNote(alice, { note }).pipe(Effect.map((r) => r.item.id))
+      const [main, a, b] = yield* Effect.all([save("main"), save("a"), save("b")])
+      const embed = (itemId: string, vector: Array<number>) => replaceChunks({ userId: "alice", itemId, model: "m", vectors: [vector] })
+      const related = library.related("alice", main).pipe(Effect.map((items) => items.map(({ id }) => id)))
+      yield* embed(main, [1, 0, 0])
+      yield* embed(a, [1, 0.1, 0])
+      expect(yield* related).toEqual([a])
+
+      // New and changed ones count from the next look on.
+      yield* embed(b, [1, 0.05, 0])
+      expect(yield* related).toEqual([b, a])
+      yield* embed(b, [0, 0, 1])
+      expect(yield* related).toEqual([a])
+      // A change that didn't go through doesn't.
+      yield* Effect.ignore(sql.withTransaction(Effect.andThen(embed(a, [0, 0, 1]), Effect.fail("no"))))
+      expect(yield* related).toEqual([a])
+
+      // Behind Aruvi's back, so this shows that nothing is read again.
+      yield* sql`DELETE FROM chunks WHERE item_id = ${a}`
+      expect(yield* related).toEqual([a])
+    }))
+
+  it.effect("looks through as many items by meaning as a filter needs", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const sql = yield* SqlClient.SqlClient
+      const { item: main } = yield* library.saveNote(alice, { note: "main" })
+      const { item: last } = yield* library.saveNote(alice, { note: "last" })
+      yield* replaceChunks({ userId: "alice", itemId: main.id, model: "m", vectors: [[1, 0, 0]] })
+      yield* replaceChunks({ userId: "alice", itemId: last.id, model: "m", vectors: [[1, 0.8, 0]] })
+      // More than one page to read, all closer than the only active one.
+      const vector = new Uint8Array(Float32Array.of(1, 0, 0).buffer)
+      yield* sql`
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500)
+        INSERT INTO items (id, user_id, type, title, source, state, saved_at, created_at, updated_at) SELECT 'archived-' || i, 'alice', 'note', '', 'web', 'archived', 0, 0, 0 FROM n
+      `
+      yield* sql`INSERT INTO chunks (item_id, user_id, model, embedding) SELECT id, 'alice', 'm', ${vector} FROM items WHERE id LIKE 'archived-%'`
+      expect((yield* library.related("alice", main.id)).map(({ id }) => id)).toEqual([last.id])
+    }))
+
   it.effect("falls back to shared tags when an item has no embeddings", () =>
     Effect.gen(function*() {
       const library = yield* Library

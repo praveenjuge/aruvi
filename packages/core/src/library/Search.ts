@@ -170,13 +170,14 @@ const hybridIds = Effect.fnUntraced(function*(
 ) {
   const sql = yield* SqlClient.SqlClient
   const keyword = yield* keywordHits(userId, filters, input, hybridDepth)
-  const near = (yield* nearestItems({
+  const near = yield* nearestItems({
     userId,
     model: semantic.model,
     vector: semantic.vector,
     conditions: sql.and(filterConditions(sql, userId, filters, input)),
+    maxDistance,
     limit: hybridDepth
-  })).filter((hit) => hit.distance <= maxDistance)
+  })
   const scores = new Map<string, number>()
   keyword.forEach((hit) => scores.set(hit.id, (scores.get(hit.id) ?? 0) + 1 / (rrfK + hit.rank + 1)))
   near.forEach((hit, rank) => scores.set(hit.id, (scores.get(hit.id) ?? 0) + 1 / (rrfK + rank + 1)))

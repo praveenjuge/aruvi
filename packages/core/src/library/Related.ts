@@ -16,8 +16,8 @@ export const relatedItems = Effect.fnUntraced(function*(userId: string, itemId: 
   const others = sql`i.state = 'active' AND i.id != ${itemId}`
   const own = yield* itemVector(userId, itemId)
   if (own !== undefined) {
-    const near = yield* nearestItems({ userId, model: own.model, vector: own.vector, conditions: others, limit })
-    return yield* selectItems(userId, near.filter((hit) => hit.distance <= maxDistance).map((hit) => hit.id))
+    const near = yield* nearestItems({ userId, model: own.model, vector: own.vector, conditions: others, maxDistance, limit })
+    return yield* selectItems(userId, near.map((hit) => hit.id))
   }
   const rows = yield* sql<{ id: string }>`
     SELECT i.id FROM item_tags mine

@@ -1,4 +1,6 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin"
+import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { defineConfig } from "vitest/config"
 import { fileURLToPath } from "node:url"
@@ -6,12 +8,13 @@ import { fileURLToPath } from "node:url"
 const require = createRequire(import.meta.url)
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
-/** Turndown picks its browser build here, which needs a `document`. Its module build brings its own parser. */
+/** Turndown picks its browser build here, which needs a `document`. Its module build asks for a parser, and gets Aruvi's. */
 const turndown = require.resolve("turndown/lib/turndown.es.js")
-const domino = require.resolve("@mixmark-io/domino")
+const domino = here("./src/extract/MarkdownParser.ts")
 
 const markdownParser = {
-  name: "aruvi-markdown-parser",
+  // Vite keeps the bundle until a plugin's name changes, so the name follows the parser's code.
+  name: `aruvi-markdown-parser-${createHash("sha256").update(readFileSync(domino)).digest("hex").slice(0, 8)}`,
   resolveId: (id: string) => id === "turndown" ? turndown : id === "@mixmark-io/domino" ? domino : null
 }
 

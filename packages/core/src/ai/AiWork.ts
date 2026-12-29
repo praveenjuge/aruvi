@@ -10,10 +10,10 @@ import { Jobs } from "../jobs/Jobs.ts"
 import { Library } from "../library/Library.ts"
 import { UserSettings } from "../UserSettings.ts"
 import { queueRules } from "../rules/Queue.ts"
-import { Ai, type AiFailed } from "./Ai.ts"
+import { Ai } from "./Ai.ts"
 import type { AiJobs } from "@aruvi/api/domain/AiSettings"
 import { AiSettings } from "./AiSettings.ts"
-import { CHAT_MODEL, DIMENSIONS, EMBEDDING_MODEL, MAX_AI_IMAGE } from "./WorkersAi.ts"
+import { type AiFailed, CHAT_MODEL, DIMENSIONS, EMBEDDING_MODEL, MAX_AI_IMAGE } from "./WorkersAi.ts"
 import { chunkText, replaceChunks } from "./Vectors.ts"
 
 const encoder = new TextEncoder()

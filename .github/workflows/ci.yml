@@ -74,7 +74,7 @@ jobs:
           pnpm run deploy --dry-run --outdir "$RUNNER_TEMP/worker"
           size=$(stat -c %s "$RUNNER_TEMP/worker/index.js")
           echo "The Worker is $size bytes."
-          test "$size" -lt 8000000
+          test "$size" -lt 6300000
 
   # The end-to-end suite (e2e.com), against the Worker on Cloudflare's local runtime.
   e2e:

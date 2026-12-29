@@ -8,3 +8,6 @@ allowBuilds:
   workerd: false
 # pnpm's own wait of a day. Written out, it also stops an install here, and not only the frozen ones in CI and on Cloudflare.
 minimumReleaseAge: 1440
+# The Worker already has this version for its HTML parser. The older one is twice the size.
+overrides:
+  "dom-serializer@2>entities": 7.0.1

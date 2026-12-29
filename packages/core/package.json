@@ -8,9 +8,7 @@
   },
   "dependencies": {
     "@aruvi/api": "workspace:*",
-    "@effect/ai-openai-compat": "4.2.0",
     "@effect/sql-sqlite-do": "4.2.0",
-    "@mixmark-io/domino": "2.2.0",
     "defuddle": "0.19.13",
     "effect": "4.2.0",
     "linkedom": "0.18.15",

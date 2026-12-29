@@ -125,6 +125,19 @@ describe("fetching links", () => {
 })
 
 describe("tidying markdown", () => {
+  it.effect("keeps formulas, and signs like > as they were written", () =>
+    Effect.gen(function*() {
+      const math = (inner: string) => `<math xmlns="http://www.w3.org/1998/Math/MathML" data-latex="f<g">${inner}</math>`
+      const page = yield* extractPage(
+        `<!doctype html><html><head><title>Sums</title></head><body><article><h1>Sums</h1>
+        <p>Half of it is ${math("<mfrac><mi>f</mi><mn>2</mn></mfrac><mo>&lt;</mo><mi>g</mi>")}, for every whole number n you can think of.</p>
+        <p>A page of text is about 50kB when it isn't packed, and that is &gt; 100kB of code smaller than most pages today.</p></article></body></html>`,
+        "https://example.com/sums"
+      )
+      expect(page.markdown).toContain(String.raw`$\frac{f}{2} < g$`)
+      expect(page.markdown).toContain("that is > 100kB")
+    }))
+
   it.effect("turns leftover HTML tables into markdown tables", () =>
     Effect.sync(() => {
       const out = tidyMarkdown("Intro\n\n<table><tbody><tr><th colspan=\"2\">Climate</th></tr><tr><th>Month</th><th>Rain | mm</th></tr><tr><td>Jan</td><td>20</td></tr></tbody></table>\n\nEnd <span>x</span>")

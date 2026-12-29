@@ -1,4 +1,4 @@
-import { Context } from "effect"
+import { Context, Effect, Schema } from "effect"
 
 /** The part of Cloudflare's AI binding that Aruvi uses. */
 export interface AiBinding {
@@ -41,27 +41,38 @@ export const MAX_AI_IMAGE = 5 * 1024 * 1024
 /** The daily allowance is used up. Being merely busy has another code. */
 const usedUp = (message: string) => /\b3036\b|daily free allocation/i.test(message)
 
-/**
- * A `fetch` that answers OpenAI's chat and embeddings requests from
- * Cloudflare's AI, which speaks the same format.
- */
-export const workersAiFetch = (ai: WorkersAi["Service"]): typeof globalThis.fetch =>
-  (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const { model, ...body } = await new Request(input as RequestInfo, init).json() as { model: string } & Record<string, unknown>
+/** Troubles that pass: the allowance, too many requests at once, and Cloudflare's own faults. */
+const passing = /\b(3036|3040|3007|3008|429|50\d)\b|capacity|allocation|timed? ?out|rate limit|overloaded|network/i
+
+export class AiFailed extends Schema.TaggedError<AiFailed>()("AiFailed", {
+  message: Schema.String,
+  /** True for rate limits and outages, which a retry may get past. */
+  retryable: Schema.Boolean
+}) {
+  static readonly from = (message: string) => {
+    const retryable = passing.test(message)
+    return new AiFailed({
+      message: retryable ? "Cloudflare's AI is busy or has used up today's allowance. Try again later." : "Cloudflare's AI returned an error.",
+      retryable
+    })
+  }
+}
+
+/** Runs a model. Cloudflare's answers have the shape of OpenAI's. */
+export const runModel = (ai: WorkersAi["Service"], model: string, input: Record<string, unknown>) =>
+  Effect.gen(function*() {
     const refuse = (message: string) => {
       if (usedUp(message)) ai.pause()
-      return Response.json({ error: { message } }, { status: /\b(3036|3040|3007|3008)\b|capacity|allocation|timeout/i.test(message) ? 429 : 400 })
+      return Effect.fail(AiFailed.from(message))
     }
-    if (ai.pausedUntil() !== undefined) return refuse("3036: The day's allowance is used up.")
-    try {
-      const response = await ai.binding.run(
-        model,
-        // Thinking out loud would use up the allowance, and a summary doesn't need it.
-        "messages" in body ? { ...body, chat_template_kwargs: { enable_thinking: false } } : { ...body, dimensions: DIMENSIONS },
-        { returnRawResponse: true }
-      )
-      return response.ok ? response : refuse(await response.text())
-    } catch (error) {
-      return refuse(String(error))
-    }
-  }) as typeof globalThis.fetch
+    if (ai.pausedUntil() !== undefined) return yield* refuse("3036: The day's allowance is used up.")
+    const answer = yield* Effect.tryPromise({
+      try: async () => {
+        const response = await ai.binding.run(model, input, { returnRawResponse: true })
+        const text = await response.text()
+        return { ok: response.ok, text: response.ok ? text : `${response.status} ${text}` }
+      },
+      catch: String
+    }).pipe(Effect.catch((message) => Effect.succeed({ ok: false, text: message })))
+    return answer.ok ? answer.text : yield* refuse(answer.text)
+  })

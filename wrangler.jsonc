@@ -23,12 +23,16 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/", "/api/*", "!/api/v1/docs", "/mcp", "/s/*", "/opds", "/opds/*", "/.well-known/*", "/health"]
   },
-  // Defuddle's Markdown writer picks its browser build here, which needs a `document`.
+  // Defuddle's Markdown writer picks its browser build here, which needs a `document`. This build asks for a parser, and gets the one Aruvi already has.
   "alias": {
+    // Defuddle would otherwise bring a second copy, and that of everything it needs.
+    "linkedom": "./packages/core/node_modules/linkedom/esm/index.js",
     "turndown": "./packages/core/node_modules/turndown/lib/turndown.es.js",
-    "@mixmark-io/domino": "./packages/core/node_modules/@mixmark-io/domino/lib/index.js"
+    "@mixmark-io/domino": "./packages/core/src/extract/MarkdownParser.ts"
   },
   "minify": true,
+  // Function names are only for stack traces, and take 5% of the Worker.
+  "keep_names": false,
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true }

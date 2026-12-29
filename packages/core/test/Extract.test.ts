@@ -2,11 +2,11 @@ import { describe, expect, it, layer } from "@effect/vitest"
 import { Effect } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { extractPage, isYoutubeVideo, tidyMarkdown } from "../src/extract/Extract.ts"
-import { isPrivateAddress, SafeFetch } from "../src/extract/SafeFetch.ts"
+import { SafeFetch } from "../src/extract/SafeFetch.ts"
 import { fetchLink } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { person, TestLibrary, reachFakeServers } from "./layers.ts"
+import { person, TestLibrary } from "./layers.ts"
 
 const article = `<!doctype html><html><head>
   <title>Waterfalls of Tamil Nadu | Travel</title>
@@ -30,16 +30,6 @@ const serve = fakeServer(Effect.map(HttpServerRequest.HttpServerRequest, (reques
     : HttpServerResponse.text(article, { contentType: "text/html; charset=utf-8" })))
 
 describe("fetching links", () => {
-  it.effect("refuses private network addresses", () =>
-    Effect.sync(() => {
-      expect(isPrivateAddress("127.0.0.1")).toBe(true)
-      expect(isPrivateAddress("10.1.2.3")).toBe(true)
-      expect(isPrivateAddress("::ffff:192.168.1.1")).toBe(true)
-      expect(isPrivateAddress("fd00::1")).toBe(true)
-      expect(isPrivateAddress("93.184.216.34")).toBe(false)
-      expect(isPrivateAddress("2606:4700::1111")).toBe(false)
-    }))
-
   layer(TestLibrary, { buildPerTest: true })((it) => {
     it.effect("stores clean text, title, image and site, and makes them searchable", () =>
       Effect.gen(function*() {
@@ -58,7 +48,7 @@ describe("fetching links", () => {
         expect(detail.content).not.toContain("Copyright")
         const found = yield* library.search("alice", { query: "coracle" })
         expect(found.items.map((i) => i.id)).toEqual([item.id])
-      }).pipe(reachFakeServers))
+      }))
 
     it.effect("fetches a link again, keeping the title and cover chosen for it", () =>
       Effect.gen(function*() {
@@ -86,7 +76,7 @@ describe("fetching links", () => {
         expect(entry).toMatchObject({ action: "refetch", canUndo: false, itemIds: [item.id] })
         const { item: note } = yield* library.saveNote(person("alice"), { note: "Pack a towel" })
         expect((yield* Effect.flip(library.refetchItems(person("alice"), [note.id]))).message).toBe("Only links can be fetched again.")
-      }).pipe(reachFakeServers))
+      }))
 
     it.effect("changing a link's address fetches the new page, and undo brings the old one back", () =>
       Effect.gen(function*() {
@@ -120,17 +110,16 @@ describe("fetching links", () => {
         const { item: note } = yield* library.saveNote(alice, { note: "Pack a towel" })
         expect((yield* Effect.flip(library.updateItem(alice, note.id, { url: "https://example.com" }))).message).toBe("Only links have an address and a cover.")
         expect((yield* Effect.flip(library.updateItem(alice, item.id, { coverUrl: "javascript:alert(1)" }))).message).toBe("A cover needs the web address of an image.")
-      }).pipe(reachFakeServers))
+      }))
 
-    it.effect("marks the item when the page is on a private network", () =>
+    it.effect("only ever asks for web addresses, also after a redirect", () =>
       Effect.gen(function*() {
-        const server = yield* serve
-        const library = yield* Library
-        const { item } = yield* library.saveLink(person("alice"), { url: `${server}/article` })
-        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
-        const detail = yield* library.getItem("alice", item.id)
-        expect(detail.fetchStatus).toBe("failed")
-        expect(detail.fetchError).toContain("private network")
+        const server = yield* fakeServer(Effect.succeed(HttpServerResponse.redirect("ftp://files.example/kaveri", { status: 302 })))
+        const { get, postJson } = yield* SafeFetch
+        const refused = "Only web addresses can be fetched."
+        expect((yield* Effect.flip(get("file:///etc/passwd"))).message).toBe(refused)
+        expect((yield* Effect.flip(get(server))).message).toBe(refused)
+        expect((yield* Effect.flip(postJson("ftp://files.example/", "{}", {}))).message).toBe(refused)
       }))
   })
 })

@@ -66,8 +66,7 @@ export const test = base.extend<{
   },
   // oxlint-disable-next-line no-empty-pattern -- fixtures name what they use by destructuring, and this uses nothing
   fresh: async ({}, use) => {
-    // The pages these tests save, and the webhooks they get, are on this machine.
-    const aruvi = await startAruvi({ ARUVI_REACH_PRIVATE_NETWORKS: "on" })
+    const aruvi = await startAruvi()
     await use({ origin: aruvi.origin })
     await aruvi.stop()
   }

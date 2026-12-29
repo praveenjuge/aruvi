@@ -1,13 +1,12 @@
-import { Context, Effect, FileSystem, Layer, Option, Result, Schema, Sink, Stream } from "effect"
+import { Context, Effect, FileSystem, Layer, Schema, Sink, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
-import { IpNetwork, NetAddress } from "effect/net"
 import { sniffFile } from "../files/FileTypes.ts"
 
 export class FetchFailed extends Schema.TaggedError<FetchFailed>()("FetchFailed", {
   message: Schema.String,
   /** True when trying again later might work, such as a timeout or a 503. */
   retryable: Schema.Boolean,
-  /** True when the page or its site seems to be gone: a 404 or 410. */
+  /** True when the page or its site seems to be gone: a 404 or 410, or a name that doesn't resolve. */
   gone: Schema.optional(Schema.Boolean)
 }) {}
 
@@ -37,69 +36,26 @@ const nullBodyStatuses = new Set([101, 204, 205, 304])
 const userAgent = "Mozilla/5.0 (compatible; Aruvi/1.0; +https://github.com/praveenjuge/aruvi)"
 const maxRedirects = 5
 
-/** Lets fetches reach this machine and private networks. Only for tests and development, whose pages are served there. */
-export const ReachPrivateNetworks = Context.Reference<boolean>("aruvi/ReachPrivateNetworks", { defaultValue: () => false })
-
-/** Networks a fetch must never reach. */
-const privateNetworks = [
-  "0.0.0.0/8",
-  "10.0.0.0/8",
-  "100.64.0.0/10",
-  "127.0.0.0/8",
-  "169.254.0.0/16",
-  "172.16.0.0/12",
-  "192.0.0.0/24",
-  "192.0.2.0/24",
-  "192.168.0.0/16",
-  "198.18.0.0/15",
-  "198.51.100.0/24",
-  "203.0.113.0/24",
-  "224.0.0.0/4",
-  "240.0.0.0/4",
-  "::/128",
-  "::1/128",
-  "64:ff9b::/96",
-  "100::/64",
-  "2001:db8::/32",
-  "fc00::/7",
-  "fe80::/10",
-  "ff00::/8"
-].map(IpNetwork.fromStringUnsafe)
-
-export const isPrivateAddress = (input: string) => {
-  const parsed = NetAddress.ipFromString(input.replace(/^\[|\]$/g, ""))
-  if (Result.isFailure(parsed)) return true
-  let address = parsed.success
-  if (NetAddress.isIpv6Address(address)) {
-    const mapped = NetAddress.fromIpv4Mapped(address)
-    if (Option.isSome(mapped)) address = mapped.value
-  }
-  return privateNetworks.some((network) => IpNetwork.contains(network, address))
-}
-
 /**
- * Refuses addresses that are plainly private. Names aren't looked up: a
- * Worker's requests only ever reach the public internet, whatever a name points at.
+ * What Cloudflare answers itself when a site's name doesn't resolve, or
+ * resolves to a private network: a 530 with this in it.
  */
-const checkHost = Effect.fnUntraced(function*(url: URL, allowPrivate: boolean) {
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return yield* new FetchFailed({ message: "Only web addresses can be fetched.", retryable: false })
-  }
-  if (allowPrivate) return
-  const host = url.hostname.replace(/^\[|\]$/g, "")
-  if (Result.isSuccess(NetAddress.ipFromString(host)) && isPrivateAddress(host)) {
-    return yield* new FetchFailed({ message: "That address is on a private network, which this Aruvi doesn't fetch.", retryable: false })
-  }
-})
+const NAME_NOT_FOUND = "error code: 1016"
+
+const checkProtocol = (url: URL) =>
+  url.protocol === "http:" || url.protocol === "https:"
+    ? Effect.void
+    : new FetchFailed({ message: "Only web addresses can be fetched.", retryable: false })
 
 /**
- * Fetches public web pages for saved links. Every redirect is checked again,
- * bodies are capped, and private network addresses are refused.
+ * Fetches public web pages for saved links, with a cap on redirects and on
+ * how much is read. Cloudflare refuses private network addresses, and names
+ * that point at one, for every request a Worker makes.
  */
 export class SafeFetch extends Context.Service<SafeFetch, {
   readonly get: (url: string, options?: FetchOptions) => Effect.Effect<FetchedPage, FetchFailed>
   /**
-   * Sends JSON to an address with the same network checks, for webhooks.
+   * Sends JSON to an address, for webhooks.
    * Redirects aren't followed. Answers with the response's status.
    */
   readonly postJson: (url: string, body: string, headers: Record<string, string>) => Effect.Effect<number, FetchFailed>
@@ -116,7 +72,6 @@ export class SafeFetch extends Context.Service<SafeFetch, {
       const client = base.pipe(
         HttpClient.mapRequest(HttpClientRequest.setHeaders({ "user-agent": userAgent, "accept-language": "en;q=0.9, *;q=0.5" }))
       )
-      const everywhere = yield* ReachPrivateNetworks
 
       const fs = yield* FileSystem.FileSystem
       const tooLarge = new FetchFailed({ message: "That page is too large to save.", retryable: false })
@@ -161,10 +116,9 @@ export class SafeFetch extends Context.Service<SafeFetch, {
 
       const get = Effect.fn("SafeFetch.get")(function*(input: string, options?: FetchOptions) {
         const maxBytes = options?.maxBytes ?? 15 * 1024 * 1024
-        const allowPrivate = everywhere || (yield* ReachPrivateNetworks)
         let url = new URL(input)
         for (let hop = 0; hop <= maxRedirects; hop++) {
-          yield* checkHost(url, allowPrivate)
+          yield* checkProtocol(url)
           const response = yield* client.get(url, { headers: { accept: options?.accept ?? "text/html,application/xhtml+xml,application/pdf,image/*;q=0.9,*/*;q=0.8" } }).pipe(
             Effect.timeout("20 seconds"),
             Effect.mapError((error) =>
@@ -177,6 +131,9 @@ export class SafeFetch extends Context.Service<SafeFetch, {
           if (response.status >= 300 && response.status < 400 && response.headers["location"] !== undefined) {
             url = new URL(response.headers["location"], url)
             continue
+          }
+          if (response.status === 530 && new TextDecoder().decode(yield* readBody(response.stream, 64 * 1024).pipe(Effect.orElseSucceed(() => new Uint8Array()))).includes(NAME_NOT_FOUND)) {
+            return yield* new FetchFailed({ message: "That site's address couldn't be found.", retryable: true, gone: true })
           }
           if (response.status >= 400) {
             return yield* new FetchFailed({
@@ -207,12 +164,11 @@ export class SafeFetch extends Context.Service<SafeFetch, {
       })
 
       const postJson = Effect.fn("SafeFetch.postJson")(function*(input: string, body: string, headers: Record<string, string>) {
-        const allowPrivate = everywhere || (yield* ReachPrivateNetworks)
         const url = yield* Effect.try({
           try: () => new URL(input),
           catch: () => new FetchFailed({ message: "That isn't a web address.", retryable: false })
         })
-        yield* checkHost(url, allowPrivate)
+        yield* checkProtocol(url)
         const request = HttpClientRequest.post(url, { headers }).pipe(HttpClientRequest.bodyText(body, "application/json"))
         const response = yield* client.execute(request).pipe(
           Effect.timeout("10 seconds"),

@@ -157,7 +157,7 @@ describe("the aruvi command", () => {
       expect((await shell.json("search", "is:reminder")).total).toBe(1)
       expect((await shell.run(["edit", bank.id, "--remind", "soon"])).stderr).toContain("--remind takes")
       expect(await shell.ok("shuffle")).toContain("Nothing old to look at")
-      expect((await shell.run(["feeds", "add", "http://127.0.0.1:9/feed"])).stderr).toContain("private network")
+      expect((await shell.run(["feeds", "add", "http://127.0.0.1:9/feed"])).stderr).toContain("couldn't be reached")
     } finally {
       shell.remove()
     }

@@ -2,10 +2,10 @@ import { visitor } from "../../support/aruvi.ts"
 import { api, describe, expect, test } from "../../support/test.ts"
 
 describe("feeds and shared links", () => {
-  test("a feed on a private network is refused, and feeds belong to their person", api, async ({ person }) => {
+  test("a feed that can't be reached is refused, and feeds belong to their person", api, async ({ person }) => {
     const refused = await person.json("/api/v1/feeds", { method: "POST", body: { url: "http://127.0.0.1:9/feed" } })
     expect(refused.status).toBe(400)
-    expect(refused.body.message).toContain("private network")
+    expect(refused.body.message).toBe("The site couldn't be reached.")
     expect((await person.json("/api/v1/feeds")).body).toEqual([])
     expect((await person.json("/api/v1/feeds/nope/check", { method: "POST" })).status).toBe(404)
   })

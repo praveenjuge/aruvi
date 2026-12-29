@@ -13,7 +13,6 @@ const dataDir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-e2e-"))
 const [command, args, options] = localAruvi(root, {
   port: process.env.PORT ?? "4100",
   dataDir,
-  reachPrivateNetworks: process.env.ARUVI_REACH_PRIVATE_NETWORKS === "on",
   source: "someone/my-links main off",
   bundle: NodePath.join(bundleDir, "index.js")
 })

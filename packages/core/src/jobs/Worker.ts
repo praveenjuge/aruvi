@@ -1,4 +1,4 @@
-import { Clock, Effect, FileSystem, Layer, RcMap, Schedule, Schema, Semaphore } from "effect"
+import { Clock, Effect, Layer, RcMap, Schedule, Schema, Semaphore } from "effect"
 import { runAiJob, runBackfill, sha256 } from "../ai/AiWork.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { WorkersAi } from "../ai/WorkersAi.ts"
@@ -8,8 +8,7 @@ import { FetchStatus, ItemType } from "@aruvi/api/domain/Item"
 import { decodeHtml, extractPage } from "../extract/Extract.ts"
 import { extractPdf } from "../extract/Pdf.ts"
 import { Files } from "../files/Files.ts"
-import { MAX_FILE_SIZE } from "@aruvi/api/Limits"
-import { FetchFailed, SafeFetch } from "../extract/SafeFetch.ts"
+import { FetchFailed, type FetchOptions, SafeFetch } from "../extract/SafeFetch.ts"
 import { extractSite } from "../extract/Sites.ts"
 import { waybackCopy } from "../extract/Wayback.ts"
 import { Webhooks } from "../hooks/Webhooks.ts"
@@ -90,10 +89,12 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
     return yield* store(job, copy.success.extracted, { archiveUrl: copy.success.archiveUrl, live: false })
   }
 
-  const fs = yield* FileSystem.FileSystem
-  const folder = yield* fs.makeTempDirectoryScoped().pipe(Effect.orDie)
+  const keepFile: FetchOptions["keepFile"] = (stream) =>
+    files.add(job.userId, stream).pipe(
+      Effect.catchTag(["BadRequest", "StorageError"], (error) => Effect.fail(new FetchFailed({ message: error.message, retryable: error._tag === "StorageError" })))
+    )
   const fetchPage = Effect.gen(function*() {
-    const page = yield* fetcher.get(url, { fileAt: { path: `${folder}/file`, maxBytes: MAX_FILE_SIZE } })
+    const page = yield* fetcher.get(url, { keepFile })
     // A link to an image or a PDF becomes that kind of item, with the file saved.
     if (page.file !== undefined) {
       return { page, extracted: undefined }
@@ -118,8 +119,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   )).pipe(Effect.result)
 
   if (outcome._tag === "Success" && outcome.success.extracted === undefined && outcome.success.page?.file !== undefined) {
-    const attached = yield* files.attachToLink(job.userId, job.itemId, { path: outcome.success.page.file }, outcome.success.page.url)
-    if (!attached) return yield* fail("That file couldn't be saved.")
+    yield* files.attachToLink(job.userId, job.itemId, outcome.success.page.file, outcome.success.page.url)
     yield* sql`UPDATE item_content SET fetch_status = 'pending', fetch_error = NULL WHERE item_id = ${job.itemId}`
     return yield* library.itemsChanged(job.userId, [job.itemId])
   }
@@ -133,7 +133,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   if (extracted.markdown === "" && extracted.title === "") return yield* fail("The page had no text Aruvi could read.")
 
   yield* store(job, extracted, { archiveUrl: null, live: true })
-}, Effect.scoped)
+})
 
 /**
  * Stores a page's text and details, then sends the item on to rules, AI and

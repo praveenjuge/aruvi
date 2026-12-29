@@ -1,6 +1,6 @@
-import type { DurableObjectStorage, FixedLengthStream as FixedLength, SqlStorage } from "@cloudflare/workers-types"
+import type { DurableObjectStorage, SqlStorage } from "@cloudflare/workers-types"
 import { SqliteClient } from "@effect/sql-sqlite-do"
-import { Context, Effect, FileSystem, Layer, Path, PlatformError, Sink, Stream } from "effect"
+import { Context, Effect, FileSystem, Layer, Path } from "effect"
 import { Aead, Digest, Kdf, Mac, SecureRandom } from "effect/crypto"
 import { Etag, HttpPlatform } from "effect/http"
 import type { SqlClient } from "effect/sql"
@@ -23,7 +23,7 @@ export const DurableStorage = Context.Reference<DurableObjectStorage>("aruvi/Dur
 interface Bucket {
   readonly put: (key: string, bytes: Uint8Array | ReadableStream<Uint8Array>, options?: { httpMetadata: { contentType: string } }) => Promise<unknown>
   readonly get: (key: string, options?: { range: { offset: number; length?: number } }) => Promise<{ readonly body: ReadableStream<Uint8Array> } | null>
-  readonly createMultipartUpload: (key: string) => Promise<{
+  readonly createMultipartUpload: (key: string, options?: { httpMetadata: { contentType: string } }) => Promise<{
     readonly uploadPart: (number: number, bytes: Uint8Array) => Promise<{ readonly partNumber: number; readonly etag: string }>
     readonly complete: (parts: Array<{ readonly partNumber: number; readonly etag: string }>) => Promise<unknown>
     readonly abort: () => Promise<void>
@@ -161,22 +161,21 @@ const PART = 5 * 1024 * 1024
 
 /**
  * Writes a file of unknown size to the bucket as it comes in, holding one
- * part at a time. One smaller than a part isn't written: `finish` hands it back.
+ * part at a time. Nothing is there until `finish`, or ever after `abort`.
  */
-export const makePartWriter = (files: Bucket, key: string) => {
+export const makePartWriter = (files: Bucket, key: string, contentType: string) => {
+  const options = { httpMetadata: { contentType } }
   let buffer = new Uint8Array(64 * 1024)
   let size = 0
-  let total = 0
   let upload: Awaited<ReturnType<Bucket["createMultipartUpload"]>> | undefined
   const parts: Array<{ readonly partNumber: number; readonly etag: string }> = []
   const send = async () => {
-    upload ??= await files.createMultipartUpload(key)
+    upload ??= await files.createMultipartUpload(key, options)
     parts.push(await upload.uploadPart(parts.length + 1, buffer.slice(0, size)))
     size = 0
   }
   return {
     write: async (chunk: Uint8Array) => {
-      total += chunk.byteLength
       let rest = chunk
       while (rest.byteLength > 0) {
         if (size + rest.byteLength > buffer.byteLength && buffer.byteLength < PART) {
@@ -191,12 +190,14 @@ export const makePartWriter = (files: Bucket, key: string) => {
         if (size === PART) await send()
       }
     },
-    /** The file's size, and its bytes when it was too small to be written. */
-    finish: async (): Promise<{ readonly size: number; readonly bytes?: Uint8Array }> => {
-      if (upload === undefined) return { size: total, bytes: buffer.subarray(0, size) }
+    finish: async () => {
+      // One smaller than a part goes in one piece.
+      if (upload === undefined) {
+        await files.put(key, buffer.subarray(0, size), options)
+        return
+      }
       if (size > 0) await send()
       await upload.complete(parts)
-      return { size: total }
     },
     abort: async () => {
       await upload?.abort()
@@ -204,75 +205,8 @@ export const makePartWriter = (files: Bucket, key: string) => {
   }
 }
 
-/** Stores a large file as it comes in, without holding all of it. R2 wants to know the size before it starts. */
-export const putStream = async (bucket: Bucket, key: string, bytes: ReadableStream<Uint8Array>, size: number, mimeType: string) => {
-  const { readable, writable } = new (globalThis as unknown as { FixedLengthStream: typeof FixedLength }).FixedLengthStream(size) as unknown as TransformStream<Uint8Array, Uint8Array>
-  await Promise.all([bytes.pipeTo(writable), bucket.put(key, readable, { httpMetadata: { contentType: mimeType } })])
-}
-
-/** Where uploads wait to be saved. Any left behind go with the daily backup. */
-export const UPLOADS = "aruvi/uploads/"
-
-/**
- * Holds an upload between arriving and being saved, since there's no disk: a
- * small one in memory, and a large one in the bucket, so that several at once
- * still fit in memory.
- */
-const uploads = new Map<string, { readonly size: number; readonly bytes?: Uint8Array }>()
-const UploadsLive = Layer.effect(FileSystem.FileSystem, Effect.map(FilesBucket, (bucket) => {
-  const find = (method: string, path: string) =>
-    Effect.suspend(() => {
-      const upload = uploads.get(path)
-      return upload === undefined
-        ? Effect.fail(PlatformError.systemError({ _tag: "NotFound", module: "FileSystem", method, pathOrDescriptor: path }))
-        : Effect.succeed(upload)
-    })
-  const failed = (method: string, path: string) => (cause: unknown) =>
-    PlatformError.systemError({ _tag: "Unknown", module: "FileSystem", method, pathOrDescriptor: path, cause })
-  const stream: FileSystem.FileSystem["stream"] = (path, options) =>
-    Stream.unwrap(Effect.gen(function*() {
-      const { size, bytes } = yield* find("stream", path)
-      const offset = options?.offset === undefined ? 0 : Number(options.offset)
-      const length = Math.min(options?.bytesToRead === undefined ? size : Number(options.bytesToRead), size - offset)
-      if (bytes !== undefined) return Stream.succeed(bytes.subarray(offset, offset + length))
-      const object = yield* Effect.tryPromise({ try: () => bucket.get(path, { range: { offset, length } }), catch: failed("stream", path) })
-      return Stream.fromReadableStream({ evaluate: () => object!.body, onError: failed("stream", path) })
-    }))
-  const readFile = (path: string) => Stream.mkUint8Array(stream(path))
-  return {
-    ...FileSystem.makeNoop({
-      makeTempDirectoryScoped: () =>
-        Effect.acquireRelease(
-          Effect.sync(() => `${UPLOADS}${crypto.randomUUID()}`),
-          (dir) => Effect.promise(async () => {
-            for (const [path, { bytes }] of uploads) {
-              if (!path.startsWith(`${dir}/`)) continue
-              uploads.delete(path)
-              if (bytes === undefined) await bucket.delete(path).catch(() => undefined)
-            }
-          })
-        ),
-      stat: (path) => Effect.map(find("stat", path), ({ size }) => ({ type: "File", size: BigInt(size) }) as FileSystem.File.Info),
-      stream,
-      readFile,
-      readFileString: (path) => Effect.map(readFile(path), (bytes) => new TextDecoder().decode(bytes))
-    }),
-    sink: (path) =>
-      Sink.unwrap(Effect.gen(function*() {
-        const writer = makePartWriter(bucket, path)
-        yield* Effect.addFinalizer((exit) => exit._tag === "Failure" ? Effect.promise(() => writer.abort().catch(() => undefined)) : Effect.void)
-        return Sink.forEach((chunk: Uint8Array) => Effect.tryPromise({ try: () => writer.write(chunk), catch: failed("sink", path) })).pipe(
-          Sink.mapEffect(() => Effect.tryPromise({ try: () => writer.finish(), catch: failed("sink", path) })),
-          Sink.map((upload) => void uploads.set(path, upload))
-        )
-      }))
-  }
-}))
-
-/** The uploads, paths and Web Crypto that Aruvi's services run on. */
+/** The Web Crypto that Aruvi's services run on. */
 export const PlatformLive = Layer.mergeAll(
-  UploadsLive,
-  Path.layer,
   Digest.layerWebCrypto,
   Kdf.layerWebCrypto,
   Aead.layerWebCrypto,
@@ -304,7 +238,7 @@ export const secretStoreLayer = Layer.effect(
   })
 )
 
-/** File responses, ETags and the rest a router needs. */
+/** What a router asks for. Aruvi has no disk, and streams files from the bucket itself. */
 export const HttpServicesLive = Layer.mergeAll(HttpPlatform.layer, Etag.layerWeak).pipe(
-  Layer.provideMerge(Layer.mergeAll(UploadsLive, Path.layer))
+  Layer.provideMerge(Layer.mergeAll(FileSystem.layerNoop({}), Path.layer))
 )

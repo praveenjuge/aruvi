@@ -1,17 +1,16 @@
-import { Context, Effect, Layer, type PlatformError, Schema, Stream } from "effect"
-import { FilesBucket, putStream } from "../Platform.ts"
+import { Context, Effect, Layer, Schema, Stream } from "effect"
+import { FilesBucket, makePartWriter } from "../Platform.ts"
 
 export class StorageError extends Schema.TaggedError<StorageError>()("StorageError", {
   message: Schema.String,
   cause: Schema.Defect()
 }) {}
 
-/** What a file holds: its bytes, or for a large one a stream of them, so it's never all in memory. */
-export type Content = Uint8Array | { readonly size: number; readonly stream: Stream.Stream<Uint8Array, PlatformError.PlatformError> }
-
 /** Where saved images, PDFs and snapshots live: the R2 bucket. Keys are `<user id>/<file id>.<ext>`. */
 export class FileStorage extends Context.Service<FileStorage, {
-  readonly put: (key: string, content: Content, mimeType: string) => Effect.Effect<void, StorageError>
+  readonly put: (key: string, bytes: Uint8Array, mimeType: string) => Effect.Effect<void, StorageError>
+  /** Stores a file as it comes in, so a large one is never all in memory. When that fails, none of it is kept. */
+  readonly write: <E>(key: string, stream: Stream.Stream<Uint8Array, E>, mimeType: string) => Effect.Effect<void, StorageError | E>
   /** The file's bytes, read as the stream is consumed. Fails first if the file is missing. */
   readonly get: (key: string) => Effect.Effect<Stream.Stream<Uint8Array, StorageError>, StorageError>
   readonly remove: (key: string) => Effect.Effect<void>
@@ -24,11 +23,15 @@ export class FileStorage extends Context.Service<FileStorage, {
       const notSaved = "Couldn't save the file to storage."
       const missing = "The file is missing from storage."
       return FileStorage.of({
-        put: (key, content, mimeType) =>
-          content instanceof Uint8Array
-            ? Effect.asVoid(attempt(notSaved, () => bucket.put(key, content, { httpMetadata: { contentType: mimeType } })))
-            : Effect.context<never>().pipe(Effect.flatMap((context) =>
-              attempt(notSaved, () => putStream(bucket, key, Stream.toReadableStreamWith(content.stream, context), content.size, mimeType)))),
+        put: (key, bytes, mimeType) => Effect.asVoid(attempt(notSaved, () => bucket.put(key, bytes, { httpMetadata: { contentType: mimeType } }))),
+        write: (key, stream, mimeType) =>
+          Effect.suspend(() => {
+            const writer = makePartWriter(bucket, key, mimeType)
+            return Stream.runForEach(stream, (chunk) => attempt(notSaved, () => writer.write(chunk))).pipe(
+              Effect.andThen(attempt(notSaved, writer.finish)),
+              Effect.onError(() => Effect.promise(() => writer.abort().catch(() => undefined)))
+            )
+          }),
         get: (key) =>
           Effect.flatMap(attempt(missing, () => bucket.get(key)), (object) =>
             object === null

@@ -1,5 +1,6 @@
-import { Context, Effect, FileSystem, Layer, Schema, Sink, Stream } from "effect"
+import { Context, Effect, Layer, Schema, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
+import { firstBytes, type NewFile } from "../files/Files.ts"
 import { sniffFile } from "../files/FileTypes.ts"
 
 export class FetchFailed extends Schema.TaggedError<FetchFailed>()("FetchFailed", {
@@ -15,16 +16,16 @@ export interface FetchedPage {
   readonly status: number
   readonly contentType: string
   readonly body: Uint8Array
-  /** Where an image or PDF was put when `fileAt` was given. `body` then holds only its start. */
-  readonly file?: string
+  /** An image or PDF that `keepFile` kept. `body` is then empty. */
+  readonly file?: NewFile
 }
 
 export interface FetchOptions {
   readonly maxBytes?: number
   readonly accept?: string
   readonly statusOnly?: boolean
-  /** Where to write an image or PDF of up to `maxBytes` as it comes in, so a large one never sits in memory. */
-  readonly fileAt?: { readonly path: string; readonly maxBytes: number }
+  /** Keeps an image or PDF as it comes in, so a large one never sits in memory. */
+  readonly keepFile?: (stream: Stream.Stream<Uint8Array, FetchFailed>) => Effect.Effect<NewFile, FetchFailed>
 }
 
 /** YouTube's own hosts, over https: the only places `videoFetch` goes. */
@@ -73,32 +74,17 @@ export class SafeFetch extends Context.Service<SafeFetch, {
         HttpClient.mapRequest(HttpClientRequest.setHeaders({ "user-agent": userAgent, "accept-language": "en;q=0.9, *;q=0.5" }))
       )
 
-      const fs = yield* FileSystem.FileSystem
       const tooLarge = new FetchFailed({ message: "That page is too large to save.", retryable: false })
       const stopped = new FetchFailed({ message: "The page stopped loading.", retryable: true })
 
-      /** Reads a page into memory, or writes an image or PDF to `fileAt`. Its first bytes say which it is. */
-      const readPageOrFile = <E>(stream: Stream.Stream<Uint8Array, E>, declared: number, maxBytes: number, fileAt: NonNullable<FetchOptions["fileAt"]>) =>
+      /** Reads a page into memory, or hands an image or PDF to `keepFile`. Its first bytes say which it is. */
+      const readPageOrFile = <E>(stream: Stream.Stream<Uint8Array, E>, declared: number, maxBytes: number, keepFile: NonNullable<FetchOptions["keepFile"]>) =>
         Effect.gen(function*() {
-          const [start, rest] = yield* Stream.peel(
-            Stream.mapError(stream, () => stopped),
-            Sink.fold(() => new Uint8Array(), (read) => read.byteLength < 1024, (read, chunk: Uint8Array) => Effect.succeed(Buffer.concat([read, chunk])))
-          )
-          const isFile = sniffFile(start) !== undefined
-          const limit = isFile ? fileAt.maxBytes : maxBytes
-          if (declared > limit) return yield* tooLarge
+          const [start, rest] = yield* Stream.peel(Stream.mapError(stream, () => stopped), firstBytes)
           const whole = Stream.concat(Stream.succeed(start), rest)
-          if (!isFile) return { body: yield* readBody(whole, limit) }
-          let size = 0
-          yield* whole.pipe(
-            Stream.tap((chunk) => {
-              size += chunk.byteLength
-              return size > limit ? Effect.fail(tooLarge) : Effect.void
-            }),
-            Stream.run(fs.sink(fileAt.path)),
-            Effect.mapError((error) => error instanceof FetchFailed ? error : new FetchFailed({ message: "That file couldn't be saved.", retryable: true }))
-          )
-          return { body: start.slice(0, 1024), file: fileAt.path }
+          if (sniffFile(start) !== undefined) return { body: new Uint8Array(), file: yield* keepFile(whole) }
+          if (declared > maxBytes) return yield* tooLarge
+          return { body: yield* readBody(whole, maxBytes) }
         }).pipe(Effect.scoped)
 
       const readBody = <E>(stream: Stream.Stream<Uint8Array, E>, maxBytes: number) =>
@@ -154,8 +140,8 @@ export class SafeFetch extends Context.Service<SafeFetch, {
           const declared = Number(response.headers["content-length"] ?? "0")
           const fetched = { url: url.toString(), status: response.status, contentType: response.headers["content-type"] ?? "" }
           // A page that says it's HTML is one, whatever it starts with.
-          if (options?.fileAt !== undefined && !/html/i.test(fetched.contentType)) {
-            return { ...fetched, ...(yield* readPageOrFile(response.stream, declared, maxBytes, options.fileAt)) }
+          if (options?.keepFile !== undefined && !/html/i.test(fetched.contentType)) {
+            return { ...fetched, ...(yield* readPageOrFile(response.stream, declared, maxBytes, options.keepFile)) }
           }
           if (declared > maxBytes) return yield* tooLarge
           return { ...fetched, body: yield* readBody(response.stream, maxBytes) }

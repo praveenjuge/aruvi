@@ -1,4 +1,4 @@
-import { INSTALL_SECRET, makePartWriter, UPLOADS } from "@aruvi/core/Platform"
+import { INSTALL_SECRET, makePartWriter } from "@aruvi/core/Platform"
 
 /**
  * A daily copy of the whole database in the bucket, for when the database
@@ -71,11 +71,10 @@ function* dump(sql: SqlStorage, secret: string | undefined) {
 }
 
 const upload = async (files: R2Bucket, key: string, stream: ReadableStream<Uint8Array>) => {
-  const writer = makePartWriter(files, key)
+  const writer = makePartWriter(files, key, "application/gzip")
   try {
     for await (const chunk of stream) await writer.write(chunk)
-    const { bytes } = await writer.finish()
-    if (bytes !== undefined) await files.put(key, bytes)
+    await writer.finish()
   } catch (error) {
     await writer.abort()
     throw error
@@ -99,10 +98,6 @@ export const backUp = async (storage: DurableObjectStorage, files: R2Bucket) => 
   }, { highWaterMark: 0 })
   await upload(files, today, text.pipeThrough(new CompressionStream("gzip") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>))
   for (const old of (await backups(files)).slice(KEEP)) await files.delete(old)
-  // Uploads that Aruvi was stopped in the middle of.
-  for (const { key, uploaded } of (await files.list({ prefix: UPLOADS })).objects) {
-    if (uploaded.getTime() < Date.now() - 86_400_000) await files.delete(key)
-  }
 }
 
 const LOADING = "loading-backup"

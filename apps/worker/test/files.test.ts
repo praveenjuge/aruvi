@@ -16,8 +16,8 @@ const watched = new Proxy(env.FILES, {
   get: (files, name) => {
     if (name === "put") return (key: string, value: Uint8Array, options: R2PutOptions) => (noticing(value), files.put(key, value, options))
     if (name === "createMultipartUpload") {
-      return async (key: string) => {
-        const upload = await files.createMultipartUpload(key)
+      return async (key: string, options: R2MultipartOptions) => {
+        const upload = await files.createMultipartUpload(key, options)
         return {
           uploadPart: (number: number, value: Uint8Array) => (noticing(value), parts++, upload.uploadPart(number, value)),
           complete: (all: Array<R2UploadedPart>) => upload.complete(all),
@@ -45,6 +45,7 @@ const picture = (size: number) => {
   bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
   return bytes
 }
+const count = async () => (await env.FILES.list()).objects.length
 const upload = (bytes: Uint8Array<ArrayBuffer>) => {
   const form = new FormData()
   form.set("file", new File([bytes], "falls.png"))
@@ -56,6 +57,7 @@ const digest = async (body: ReadableStream | Uint8Array<ArrayBuffer>) =>
 it.each([1000, 5 * MB, 50 * MB])("keeps a file of %d bytes as it was, holding only a few megabytes at a time", async (size) => {
   largestPiece = 0
   parts = 0
+  const before = await count()
   const bytes = picture(size)
   const response = await upload(bytes)
   expect(response.status).toBe(200)
@@ -68,17 +70,29 @@ it.each([1000, 5 * MB, 50 * MB])("keeps a file of %d bytes as it was, holding on
   expect(file.headers.get("content-type")).toBe("image/png")
   expect(file.headers.get("content-length")).toBe(`${size}`)
   expect(await digest(file.body!)).toBe(await digest(bytes))
-  // The place where it waited is empty again.
-  expect((await env.FILES.list({ prefix: "aruvi/uploads/" })).objects).toEqual([])
+  // It went straight to its place, as the kind of file it is.
+  expect(await count()).toBe(before + 1)
+  const stored = (await env.FILES.list({ include: ["httpMetadata"] })).objects.find((object) => object.key.includes(item.file.id))
+  expect(stored?.httpMetadata?.contentType).toBe("image/png")
 }, 30_000)
 
 it("refuses a large file that isn't a picture or a PDF, and one that's too large, and keeps neither", async () => {
-  const before = (await env.FILES.list()).objects.length
+  const before = await count()
   expect((await upload(new Uint8Array(20 * MB))).status).toBe(400)
   const tooLarge = await upload(picture(50 * MB + 1))
   expect(tooLarge.status).toBe(400)
   expect(await tooLarge.text()).toContain("at most 50 MB")
-  expect((await env.FILES.list()).objects).toHaveLength(before)
+  // Nor is one kept when the upload has something else wrong with it.
+  const lost = new FormData()
+  lost.set("file", new File([picture(2000)], "falls.png"))
+  lost.set("folderId", "no-such-folder")
+  expect((await owner.fetch("/api/v1/items/files", { method: "POST", body: lost })).status).toBe(404)
+  const empty = new FormData()
+  empty.set("title", "Falls")
+  const missing = await owner.fetch("/api/v1/items/files", { method: "POST", body: empty })
+  expect(missing.status).toBe(400)
+  expect(await missing.text()).toContain("Choose a file")
+  expect(await count()).toBe(before)
 }, 30_000)
 
 it("says so when a file is gone from the bucket", async () => {
@@ -133,6 +147,5 @@ it("saves a large PDF from a link as it comes in, and reads its text", async () 
   expect((await exec("SELECT markdown FROM item_content WHERE item_id = ?", item.id))[0]!["markdown"]).toContain("The Kaveri runs low in summer")
   expect(largestPiece).toBeLessThanOrEqual(5 * MB)
   expect(parts).toBe(10)
-  expect((await env.FILES.list({ prefix: "aruvi/uploads/" })).objects).toEqual([])
   vi.restoreAllMocks()
 }, 40_000)

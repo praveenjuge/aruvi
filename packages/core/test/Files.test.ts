@@ -3,8 +3,9 @@ import { Effect, Stream } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { Storage } from "../src/account/Storage.ts"
 import { sniffFile } from "../src/files/FileTypes.ts"
-import { Files } from "../src/files/Files.ts"
+import { Files, type SaveFileInput } from "../src/files/Files.ts"
 import { extractFile, fetchLink } from "../src/jobs/Worker.ts"
+import type { Caller } from "../src/library/Changes.ts"
 import { Library } from "../src/library/Library.ts"
 import { fakeServer } from "./FakeServer.ts"
 import { person, purgeDeleted, TestLibrary } from "./layers.ts"
@@ -24,6 +25,13 @@ trailer<</Root 1 0 R/Info 6 0 R>>
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 
+type Saving = Omit<SaveFileInput, "file"> & { readonly file: Uint8Array }
+const add = (caller: Caller, bytes: Uint8Array) => Files.use((files) => files.add(caller.userId, Stream.succeed(bytes)))
+const save = (caller: Caller, input: Saving) =>
+  Effect.flatMap(add(caller, input.file), (file) => Files.use((files) => files.save(caller, { ...input, file })))
+const setCover = (caller: Caller, itemId: string, bytes: Uint8Array, name: string) =>
+  Effect.flatMap(add(caller, bytes), (file) => Files.use((files) => files.setCover(caller, itemId, file, name)))
+
 describe("files", () => {
   it.effect("knows files by their bytes, not their names", () =>
     Effect.sync(() => {
@@ -38,7 +46,7 @@ describe("files", () => {
       Effect.gen(function*() {
         const files = yield* Files
         const library = yield* Library
-        const { item, change } = yield* files.save(person("alice"), { file: pdf, name: "river-trip.pdf", tags: ["Trips"] })
+        const { item, change } = yield* save(person("alice"), { file: pdf, name: "river-trip.pdf", tags: ["Trips"] })
         expect(item).toMatchObject({ type: "pdf", title: "river trip", file: { mimeType: "application/pdf" }, tags: [{ name: "trips" }] })
         expect(change.summary).toBe("Saved the PDF “river trip”")
         yield* extractFile({ userId: "alice", itemId: item.id })
@@ -53,13 +61,12 @@ describe("files", () => {
 
     it.effect("counts a person's files and trash in their storage", () =>
       Effect.gen(function*() {
-        const files = yield* Files
         const library = yield* Library
         const storage = { usage: (userId: string) => Storage.use((s) => s.usage(userId)).pipe(Effect.provide(Storage.layer)) }
         const empty = yield* storage.usage("alice")
         expect(empty).toMatchObject({ items: { count: 0, bytes: 0 }, files: { count: 0, bytes: 0 }, trash: { count: 0, bytes: 0 }, total: 0 })
-        const { item } = yield* files.save(person("alice"), { file: png, name: "dot.png" })
-        yield* files.save(person("bob"), { file: pdf, name: "bob.pdf" })
+        const { item } = yield* save(person("alice"), { file: png, name: "dot.png" })
+        yield* save(person("bob"), { file: pdf, name: "bob.pdf" })
         const saved = yield* storage.usage("alice")
         expect(saved).toMatchObject({ items: { count: 1 }, files: { count: 1, bytes: png.byteLength }, trash: { count: 0 } })
         expect(saved.total).toBeGreaterThanOrEqual(png.byteLength)
@@ -71,8 +78,7 @@ describe("files", () => {
 
     it.effect("refuses files that aren't images or PDFs", () =>
       Effect.gen(function*() {
-        const files = yield* Files
-        const error = yield* Effect.flip(files.save(person("alice"), { file: new TextEncoder().encode("hello"), name: "a.txt" }))
+        const error = yield* Effect.flip(save(person("alice"), { file: new TextEncoder().encode("hello"), name: "a.txt" }))
         expect(error.message).toBe("Aruvi saves images and PDFs. That file is neither.")
       }))
 
@@ -93,7 +99,7 @@ describe("files", () => {
         const library = yield* Library
         const alice = person("alice")
         const { item } = yield* library.saveLink(alice, { url: "https://example.com/kaveri" })
-        const { item: covered, change } = yield* files.setCover(alice, item.id, png, "kaveri.png")
+        const { item: covered, change } = yield* setCover(alice, item.id, png, "kaveri.png")
         expect(change.summary).toBe("Changed the cover of “https://example.com/kaveri”")
         expect(covered.file).toBeNull()
         const fileId = covered.coverUrl!.replace("/api/v1/files/", "")
@@ -105,9 +111,9 @@ describe("files", () => {
         yield* library.redo(alice, change.activityId!)
         expect((yield* library.getItem("alice", item.id)).coverUrl).toBe(covered.coverUrl)
 
-        expect((yield* Effect.flip(files.setCover(alice, item.id, pdf, "paper.pdf"))).message).toBe("A cover has to be an image.")
+        expect((yield* Effect.flip(setCover(alice, item.id, pdf, "paper.pdf"))).message).toBe("A cover has to be an image.")
         const { item: note } = yield* library.saveNote(alice, { note: "Pack a towel" })
-        expect((yield* Effect.flip(files.setCover(alice, note.id, png, "dot.png"))).message).toBe("Only links have a cover.")
+        expect((yield* Effect.flip(setCover(alice, note.id, png, "dot.png"))).message).toBe("Only links have a cover.")
 
         yield* library.trashItems(alice, [item.id])
         yield* library.deleteForever(alice, [item.id])
@@ -119,7 +125,7 @@ describe("files", () => {
       Effect.gen(function*() {
         const files = yield* Files
         const library = yield* Library
-        const { item } = yield* files.save(person("alice"), { file: png, name: "dot.png" })
+        const { item } = yield* save(person("alice"), { file: png, name: "dot.png" })
         yield* library.trashItems(person("alice"), [item.id])
         yield* library.deleteForever(person("alice"), [item.id])
         yield* purgeDeleted(1)

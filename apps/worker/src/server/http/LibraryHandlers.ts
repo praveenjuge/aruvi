@@ -8,8 +8,9 @@ import { suggestFolders } from "@aruvi/core/ai/FolderSuggestions"
 import { Library } from "@aruvi/core/library/Library"
 import { Rules } from "@aruvi/core/rules/Rules"
 import { Feeds } from "@aruvi/core/feeds/Feeds"
-import { Effect, FileSystem, Layer } from "effect"
+import { Effect, Layer, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
+import { readUpload } from "./Uploads.ts"
 
 /** The library's owner and who is acting for them, with the reason an agent gave. */
 const caller = (reason?: string) =>
@@ -21,7 +22,11 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
   const library = yield* Library
   const files = yield* Files
   const importer = yield* Importer
-  const fs = yield* FileSystem.FileSystem
+  /** Puts an upload's file in storage as it comes in. */
+  const receive = Effect.fnUntraced(function*(parts: Parameters<typeof readUpload>[0]) {
+    const id = yield* userId
+    return yield* readUpload(parts, (file) => files.add(id, file).pipe(Effect.catchTag("StorageError", Effect.die)), files.discard)
+  })
   return handlers
     .handle("search", ({ query: { q, folder, ...rest } }) =>
       Effect.flatMap(userId, (id) => library.search(id, { ...rest, query: q ?? "", folderId: folder })))
@@ -32,22 +37,22 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
     .handle("saveLink", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveLink(c, input)))
     .handle("findLink", ({ query }) => Effect.flatMap(userId, (id) => library.findLink(id, query.url)).pipe(Effect.map((item) => ({ item }))))
     .handle("saveNote", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveNote(c, input)))
-    .handle("upload", ({ payload: { reason, file, tags, folderId, ...input } }) =>
+    .handle("upload", ({ payload }) =>
       Effect.gen(function*() {
-        const c = yield* caller(reason)
-        return yield* files.save(c, {
-          ...input,
+        const { file, name, fields: { reason, title, note, tags, folderId } } = yield* receive(payload)
+        return yield* files.save(yield* caller(reason), {
           file,
-          name: file.name,
+          name,
+          title,
+          note,
           folderId: folderId === undefined || folderId === "" ? null : folderId,
           tags: tags?.split(",") ?? []
         })
       }))
-    .handle("import", ({ payload: { reason, file } }) =>
+    .handle("import", ({ payload }) =>
       Effect.gen(function*() {
-        const c = yield* caller(reason)
-        const text = yield* Effect.orDie(fs.readFileString(file.path))
-        return yield* importer.importFile(c, text)
+        const { file, fields } = yield* readUpload(payload, (file) => Stream.mkString(Stream.decodeText(file)))
+        return yield* importer.importFile(yield* caller(fields["reason"]), file)
       }))
     .handle("contextPack", ({ query }) =>
       Effect.flatMap(userId, (id) =>
@@ -57,10 +62,10 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
     .handle("update", ({ params, payload: { reason, ...patch } }) =>
       Effect.flatMap(caller(reason), (c) => library.updateItem(c, params.id, patch)))
     .handle("refetch", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.refetchItems(c, payload.ids, payload.from)))
-    .handle("cover", ({ params, payload: { reason, file } }) =>
+    .handle("cover", ({ params, payload }) =>
       Effect.gen(function*() {
-        const c = yield* caller(reason)
-        return yield* files.setCover(c, params.id, file, file.name)
+        const { file, name, fields } = yield* receive(payload)
+        return yield* files.setCover(yield* caller(fields["reason"]), params.id, file, name)
       }))
     .handle("bulk", ({ payload: { reason, ids, ...patch } }) => Effect.flatMap(caller(reason), (c) => library.updateItems(c, ids, patch)))
     .handle("trash", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.trashItems(c, payload.ids)))

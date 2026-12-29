@@ -1,6 +1,5 @@
-import { Clock, Context, Duration, Effect, FileSystem, Layer, Path, Semaphore } from "effect"
+import { Clock, Context, Duration, Effect, Layer, Semaphore } from "effect"
 import { SqlClient } from "effect/sql"
-import { AppConfig } from "../AppConfig.ts"
 import { SafeFetch } from "../extract/SafeFetch.ts"
 import { Feeds } from "../feeds/Feeds.ts"
 import { Files } from "../files/Files.ts"
@@ -31,7 +30,7 @@ export class Chores extends Context.Service<Chores, {
       const importer = yield* Importer
       const quota = yield* WriteQuota
       const hosting = yield* Hosting
-      const services = yield* Effect.context<SqlClient.SqlClient | SafeFetch | Library | AppConfig | FileSystem.FileSystem | Path.Path>()
+      const services = yield* Effect.context<SqlClient.SqlClient | SafeFetch | Library>()
 
       const chore = <E, R>(name: string, every: Duration.Input, run: Effect.Effect<unknown, E, R>) => ({
         every: Duration.toMillis(every),

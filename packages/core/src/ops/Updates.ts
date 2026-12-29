@@ -3,6 +3,8 @@ import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { AppConfig } from "../AppConfig.ts"
 import { InstanceSettings } from "../InstanceSettings.ts"
+import { Hosting } from "./Hosting.ts"
+import { updatesPage } from "./UpdateWorkflow.ts"
 
 /** Where the newest release is read from. A test points it at a fake. */
 export const RELEASES_URL = "https://api.github.com/repos/praveenjuge/aruvi/releases/latest"
@@ -54,6 +56,11 @@ export const checkForUpdate = (url: string = RELEASES_URL) =>
       ON CONFLICT (key) DO UPDATE SET value = excluded.value
     `
   })
+
+/** Whether this copy takes new releases by itself, and the page on GitHub to change that or to update now. */
+export const automaticUpdates = Hosting.pipe(
+  Effect.map((hosting) => hosting?.source == null ? null : { on: hosting.source.updates, url: updatesPage(hosting.source) })
+)
 
 /** The newer release to tell the admin about, when the check is on and found one. */
 export const availableUpdate = Effect.gen(function*() {

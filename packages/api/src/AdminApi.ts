@@ -10,7 +10,11 @@ import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
 export const AdminSettings = Schema.Struct({
   ...InstanceSettingsData.fields,
   /** A newer release, once the update check found one. */
-  update: Schema.NullOr(Schema.Struct({ version: Schema.String, url: Schema.String }))
+  update: Schema.NullOr(Schema.Struct({ version: Schema.String, url: Schema.String })),
+  /** The version that's running. */
+  version: Schema.String,
+  /** Whether new releases arrive by themselves, and the page on GitHub for that. Nothing unless Cloudflare built this from GitHub. */
+  automaticUpdates: Schema.NullOr(Schema.Struct({ on: Schema.Boolean, url: Schema.String }))
 })
 
 export const AdminUser = Schema.Struct({

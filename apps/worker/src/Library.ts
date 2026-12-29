@@ -7,6 +7,7 @@ import { nextWork, workShift } from "@aruvi/core/jobs/Shift"
 import { LibraryEvents } from "@aruvi/core/library/Events"
 import { DurableStorage, FilesBucket, HttpServicesLive, makeAllowance, meterWrites } from "@aruvi/core/platform/Cloudflare"
 import { HISTORY, Hosting } from "@aruvi/core/ops/Hosting"
+import { parseCopySource } from "@aruvi/core/ops/UpdateWorkflow"
 import { WriteQuota } from "@aruvi/core/WriteQuota"
 import { Cause, Context, Effect, Layer, Logger, Redacted, Scope, Stream } from "effect"
 import { FetchHttpClient, HttpRouter, HttpServerResponse } from "effect/http"
@@ -38,6 +39,8 @@ export interface LibraryOptions {
   /** What the owner chose while deploying, or nothing. */
   readonly setupPassword: string
   readonly ai: AiBinding
+  /** Where this copy's code is, as the deploy wrote it down. */
+  readonly source: string | undefined
   /** Stops this object once the current answer is out. The next request starts it again. */
   readonly restart: () => void
   /** Tells open tabs about changes. */
@@ -67,7 +70,7 @@ const noteUpdate = async (storage: DurableObjectStorage) => {
 }
 
 /** Opens the library in a Durable Object's storage and an R2 bucket, and starts its jobs. */
-export const startLibrary = async ({ storage: unmetered, files, ai, setupPassword, restart, ringTabs }: LibraryOptions) => {
+export const startLibrary = async ({ storage: unmetered, files, ai, setupPassword, source, restart, ringTabs }: LibraryOptions) => {
   const meter = await meterWrites(unmetered)
   const { storage, quota, save: saveQuota } = meter
   await loadBackup(unmetered, files)
@@ -77,6 +80,7 @@ export const startLibrary = async ({ storage: unmetered, files, ai, setupPasswor
     databaseBytes: () => storage.sql.databaseSize,
     rowsWritten: meter.rowsWritten,
     isPaid: meter.isPaid,
+    source: parseCopySource(source),
     setPaid: meter.setPaid,
     updates: async () => (await storage.get<ReadonlyArray<Update>>(UPDATES) ?? []).flatMap(({ at, from }) => from === null ? [] : [{ at, version: from }]),
     backUp: () => backUp(unmetered, files),

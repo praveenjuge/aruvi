@@ -6,7 +6,7 @@ import { Invites } from "@aruvi/core/account/Invites"
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { goBack, hostingStatus, setPaidPlan } from "@aruvi/core/ops/Hosting"
-import { availableUpdate, checkForUpdate } from "@aruvi/core/ops/Updates"
+import { automaticUpdates, availableUpdate, checkForUpdate } from "@aruvi/core/ops/Updates"
 import { DateTime, Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { SqlClient } from "effect/sql"
@@ -38,7 +38,7 @@ export const AdminHandlers = HttpApiBuilder.group(
     const current = Effect.gen(function*() {
       const data = yield* settings.get
       const update = yield* availableUpdate.pipe(Effect.provideService(InstanceSettings, settings), Effect.provideService(SqlClient.SqlClient, sql), Effect.provideService(AppConfig, config))
-      return { ...data, update }
+      return { ...data, update, version: config.version, automaticUpdates: yield* automaticUpdates }
     })
 
     return handlers

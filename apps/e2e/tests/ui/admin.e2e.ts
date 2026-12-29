@@ -44,6 +44,18 @@ describe("admin", () => {
     await expect(screen.getByRole("link", { name: /Feeding schedule for the cat/ }).first()).toBeVisible({ timeout: 15_000 })
   })
 
+  cloudflareTest("the admin turns on automatic updates from a page on GitHub with the file filled in", web, async ({ app, screen, browser, fresh }) => {
+    await inBrowser(browser, await signUp(fresh.origin, adminEmail))
+    await app.open(`${fresh.origin}/settings/admin`)
+    const updates = screen.getByRole("region", { name: "Updates" })
+    await expect(updates.getByText(/^This is Aruvi /)).toBeVisible()
+    await expect(updates.getByRole("link", { name: "Turn on" })).toBeVisible()
+    const page = new URL((await updates.getByRole("link", { name: "Turn on" }).getAttribute("href"))!)
+    expect(page.origin + page.pathname).toBe("https://github.com/someone/my-links/new/main")
+    expect(page.searchParams.get("filename")).toBe(".github/workflows/update.yml")
+    expect(page.searchParams.get("value")).toContain("node tooling/scripts/update.ts")
+  })
+
   cloudflareTest("AI is on from the start, and the admin can switch it off", web, async ({ app, screen, browser, fresh }) => {
     const admin = await signUp(fresh.origin, adminEmail)
     await inBrowser(browser, admin)

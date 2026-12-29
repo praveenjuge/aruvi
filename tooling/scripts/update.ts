@@ -4,8 +4,8 @@ import { type GitHubRelease, nextRelease, type Pinned, PINNED } from "./releases
 
 /**
  * Moves a copy of Aruvi to the next release by naming it in `aruvi-release.json`.
- * `.github/workflows/update.yml` runs this every day and commits the change,
- * which starts Cloudflare's build. `--now` skips the three-day wait.
+ * A copy's `update.yml` (`packages/core/src/ops/UpdateWorkflow.ts`) runs this every
+ * day and commits the change, which starts Cloudflare's build. `--now` skips the three-day wait.
  */
 const root = join(import.meta.dirname, "../..")
 const readJson = async <A>(file: string) => JSON.parse(await readFile(join(root, file), "utf8")) as A

@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
+import { UPDATE_WORKFLOW, updatesPage, WORKFLOW_PATH, parseCopySource } from "../../../packages/core/src/ops/UpdateWorkflow.ts"
 import { build, deploy, readOwnConfig } from "../deploy.ts"
 import { type GitHubRelease, nextRelease, SOURCE, WAIT } from "../releases.ts"
 
@@ -125,6 +126,60 @@ describe("a deploy", () => {
   })
 })
 
+describe("a copy's updates", () => {
+  /** What the deploy tells the app about the copy's repository. */
+  const told = async (copy: string, branch: string | undefined) => {
+    const commands: Array<ReadonlyArray<string>> = []
+    if (branch === undefined) delete process.env["WORKERS_CI_BRANCH"]
+    else process.env["WORKERS_CI_BRANCH"] = branch
+    try {
+      mkdirSync(join(copy, "apps/web/dist"), { recursive: true })
+      writeFileSync(join(copy, "apps/web/dist/index.html"), "")
+      await deploy(copy, [], { run: (command) => void commands.push(command) })
+    } finally {
+      delete process.env["WORKERS_CI_BRANCH"]
+    }
+    const command = commands.at(-1)!
+    return command.includes("--var") ? command[command.indexOf("--var") + 1]!.replace(/^ARUVI_SOURCE:/, "") : undefined
+  }
+
+  it("are off after the deploy button, which leaves workflows out, and on once the file GitHub is given is there", async () => {
+    const { copy } = copyAndRelease()
+    execFileSync("git", ["init", "-q", copy])
+    execFileSync("git", ["-C", copy, "remote", "add", "origin", "https://x-access-token:secret@github.com/someone/my-links.git"])
+    const before = await told(copy, "main")
+    expect(before).toBe("someone/my-links main off")
+
+    const page = new URL(updatesPage(parseCopySource(before)!))
+    expect(page.origin + page.pathname).toBe("https://github.com/someone/my-links/new/main")
+    // GitHub refuses addresses over about 8,000 characters.
+    expect(page.href.length).toBeLessThan(6000)
+    const file = join(copy, page.searchParams.get("filename")!)
+    mkdirSync(join(file, ".."), { recursive: true })
+    writeFileSync(file, page.searchParams.get("value")!)
+    const after = await told(copy, "main")
+    expect(after).toBe("someone/my-links main on")
+    expect(updatesPage(parseCopySource(after)!)).toBe("https://github.com/someone/my-links/actions/workflows/update.yml")
+  })
+
+  it("aren't offered where a commit wouldn't deploy anything", async () => {
+    const { copy } = copyAndRelease()
+    execFileSync("git", ["init", "-q", copy])
+    expect(await told(copy, "main")).toBeUndefined()
+    execFileSync("git", ["-C", copy, "remote", "add", "origin", "https://github.com/someone/my-links"])
+    expect(await told(copy, undefined)).toBeUndefined()
+    expect(parseCopySource(undefined)).toBeNull()
+    expect(parseCopySource("not a repository")).toBeNull()
+  })
+
+  it("run a script that every copy has, and the file isn't in our own repository, where it would never reach one", () => {
+    const scripts = [...UPDATE_WORKFLOW.matchAll(/node (tooling\/\S+)/g)].map(([, file]) => file!)
+    expect(scripts).toEqual(["tooling/scripts/update.ts"])
+    for (const file of scripts) expect(existsSync(join(root, file))).toBe(true)
+    expect(existsSync(join(root, WORKFLOW_PATH))).toBe(false)
+  })
+})
+
 it("fills in both commands on Cloudflare's setup page, and explains every field a person has to look at", () => {
   const { scripts, cloudflare } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
   expect(scripts.build).toBe("node tooling/scripts/deploy.ts build")
@@ -135,7 +190,7 @@ it("fills in both commands on Cloudflare's setup page, and explains every field 
 
 describe("our own workflows", () => {
   const folder = join(root, ".github/workflows")
-  it.each(readdirSync(folder).filter((file) => file !== "update.yml"))("%s does nothing in someone's copy", (file) => {
+  it.each(readdirSync(folder))("%s does nothing in someone's copy", (file) => {
     const jobs = readFileSync(join(folder, file), "utf8").split(/^jobs:\n/m)[1]!.split(/^(?=  [\w-]+:$)/m).filter((job) => /^  [\w-]+:/.test(job))
     expect(jobs.length).toBeGreaterThan(0)
     for (const job of jobs) {

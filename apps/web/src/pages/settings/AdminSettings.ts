@@ -99,6 +99,34 @@ class CreateResetLink extends Command.Service<CreateResetLink>()("aruvi/CreateRe
   }))
 }
 
+/** The version that's running, and how the next one gets here. */
+const updates = (h: Html.H<typeof AdminMessage.Type>, { version, update, updateCheck, automaticUpdates: automatic }: typeof InstanceSettings.Type) =>
+  h.section.class("card-section").attr("aria-labelledby", "updates-title").children(
+    h.div.class("section-intro").children(h.h2.id("updates-title").children(t.updates), h.p.class("setting-hint").children(t.runs(version))),
+    update !== null && h.p.class("notice").attr("role", "status").children(
+      `${t.updateOut(update.version)} `,
+      h.a.attrs({ href: update.url, target: "_blank", rel: "noopener noreferrer" }).children(t.updateNotes)
+    ),
+    h.div.class("setting-rows").children(
+      automatic !== null && h.div.class("setting-row").children(
+        h.div.class("setting-text").children(
+          h.span.class("setting-title").children(automatic.on ? t.automaticOn : t.automatic),
+          h.span.class("setting-hint").children(automatic.on ? t.automaticOnHint : t.automaticHint)
+        ),
+        h.div.class("row-actions").children(
+          h.a.class("button", "small").attrs({ href: automatic.url, target: "_blank", rel: "noopener noreferrer" })
+            .children(icon(h, "externalLink"), automatic.on ? t.updateNow : t.automaticTurnOn)
+        )
+      ),
+      settingSwitch(h, {
+        label: t.updateCheck,
+        hint: t.updateCheckHint,
+        checked: updateCheck,
+        onToggle: (on) => AdminMessage.ToggledUpdateCheck({ on })
+      })
+    )
+  )
+
 /** The settings for this whole Aruvi: fetching, its AI, and the accounts on it. */
 export const AdminSettings = Html.component({
   name: "AdminSettings",
@@ -141,20 +169,11 @@ export const AdminSettings = Html.component({
               hint: t.privateFetchHint,
               checked: value.allowPrivateNetworkFetch,
               onToggle: (on) => AdminMessage.ToggledPrivateFetch({ on })
-            }),
-            settingSwitch(h, {
-              label: t.updateCheck,
-              hint: t.updateCheckHint,
-              checked: value.updateCheck,
-              onToggle: (on) => AdminMessage.ToggledUpdateCheck({ on })
             })
-            ),
-            value.update !== null && h.p.class("notice").attr("role", "status").children(
-              `${t.updateOut(value.update.version)} `,
-              h.a.attrs({ href: value.update.url, target: "_blank", rel: "noopener noreferrer" }).children(t.updateNotes)
             )
           )
       }),
+      AsyncResult.isSuccess(h.queries.settings) && updates(h, h.queries.settings.value),
       HostingSection(h, {}),
       AiSection(h, {}),
       h.section.class("card-section").attr("aria-labelledby", "users-title").children(

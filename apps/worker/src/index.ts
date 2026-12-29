@@ -14,6 +14,8 @@ export interface Env {
   readonly AI: AiBinding
   /** A secret the owner sets while deploying. */
   readonly SETUP_PASSWORD?: string
+  /** Written by `tooling/scripts/deploy.ts`: the repository, its branch, and whether updates are on. */
+  readonly ARUVI_SOURCE?: string
 }
 
 /** A Worker with a wildcard route could be asked for at any number of addresses. Only the latest few stay loaded. */
@@ -35,6 +37,7 @@ export class Aruvi extends DurableObject<Env> {
         files: this.env.FILES,
         ai: this.env.AI,
         setupPassword: this.env.SETUP_PASSWORD?.trim() ?? "",
+        source: this.env.ARUVI_SOURCE,
         restart: () => this.ctx.waitUntil(new Promise((resolve) => setTimeout(resolve, 500)).then(() => this.ctx.abort("Going back in time."))),
         ringTabs: (rings) => this.env.TABS.getByName("tabs").ring(rings)
       }))

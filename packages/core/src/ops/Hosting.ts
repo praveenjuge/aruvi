@@ -4,6 +4,7 @@ import { BadRequest } from "@aruvi/api/Errors"
 import type { Hosting as HostingStatus, RestoreTo } from "@aruvi/api/domain/Hosting"
 import { decodeRows } from "../Database.ts"
 import { WriteQuota } from "../WriteQuota.ts"
+import type { CopySource } from "./UpdateWorkflow.ts"
 
 /** Cloudflare keeps this much of the database's history. */
 export const HISTORY = 30 * 86_400_000
@@ -14,6 +15,8 @@ export interface Hosting {
   readonly rowsWritten: () => number
   readonly isPaid: () => boolean
   readonly setPaid: (paid: boolean) => Promise<void>
+  /** Where this copy's code is, when Cloudflare built it from GitHub. */
+  readonly source: CopySource | null
   /** Makes today's copy of the database, unless there's one. */
   readonly backUp: () => Promise<void>
   readonly updates: () => Promise<HostingStatus["restore"]["updates"]>

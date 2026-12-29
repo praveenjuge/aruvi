@@ -78,6 +78,20 @@ export const mergeConfig = (release: Config, copy: Config): Config => {
 export const readOwnConfig = async (dir: string) =>
   JSON.parse((await readFile(join(dir, "wrangler.jsonc"), "utf8")).replace(/^\s*\/\/.*$/gm, "")) as Config
 
+/**
+ * Where a copy's code is and whether it updates itself, so its admin page can link there.
+ * Only for Cloudflare's own builds: a deploy from someone's computer isn't one GitHub can start.
+ */
+const sourceVar = (copy: string) => {
+  const branch = process.env["WORKERS_CI_BRANCH"]
+  if (branch === undefined || !/^\S+$/.test(branch)) return []
+  const { stdout } = spawnSync("git", ["remote", "get-url", "origin"], { cwd: copy, encoding: "utf8" })
+  // Only the name is taken: the address can hold a token.
+  const repository = /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?\s*$/.exec(stdout ?? "")?.[1]
+  if (repository === undefined) return []
+  return ["--var", `ARUVI_SOURCE:${repository} ${branch} ${existsSync(join(copy, ".github/workflows/update.yml")) ? "on" : "off"}`]
+}
+
 interface Options {
   readonly copy?: string | undefined
   readonly run?: Run
@@ -125,7 +139,7 @@ export const deploy = async (root: string, args: ReadonlyArray<string>, options:
     await writeFile(join(root, "wrangler.copy.json"), JSON.stringify(merged, null, 2))
     config.push("--config", "wrangler.copy.json")
   }
-  exec(["npx", "wrangler", "deploy", ...config, ...args], root)
+  exec(["npx", "wrangler", "deploy", ...config, ...sourceVar(options.copy ?? root), ...args], root)
 }
 
 if (import.meta.main) {

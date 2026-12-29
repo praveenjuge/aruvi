@@ -58,7 +58,7 @@ describe("nothing is left behind", () => {
     expect(files("*.md", "*.mdx", "*.ts", ":!CHANGELOG.md", ":!packages/core/test/fixtures").filter((file) => /\bSettings(?:\*\*)? ?(?:→|>|->) ?[A-Z]/.test(read(file)))).toEqual([])
     // Cloudflare's dashboard has the last one.
     const pages = [...Array.from(/sections: \{([^}]*)\}/.exec(read("apps/web/src/strings.ts"))![1]!.matchAll(/"([^"]+)"/g), ([, name]) => name!), "Variables and Secrets"]
-    const wrong = files("*.md", "*.mdx", "*.ts", ":!CHANGELOG.md").flatMap((file) =>
+    const wrong = files("*.md", "*.mdx", "*.ts", ":!CHANGELOG.md", ":!tooling/scripts/test").flatMap((file) =>
       Array.from(read(file).matchAll(/Settings › ([^*\n]+)/g), ([, rest]) => rest!)
         .filter((rest) => !pages.some((page) => rest.startsWith(page)))
         .map((rest) => `${file} names Settings › ${rest}`))

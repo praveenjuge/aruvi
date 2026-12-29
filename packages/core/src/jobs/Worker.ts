@@ -16,6 +16,7 @@ import { Library } from "../library/Library.ts"
 import { queueRules } from "../rules/Queue.ts"
 import { Rules } from "../rules/Rules.ts"
 import { takeSnapshot } from "../snapshot/Snapshot.ts"
+import { WriteQuota } from "../WriteQuota.ts"
 import { Chores } from "./Chores.ts"
 import { type ExtractFileJob, type FetchLinkJob, JobQueues, Jobs } from "./Jobs.ts"
 
@@ -254,22 +255,31 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
       )
     )
 
+  // Once today's writing is used up, jobs stay in the queue until tomorrow.
+  const quota = yield* WriteQuota
+  const roomToWrite = Effect.gen(function*() {
+    while (quota.left() <= 0) yield* Effect.sleep("1 minute")
+  })
+
   const fetchWorker = queues.fetchLink.take((job, { attempts }) =>
     fetchLimited(job, attempts).pipe(
       Effect.catchDefect((defect) => Effect.logError("A link fetch crashed", defect).pipe(Effect.andThen(Effect.die(defect))))
     )
   ).pipe(
     Effect.catchCause((cause) => Effect.logDebug("Fetch will be retried", cause)),
+    Effect.andThen(roomToWrite),
     Effect.forever
   )
 
   const extractWorker = queues.extractFile.take((job) => extractFile(job)).pipe(
     Effect.catchCause((cause) => Effect.logWarning("File extraction will be retried", cause)),
+    Effect.andThen(roomToWrite),
     Effect.forever
   )
 
   const snapshotWorker = queues.snapshot.take((job, { attempts }) => takeSnapshot(job, attempts, snapshotAttempts)).pipe(
     Effect.catchCause((cause) => Effect.logDebug("Snapshot will be retried", cause)),
+    Effect.andThen(roomToWrite),
     Effect.forever
   )
 
@@ -279,31 +289,35 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   ).pipe(
     // A failed attempt means the provider was busy; the queue retries it later with a growing delay.
     Effect.catchCause((cause) => Effect.logInfo("AI work will be retried", cause)),
+    Effect.andThen(roomToWrite),
     Effect.forever
   )
 
   const webhookWorker = queues.webhook.take((job, { attempts }) => webhooks.deliver(job, attempts >= webhookAttempts)).pipe(
     Effect.catchCause((cause) => Effect.logInfo("A webhook delivery will be retried", cause)),
+    Effect.andThen(roomToWrite),
     Effect.forever
   )
 
   // One at a time, so two checks of the same item never race to act on it.
   const rulesWorker = queues.rules.take((job) => rules.apply(job.userId, job.itemIds)).pipe(
     Effect.catchCause((cause) => Effect.logWarning("Rules will be checked again", cause)),
+    Effect.andThen(roomToWrite),
     Effect.forever
   )
 
   const backfillWorker = queues.backfill.take((job) => runBackfill(job)).pipe(
     Effect.catchCause((cause) => Effect.logWarning("AI backfill will be retried", cause)),
+    Effect.andThen(roomToWrite),
     Effect.forever
   )
 
-  for (let n = 0; n < fetchWorkers; n++) yield* Effect.forkScoped(fetchWorker)
-  for (let n = 0; n < snapshotWorkers; n++) yield* Effect.forkScoped(snapshotWorker)
-  yield* Effect.forkScoped(aiWorker)
-  yield* Effect.forkScoped(backfillWorker)
-  yield* Effect.forkScoped(webhookWorker)
-  yield* Effect.forkScoped(rulesWorker)
-  yield* Effect.forkScoped(extractWorker)
+  for (let n = 0; n < fetchWorkers; n++) yield* Effect.forkScoped(Effect.andThen(roomToWrite, fetchWorker))
+  for (let n = 0; n < snapshotWorkers; n++) yield* Effect.forkScoped(Effect.andThen(roomToWrite, snapshotWorker))
+  yield* Effect.forkScoped(Effect.andThen(roomToWrite, aiWorker))
+  yield* Effect.forkScoped(Effect.andThen(roomToWrite, backfillWorker))
+  yield* Effect.forkScoped(Effect.andThen(roomToWrite, webhookWorker))
+  yield* Effect.forkScoped(Effect.andThen(roomToWrite, rulesWorker))
+  yield* Effect.forkScoped(Effect.andThen(roomToWrite, extractWorker))
   yield* Effect.forkScoped(Effect.repeat((yield* Chores).runDue, Schedule.spaced("1 minute")))
 }))

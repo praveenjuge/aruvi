@@ -1,4 +1,4 @@
-import type { DurableObjectStorage } from "@cloudflare/workers-types"
+import type { DurableObjectStorage, SqlStorage } from "@cloudflare/workers-types"
 import { SqliteClient } from "@effect/sql-sqlite-do"
 import { Context, Effect, FileSystem, Layer, Path, PlatformError, Sink, Stream } from "effect"
 import { Aead, Digest, Kdf, Mac, SecureRandom } from "effect/crypto"
@@ -7,6 +7,7 @@ import { Dns, NetAddress } from "effect/net"
 import type { SqlClient } from "effect/sql"
 import { S3, S3Error } from "../files/S3.ts"
 import { SecretStore } from "../SecretStore.ts"
+import type { WriteQuota } from "../WriteQuota.ts"
 
 /** Aruvi on Cloudflare: one Durable Object, which holds the database. */
 
@@ -30,6 +31,58 @@ export const FilesBucket = Context.Reference<Bucket>("aruvi/FilesBucket", {
     throw new Error("Aruvi's Worker didn't provide its R2 bucket.")
   }
 })
+
+const DAY = 86_400_000
+/** What Cloudflare's free plan lets a library write in a day (UTC). */
+const ROWS_PER_DAY = 100_000
+/** Kept for what people do themselves, once background work has stopped. */
+const ROWS_FOR_PEOPLE = 20_000
+/** The count is kept in storage each time it grows by this much, since a sleeping library forgets the rest. */
+const SAVE_EVERY = 500
+const ROWS_WRITTEN = "rows-written"
+
+/** Counts the rows written through a Durable Object's storage, as Cloudflare bills them, indexes included. */
+export const meterWrites = async (storage: DurableObjectStorage) => {
+  const today = () => Math.floor(Date.now() / DAY)
+  let { day, rows } = await storage.get<{ day: number; rows: number }>(ROWS_WRITTEN) ?? { day: today(), rows: 0 }
+  let saved = rows
+  /** The latest query. It knows what it wrote only once its rows have been read. */
+  let latest: { readonly rowsWritten: number } | undefined
+  const count = () => {
+    rows += latest?.rowsWritten ?? 0
+    latest = undefined
+    if (day !== today()) {
+      day = today()
+      rows = saved = 0
+    }
+    return rows
+  }
+  const save = async () => {
+    if (count() === saved) return
+    saved = ++rows
+    await storage.put(ROWS_WRITTEN, { day, rows })
+  }
+  const exec: SqlStorage["exec"] = (query, ...values) => {
+    if (count() - saved >= SAVE_EVERY) void save()
+    const cursor = storage.sql.exec(query, ...values)
+    latest = cursor
+    return cursor as never
+  }
+  /** The same object with some parts replaced. Cloudflare's own methods only work on the original. */
+  const withParts = <T extends object>(original: T, parts: Partial<T>) =>
+    new Proxy(original, {
+      get: (target, name) => {
+        if (name in parts) return parts[name as keyof T]
+        const value = Reflect.get(target, name, target)
+        return typeof value === "function" ? value.bind(target) : value
+      }
+    })
+  const quota: WriteQuota = {
+    left: () => Math.max(0, ROWS_PER_DAY - ROWS_FOR_PEOPLE - count()),
+    resetsAt: () => (today() + 1) * DAY
+  }
+  return { storage: withParts(storage, { sql: withParts(storage.sql, { exec }) }), quota, save }
+}
 
 /** Requests to other sites that one turn may make. The free plan stops a turn at 50, redirects included. */
 const REQUESTS_PER_TURN = 45

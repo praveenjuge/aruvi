@@ -5,6 +5,7 @@ import { TestClock } from "effect/testing"
 import { AiSettings } from "../src/ai/AiSettings.ts"
 import { suggestFolders } from "../src/ai/FolderSuggestions.ts"
 import { Files } from "../src/files/Files.ts"
+import { Importer } from "../src/import/Import.ts"
 import { Jobs } from "../src/jobs/Jobs.ts"
 import { Chores } from "../src/jobs/Chores.ts"
 import { WorkerLive } from "../src/jobs/Worker.ts"
@@ -53,7 +54,7 @@ const advanceUntil = <E>(what: string, done: Effect.Effect<boolean, E>) =>
 
 const alice = person("alice")
 
-layer(WorkerLive.pipe(Layer.provide(Chores.layer), Layer.provideMerge(TestLibraryOnTestClock)), { buildPerTest: true })("AI work", (it) => {
+layer(WorkerLive.pipe(Layer.provide(Chores.layer.pipe(Layer.provide(Importer.layer))), Layer.provideMerge(TestLibraryOnTestClock)), { buildPerTest: true })("AI work", (it) => {
   it.effect("retries after a rate limit with a delay, then a backfill costs nothing", () =>
     Effect.gen(function*() {
       const provider = yield* rateLimitedProvider

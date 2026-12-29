@@ -374,6 +374,19 @@ const invites = Effect.gen(function*() {
   `
 })
 
+/** What's left of an import too large for one day's writing. Each part is some of its links, as JSON. */
+const importParts = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`
+    CREATE TABLE import_parts (
+      seq INTEGER PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      actor TEXT NOT NULL,
+      links TEXT NOT NULL
+    )
+  `
+})
+
 export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
   "0001_library": library,
   "0002_access": access,
@@ -383,5 +396,6 @@ export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.S
   "0006_resurface": resurface,
   "0007_links": links,
   "0008_invites": invites,
-  "0009_auth": authTables
+  "0009_auth": authTables,
+  "0010_import_parts": importParts
 }

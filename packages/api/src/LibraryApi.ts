@@ -116,6 +116,8 @@ export const ImportResult = Schema.Struct({
   imported: Schema.Finite,
   merged: Schema.Finite,
   skipped: Schema.Finite,
+  /** Links that wait for another day, on a plan that limits how much can be written in one. */
+  later: Schema.Finite,
   change: ChangeResult
 })
 
@@ -151,7 +153,7 @@ export class ItemsApi extends HttpApiGroup.make("items")
     HttpApiEndpoint.post("import", "/import", { payload: ImportPayload, success: ImportResult, error: BadRequest })
       .annotate(
         OpenApi.Description,
-        "Import links from a browser's bookmarks file, a CSV or JSON export with a `url` column, or a list of addresses one a line, up to 64 MB and 50,000 links, as multipart form data with a `file` field. Folders come along, and links already saved get the file's tags. It's one change, so one undo takes it back."
+        "Import links from a browser's bookmarks file, a CSV or JSON export with a `url` column, or a list of addresses one a line, up to 64 MB and 50,000 links, as multipart form data with a `file` field. Folders come along, and links already saved get the file's tags. It's one change, so one undo takes it back. When a library reaches its daily limit, the rest follows over the next days, and `later` counts those links."
       ),
     HttpApiEndpoint.get("contextPack", "/context-pack", {
       query: {

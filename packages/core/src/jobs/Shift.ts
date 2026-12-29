@@ -1,5 +1,6 @@
 import { Clock, Effect } from "effect"
 import { SqlClient } from "effect/sql"
+import { WriteQuota } from "../WriteQuota.ts"
 import { Chores } from "./Chores.ts"
 
 /** How long one shift works before it hands over to a new one. */
@@ -8,13 +9,15 @@ const SHIFT = 20_000
 const LOOK = "250 millis"
 
 /** When the next job can run: in the past while jobs wait or are being worked on, and undefined with an empty queue. */
-export const nextJob = Effect.gen(function*() {
+const nextJob = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
   // The queue keeps its times as UTC text, to the millisecond.
   const [row] = yield* sql<{ at: number | null }>`
     SELECT ROUND(unixepoch(MIN(visible_at), 'subsec') * 1000) AS at FROM effect_queue WHERE state = 'pending'
   `.pipe(Effect.orDie)
-  return row?.at ?? undefined
+  const at = row?.at ?? undefined
+  const quota = yield* WriteQuota
+  return at === undefined || quota.left() > 0 ? at : Math.max(at, quota.resetsAt())
 })
 
 /** When there's next something to do, with a job or a chore. */

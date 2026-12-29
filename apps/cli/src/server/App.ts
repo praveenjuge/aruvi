@@ -63,7 +63,7 @@ const LibraryLive = Library.layer.pipe(
 )
 
 /** The library and its jobs, given an `AppConfig`. They're the same at every address, so none of them knows one. */
-export const CoreServices = Layer.mergeAll(WorkerLive.pipe(Layer.provideMerge(Chores.layer)), Exporter.layer, Importer.layer, AiAdmin.layer, Storage.layer).pipe(
+export const CoreServices = Layer.mergeAll(WorkerLive.pipe(Layer.provideMerge(Chores.layer), Layer.provideMerge(Importer.layer)), Exporter.layer, AiAdmin.layer, Storage.layer).pipe(
   Layer.provideMerge(Layer.mergeAll(Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer)),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),

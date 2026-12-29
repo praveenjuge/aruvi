@@ -52,6 +52,62 @@ describe("while nobody is there", () => {
   })
 })
 
+describe("near the free plan's daily limit on writing", () => {
+  const today = () => Math.floor(Date.now() / (24 * 60 * MINUTE))
+  const count = () => runInDurableObject(library(), (_, state) => state.storage.get<{ rows: number }>("rows-written"))
+  /** Starts the library again as if it had written this much today. */
+  const havingWritten = async (rows: number) => {
+    // Stopped first, or it would save its own count over this one.
+    await abortAllDurableObjects()
+    await runInDurableObject(library(), async (_, state) => {
+      await state.storage.put("rows-written", { day: today(), rows })
+      await state.storage.setAlarm(Date.now() + 60 * MINUTE)
+    })
+  }
+  const importLinks = async (n: number, from = 0) => {
+    const form = new FormData()
+    form.set("file", new File([Array.from({ length: n }, (_, i) => `https://example.com/page-${from + i}`).join("\n")], "links.txt"))
+    return (await owner.fetch("/api/v1/items/import", { method: "POST", body: form })).json() as Promise<any>
+  }
+  const saved = async () => (await exec("SELECT COUNT(*) AS n FROM items WHERE url LIKE '%/page-%'"))[0]!["n"]
+
+  it("a large import takes what fits, and carries on the next day", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("Gone", { status: 404 }))
+    await havingWritten(67_500)
+    const result = await importLinks(1200)
+    expect(result).toMatchObject({ imported: 500, later: 700, change: { summary: "Imported 500 links; 700 more links will follow by themselves, some each day" } })
+    expect(await saved()).toBe(500)
+
+    await havingWritten(0)
+    expect(await runDurableObjectAlarm(library())).toBe(true)
+    await vi.waitFor(async () => expect(await saved()).toBe(1200), { timeout: 20_000 })
+    expect(await exec("SELECT * FROM import_parts")).toEqual([])
+  }, 40_000)
+
+  it("counts what it writes, and an imported link stays within its estimate", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}))
+    await havingWritten(40_000)
+    expect(await importLinks(400, 5000)).toMatchObject({ imported: 400, later: 0 })
+    // The count is kept once the request is over.
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    const perLink = ((await count())!.rows - 40_000) / 400
+    expect(perLink).toBeGreaterThan(10)
+    expect(perLink).toBeLessThan(25)
+  })
+
+  it("leaves jobs for the next day once background work's share is used up", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("Gone", { status: 404 }))
+    await havingWritten(80_000)
+    const id = await saveLink("https://example.com/tomorrow")
+    expect(await runDurableObjectAlarm(library())).toBe(true)
+    // Long enough for a worker to have taken it.
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(fetch).not.toHaveBeenCalled()
+    expect(await statusOf(id)).toBe("pending")
+    expect(await alarm()).toBeLessThanOrEqual((today() + 1) * 24 * 60 * MINUTE)
+  })
+})
+
 describe("requests to other sites", () => {
   /** A site that counts how many requests got through. */
   const site = (perTurn: number) => {

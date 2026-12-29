@@ -2,7 +2,8 @@ import { AddressServices, CoreServices, ServerRoutes } from "@aruvi/cli/server/A
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { nextWork, workShift } from "@aruvi/core/jobs/Shift"
-import { DurableStorage, FilesBucket, HttpServicesLive, makeAllowance } from "@aruvi/core/platform/Cloudflare"
+import { DurableStorage, FilesBucket, HttpServicesLive, makeAllowance, meterWrites } from "@aruvi/core/platform/Cloudflare"
+import { WriteQuota } from "@aruvi/core/WriteQuota"
 import { Cause, Effect, Layer, Logger, Redacted, Scope } from "effect"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { version } from "../../../package.json"
@@ -33,7 +34,8 @@ export interface LibraryOptions {
 }
 
 /** Opens the library in a Durable Object's storage and an R2 bucket, and starts its jobs. */
-export const startLibrary = async ({ storage, files, setupPassword }: LibraryOptions) => {
+export const startLibrary = async ({ storage: unmetered, files, setupPassword }: LibraryOptions) => {
+  const { storage, quota, save: saveQuota } = await meterWrites(unmetered)
   /** Has the next shift start by `time`, unless one already will. */
   const wakeBy = async (time: number) => {
     const alarm = await storage.getAlarm()
@@ -43,6 +45,7 @@ export const startLibrary = async ({ storage, files, setupPassword }: LibraryOpt
   const platform = Layer.mergeAll(configWith(setupPassword), HttpServicesLive, Logger.layer([Logger.consoleJson])).pipe(
     Layer.provideMerge(Layer.mergeAll(
       Layer.succeed(DurableStorage, storage),
+      Layer.succeed(WriteQuota, quota),
       Layer.succeed(FilesBucket, files),
       Layer.succeed(FetchHttpClient.Fetch, allowance.fetch)
     ))
@@ -73,11 +76,13 @@ export const startLibrary = async ({ storage, files, setupPassword }: LibraryOpt
     /** After a change, makes sure its jobs and reminders happen even if this object is put to sleep first. */
     finishLater: async () => {
       await wakeBy(Math.max(await run(nextWork), Date.now() + 1000))
+      await saveQuota()
     },
     /** Works through the jobs for a while, then sets the alarm for the next time there's something to do. */
     work: async () => {
       // Something may have asked for an earlier one meanwhile.
       await wakeBy(await run(workShift(allowance.isSpent)))
+      await saveQuota()
     }
   }
 }

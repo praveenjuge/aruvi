@@ -4,8 +4,7 @@ import { Context, Effect, FileSystem, Layer, Path } from "effect"
 import { Aead, Digest, Kdf, Mac, SecureRandom } from "effect/crypto"
 import { Etag, HttpPlatform } from "effect/http"
 import type { SqlClient } from "effect/sql"
-import { SecretStore } from "./SecretStore.ts"
-import type { WriteQuota } from "./WriteQuota.ts"
+import { WriteQuota } from "./WriteQuota.ts"
 
 /**
  * The one module that names Cloudflare: Aruvi runs in one Durable Object, which
@@ -13,11 +12,7 @@ import type { WriteQuota } from "./WriteQuota.ts"
  */
 
 /** The storage of the Durable Object that Aruvi runs in, which the Worker provides. */
-export const DurableStorage = Context.Reference<DurableObjectStorage>("aruvi/DurableStorage", {
-  defaultValue: () => {
-    throw new Error("Aruvi's Durable Object didn't provide its storage.")
-  }
-})
+export class DurableStorage extends Context.Service<DurableStorage, DurableObjectStorage>()("aruvi/DurableStorage") {}
 
 /** The parts of an R2 bucket that Aruvi uses. */
 interface Bucket {
@@ -32,11 +27,7 @@ interface Bucket {
 }
 
 /** The R2 bucket that holds images, PDFs and page snapshots, which the Worker provides. */
-export const FilesBucket = Context.Reference<Bucket>("aruvi/FilesBucket", {
-  defaultValue: () => {
-    throw new Error("Aruvi's Worker didn't provide its R2 bucket.")
-  }
-})
+export class FilesBucket extends Context.Service<FilesBucket, Bucket>()("aruvi/FilesBucket") {}
 
 const DAY = 86_400_000
 /** What Cloudflare's free plan lets a library write in a day (UTC). */
@@ -87,10 +78,10 @@ export const meterWrites = async (storage: DurableObjectStorage) => {
         return typeof value === "function" ? value.bind(target) : value
       }
     })
-  const quota: WriteQuota = {
+  const quota = WriteQuota.of({
     left: () => paid ? Number.POSITIVE_INFINITY : Math.max(0, ROWS_PER_DAY - ROWS_FOR_PEOPLE - count()),
     resetsAt: () => (today() + 1) * DAY
-  }
+  })
   return {
     storage: withParts(storage, { sql: withParts(storage.sql, { exec }) }),
     quota,
@@ -214,29 +205,24 @@ export const PlatformLive = Layer.mergeAll(
 ).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto))
 
 /** The Durable Object's own SQLite database. */
-export const SqliteLive: Layer.Layer<SqlClient.SqlClient> = Layer.unwrap(Effect.map(DurableStorage, (storage) => SqliteClient.layer({ storage })))
+export const SqliteLive: Layer.Layer<SqlClient.SqlClient, never, DurableStorage> = Layer.unwrap(Effect.map(DurableStorage, (storage) => SqliteClient.layer({ storage })))
 
 /** Cloudflare's history of the database doesn't cover files, so theirs is kept as long: going back brings them back too. */
 export const KEEP_DELETED_FILES = 30 * DAY
 
-/** The install's secret lives in the Durable Object's key-value storage, beside the database. */
-export const secretStoreLayer = Layer.effect(
-  SecretStore,
-  Effect.gen(function*() {
-    const storage = yield* DurableStorage
-    const key = INSTALL_SECRET
-    return SecretStore.of({
-      getOrCreate: (create) =>
-        Effect.gen(function*() {
-          const stored = yield* Effect.promise(() => storage.get<string>(key))
-          if (stored !== undefined) return stored
-          const created = yield* create
-          yield* Effect.promise(() => storage.put(key, created))
-          return created
-        })
-    })
-  })
-)
+/**
+ * The install's one secret, or the one `create` makes on the first run. It's in
+ * the Durable Object's key-value storage, apart from the library's tables, so an
+ * export of the library doesn't carry it.
+ */
+export const installSecret = Effect.fnUntraced(function*(create: Effect.Effect<string>) {
+  const storage = yield* DurableStorage
+  const stored = yield* Effect.promise(() => storage.get<string>(INSTALL_SECRET))
+  if (stored !== undefined) return stored
+  const created = yield* create
+  yield* Effect.promise(() => storage.put(INSTALL_SECRET, created))
+  return created
+})
 
 /** What a router asks for. Aruvi has no disk, and streams files from the bucket itself. */
 export const HttpServicesLive = Layer.mergeAll(HttpPlatform.layer, Etag.layerWeak).pipe(

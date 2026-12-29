@@ -1,8 +1,7 @@
 import { Context, Effect, Layer, Redacted, Result } from "effect"
 import { Aead, Kdf, SecureRandom } from "effect/crypto"
 import { Base64Url } from "effect/encoding"
-import { secretStoreLayer } from "./Platform.ts"
-import { SecretStore } from "./SecretStore.ts"
+import { installSecret } from "./Platform.ts"
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -33,7 +32,7 @@ export class Secrets extends Context.Service<Secrets, {
       const kdf = yield* Kdf.Kdf
       const aead = yield* Aead.Aead
 
-      const secret = yield* (yield* SecretStore).getOrCreate(Effect.map(random.randomBytes(48), Base64Url.encode))
+      const secret = yield* installSecret(Effect.map(random.randomBytes(48), Base64Url.encode))
 
       const keyBytes = yield* kdf.derive(Kdf.hkdfSha256, encoder.encode(secret), {
         salt: encoder.encode("aruvi"),
@@ -63,5 +62,5 @@ export class Secrets extends Context.Service<Secrets, {
 
       return Secrets.of({ installSecret: Redacted.make(secret), seal, open })
     }).pipe(Effect.orDie)
-  ).pipe(Layer.provide(secretStoreLayer))
+  )
 }

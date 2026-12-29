@@ -5,29 +5,27 @@ export interface AiBinding {
   readonly run: (model: string, input: Record<string, unknown>, options: { returnRawResponse: true }) => Promise<Response>
 }
 
-export interface WorkersAi {
+/** Cloudflare's own AI, which needs no keys. */
+export class WorkersAi extends Context.Service<WorkersAi, {
   readonly binding: AiBinding
   /** When the day's free allowance comes back, once it has run out. */
   readonly pausedUntil: () => number | undefined
   readonly pause: () => void
-}
+}>()("aruvi/WorkersAi") {}
 
 const DAY = 86_400_000
 
 /** Cloudflare's AI, with a note of when its allowance ran out. It starts again at midnight UTC. */
-export const makeWorkersAi = (binding: AiBinding): WorkersAi => {
+export const makeWorkersAi = (binding: AiBinding) => {
   let until = 0
-  return {
+  return WorkersAi.of({
     binding,
     pausedUntil: () => until > Date.now() ? until : undefined,
     pause: () => {
       until = (Math.floor(Date.now() / DAY) + 1) * DAY
     }
-  }
+  })
 }
-
-/** Cloudflare's own AI, which needs no keys. Missing only in tests that have no use for it, and then AI is off. */
-export const WorkersAi = Context.Reference<WorkersAi | undefined>("aruvi/WorkersAi", { defaultValue: () => undefined })
 
 /** Reads text and images, in many languages, and is on the free plan. */
 export const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it"
@@ -47,7 +45,7 @@ const usedUp = (message: string) => /\b3036\b|daily free allocation/i.test(messa
  * A `fetch` that answers OpenAI's chat and embeddings requests from
  * Cloudflare's AI, which speaks the same format.
  */
-export const workersAiFetch = (ai: WorkersAi): typeof globalThis.fetch =>
+export const workersAiFetch = (ai: WorkersAi["Service"]): typeof globalThis.fetch =>
   (async (input: RequestInfo | URL, init?: RequestInit) => {
     const { model, ...body } = await new Request(input as RequestInfo, init).json() as { model: string } & Record<string, unknown>
     const refuse = (message: string) => {

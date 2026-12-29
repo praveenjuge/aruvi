@@ -19,7 +19,7 @@ const nextJob = Effect.gen(function*() {
     FROM effect_queue WHERE state = 'pending'
   `.pipe(Effect.orDie)
   const never = Number.POSITIVE_INFINITY
-  const aiFrom = (yield* WorkersAi)?.pausedUntil() ?? 0
+  const aiFrom = (yield* WorkersAi).pausedUntil() ?? 0
   const at = Math.min(row?.others ?? never, Math.max(row?.ai ?? never, aiFrom))
   const quota = yield* WriteQuota
   return quota.left() > 0 ? at : Math.max(at, quota.resetsAt())

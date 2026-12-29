@@ -289,7 +289,7 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   // When Cloudflare's daily AI allowance runs out, only AI waits for the next day.
   const workersAi = yield* WorkersAi
   const roomForAi = Effect.gen(function*() {
-    while (workersAi?.pausedUntil() !== undefined) yield* Effect.sleep("1 minute")
+    while (workersAi.pausedUntil() !== undefined) yield* Effect.sleep("1 minute")
   })
 
   // One AI worker, so a library's backfill goes through one request at a time.

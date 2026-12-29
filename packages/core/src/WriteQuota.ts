@@ -6,14 +6,9 @@ import { Context } from "effect"
  * midnight UTC. So background work and large imports stop early, and what's
  * left is kept for the things people do themselves.
  */
-export interface WriteQuota {
+export class WriteQuota extends Context.Service<WriteQuota, {
   /** Rows that background work may still write today. */
   readonly left: () => number
   /** When the count starts again. */
   readonly resetsAt: () => number
-}
-
-/** Without a daily limit, as anywhere but on Cloudflare, there's always room. */
-export const WriteQuota = Context.Reference<WriteQuota>("aruvi/WriteQuota", {
-  defaultValue: () => ({ left: () => Number.POSITIVE_INFINITY, resetsAt: () => 0 })
-})
+}>()("aruvi/WriteQuota") {}

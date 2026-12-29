@@ -2,6 +2,7 @@ import { AppConfig } from "@aruvi/core/AppConfig"
 import { Address } from "@aruvi/core/Address"
 import { WorkersAi, makeWorkersAi } from "@aruvi/core/ai/WorkersAi"
 import { DurableStorage, FilesBucket, HttpServicesLive, SqliteLive } from "@aruvi/core/Platform"
+import { WriteQuota } from "@aruvi/core/WriteQuota"
 import { runInDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { getAuthTables } from "better-auth/db"
@@ -14,18 +15,19 @@ import { Auth } from "../src/server/Auth.ts"
 import { effectSqliteDialect } from "../src/server/AuthDatabase.ts"
 
 /** Runs a test with a new Durable Object's own storage. Nothing asks the object for a page, so it stays empty. */
-const inNewObject = (test: (storage: Layer.Layer<never>) => Promise<void>) => () =>
+const inNewObject = (test: (cloudflare: Layer.Layer<DurableStorage | FilesBucket | WorkersAi | WriteQuota>) => Promise<void>) => () =>
   runInDurableObject(env.ARUVI.get(env.ARUVI.newUniqueId()), (_, state) =>
     test(Layer.mergeAll(
       Layer.succeed(DurableStorage, state.storage),
       Layer.succeed(FilesBucket, env.FILES),
-      Layer.succeed(WorkersAi, makeWorkersAi(env.AI))
+      Layer.succeed(WorkersAi, makeWorkersAi(env.AI)),
+      Layer.succeed(WriteQuota, WriteQuota.of({ left: () => Number.POSITIVE_INFINITY, resetsAt: () => 0 }))
     )))
 
 describe("sign-in tables", () => {
   // Better Auth's tables are written out in `migrations/auth.ts`. This fails when
   // an upgrade, or a new plugin, wants a table or column they don't have.
-  it("are all in Aruvi's own migrations", inNewObject((storage) =>
+  it("are all in Aruvi's own migrations", inNewObject((cloudflare) =>
     Effect.gen(function*() {
       const { auth } = yield* Auth
       const sql = yield* SqlClient.SqlClient
@@ -42,7 +44,7 @@ describe("sign-in tables", () => {
       Effect.provide(AddressServices.pipe(
         Layer.provideMerge(CoreServices),
         Layer.provide(Layer.mergeAll(AppConfig.layerTest(), HttpServicesLive, Address.layerOf("https://aruvi.example.com"))),
-        Layer.provide(storage)
+        Layer.provide(cloudflare)
       )),
       Effect.runPromise
     )))
@@ -53,12 +55,12 @@ interface Notes {
 }
 
 const withNotes = (test: (notes: { readonly sql: SqlClient.SqlClient; readonly db: Kysely<Notes> }) => Promise<void>) =>
-  inNewObject((storage) =>
+  inNewObject((cloudflare) =>
     Effect.gen(function*() {
       const sql = yield* SqlClient.SqlClient
       yield* sql`CREATE TABLE note (id INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE)`
       yield* Effect.promise(() => test({ sql, db: new Kysely<Notes>({ dialect: effectSqliteDialect(sql) }) }))
-    }).pipe(Effect.provide(SqliteLive.pipe(Layer.provide(storage))), Effect.runPromise))
+    }).pipe(Effect.provide(SqliteLive.pipe(Layer.provide(cloudflare))), Effect.runPromise))
 
 describe("Better Auth's database", () => {
   it("keeps a transaction that commits and drops one that fails", withNotes(async ({ sql, db }) => {

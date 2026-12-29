@@ -17,7 +17,7 @@ const clientLayer = Layer.unwrap(Effect.map(WorkersAi, (ai) =>
     apiKey: undefined,
     // Nothing is sent there; the binding answers.
     apiUrl: "https://workers-ai.invalid/v1",
-    ...(ai === undefined ? {} : { transformClient: HttpClient.transformResponse(Effect.provideService(FetchHttpClient.Fetch, workersAiFetch(ai))) })
+    transformClient: HttpClient.transformResponse(Effect.provideService(FetchHttpClient.Fetch, workersAiFetch(ai)))
   }).pipe(Layer.provide(FetchHttpClient.layer))))
 
 const modelsLayer = Layer.mergeAll(

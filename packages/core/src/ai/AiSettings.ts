@@ -1,7 +1,6 @@
 import { AiJobs, defaultAiJobs } from "@aruvi/api/domain/AiSettings"
 import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { WorkersAi } from "./WorkersAi.ts"
 
 const decodeJobs = Schema.decodeUnknownOption(Schema.fromJsonString(AiJobs))
 
@@ -19,7 +18,6 @@ export class AiSettings extends Context.Service<AiSettings, {
     AiSettings,
     Effect.gen(function*() {
       const sql = yield* SqlClient.SqlClient
-      const available = (yield* WorkersAi) !== undefined
 
       const jobs = sql<{ value: string }>`SELECT value FROM instance_settings WHERE key = 'aiJobs'`.pipe(
         Effect.map(([row]): AiJobs => {
@@ -38,9 +36,7 @@ export class AiSettings extends Context.Service<AiSettings, {
           return next
         })
 
-      const enabled = !available
-        ? Effect.succeed(false)
-        : sql`SELECT 1 FROM instance_settings WHERE key = 'aiOff'`.pipe(Effect.map((rows) => rows.length === 0), Effect.orDie)
+      const enabled = sql`SELECT 1 FROM instance_settings WHERE key = 'aiOff'`.pipe(Effect.map((rows) => rows.length === 0), Effect.orDie)
       const setEnabled = (on: boolean) =>
         (on ? sql`DELETE FROM instance_settings WHERE key = 'aiOff'` : sql`INSERT OR REPLACE INTO instance_settings (key, value) VALUES ('aiOff', 'true')`).pipe(
           Effect.asVoid,

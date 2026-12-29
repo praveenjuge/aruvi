@@ -6,7 +6,9 @@ import { Effect, Layer, type Scope } from "effect"
 import { TestClock, TestConsole } from "effect/testing"
 // The real package. `@effect/vitest` itself points here while testing on Cloudflare.
 import * as Real from "effect-vitest"
+import { makeWorkersAi, WorkersAi } from "../../src/ai/WorkersAi.ts"
 import { DurableStorage, FilesBucket } from "../../src/Platform.ts"
+import { WriteQuota } from "../../src/WriteQuota.ts"
 
 /**
  * `@effect/vitest` for Cloudflare's runtime: the same tests, each run inside a
@@ -23,7 +25,10 @@ const inObject = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
       Effect.runPromise(Effect.scoped(effect).pipe(
         Effect.provide(TestServices),
         Effect.provideService(DurableStorage, state.storage),
-        Effect.provideService(FilesBucket, env.FILES)
+        Effect.provideService(FilesBucket, env.FILES),
+        // A test that has a use for these brings its own.
+        Effect.provideService(WorkersAi, makeWorkersAi({ run: async () => new Response("No AI here.", { status: 400 }) })),
+        Effect.provideService(WriteQuota, WriteQuota.of({ left: () => Number.POSITIVE_INFINITY, resetsAt: () => 0 }))
       )))
   )
 

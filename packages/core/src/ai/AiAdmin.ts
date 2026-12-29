@@ -47,7 +47,7 @@ export class AiAdmin extends Context.Service<AiAdmin, {
         `.pipe(Effect.orElseSucceed(() => [{ n: 0 }]))
         return {
           enabled: yield* settings.enabled,
-          pausedUntil: workersAi?.pausedUntil() ?? null,
+          pausedUntil: workersAi.pausedUntil() ?? null,
           jobs: yield* settings.jobs,
           usage: usage.map((row) => ({ kind: row.kind, requests: Number(row.requests), tokens: Number(row.tokens) })),
           pending: pending?.n ?? 0

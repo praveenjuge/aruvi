@@ -5,11 +5,9 @@ import { SafeFetch } from "../extract/SafeFetch.ts"
 import { Feeds } from "../feeds/Feeds.ts"
 import { Files } from "../files/Files.ts"
 import { Importer } from "../import/Import.ts"
-import { InstanceSettings } from "../InstanceSettings.ts"
 import { Library } from "../library/Library.ts"
 import { checkLinks } from "../library/LinkHealth.ts"
 import { Hosting } from "../ops/Hosting.ts"
-import { checkForUpdate } from "../ops/Updates.ts"
 import { WriteQuota } from "../WriteQuota.ts"
 
 /**
@@ -33,7 +31,7 @@ export class Chores extends Context.Service<Chores, {
       const importer = yield* Importer
       const quota = yield* WriteQuota
       const hosting = yield* Hosting
-      const services = yield* Effect.context<SqlClient.SqlClient | SafeFetch | Library | InstanceSettings | AppConfig | FileSystem.FileSystem | Path.Path>()
+      const services = yield* Effect.context<SqlClient.SqlClient | SafeFetch | Library | AppConfig | FileSystem.FileSystem | Path.Path>()
 
       const chore = <E, R>(name: string, every: Duration.Input, run: Effect.Effect<unknown, E, R>) => ({
         every: Duration.toMillis(every),
@@ -56,8 +54,6 @@ export class Chores extends Context.Service<Chores, {
         // Links are checked a month apart, a few at a time with a pause, so no site sees a burst.
         chore("Checking links", "30 minutes", checkLinks({ pause: Effect.sleep("1 second") }).pipe(Effect.tap(({ broken }) => logCount((n) => `Found ${n} broken links`)(broken)))),
         chore("Emptying old trash", "1 hour", library.purgeExpiredTrash.pipe(Effect.tap(logCount((n) => `Removed ${n} items from the trash after 30 days`)))),
-        // Only when the admin turned it on; it checks at most once a day.
-        chore("Checking for a newer Aruvi", "6 hours", checkForUpdate()),
         ...(hosting === undefined ? [] : [chore("The daily backup", "1 hour", Effect.tryPromise(hosting.backUp))])
       ]
 

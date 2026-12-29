@@ -57,7 +57,7 @@ export const test = base.extend<{
       ...admin,
       json: (path, init) => {
         const fromAruvi = new Headers(init?.headers).get("origin") === null
-        if (path === "/api/v1/admin/settings" && init?.method === "PATCH" && fromAruvi) {
+        if (path.startsWith("/api/v1/admin/") && init?.method === "PATCH" && fromAruvi) {
           throw new Error("Other tests share this Aruvi, so its settings stay put. Use `fresh` for one of your own.")
         }
         return admin.json(path, init)

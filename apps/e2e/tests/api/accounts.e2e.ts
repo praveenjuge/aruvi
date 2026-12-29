@@ -27,10 +27,10 @@ describe("accounts", () => {
     const anonymous = visitor(app.baseUrl!)
     expect((await anonymous.json("/api/v1/items")).status).toBe(401)
     expect((await anonymous.json("/api/v1/admin/users")).status).toBe(401)
-    const crossSite = await admin.json("/api/v1/admin/settings", {
+    const crossSite = await admin.json("/api/v1/admin/ai/jobs", {
       method: "PATCH",
       headers: { origin: "https://evil.example" },
-      body: { updateCheck: true }
+      body: { enabled: false }
     })
     expect(crossSite.status).toBe(403)
   })

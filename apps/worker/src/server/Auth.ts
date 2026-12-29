@@ -7,9 +7,8 @@ import { Address, type AgentUrls } from "@aruvi/core/Address"
 import { FileStorage } from "@aruvi/core/files/FileStorage"
 import { Secrets } from "@aruvi/core/Secrets"
 import { SecurityLog } from "@aruvi/core/account/SecurityLog"
-import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { Invites } from "@aruvi/core/account/Invites"
-import { SetupPassword } from "@aruvi/core/account/SetupPassword"
+import { firstRun, SetupPassword } from "@aruvi/core/account/SetupPassword"
 import { betterAuth } from "better-auth"
 import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api"
 import { jwt } from "better-auth/plugins/jwt"
@@ -287,7 +286,6 @@ export class Auth extends Context.Service<Auth, {
     Auth,
     Effect.gen(function*() {
       const address = yield* Address
-      const settings = yield* InstanceSettings
       const sql = yield* SqlClient.SqlClient
       const secrets = yield* Secrets
       const log = yield* SecurityLog
@@ -322,7 +320,7 @@ export class Auth extends Context.Service<Auth, {
         agents: address.agents,
         secret: Redacted.value(secrets.installSecret),
         sql,
-        firstRun: () => run(settings.firstRun),
+        firstRun: () => run(firstRun),
         setup: setup.state,
         checkSetupPassword: (password) => run(setup.check(password)),
         resetAdmin: () =>

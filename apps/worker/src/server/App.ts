@@ -16,7 +16,6 @@ import { Exporter } from "@aruvi/core/export/Export"
 import { FileStorage } from "@aruvi/core/files/FileStorage"
 import { Files } from "@aruvi/core/files/Files"
 import { Importer } from "@aruvi/core/import/Import"
-import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { JobQueueLive, Jobs } from "@aruvi/core/jobs/Jobs"
 import { Chores } from "@aruvi/core/jobs/Chores"
 import { WorkerLive } from "@aruvi/core/jobs/Worker"
@@ -65,7 +64,7 @@ export const CoreServices = Layer.mergeAll(WorkerLive.pipe(Layer.provideMerge(Ch
   Layer.provideMerge(Layer.mergeAll(Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer)),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),
-  Layer.provideMerge(Layer.mergeAll(InstanceSettings.layer, SecurityLog.layer, Invites.layer, SetupPassword.layer)),
+  Layer.provideMerge(Layer.mergeAll(SecurityLog.layer, Invites.layer, SetupPassword.layer)),
   Layer.provideMerge(JobQueueLive),
   Layer.provideMerge(DatabaseLive),
   Layer.provideMerge(Secrets.layer),

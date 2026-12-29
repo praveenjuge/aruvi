@@ -1,12 +1,15 @@
 import { AddressServices, CoreServices, ServerRoutes } from "@aruvi/cli/server/App"
+import { encodeEvents, TabConnection } from "@aruvi/cli/server/http/EventsRoute"
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { nextWork, workShift } from "@aruvi/core/jobs/Shift"
+import { LibraryEvents } from "@aruvi/core/library/Events"
 import { DurableStorage, FilesBucket, HttpServicesLive, makeAllowance, meterWrites } from "@aruvi/core/platform/Cloudflare"
 import { WriteQuota } from "@aruvi/core/WriteQuota"
-import { Cause, Effect, Layer, Logger, Redacted, Scope } from "effect"
-import { FetchHttpClient, HttpRouter } from "effect/http"
+import { Cause, Context, Effect, Layer, Logger, Redacted, Scope, Stream } from "effect"
+import { FetchHttpClient, HttpRouter, HttpServerResponse } from "effect/http"
 import { version } from "../../../package.json"
+import { type Ring, TAB_OWNER } from "./Tabs.ts"
 
 /** Aruvi as reached at one address. */
 export interface Site {
@@ -31,10 +34,12 @@ export interface LibraryOptions {
   readonly files: R2Bucket
   /** What the owner chose while deploying, or nothing. */
   readonly setupPassword: string
+  /** Tells open tabs about changes. */
+  readonly ringTabs: (rings: ReadonlyArray<Ring>) => Promise<void>
 }
 
 /** Opens the library in a Durable Object's storage and an R2 bucket, and starts its jobs. */
-export const startLibrary = async ({ storage: unmetered, files, setupPassword }: LibraryOptions) => {
+export const startLibrary = async ({ storage: unmetered, files, setupPassword, ringTabs }: LibraryOptions) => {
   const { storage, quota, save: saveQuota } = await meterWrites(unmetered)
   /** Has the next shift start by `time`, unless one already will. */
   const wakeBy = async (time: number) => {
@@ -54,8 +59,20 @@ export const startLibrary = async ({ storage: unmetered, files, setupPassword }:
   const core = await Effect.runPromise(
     CoreServices.pipe(Layer.provideMerge(platform), Layer.buildWithScope(Scope.makeUnsafe()))
   )
+  const run = Effect.runPromiseWith(core)
+  void run(Context.get(core, LibraryEvents).all.pipe(
+    // A burst, such as an import's pages coming in, rings once a second.
+    Stream.groupedWithin(500, "1 second"),
+    Stream.runForEach((changes) => {
+      const byUser = Map.groupBy(changes, ({ userId }) => userId)
+      const rings = Array.from(byUser, ([userId, theirs]) => ({ userId, message: encodeEvents(theirs.map(({ event }) => event)) }))
+      // A missed ring only means a view that's refreshed later.
+      return Effect.ignore(Effect.tryPromise(() => ringTabs(rings)))
+    })
+  ))
   const siteAt = (origin: string): Site => {
     const app = ServerRoutes.pipe(
+      Layer.provideMerge(Layer.succeed(TabConnection, (userId) => Effect.succeed(HttpServerResponse.empty({ headers: { [TAB_OWNER]: userId } })))),
       Layer.provideMerge(AddressServices),
       Layer.provideMerge(Address.layerOf(origin)),
       Layer.provideMerge(Layer.succeedContext(core))
@@ -66,7 +83,6 @@ export const startLibrary = async ({ storage: unmetered, files, setupPassword }:
       middleware: Effect.tapCause((cause) => Cause.hasDies(cause) ? Effect.logError("A request broke.", cause) : Effect.void)
     })
   }
-  const run = Effect.runPromiseWith(core)
   // Reminders, feeds and the trash need a first alarm even if nobody comes back.
   await wakeBy(Date.now() + 60_000)
   return {

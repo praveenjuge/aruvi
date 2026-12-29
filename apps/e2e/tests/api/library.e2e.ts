@@ -93,23 +93,25 @@ describe("library API", () => {
     expect((await me.json("/api/v1/items/links", { method: "POST", body: {} })).status).toBe(400)
   })
 
-  test("streams changes to the owner's open tabs", api, async ({ person: me }) => {
-    const response = await me.fetch("/api/v1/events")
-    expect(response.headers.get("content-type")).toContain("text/event-stream")
-    const reader = response.body!.getReader()
-    const decoder = new TextDecoder()
-    let received = ""
-    const read = (async () => {
-      while (!received.includes("event: change")) {
-        const { value, done } = await reader.read()
-        if (done) break
-        received += decoder.decode(value)
-      }
-    })()
-    await me.json("/api/v1/items/notes", { method: "POST", body: { note: "hello" } })
-    await Promise.race([read, new Promise((resolve) => setTimeout(resolve, 5000))])
-    await reader.cancel()
-    expect(received).toContain('"kind":"items"')
+  test("sends changes to the owner's open tabs", api, async ({ app, person: me }) => {
+    const connect = (from: string) =>
+      new WebSocket(`${app.baseUrl!.replace("http", "ws")}/api/v1/events`, {
+        headers: { origin: from, cookie: me.cookies.map(({ name, value }) => `${name}=${value}`).join("; ") }
+      } as never)
+    const tab = connect(app.baseUrl!)
+    const heard = new Promise((resolve) => tab.addEventListener("message", ({ data }) => resolve(JSON.parse(data))))
+    await new Promise((resolve, reject) => {
+      tab.addEventListener("open", resolve)
+      tab.addEventListener("error", reject)
+    })
+    const { body: { item } } = await me.json("/api/v1/items/notes", { method: "POST", body: { note: "hello" } })
+    expect(await heard).toEqual([{ kind: "items", ids: [item.id] }])
+    tab.close()
+
+    // Another site can't listen in with the person's cookie.
+    const elsewhere = connect("https://evil.example")
+    await new Promise((resolve) => elsewhere.addEventListener("error", resolve))
+    expect(elsewhere.readyState).not.toBe(WebSocket.OPEN)
   })
 
   test("keeps libraries apart", api, async ({ app, person: me }) => {

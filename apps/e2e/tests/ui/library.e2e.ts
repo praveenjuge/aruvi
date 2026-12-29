@@ -27,6 +27,16 @@ const rightClick = (browser: Browser, title: string) =>
   }, title)
 
 describe("the library", () => {
+  signedIn("what's saved or changed elsewhere shows up on an open page by itself", web, async ({ app, browser, me }) => {
+    await app.open("/")
+    // The page has drawn an empty library first, so what follows can't come from loading it.
+    await expect(browser.locator(".empty-state")).toBeVisible()
+    const { body: { item } } = await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Kurinji in bloom" } })
+    await expect(titles(browser)).toHaveText(["Kurinji in bloom"])
+    await me.json(`/api/v1/items/${item.id}`, { method: "PATCH", body: { title: "Kurinji, once in twelve years" } })
+    await expect(titles(browser)).toHaveText(["Kurinji, once in twelve years"])
+  })
+
   signedIn("a note is saved from the palette, edited, tagged, searched and found", web, async ({ app, screen, browser }) => {
     await app.open("/")
     await palette(browser, screen, "Waterfall trip")

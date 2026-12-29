@@ -5,9 +5,9 @@
   "compatibility_date": "2026-12-01",
   // Waiting workers would otherwise keep the library in memory, and billed, all day. Its alarm wakes it instead.
   "compatibility_flags": ["nodejs_compat", "durable_object_io_tasks_do_not_prevent_eviction"],
-  // The whole library: one Durable Object, with its SQLite database.
-  "durable_objects": { "bindings": [{ "name": "ARUVI", "class_name": "Aruvi" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Aruvi"] }],
+  // One object is the whole library, with its SQLite database. The other holds open tabs' connections, so the library can sleep.
+  "durable_objects": { "bindings": [{ "name": "ARUVI", "class_name": "Aruvi" }, { "name": "TABS", "class_name": "Tabs" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Aruvi", "Tabs"] }],
   // Images, PDFs and page snapshots.
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "aruvi-files" }],
   // Cloudflare serves the web app itself. Only these paths reach the Worker.

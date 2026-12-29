@@ -1,9 +1,13 @@
 import { isLoopback } from "@aruvi/api/urls"
 import { DurableObject } from "cloudflare:workers"
 import type { Site, startLibrary } from "./Library.ts"
+import { TAB_OWNER, Tabs } from "./Tabs.ts"
+
+export { Tabs }
 
 export interface Env {
   readonly ARUVI: DurableObjectNamespace<Aruvi>
+  readonly TABS: DurableObjectNamespace<Tabs>
   readonly ASSETS: Fetcher
   readonly FILES: R2Bucket
   /** A secret the owner sets while deploying. */
@@ -24,7 +28,12 @@ export class Aruvi extends DurableObject<Env> {
 
   async #open() {
     this.#library ??= import("./Library.ts").then(({ startLibrary }) => 
-      startLibrary({ storage: this.ctx.storage, files: this.env.FILES, setupPassword: this.env.SETUP_PASSWORD?.trim() ?? "" }))
+      startLibrary({
+        storage: this.ctx.storage,
+        files: this.env.FILES,
+        setupPassword: this.env.SETUP_PASSWORD?.trim() ?? "",
+        ringTabs: (rings) => this.env.TABS.getByName("tabs").ring(rings)
+      }))
     const library = await this.#library.catch((error: unknown) => {
       // The next request tries again, rather than finding the same failure.
       this.#library = undefined
@@ -80,6 +89,16 @@ export default {
     // Only Cloudflare knows who is really asking, so whatever a client claims is replaced.
     // On this machine there's nobody else, and tests use it to be many people.
     if (!isLoopback(url.hostname)) headers.set("x-forwarded-for", request.headers.get("cf-connecting-ip") ?? "unknown")
-    return env.ARUVI.getByName("library").fetch(new Request(request, { headers }))
+    const library = env.ARUVI.getByName("library")
+    if (url.pathname === "/api/v1/events" && headers.get("upgrade") === "websocket") {
+      headers.delete("upgrade")
+      const answer = await library.fetch(new Request(request, { headers }))
+      const owner = answer.headers.get(TAB_OWNER)
+      if (owner === null) return answer
+      const connection = new Request(request)
+      connection.headers.set(TAB_OWNER, owner)
+      return env.TABS.getByName("tabs").fetch(connection)
+    }
+    return library.fetch(new Request(request, { headers }))
   }
 } satisfies ExportedHandler<Env>

@@ -8,7 +8,7 @@ export const visitor = (origin: string, ip = "203.0.113.7") => {
   const cookies = new Map<string, string>()
   const fetch = async (path: string, init: { method?: string; headers?: Record<string, string>; body?: string | FormData | URLSearchParams } = {}) => {
     const headers = new Headers(init.headers)
-    headers.set("origin", origin)
+    if (!headers.has("origin")) headers.set("origin", origin)
     headers.set("cf-connecting-ip", ip)
     if (cookies.size > 0) headers.set("cookie", [...cookies].map((pair) => pair.join("=")).join("; "))
     const response = await exports.default.fetch(new Request(origin + path, { ...init, headers, redirect: "manual" }))

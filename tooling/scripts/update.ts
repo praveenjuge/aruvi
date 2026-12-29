@@ -13,8 +13,10 @@ const readJson = async <A>(file: string) => JSON.parse(await readFile(join(root,
 const own = await readJson<{ readonly version: string }>("package.json")
 const pinned = await readJson<Pinned>(PINNED).catch(() => undefined)
 
+// GitHub's machines share addresses, and each address gets few answers an hour unless it says who's asking.
+const token = process.env["GH_TOKEN"]
 const response = await fetch("https://api.github.com/repos/praveenjuge/aruvi/releases?per_page=30", {
-  headers: { accept: "application/vnd.github+json", "user-agent": "Aruvi" }
+  headers: { accept: "application/vnd.github+json", "user-agent": "Aruvi", ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) }
 })
 if (!response.ok) throw new Error(`GitHub answered with ${response.status}. The next run tries again.`)
 const next = nextRelease(await response.json() as ReadonlyArray<GitHubRelease>, pinned?.version ?? own.version, Date.now(), process.argv.includes("--now") ? "away" : "after the wait")

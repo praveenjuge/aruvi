@@ -37,6 +37,8 @@ jobs:
     if: github.repository != 'praveenjuge/aruvi'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      GH_TOKEN: \${{ github.token }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -44,8 +46,6 @@ jobs:
           node-version: 24
       # GitHub stops daily runs after 60 quiet days, unless they're switched on again.
       - run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/enable"
-        env:
-          GH_TOKEN: \${{ github.token }}
       - run: node tooling/scripts/update.ts \${{ github.event_name == 'workflow_dispatch' && '--now' || '' }}
       - run: |
           git add aruvi-release.json 2>/dev/null || exit 0

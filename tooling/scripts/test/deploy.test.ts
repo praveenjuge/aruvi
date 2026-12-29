@@ -172,6 +172,20 @@ describe("a copy's updates", () => {
     expect(parseCopySource("not a repository")).toBeNull()
   })
 
+  it("say who's asking, because GitHub turns away its own machines when they don't", () => {
+    const dir = mkdtempSync(join(tmpdir(), "aruvi-test-"))
+    mkdirSync(join(dir, "tooling/scripts"), { recursive: true })
+    for (const file of ["tooling/scripts/update.ts", "tooling/scripts/releases.ts"]) writeFileSync(join(dir, file), readFileSync(join(root, file)))
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module", version: "0.2.0" }))
+    // GitHub, as its busy machines see it.
+    writeFileSync(join(dir, "github.js"), `globalThis.fetch = async (url, { headers }) => headers.authorization === "Bearer a-token"
+      ? Response.json(${JSON.stringify([release("0.3.0", 0)])}) : new Response("rate limited", { status: 403 })`)
+    // The environment the workflow's job gives the script.
+    const env = /    env:\n      (\w+): \$\{\{ github\.token \}\}\n    steps:/.exec(UPDATE_WORKFLOW)?.[1] ?? "NONE"
+    execFileSync("node", ["--import", "./github.js", "tooling/scripts/update.ts", "--now"], { cwd: dir, stdio: "pipe", env: { PATH: process.env["PATH"], [env]: "a-token" } })
+    expect(JSON.parse(readFileSync(join(dir, "aruvi-release.json"), "utf8"))).toEqual({ version: "0.3.0", sha256: digest })
+  })
+
   it("run a script that every copy has, and the file isn't in our own repository, where it would never reach one", () => {
     const scripts = [...UPDATE_WORKFLOW.matchAll(/node (tooling\/\S+)/g)].map(([, file]) => file!)
     expect(scripts).toEqual(["tooling/scripts/update.ts"])

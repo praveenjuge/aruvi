@@ -4,8 +4,8 @@
  * directory and a local page server for the links, fills the library, then
  * times the API and loads the app in Chromium.
  *
- *   bun run bench                      # prints a table
- *   bun run bench --out results.json   # also saves the numbers
+ *   pnpm bench                      # prints a table
+ *   pnpm bench --out results.json   # also saves the numbers
  *
  * Numbers vary between machines and runs; compare runs on one machine.
  */
@@ -313,7 +313,7 @@ const main = Effect.gen(function*() {
   const root = path.resolve(import.meta.dirname, "../..")
   const dist = path.join(root, "apps/web/dist")
   yield* Console.log("Building the web app…")
-  yield* run(["bun", "run", "apps/web/scripts/build.ts"], root)
+  yield* run(["node", "apps/web/scripts/build.ts"], root)
   const bundle = yield* assetSizes(dist)
 
   yield* Layer.launch(PagesServer).pipe(Effect.forkScoped)

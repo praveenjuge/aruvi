@@ -98,7 +98,7 @@ describe("a deploy", () => {
     pin("0.2.0")
     await start()
     expect(commands.map(({ command, version }) => [command, version])).toEqual([
-      ["bun run apps/web/scripts/build.ts", "0.2.0"],
+      ["node apps/web/scripts/build.ts", "0.2.0"],
       ["npx wrangler deploy --dry-run", "0.2.0"]
     ])
   })

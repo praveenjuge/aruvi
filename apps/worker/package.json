@@ -10,6 +10,6 @@
     "@better-auth/oauth-provider": "1.7.29",
     "better-auth": "1.7.29",
     "effect": "4.2.0",
-    "kysely": "0.29.9"
+    "kysely": "0.29.10"
   }
 }

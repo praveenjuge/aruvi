@@ -6,10 +6,10 @@
     "dev": "blume dev",
     "build": "blume build",
     "deploy": "blume build && cf deploy dist",
-    "screenshots": "bun run scripts/screenshots.ts"
+    "screenshots": "node scripts/screenshots.ts"
   },
   "devDependencies": {
-    "blume": "2.2.7",
+    "blume": "2.3.2",
     "cf": "1.0.0-rc.7"
   }
 }

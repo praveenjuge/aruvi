@@ -1,18 +1,18 @@
 import { Console, Effect, FileSystem, Layer, Path, Schema, Stream } from "effect"
 import { Command, Flag } from "effect/cli"
 import { Digest } from "effect/crypto"
-import { BunRuntime, BunServices } from "@effect/platform-bun"
-import * as NodeZlib from "node:zlib"
+import { NodeRuntime, NodeServices } from "@effect/platform-node"
+import { build as viteBuild, type InlineConfig } from "vite"
 import { strings } from "../src/strings.ts"
 
 /**
  * Bundles the web app into `apps/web/dist`. Pass `--watch` to rebuild on change,
  * and `--dev` for an unminified build with the Effect UI devtools, which goes in
- * `apps/web/dist-dev` so a production build never replaces it under `bun run dev`.
+ * `apps/web/dist-dev` so a production build never replaces it under `pnpm dev`.
  */
 const root = import.meta.dirname + "/.."
 
-class BundleError extends Schema.TaggedError<BundleError>()("BundleError", { message: Schema.String }) {}
+class BundleError extends Schema.TaggedError<BundleError>()("BundleError", { message: Schema.String, cause: Schema.Defect() }) {}
 
 const icons = [
   { file: "icon-192.png", sizes: "192x192", purpose: "any" },
@@ -23,8 +23,8 @@ const icons = [
 /**
  * Writes the web app manifest, which makes Aruvi installable and puts it in
  * the phone's share sheet. Its icons are copied under hashed names like the
- * bundle's other assets; the manifest itself keeps a fixed name. The bundler
- * resolves every link in `index.html`, so the link to the manifest is added here.
+ * bundle's other assets; the manifest itself keeps a fixed name. Vite resolves
+ * every link in `index.html`, so the link to the manifest is added here.
  */
 const writeManifest = (outdir: string) =>
   Effect.gen(function*() {
@@ -89,40 +89,9 @@ const writeCsp = (outdir: string, dev: boolean) =>
     yield* fs.writeFileString(page, html.replace("<head>", `<head><meta http-equiv="Content-Security-Policy" content="${policy}" />`))
   })
 
-/** Text files worth sending compressed. Source maps only reach devtools, so they're left as they are. */
-const compressible = [".html", ".js", ".css", ".svg", ".webmanifest"]
-
-/**
- * Writes a Brotli and a gzip copy beside each text file, at the highest
- * levels, so the server sends them as they are and never compresses while
- * serving. Small files aren't worth it.
- */
-const precompress = (outdir: string) =>
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const files = (yield* fs.readDirectory(outdir, { recursive: true }))
-      .filter((file) => compressible.includes(path.extname(file)))
-    yield* Effect.forEach(files, (file) =>
-      Effect.gen(function*() {
-        const full = path.join(outdir, file)
-        const bytes = yield* fs.readFile(full)
-        if (bytes.length < 1024) return
-        const brotli = NodeZlib.brotliCompressSync(bytes, {
-          params: {
-            [NodeZlib.constants.BROTLI_PARAM_QUALITY]: NodeZlib.constants.BROTLI_MAX_QUALITY,
-            [NodeZlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length
-          }
-        })
-        yield* fs.writeFile(`${full}.br`, brotli)
-        yield* fs.writeFile(`${full}.gz`, NodeZlib.gzipSync(bytes, { level: 9 }))
-      }), { concurrency: 4, discard: true })
-  })
-
 /**
  * What Cloudflare needs to serve the build itself: the headers to send, and
- * the files to leave out. It compresses as it sends, so the compressed copies
- * stay behind. The headers match `SecurityHeaders` in `ResponseMiddleware.ts`.
+ * the files to leave out. The headers match `SecurityHeaders` in `ResponseMiddleware.ts`.
  */
 const writeCloudflareFiles = (outdir: string) =>
   Effect.gen(function*() {
@@ -142,57 +111,53 @@ const writeCloudflareFiles = (outdir: string) =>
   Cache-Control: public, max-age=31536000, immutable
 `
     yield* fs.writeFileString(path.join(outdir, "_headers"), headers)
-    yield* fs.writeFileString(path.join(outdir, ".assetsignore"), "*.br\n*.gz\n*.map\n")
+    yield* fs.writeFileString(path.join(outdir, ".assetsignore"), "*.map\n")
   })
 
-/** Bundles the app with Bun's bundler, which resolves `index.html` and everything it links to. */
+/** Bundles the app from `index.html` and everything it links to, then the service worker. */
 const bundle = (outdir: string, dev: boolean) =>
   Effect.gen(function*() {
     const path = yield* Path.Path
-    const result = yield* Effect.promise(() =>
-      Bun.build({
-        entrypoints: [path.join(root, "src/index.html")],
-        outdir,
-        publicPath: "/",
-        // Pages loaded with `Component.lazy` go in chunks of their own.
-        splitting: true,
-        minify: !dev,
-        sourcemap: "linked",
-        naming: { entry: "[name].[ext]", chunk: "assets/[name]-[hash].[ext]", asset: "assets/[name]-[hash].[ext]" },
-        define: {
-          "process.env.NODE_ENV": JSON.stringify(dev ? "development" : "production"),
-          "import.meta.env.DEV": JSON.stringify(dev)
-        },
-        throw: false
+    const run = (config: InlineConfig) =>
+      Effect.tryPromise({
+        try: () =>
+          viteBuild({
+            configFile: false,
+            root: path.join(root, "src"),
+            publicDir: false,
+            logLevel: "warn",
+            define: {
+              "process.env.NODE_ENV": JSON.stringify(dev ? "development" : "production"),
+              "import.meta.env.DEV": JSON.stringify(dev)
+            },
+            ...config,
+            build: { outDir: outdir, emptyOutDir: false, minify: !dev, assetsInlineLimit: 0, ...config.build }
+          }),
+        catch: (cause) => new BundleError({ message: "The web app didn't build.", cause })
       })
-    )
+    yield* run({
+      build: {
+        sourcemap: true,
+        // Every browser that runs the app preloads modules by itself.
+        modulePreload: { polyfill: false },
+        // The app is one download on purpose; pages few people open are split off with `Component.lazy`.
+        chunkSizeWarningLimit: 2000
+      }
+    })
     // The service worker keeps a fixed name at the root, so it can cover the whole app.
-    const worker = yield* Effect.promise(() =>
-      Bun.build({
-        entrypoints: [path.join(root, "src/sw.ts")],
-        outdir,
-        minify: !dev,
-        naming: { entry: "sw.js" },
-        throw: false
-      })
-    )
-    if (!result.success || !worker.success) {
-      for (const log of [...result.logs, ...worker.logs]) yield* Console.error(log)
-      return yield* new BundleError({ message: "The web app didn't build." })
-    }
-    return result.outputs.length + worker.outputs.length
+    yield* run({ build: { lib: { entry: path.join(root, "src/sw.ts"), name: "aruvi", formats: ["iife"], fileName: () => "sw.js" } } })
   })
 
 const build = (outdir: string, dev: boolean) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
     yield* fs.remove(outdir, { recursive: true, force: true })
-    const files = yield* bundle(outdir, dev)
+    yield* bundle(outdir, dev)
     yield* writeManifest(outdir)
     yield* writeCsp(outdir, dev)
-    if (!dev) yield* precompress(outdir)
     yield* writeCloudflareFiles(outdir)
-    yield* Console.log(`web: built ${files} files`)
+    yield* Console.log(`web: built ${path.relative(root, outdir)}`)
   })
 
 const web = Command.make(
@@ -217,6 +182,6 @@ const web = Command.make(
 )
 
 Command.run(web, { version: "dev" }).pipe(
-  Effect.provide(Layer.mergeAll(BunServices.layer, Digest.layerWebCrypto)),
-  BunRuntime.runMain
+  Effect.provide(Layer.mergeAll(NodeServices.layer, Digest.layerWebCrypto)),
+  NodeRuntime.runMain
 )

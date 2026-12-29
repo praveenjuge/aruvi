@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+  - tooling/*
+# Their platform packages bring the binaries, so these scripts have nothing to do.
+allowBuilds:
+  esbuild: false
+  workerd: false

@@ -22,24 +22,22 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
         with:
-          bun-version-file: package.json
-      - uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ hashFiles('bun.lock') }}
-      - run: bun install --frozen-lockfile
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - uses: actions/cache@v6
         with:
           path: |
             .tsbuild
             apps/*/.tsbuild
             packages/*/.tsbuild
-          key: tsbuild-${{ hashFiles('bun.lock', '**/tsconfig*.json') }}-${{ github.sha }}
-          restore-keys: tsbuild-${{ hashFiles('bun.lock', '**/tsconfig*.json') }}-
-      - run: bun run lint
-      - run: bun run typecheck:tsc
+          key: tsbuild-${{ hashFiles('pnpm-lock.yaml', '**/tsconfig*.json') }}-${{ github.sha }}
+          restore-keys: tsbuild-${{ hashFiles('pnpm-lock.yaml', '**/tsconfig*.json') }}-
+      - run: pnpm run lint
+      - run: pnpm run typecheck:tsc
 
   test:
     if: github.repository == 'praveenjuge/aruvi'
@@ -47,18 +45,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ hashFiles('bun.lock') }}
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - run: bun install --frozen-lockfile
-      - run: bun run test
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test
 
   # The core tests and the Worker's own, on Cloudflare's runtime with a Durable Object's SQLite.
   cloudflare:
@@ -67,21 +60,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ hashFiles('bun.lock') }}
-      - run: bun install --frozen-lockfile
-      - run: bun run test:core
-      - run: bun run build
-      - run: bun run deploy --dry-run
-      - run: bun run test:worker
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test:core
+      - run: pnpm run build
+      - run: pnpm run deploy --dry-run
+      - run: pnpm run test:worker
 
   # The end-to-end suite (e2e.com), against the Worker on Cloudflare's local runtime.
   e2e:
@@ -94,24 +82,19 @@ jobs:
       DO_NOT_TRACK: "1"
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ hashFiles('bun.lock') }}
-      - run: bun install --frozen-lockfile
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: e2e-browsers-${{ hashFiles('bun.lock') }}
-      - run: bunx e2e-web install chromium --with-deps
+          key: e2e-browsers-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm exec e2e-web install chromium --with-deps
         working-directory: apps/e2e
-      - run: bun run test:e2e
+      - run: pnpm run test:e2e
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

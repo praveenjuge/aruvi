@@ -7,10 +7,10 @@ import { bundleDir, root } from "./support/aruvi.ts"
 
 const ci = !!process.env.CI
 
-/** Builds the web app and the Worker once for every server. */
+/** Builds the web app, the `aruvi` command as npm has it, and the Worker, once for every server. */
 const aruviBuild = defineService({
   async *start() {
-    execFileSync("bun", ["run", "apps/web/scripts/build.ts"], { cwd: root, stdio: "inherit" })
+    for (const app of ["web", "cli"]) execFileSync("node", [`apps/${app}/scripts/build.ts`], { cwd: root, stdio: "inherit" })
     bundleWorker(root, bundleDir)
     yield {}
   }

@@ -2,13 +2,13 @@
  * Renders the PNG icons, the docs' copies of the logo and the social preview
  * from the logo, src/favicon.svg. Run it after changing the logo.
  *
- *   bun run --cwd apps/web brand
+ *   pnpm --dir apps/web brand
  */
 import { chromium } from "@playwright/test"
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
 
-const root = NodePath.resolve(import.meta.dir, "../../..")
+const root = NodePath.resolve(import.meta.dirname, "../../..")
 const svg = NodeFs.readFileSync(NodePath.join(root, "apps/web/src/favicon.svg"), "utf8")
 // The docs serve the same logo as their logo and favicon.
 for (const copy of ["apps/docs/public/logo.svg", "apps/docs/public/favicon.svg"]) NodeFs.writeFileSync(NodePath.join(root, copy), svg)

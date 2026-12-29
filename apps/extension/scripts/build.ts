@@ -1,7 +1,8 @@
-import { BunRuntime, BunServices } from "@effect/platform-bun"
+import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Console, Effect, FileSystem, Path, Schema, Stream } from "effect"
 import { Command, Flag } from "effect/cli"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import { build as viteBuild, type InlineConfig } from "vite"
 // The extension shares the app's version, which Release Please keeps in the root package.json.
 import packageJson from "../../../package.json" with { type: "json" }
 import { strings } from "../src/strings.ts"
@@ -14,7 +15,7 @@ import { strings } from "../src/strings.ts"
  */
 const root = import.meta.dirname + "/.."
 
-class BuildError extends Schema.TaggedError<BuildError>()("BuildError", { message: Schema.String }) {}
+class BuildError extends Schema.TaggedError<BuildError>()("BuildError", { message: Schema.String, cause: Schema.optionalKey(Schema.Defect()) }) {}
 
 type Target = "chromium" | "firefox"
 const targets: ReadonlyArray<Target> = ["chromium", "firefox"]
@@ -56,29 +57,30 @@ const manifest = (target: Target) => ({
     : { minimum_chrome_version: "126" })
 })
 
-const bundle = (options: { entrypoints: Array<string>; outdir: string; format: "esm" | "iife"; dev: boolean }) =>
-  Effect.gen(function*() {
-    const result = yield* Effect.promise(() =>
-      Bun.build({
-        entrypoints: options.entrypoints,
-        outdir: options.outdir,
-        format: options.format,
-        target: "browser",
-        publicPath: "/",
-        minify: !options.dev,
-        sourcemap: options.dev ? "linked" : "none",
-        naming: { entry: "[name].[ext]", chunk: "assets/[name]-[hash].[ext]", asset: "assets/[name]-[hash].[ext]" },
+const bundle = (outdir: string, dev: boolean, config: InlineConfig) =>
+  Effect.tryPromise({
+    try: () =>
+      viteBuild({
+        configFile: false,
+        publicDir: false,
+        logLevel: "warn",
         define: {
-          "process.env.NODE_ENV": JSON.stringify(options.dev ? "development" : "production"),
+          "process.env.NODE_ENV": JSON.stringify(dev ? "development" : "production"),
           "import.meta.env.DEV": JSON.stringify(false)
         },
-        throw: false
-      })
-    )
-    if (!result.success) {
-      for (const log of result.logs) yield* Console.error(log)
-      return yield* new BuildError({ message: "The extension didn't build." })
-    }
+        ...config,
+        build: {
+          outDir: outdir,
+          emptyOutDir: false,
+          minify: !dev,
+          sourcemap: dev,
+          assetsInlineLimit: 0,
+          modulePreload: false,
+          chunkSizeWarningLimit: 2000,
+          ...config.build
+        }
+      }),
+    catch: (cause) => new BuildError({ message: "The extension didn't build.", cause })
   })
 
 const zip = Effect.fnUntraced(function*(dir: string, file: string) {
@@ -96,8 +98,9 @@ const build = (options: { dev: boolean; zip: boolean }) =>
     const dist = path.join(root, "dist")
     yield* fs.remove(dist, { recursive: true, force: true })
     const shared = path.join(dist, "shared")
-    yield* bundle({ entrypoints: [path.join(root, "src/popup/popup.html")], outdir: shared, format: "esm", dev: options.dev })
-    yield* bundle({ entrypoints: [path.join(root, "src/background.ts")], outdir: shared, format: "iife", dev: options.dev })
+    yield* bundle(shared, options.dev, { root: path.join(root, "src/popup"), build: { rolldownOptions: { input: path.join(root, "src/popup/popup.html") } } })
+    // One plain script, which both browsers can run as their background.
+    yield* bundle(shared, options.dev, { build: { lib: { entry: path.join(root, "src/background.ts"), name: "aruvi", formats: ["iife"], fileName: () => "background.js" } } })
     for (const target of targets) {
       const outdir = path.join(dist, target)
       yield* fs.copy(shared, outdir)
@@ -132,4 +135,4 @@ const extension = Command.make(
   })
 )
 
-Command.run(extension, { version: packageJson.version }).pipe(Effect.provide(BunServices.layer), BunRuntime.runMain)
+Command.run(extension, { version: packageJson.version }).pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain)

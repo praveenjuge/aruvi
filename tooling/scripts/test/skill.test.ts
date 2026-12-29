@@ -4,7 +4,7 @@ import * as NodePath from "node:path"
 import { packagedSkill } from "../../../apps/worker/src/server/mcp/Skill.ts"
 
 describe("the packaged skill", () => {
-  it("matches the MCP server's skill; run `bun run skill` after changing it", () => {
+  it("matches the MCP server's skill; run `pnpm skill` after changing it", () => {
     const file = NodePath.resolve(import.meta.dirname, "../../../skills/aruvi/SKILL.md")
     expect(NodeFs.readFileSync(file, "utf8")).toBe(packagedSkill)
   })

@@ -2,7 +2,7 @@ name: Release
 
 # Release Please keeps a release PR open with the next version and changelog, built from
 # feat:/fix: commits. Merging it tags the release; this workflow then runs the full checks
-# and attaches the extension zips and the source that copies update to.
+# publishes the `aruvi` command to npm, and attaches the extension zips and the source that copies update to.
 on:
   push:
     branches: [main]
@@ -68,11 +68,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.release-please.outputs.tag }}
-      - uses: oven-sh/setup-bun@v2
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
         with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
-      - run: bun run --cwd apps/extension build --zip
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir apps/extension build --zip
       - name: Collect files and checksums
         run: |
           mkdir -p dist && cp apps/extension/dist/aruvi-*.zip dist/
@@ -82,6 +84,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release-please.outputs.tag }}
+
+  # The `aruvi` command. npm trusts this workflow, so there's no token to keep.
+  npm:
+    needs: [release-please, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir apps/cli build
+      - name: Publish, unless this version is already there
+        run: npm view "aruvi@$VERSION" version 2>/dev/null | grep . || npm publish ./apps/cli/dist --access public
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
 
   # What copies made with the deploy button update to. It goes up only after the checks above
   # passed, and a copy ignores a release without it.

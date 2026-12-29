@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Prepares a fresh Amp orb: the pinned Bun, dependencies and a headless
-# Chromium. Safe to rerun.
+# Prepares a fresh Amp orb: the pinned pnpm, dependencies and a headless
+# Chromium. It needs Node 22.18 or newer. Safe to rerun.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -12,40 +12,29 @@ step() {
   echo "    $name took $((SECONDS - start))s"
 }
 
-# The Bun pinned in package.json, in ~/.local/bin ahead of the orb's own.
-bun_version=$(sed -n 's/.*"packageManager": *"bun@\([^"]*\)".*/\1/p' package.json)
-install_bun() {
-  if [ "$("$HOME/.local/bin/bun" --version 2>/dev/null)" = "$bun_version" ]; then
-    echo "    bun $bun_version already installed"
-    return
-  fi
-  local arch tmp
-  case "$(uname -m)" in
-    x86_64) arch=x64 ;;
-    aarch64 | arm64) arch=aarch64 ;;
-    *) echo "Unsupported architecture $(uname -m)" >&2; exit 1 ;;
-  esac
-  tmp=$(mktemp -d)
-  curl -fsSL --compressed -o "$tmp/bun.zip" \
-    "https://github.com/oven-sh/bun/releases/download/bun-v$bun_version/bun-linux-$arch.zip"
-  unzip -q "$tmp/bun.zip" -d "$tmp"
-  install -D -m 755 "$tmp/bun-linux-$arch/bun" "$HOME/.local/bin/bun"
-  ln -sf bun "$HOME/.local/bin/bunx"
-  rm -rf "$tmp"
-}
-step "bun $bun_version" install_bun
+# The pnpm pinned in package.json, in ~/.local/bin ahead of the orb's own.
+pnpm_version=$(node -p 'require("./package.json").packageManager.split("@")[1]')
 export PATH="$HOME/.local/bin:$PATH"
+install_pnpm() {
+  # Asked for outside the repository, where nothing else picks the version.
+  if [ "$(cd / && pnpm --version 2>/dev/null)" = "$pnpm_version" ]; then
+    echo "    pnpm $pnpm_version already installed"
+  else
+    npm install --global --prefix "$HOME/.local" "pnpm@$pnpm_version"
+  fi
+}
+step "pnpm $pnpm_version" install_pnpm
 
-step "bun install" bun install --frozen-lockfile
+step "pnpm install" pnpm install --frozen-lockfile
 
 # Playwright's headless Chromium, for the e2e suite and the brand and screenshot scripts. install-deps runs apt only when
 # its shared libraries are missing.
 install_chromium() {
-  (cd apps/e2e && bunx playwright install --only-shell chromium)
+  pnpm exec playwright install --only-shell chromium
   local chrome
   chrome=$(find "$HOME/.cache/ms-playwright" -path '*chromium*' -name 'chrome-headless-shell' -type f | head -n 1)
   if [ -z "$chrome" ] || ldd "$chrome" | grep -q 'not found'; then
-    (cd apps/e2e && sudo -E env "PATH=$PATH" bunx playwright install-deps chromium)
+    sudo -E env "PATH=$PATH" "$(command -v pnpm)" exec playwright install-deps chromium
   else
     echo "    Chromium system libraries already present"
   fi

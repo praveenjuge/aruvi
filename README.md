@@ -33,14 +33,14 @@ Open http://localhost:4100 and sign up; the first account is the admin. See the 
 
 ## Develop
 
-Built with [Effect](https://effect.website) on [Bun](https://bun.sh). See [AGENTS.md](AGENTS.md) for layout and rules.
+Built with [Effect](https://effect.website) for [Cloudflare](https://workers.cloudflare.com). See [AGENTS.md](AGENTS.md) for layout and rules.
 
 ```bash
-bun install
-bun run dev    # http://localhost:4100
-bun run seed   # a dev account and sample library; login in .dev-account
-bun run test
-bun run lint
+pnpm install
+pnpm dev    # http://localhost:4100
+pnpm seed   # a dev account and sample library; login in .dev-account
+pnpm test
+pnpm lint
 ```
 
 Issues are welcome on [GitHub](https://github.com/praveenjuge/aruvi/issues); outside pull requests aren't accepted for now.

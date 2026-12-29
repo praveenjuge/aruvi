@@ -155,8 +155,8 @@ export const startAruvi = async (env: Record<string, string> = {}) => {
   return { origin, stop }
 }
 
-/** How to run `aruvi` from source. */
-export const aruviCommand = (...args: Array<string>): [string, Array<string>] => ["node", [NodePath.join(root, "apps/cli/src/main.ts"), ...args]]
+/** How to run `aruvi`, as npm has it. */
+export const aruviCommand = (...args: Array<string>): [string, Array<string>] => ["node", [NodePath.join(root, "apps/cli/dist/aruvi.js"), ...args]]
 
 export interface Run {
   readonly status: number | null

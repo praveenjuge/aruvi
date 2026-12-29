@@ -2,30 +2,31 @@
  * Takes the README screenshots from the real app: starts Aruvi on a fresh
  * data directory, fills a small library, and saves PNGs to apps/docs/public/screenshots.
  *
- *   bun run --cwd apps/docs screenshots
+ *   pnpm --dir apps/docs screenshots
  */
 import { chromium, type Page } from "@playwright/test"
 import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
-import { spawn } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
+import { setTimeout as sleep } from "node:timers/promises"
 import { localAruvi, localSetupPassword } from "../../../tooling/scripts/local.ts"
 
-const root = NodePath.resolve(import.meta.dir, "../../..")
+const root = NodePath.resolve(import.meta.dirname, "../../..")
 const out = NodePath.join(root, "apps/docs/public/screenshots")
 const port = 4190
 const origin = `http://localhost:${port}`
 const dataDir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-shots-"))
 NodeFs.mkdirSync(out, { recursive: true })
 
-if (Bun.spawnSync(["bun", "run", "apps/web/scripts/build.ts"], { cwd: root, stdout: "inherit", stderr: "inherit" }).exitCode !== 0) {
+if (spawnSync("node", ["apps/web/scripts/build.ts"], { cwd: root, stdio: "inherit" }).status !== 0) {
   process.exit(1)
 }
 const [command, args, options] = localAruvi(root, { port, dataDir })
 const server = spawn(command, args, { ...options, stdio: ["ignore", "ignore", "inherit"] })
 for (let i = 0; i < 60; i++) {
   if (await fetch(`${origin}/api/v1/session`).then(() => true, () => false)) break
-  await Bun.sleep(250)
+  await sleep(250)
 }
 
 const browser = await chromium.launch()
@@ -51,7 +52,7 @@ try {
   await folder("Recipes")
 
   const links: Array<[string, Array<string>, string?]> = [
-    ["https://bun.sh/docs", ["tools", "javascript"]],
+    ["https://vite.dev/guide/", ["tools", "javascript"]],
     ["https://effect.website/docs", ["typescript", "tools"]],
     ["https://www.w3.org/WAI/standards-guidelines/wcag/", ["accessibility"], design],
     ["https://en.wikipedia.org/wiki/Waterfall", ["nature"], reading],

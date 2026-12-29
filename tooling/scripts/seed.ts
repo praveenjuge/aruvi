@@ -1,8 +1,8 @@
 /**
- * Makes a local dev account and fills its library, so a fresh `bun run dev`
+ * Makes a local dev account and fills its library, so a fresh `pnpm dev`
  * has something to look at. Run it while the dev server is up:
  *
- *   bun run seed
+ *   pnpm seed
  *
  * The first run makes the account (the instance's admin, when it's the first
  * one) and writes its email and password to `.dev-account`, which git ignores.
@@ -64,7 +64,7 @@ const ok = async <T>(what: string, path: string, init: { method?: string; body?:
 try {
   await fetch(origin)
 } catch {
-  console.error(`Aruvi isn't running at ${origin}. Start it with \`bun run dev\` first.`)
+  console.error(`Aruvi isn't running at ${origin}. Start it with \`pnpm dev\` first.`)
   process.exit(1)
 }
 
@@ -75,7 +75,7 @@ if (saved === null) {
     console.error("If it already exists, put its email and password in .dev-account and run this again.")
     process.exit(1)
   }
-  NodeFs.writeFileSync(accountFile, `# The local dev account from \`bun run seed\`. Git ignores this file.\nemail=${account.email}\npassword=${account.password}\n`, { mode: 0o600 })
+  NodeFs.writeFileSync(accountFile, `# The local dev account from \`pnpm seed\`. Git ignores this file.\nemail=${account.email}\npassword=${account.password}\n`, { mode: 0o600 })
   console.log(`Made ${account.email} and saved its password to .dev-account`)
 } else {
   await ok("Signing in", "/api/auth/sign-in/email", { method: "POST", body: { email: account.email, password: account.password } })
@@ -108,7 +108,7 @@ const links: ReadonlyArray<{ url: string; title: string; tags: Array<string>; fo
   { url: "https://www.inkandswitch.com/local-first/", title: "Local-first software", tags: ["essays", "software"], folderId: reading },
   { url: "https://refactoringui.com/", title: "Refactoring UI", tags: ["design"], folderId: design },
   { url: "https://developer.apple.com/design/human-interface-guidelines/", title: "Human Interface Guidelines", tags: ["design", "reference"], folderId: design },
-  { url: "https://bun.sh/docs", title: "Bun docs", tags: ["reference", "software"] },
+  { url: "https://vite.dev/guide/", title: "Vite guide", tags: ["reference", "software"] },
   { url: "https://effect.website/docs", title: "Effect docs", tags: ["reference", "software"] }
 ]
 for (const link of links) await ok(`Saving ${link.url}`, "/api/v1/items/links", { method: "POST", body: link })

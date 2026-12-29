@@ -113,7 +113,7 @@ ${body}`
 /**
  * The skill as \`skills/aruvi/SKILL.md\` in the repository, for
  * \`npx skills add praveenjuge/aruvi\`: the same text, with how to connect first.
- * \`bun run skill\` writes it, and a test checks it's up to date.
+ * \`pnpm skill\` writes it, and a test checks it's up to date.
  */
 export const packagedSkill = `---
 name: aruvi

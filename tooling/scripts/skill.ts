@@ -2,7 +2,7 @@
  * Writes `skills/aruvi/SKILL.md`, the skill coding agents install with
  * `npx skills add praveenjuge/aruvi`, from the MCP server's own skill:
  *
- *   bun run skill
+ *   pnpm skill
  */
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"

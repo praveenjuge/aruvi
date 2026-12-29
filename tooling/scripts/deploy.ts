@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { isNewer, type Pinned, PINNED, SOURCE } from "./releases.ts"
 
 /**
- * Puts Aruvi on Cloudflare: `bun run build`, then `bun run deploy`. Cloudflare
+ * Puts Aruvi on Cloudflare: `pnpm build`, then `pnpm run deploy`. Cloudflare
  * runs both for a copy made with the deploy button. Anything after `deploy`
  * goes to `wrangler deploy`, such as `--dry-run`.
  *
@@ -118,7 +118,7 @@ const isBuilt = (dir: string) => existsSync(join(dir, "apps/web/dist/index.html"
 export const build = async (root: string, options: Options = {}) => {
   const exec = options.run ?? run
   const pinned = await pinnedRelease(root, options)
-  if (pinned === undefined) return exec(["bun", "run", "apps/web/scripts/build.ts"], root)
+  if (pinned === undefined) return exec(["node", "apps/web/scripts/build.ts"], root)
   console.log(`This copy is on Aruvi ${pinned.version}.`)
   const release = await fetchRelease(pinned, options.get)
   await inRelease(release, ["install", "--frozen-lockfile"], exec)

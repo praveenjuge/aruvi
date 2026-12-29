@@ -7,7 +7,7 @@ import { Files } from "../src/files/Files.ts"
 import { extractFile, fetchLink } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { person, purgeDeleted, TestLibrary, reachFakeServers } from "./layers.ts"
+import { person, purgeDeleted, TestLibrary } from "./layers.ts"
 
 /** A one-page PDF that says "Hogenakkal coracles". */
 const pdf = new TextEncoder().encode(`%PDF-1.4
@@ -85,7 +85,7 @@ describe("files", () => {
         yield* extractFile({ userId: "alice", itemId: item.id })
         const detail = yield* library.getItem("alice", item.id)
         expect(detail).toMatchObject({ type: "pdf", title: "monsoon study", fetchStatus: "ok", file: { mimeType: "application/pdf" } })
-      }).pipe(reachFakeServers))
+      }))
 
     it.effect("uploads a link's cover, keeps it through undo and redo, and removes it with the link", () =>
       Effect.gen(function*() {

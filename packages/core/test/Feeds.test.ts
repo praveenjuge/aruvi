@@ -7,7 +7,7 @@ import { pullInFor } from "../src/feeds/PullIns.ts"
 import { Library } from "../src/library/Library.ts"
 import { Shares } from "../src/shares/Shares.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { person, TestLibrary, reachFakeServers } from "./layers.ts"
+import { person, TestLibrary } from "./layers.ts"
 
 const alice = person("alice")
 
@@ -89,14 +89,14 @@ layer(TestLibrary, { buildPerTest: true })("Feeds", (it) => {
       yield* feeds.remove("alice", feed.id)
       expect(yield* feeds.list("alice")).toEqual([])
       expect((yield* library.search("alice", { query: "" })).total).toBe(3)
-    }).pipe(reachFakeServers))
+    }))
 
   it.effect("a site with no feed is refused", () =>
     Effect.gen(function*() {
       const server = yield* fakeServer(Effect.succeed(HttpServerResponse.text("<p>Hello</p>", { contentType: "text/html" })))
       const error = yield* Effect.flip((yield* Feeds).add("alice", { url: server }))
       expect(error).toMatchObject({ _tag: "BadRequest", message: "Aruvi couldn't find a feed there." })
-    }).pipe(reachFakeServers))
+    }))
 })
 
 layer(TestLibrary, { buildPerTest: true })("Shares", (it) => {

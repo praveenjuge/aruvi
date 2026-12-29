@@ -8,7 +8,7 @@ import { fetchLink } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
 import { checkLinks } from "../src/library/LinkHealth.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { person, TestLibrary, TestLibraryOnTestClock, reachFakeServers } from "./layers.ts"
+import { person, TestLibrary, TestLibraryOnTestClock } from "./layers.ts"
 
 const alice = person("alice")
 const day = 24 * 60 * 60 * 1000
@@ -75,7 +75,7 @@ layer(TestLibrary, { buildPerTest: true })("Page HTML from the browser", (it) =>
       yield* library.refetchItems(alice, [lost.id], "wayback")
       yield* fetchLink({ userId: "alice", itemId: lost.id }, 1, 3).pipe(Effect.provideService(WaybackHosts, hosts))
       expect(yield* library.getItem("alice", lost.id)).toMatchObject({ fetchStatus: "failed", fetchError: "The Wayback Machine has no copy of this page." })
-    }).pipe(reachFakeServers))
+    }))
 
   it.effect("asking for the Wayback copy is logged, can't be undone, and only works on links", () =>
     Effect.gen(function*() {
@@ -130,5 +130,29 @@ layer(TestLibraryOnTestClock, { buildPerTest: true })("Link health", (it) => {
       yield* Ref.set(status, 200)
       yield* checkLinks()
       expect((yield* library.getItem("alice", item.id)).brokenAt).toBeNull()
-    }).pipe(reachFakeServers))
+    }))
+
+  it.effect("a site whose name no longer exists counts as gone, as Cloudflare tells it", () =>
+    Effect.gen(function*() {
+      const answer = yield* Ref.make("error code: 1016")
+      const server = yield* fakeServer(Effect.map(Ref.get(answer), (text) => HttpServerResponse.text(text, { status: 530 })))
+      const library = yield* Library
+      const { item } = yield* library.saveLink(alice, { url: `${server}/post` })
+      yield* fetchLink({ userId: "alice", itemId: item.id }, 3, 3)
+      expect((yield* library.getItem("alice", item.id)).fetchError).toBe("That site's address couldn't be found.")
+      yield* TestClock.adjust(31 * day)
+      expect(yield* checkLinks()).toEqual({ checked: 1, broken: 0 })
+      yield* TestClock.adjust(1 * day)
+      expect(yield* checkLinks()).toEqual({ checked: 1, broken: 1 })
+
+      // Cloudflare answers 530 for other trouble too, which may pass.
+      const { item: other } = yield* library.saveLink(alice, { url: `${server}/other` })
+      yield* fetchLink({ userId: "alice", itemId: other.id }, 3, 3)
+      yield* Ref.set(answer, "error code: 1033")
+      yield* TestClock.adjust(31 * day)
+      yield* checkLinks()
+      yield* TestClock.adjust(31 * day)
+      yield* checkLinks()
+      expect((yield* library.getItem("alice", other.id)).brokenAt).toBeNull()
+    }))
 })

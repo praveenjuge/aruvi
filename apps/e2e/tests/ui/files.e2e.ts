@@ -22,15 +22,15 @@ describe("images and PDFs", () => {
   })
 
   signedIn("a link's cover is picked from the page, uploaded, and undone", web, async ({ app, screen, browser, me }) => {
-    const { body: { item } } = await me.json<{ item: { id: string } }>("/api/v1/items/links", { method: "POST", body: { url: "http://127.0.0.1:9/kaveri" } })
+    const { body: { item } } = await me.json<{ item: { id: string } }>("/api/v1/items/links", { method: "POST", body: { url: `${app.baseUrl}/api/v1/kaveri` } })
     const logo = "https://images.example/kaveri.jpg"
     await me.json(`/api/v1/items/${item.id}`, { method: "PATCH", body: { coverUrl: logo } })
     await app.open(`/items/${item.id}`)
     await expect(browser.locator(".item-hero")).toHaveAttribute("src", logo)
 
-    // The page is on a private network, so its fetch fails and can be tried again.
+    // There's no such page, so its fetch fails and can be tried again.
     await screen.getByRole("button", { name: "Try again" }).click()
-    await expect(browser.locator(".toast").filter({ hasText: "Fetching “http://127.0.0.1:9/kaveri” again" })).toBeVisible()
+    await expect(browser.locator(".toast").filter({ hasText: `Fetching “${app.baseUrl}/api/v1/kaveri” again` })).toBeVisible()
 
     await screen.getByRole("button", { name: "Change cover" }).click()
     const dialog = screen.getByRole("dialog", { name: "Cover" })

@@ -131,12 +131,12 @@ const freePort = () =>
  * Starts an Aruvi of its own, still on its first run, for a test that changes
  * the whole instance: the first account, sign-ups or the instance's AI.
  */
-export const startAruvi = async (env: Record<string, string> = {}) => {
+export const startAruvi = async () => {
   const port = await freePort()
   const origin = `http://127.0.0.1:${port}`
   const server = spawn("node", [NodePath.join(import.meta.dirname, "serve.ts")], {
     cwd: root,
-    env: { ...process.env, ...env, PORT: String(port) },
+    env: { ...process.env, PORT: String(port) },
     stdio: ["ignore", "ignore", "inherit"]
   })
   const exited = new Promise((resolve) => server.once("exit", resolve))

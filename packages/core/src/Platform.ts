@@ -3,7 +3,6 @@ import { SqliteClient } from "@effect/sql-sqlite-do"
 import { Context, Effect, FileSystem, Layer, Path, PlatformError, Sink, Stream } from "effect"
 import { Aead, Digest, Kdf, Mac, SecureRandom } from "effect/crypto"
 import { Etag, HttpPlatform } from "effect/http"
-import { Dns, NetAddress } from "effect/net"
 import type { SqlClient } from "effect/sql"
 import { SecretStore } from "./SecretStore.ts"
 import type { WriteQuota } from "./WriteQuota.ts"
@@ -270,19 +269,10 @@ const UploadsLive = Layer.effect(FileSystem.FileSystem, Effect.map(FilesBucket, 
   }
 }))
 
-/**
- * A Worker's requests only ever reach the public internet, so there's no
- * private network to protect and no need to spend a request on DNS. This
- * answers every name with one public address; `fetch` finds the real one.
- */
-// oxlint-disable-next-line effecttsgo/experimental-api-usage -- for SafeFetch; see its checkHost
-const PublicDns = Layer.succeed(Dns.Dns, Dns.make({ lookup: () => Effect.succeed([NetAddress.ipFromStringUnsafe("1.1.1.1")]) }))
-
-/** The uploads, paths, DNS and Web Crypto that Aruvi's services run on. */
+/** The uploads, paths and Web Crypto that Aruvi's services run on. */
 export const PlatformLive = Layer.mergeAll(
   UploadsLive,
   Path.layer,
-  PublicDns,
   Digest.layerWebCrypto,
   Kdf.layerWebCrypto,
   Aead.layerWebCrypto,

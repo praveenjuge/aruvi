@@ -91,7 +91,7 @@ const startAruvi = (root: string) =>
     const dataDir = kept ?? (yield* fs.makeTempDirectoryScoped({ directory: NodeOs.tmpdir(), prefix: "aruvi-bench-" }))
     yield* Effect.acquireRelease(
       Effect.sync(() => {
-        const [command, args, options] = localAruvi(root, { port: appPort, dataDir, reachPrivateNetworks: true })
+        const [command, args, options] = localAruvi(root, { port: appPort, dataDir })
         return spawn(command, args, { ...options, stdio: ["ignore", "ignore", "inherit"] })
       }),
       (server) => Effect.promise(() => {

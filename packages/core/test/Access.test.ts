@@ -6,7 +6,7 @@ import { signBody, Webhooks } from "../src/hooks/Webhooks.ts"
 import { JobQueues, type WebhookJob } from "../src/jobs/Jobs.ts"
 import { Library } from "../src/library/Library.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { person, TestLibrary, reachFakeServers } from "./layers.ts"
+import { person, TestLibrary } from "./layers.ts"
 
 const alice = person("alice")
 
@@ -77,5 +77,5 @@ layer(TestLibrary, { buildPerTest: true })("API tokens and webhooks", (it) => {
       expect((yield* Effect.flip(webhooks.test("bob", webhook.id)))._tag).toBe("NotFound")
       yield* webhooks.remove("alice", webhook.id)
       expect(yield* webhooks.list("alice")).toEqual([])
-    }).pipe(reachFakeServers))
+    }))
 })

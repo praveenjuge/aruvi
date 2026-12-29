@@ -16,7 +16,7 @@ const webBuild = ["apps/web/scripts/build.ts", "--dev"]
 const first = spawnSync("node", webBuild, { cwd: root, stdio: "inherit" })
 if (first.status !== 0) process.exit(first.status ?? 1)
 
-const [command, args, options] = localAruvi(root, { port, dataDir: join(root, ".data"), webDir: "apps/web/dist-dev", reachPrivateNetworks: true })
+const [command, args, options] = localAruvi(root, { port, dataDir: join(root, ".data"), webDir: "apps/web/dist-dev" })
 const running: ReadonlyArray<ChildProcess> = [
   spawn("node", [...webBuild, "--watch"], { cwd: root, stdio: "inherit" }),
   spawn("pnpm", ["--dir", "apps/web", "devtools"], { cwd: root, stdio: "inherit" }),

@@ -11,8 +11,6 @@ export interface LocalOptions {
   readonly dataDir: string
   /** The web build to serve, when it isn't the released one in `apps/web/dist`. */
   readonly webDir?: string
-  /** Whether it may fetch pages from this machine and its network. */
-  readonly reachPrivateNetworks?: boolean
   readonly source?: string
   /** A Worker that `bundleWorker` made, for starting many of them without bundling each time. */
   readonly bundle?: string
@@ -38,13 +36,12 @@ export const bundleWorker = (root: string, dir: string) => {
  * How to run Aruvi on this machine: the Worker in Cloudflare's own runtime,
  * with no account and nothing leaving the machine. Gives what `spawn` takes.
  */
-export const localAruvi = (root: string, { port, dataDir, webDir, reachPrivateNetworks = false, source, bundle }: LocalOptions) => {
+export const localAruvi = (root: string, { port, dataDir, webDir, source, bundle }: LocalOptions) => {
   const args = [
     wranglerIn(root), "dev", ...(bundle === undefined ? [] : [bundle, "--no-bundle"]), "--config", "wrangler.jsonc", "--local",
     "--ip", "127.0.0.1", "--port", String(port), "--inspector-port", "0", "--persist-to", dataDir,
     "--show-interactive-dev-session=false", "--log-level", "warn",
     "--var", `SETUP_PASSWORD:${localSetupPassword}`,
-    "--var", `ARUVI_REACH_PRIVATE_NETWORKS:${reachPrivateNetworks ? "on" : "off"}`,
     ...(source === undefined ? [] : ["--var", `ARUVI_SOURCE:${source}`]),
     ...(webDir === undefined ? [] : ["--assets", webDir])
   ]

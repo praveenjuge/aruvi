@@ -1,7 +1,7 @@
 import { Clock, Context, DateTime, Effect, Layer, Option, Schema, Stream } from "effect"
 import { Tar } from "effect/encoding"
 import { SqlClient } from "effect/sql"
-import { decodeRows } from "../Database.ts"
+import { decodeRows, inList } from "../Database.ts"
 import { folderPaths, ItemState, ItemType } from "@aruvi/api/domain/Item"
 import { FileStorage, StorageBackend } from "../files/FileStorage.ts"
 import { extensionFor } from "../files/FileTypes.ts"
@@ -272,7 +272,7 @@ export class Exporter extends Context.Service<Exporter, {
           const paths = folderPaths((yield* folders(userId)).map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id })))
           const rows = yield* sql`
             SELECT ${columns}, ${version} AS version FROM items i LEFT JOIN item_content c ON c.item_id = i.id
-            WHERE i.user_id = ${userId} AND i.state != 'trashed' AND ${sql.in("i.id", ids.slice(0, 500))}
+            WHERE i.user_id = ${userId} AND i.state != 'trashed' AND ${inList(sql, "i.id", ids.slice(0, 500))}
           `.pipe(Effect.orDie)
           const decoded = yield* decodeExportRows(rows)
           return decoded.map((row, n): SyncFile => {

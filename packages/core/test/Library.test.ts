@@ -29,6 +29,32 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect(page.total).toBe(2)
     }))
 
+  it.effect("changes hundreds of items at once, and undoes it", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const ids: Array<string> = []
+      for (let n = 0; n < 250; n++) ids.push((yield* library.saveNote(alice, { title: `Note ${n}`, note: "" })).item.id)
+      const change = yield* library.updateItems(alice, ids, { addTags: ["many"] })
+      expect((yield* library.search("alice", { query: "tag:many", limit: 200 })).total).toBe(250)
+      expect(yield* library.matching("alice", "tag:many", ids)).toHaveLength(250)
+      yield* library.undo(alice, change.activityId!)
+      expect((yield* library.search("alice", { query: "tag:many" })).total).toBe(0)
+    }))
+
+  it.effect("site: finds a site, the pages under it and its subdomains, however long its name is", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const long = `${"a-very-long-name".repeat(3)}.example-company.com`
+      for (const url of [`https://${long}/post`, `https://docs.${long}/`, "https://another-company.com/", "https://notexample.com/", "https://example.com/Docs/One"]) {
+        yield* library.saveLink(alice, { url })
+      }
+      const total = (query: string) => library.search("alice", { query }).pipe(Effect.map((page) => page.total))
+      expect(yield* total(`site:${long}`)).toBe(2)
+      expect(yield* total(`-site:${long}`)).toBe(3)
+      expect(yield* total("site:example.com")).toBe(1)
+      expect(yield* total("site:example.com site:another-company.com")).toBe(2)
+    }))
+
   it.effect("finds a saved link from another form of its address, only in the owner's library", () =>
     Effect.gen(function*() {
       const library = yield* Library

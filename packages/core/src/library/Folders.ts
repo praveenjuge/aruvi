@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
 import { findFolderByPath, type Folder, folderPaths, splitFolderPath } from "@aruvi/api/domain/Item"
-import { decodeRows, newId } from "../Database.ts"
+import { decodeRows, inList, newId } from "../Database.ts"
 import { parseSearch } from "@aruvi/api/domain/SearchQuery"
 import { type Caller, type ChangeRunner, orDie, quote } from "./Changes.ts"
 import { countItems } from "./Search.ts"
@@ -150,7 +150,7 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
     }
     if (itemIds.length > MAX_FILED) return yield* new BadRequest({ message: `A new folder can take at most ${MAX_FILED} items at once.` })
     const filed = itemIds.length === 0 ? [] : yield* orDie(sql<{ id: string }>`
-      SELECT id FROM items WHERE user_id = ${caller.userId} AND state != 'trashed' AND ${sql.in("id", itemIds)}
+      SELECT id FROM items WHERE user_id = ${caller.userId} AND state != 'trashed' AND ${inList(sql, "id", itemIds)}
     `)
     if (filed.length < itemIds.length) return yield* new NotFound({ message: "Some of those items aren't in your library." })
     const names = splitFolderPath(input.name).map(cleanFolderName)

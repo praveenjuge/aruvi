@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { decodeRows } from "../Database.ts"
+import { decodeRows, inList } from "../Database.ts"
 
 const decodeIndexRows = decodeRows(Schema.Struct({
   seq: Schema.Finite,
@@ -22,7 +22,7 @@ export const reindexItems = Effect.fnUntraced(function*(ids: ReadonlyArray<strin
       (SELECT group_concat(t.name, ' ') FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = i.id) AS tags,
       (SELECT group_concat(h.quote || ' ' || h.note, char(10)) FROM highlights h WHERE h.item_id = i.id) AS highlights
     FROM items i LEFT JOIN item_content c ON c.item_id = i.id
-    WHERE ${sql.in("i.id", ids)}
+    WHERE ${inList(sql, "i.id", ids)}
   `.pipe(Effect.flatMap(decodeIndexRows))
   for (const row of rows) {
     yield* sql`DELETE FROM items_fts WHERE rowid = ${row.seq}`
@@ -37,5 +37,5 @@ export const reindexItems = Effect.fnUntraced(function*(ids: ReadonlyArray<strin
 export const unindexItems = Effect.fnUntraced(function*(ids: ReadonlyArray<string>) {
   if (ids.length === 0) return
   const sql = yield* SqlClient.SqlClient
-  yield* sql`DELETE FROM items_fts WHERE rowid IN (SELECT seq FROM items WHERE ${sql.in("id", ids)})`
+  yield* sql`DELETE FROM items_fts WHERE rowid IN (SELECT seq FROM items WHERE ${inList(sql, "id", ids)})`
 })

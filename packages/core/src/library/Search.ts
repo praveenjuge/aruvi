@@ -3,6 +3,7 @@ import { SqlClient, type Statement } from "effect/sql"
 import type { ItemPage, ItemSort } from "@aruvi/api/domain/Item"
 import { type Matches, parseSearch, type SearchFilters } from "@aruvi/api/domain/SearchQuery"
 import { nearestItems } from "../ai/Vectors.ts"
+import { inList } from "../Database.ts"
 import { decodeItemRows, hydrateItems, itemColumnsSql, itemJoinsSql } from "./Rows.ts"
 
 export interface SearchInput {
@@ -74,7 +75,7 @@ export const filterConditions = (
   }
   const tree = (roots: ReadonlyArray<string>) => sql`i.folder_id IN (
     WITH RECURSIVE tree(id) AS (
-      SELECT id FROM folders WHERE user_id = ${userId} AND ${sql.in("id", roots)}
+      SELECT id FROM folders WHERE user_id = ${userId} AND ${inList(sql, "id", roots)}
       UNION ALL SELECT f.id FROM folders f JOIN tree ON f.parent_id = tree.id
     ) SELECT id FROM tree
   )`
@@ -104,17 +105,23 @@ const matchConditions = (sql: SqlClient.SqlClient, filters: Matches): Array<Stat
   if (filters.broken) conditions.push(sql`EXISTS (SELECT 1 FROM item_content bc WHERE bc.item_id = i.id AND bc.broken_at IS NOT NULL)`)
   if (filters.untagged) conditions.push(sql`NOT EXISTS (SELECT 1 FROM item_tags it WHERE it.item_id = i.id)`)
   if (filters.unfiled) conditions.push(sql`(i.folder_id IS NULL)`)
-  if (filters.types.length > 0) conditions.push(sql`(${sql.in("i.type", filters.types)})`)
+  if (filters.types.length > 0) conditions.push(sql`(${inList(sql, "i.type", filters.types)})`)
   // A tag finds the tags nested in it too: `tag:dev` finds `dev/rust`.
   for (const tag of filters.tags) {
     conditions.push(sql`EXISTS (
       SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id
-      WHERE it.item_id = i.id AND (t.name = ${tag} OR substr(t.name, 1, ${tag.length + 1}) = ${`${tag}/`})
+      WHERE it.item_id = i.id AND instr(t.name || '/', ${`${tag}/`}) = 1
     )`)
   }
   if (filters.sites.length > 0) {
     // Notes have no address, and checking for that first keeps `-site:` from leaving them out.
-    conditions.push(sql`(i.url_key IS NOT NULL AND ${sql.or(filters.sites.map((site) => sql`(i.url_key = ${site} OR i.url_key LIKE ${site + "/%"} OR i.url_key LIKE ${"%." + site + "%"})`))})`)
+    // Not LIKE: SQLite on Cloudflare takes patterns of at most 50 bytes, and a site can be longer.
+    conditions.push(sql`(i.url_key IS NOT NULL AND EXISTS (
+      SELECT 1 FROM json_each(${JSON.stringify(filters.sites.map((site) => site.toLowerCase()))}) site
+      WHERE lower(i.url_key) = site.value
+        OR instr(lower(i.url_key), site.value || '/') = 1
+        OR instr(lower(i.url_key), '.' || site.value) > 0
+    ))`)
   }
   return conditions
 }
@@ -209,7 +216,7 @@ const orderedIds = Effect.fnUntraced(function*(
     const ids = yield* hybridIds(userId, filters, input, semantic)
     if (order === undefined || ids.length === 0) return { ids: ids.slice(offset, offset + limit), total: ids.length }
     const rows = yield* sql<{ id: string }>`
-      SELECT i.id FROM items i WHERE i.user_id = ${userId} AND ${sql.in("i.id", ids)}
+      SELECT i.id FROM items i WHERE i.user_id = ${userId} AND ${inList(sql, "i.id", ids)}
       ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}
     `
     return { ids: rows.map((row) => row.id), total: ids.length }
@@ -246,7 +253,7 @@ export const searchItems = Effect.fnUntraced(function*(userId: string, input: Se
   const { ids, total } = yield* orderedIds(userId, input, semantic, offset, limit)
   const rows = ids.length === 0 ? [] : yield* sql`
     SELECT ${sql.literal(itemColumnsSql)} FROM items i ${sql.literal(itemJoinsSql)}
-    WHERE i.user_id = ${userId} AND ${sql.in("i.id", ids)}
+    WHERE i.user_id = ${userId} AND ${inList(sql, "i.id", ids)}
   `.pipe(Effect.flatMap(decodeItemRows))
   const position = new Map(ids.map((id, index) => [id, index]))
   const items = yield* hydrateItems([...rows].sort((a, b) => position.get(a.id)! - position.get(b.id)!))
@@ -281,7 +288,7 @@ export const matchingIds = Effect.fnUntraced(function*(userId: string, input: Se
   if (ids.length === 0) return [] as Array<string>
   const sql = yield* SqlClient.SqlClient
   const filters = parseSearch(input.query)
-  const conditions = sql.and([...filterConditions(sql, userId, filters, input), sql.in("i.id", ids)])
+  const conditions = sql.and([...filterConditions(sql, userId, filters, input), inList(sql, "i.id", ids)])
   const fts = toFtsQuery(searchWords(filters, input))
   const rows = fts === ""
     ? yield* sql<{ id: string }>`SELECT i.id FROM items i WHERE ${conditions}`

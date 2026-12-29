@@ -515,7 +515,7 @@ const ja: Translation = {
     exportTitle: "エクスポート",
     exportHint: "すべてを持ち出せます。",
     deleteHint: "アカウントとライブラリを削除します。",
-    storageBackends: { disk: "このサーバー", s3: "S3 ストレージ" },
+    storageBackends: { disk: "このサーバー", s3: "Cloudflare R2" },
     countWithSize: (n, size) => n === 0 ? "なし" : `${n.toLocaleString()} · ${size}`,
     data: "あなたのデータ",
     exportMarkdown: "ファイル付き Markdown",

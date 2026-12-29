@@ -515,7 +515,7 @@ const ta: Translation = {
     exportTitle: "ஏற்றுமதி",
     exportHint: "அனைத்தையும் உங்களுடன் எடுத்துச் செல்லுங்கள்.",
     deleteHint: "உங்கள் கணக்கையும் நூலகத்தையும் நீக்கும்.",
-    storageBackends: { disk: "இந்தச் சேவையகத்தில்", s3: "S3 சேமிப்பகத்தில்" },
+    storageBackends: { disk: "இந்தச் சேவையகத்தில்", s3: "Cloudflare R2-இல்" },
     countWithSize: (n, size) => n === 0 ? "இல்லை" : `${n.toLocaleString()} · ${size}`,
     data: "உங்கள் தரவு",
     exportMarkdown: "கோப்புகளுடன் Markdown",

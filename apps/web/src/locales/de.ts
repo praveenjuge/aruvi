@@ -515,7 +515,7 @@ const de: Translation = {
     exportTitle: "Export",
     exportHint: "Nimm alles mit.",
     deleteHint: "Entfernt dein Konto und deine Bibliothek.",
-    storageBackends: { disk: "Auf diesem Server", s3: "Im S3-Speicher" },
+    storageBackends: { disk: "Auf diesem Server", s3: "In Cloudflare R2" },
     countWithSize: (n, size) => n === 0 ? "Keine" : `${n.toLocaleString()} · ${size}`,
     data: "Deine Daten",
     exportMarkdown: "Markdown mit Dateien",

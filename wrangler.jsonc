@@ -3,7 +3,8 @@
   "name": "aruvi",
   "main": "apps/worker/src/index.ts",
   "compatibility_date": "2026-12-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // Waiting workers would otherwise keep the library in memory, and billed, all day. Its alarm wakes it instead.
+  "compatibility_flags": ["nodejs_compat", "durable_object_io_tasks_do_not_prevent_eviction"],
   // The whole library: one Durable Object, with its SQLite database.
   "durable_objects": { "bindings": [{ "name": "ARUVI", "class_name": "Aruvi" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Aruvi"] }],

@@ -13,13 +13,10 @@ import { extractSite } from "../extract/Sites.ts"
 import { waybackCopy } from "../extract/Wayback.ts"
 import { Webhooks } from "../hooks/Webhooks.ts"
 import { Library } from "../library/Library.ts"
-import { checkLinks } from "../library/LinkHealth.ts"
-import { backupDays, dailyBackup } from "../ops/Backups.ts"
-import { checkForUpdate } from "../ops/Updates.ts"
 import { queueRules } from "../rules/Queue.ts"
 import { Rules } from "../rules/Rules.ts"
-import { Feeds } from "../feeds/Feeds.ts"
 import { takeSnapshot } from "../snapshot/Snapshot.ts"
+import { Chores } from "./Chores.ts"
 import { type ExtractFileJob, type FetchLinkJob, JobQueues, Jobs } from "./Jobs.ts"
 
 const decodeLinkRows = decodeRows(Schema.Struct({
@@ -226,11 +223,8 @@ const aiPause = "400 millis"
 /** Runs the background workers for as long as the server runs. */
 export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   const queues = yield* JobQueues
-  const library = yield* Library
-  const files = yield* Files
   const webhooks = yield* Webhooks
   const rules = yield* Rules
-  const feeds = yield* Feeds
 
   // A permit count per site, dropped a minute after its last fetch.
   const sql = yield* SqlClient.SqlClient
@@ -311,62 +305,5 @@ export const WorkerLive = Layer.effectDiscard(Effect.gen(function*() {
   yield* Effect.forkScoped(webhookWorker)
   yield* Effect.forkScoped(rulesWorker)
   yield* Effect.forkScoped(extractWorker)
-  yield* Effect.forkScoped(
-    files.purgeOrphans.pipe(
-      Effect.catchCause((cause) => Effect.logError("Removing deleted files failed", cause)),
-      Effect.repeat(Schedule.spaced("10 minutes"))
-    )
-  )
-  // Reminders come due to the minute.
-  yield* Effect.forkScoped(
-    library.resurfaceDue.pipe(
-      Effect.catchCause((cause) => Effect.logError("Bringing back reminded items failed", cause)),
-      Effect.repeat(Schedule.spaced("1 minute"))
-    )
-  )
-  // Each feed is checked about once an hour; a quarter-hour tick spreads them out.
-  yield* Effect.forkScoped(
-    feeds.checkDue.pipe(
-      Effect.tap((count) => count > 0 ? Effect.logInfo(`Saved ${count} links from feeds`) : Effect.void),
-      Effect.catchCause((cause) => Effect.logError("Checking feeds failed", cause)),
-      Effect.delay("30 seconds"),
-      Effect.repeat(Schedule.spaced("15 minutes"))
-    )
-  )
-  // Links are checked a month apart, a few at a time with a pause, so no site sees a burst.
-  yield* Effect.forkScoped(
-    checkLinks({ pause: Effect.sleep("2 seconds") }).pipe(
-      Effect.tap(({ broken }) => broken > 0 ? Effect.logInfo(`Found ${broken} broken links`) : Effect.void),
-      Effect.catchCause((cause) => Effect.logError("Checking links failed", cause)),
-      Effect.delay("2 minutes"),
-      Effect.repeat(Schedule.spaced("30 minutes"))
-    )
-  )
-  // Only when the admin turned it on; it checks at most once a day.
-  yield* Effect.forkScoped(
-    checkForUpdate().pipe(
-      Effect.catchCause((cause) => Effect.logWarning("Couldn't check for a newer Aruvi", cause)),
-      Effect.delay("5 minutes"),
-      Effect.repeat(Schedule.spaced("6 hours"))
-    )
-  )
-  // A copy of the database each day, checked hourly so a restart doesn't skip one.
-  const keepBackups = yield* backupDays
-  if (keepBackups > 0) {
-    yield* Effect.forkScoped(
-      dailyBackup(keepBackups).pipe(
-        Effect.tap((file) => file === undefined ? Effect.void : Effect.logInfo(`Backed up the database to ${file}`)),
-        Effect.catchCause((cause) => Effect.logError("The daily backup failed", cause)),
-        Effect.delay("1 minute"),
-        Effect.repeat(Schedule.spaced("1 hour"))
-      )
-    )
-  }
-  yield* Effect.forkScoped(
-    library.purgeExpiredTrash.pipe(
-      Effect.tap((count) => count > 0 ? Effect.logInfo(`Removed ${count} items from the trash after 30 days`) : Effect.void),
-      Effect.catchCause((cause) => Effect.logError("Trash purge failed", cause)),
-      Effect.repeat(Schedule.spaced("1 hour"))
-    )
-  )
+  yield* Effect.forkScoped(Effect.repeat((yield* Chores).runDue, Schedule.spaced("1 minute")))
 }))

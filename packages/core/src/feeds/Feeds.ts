@@ -263,7 +263,7 @@ export class Feeds extends Context.Service<Feeds, {
         const now = yield* Clock.currentTimeMillis
         const due = yield* orDie(sql<{ id: string; user_id: string }>`
           SELECT id, user_id FROM feeds WHERE checked_at IS NULL OR checked_at <= ${now - CHECK_EVERY}
-          ORDER BY checked_at LIMIT 100
+          ORDER BY checked_at LIMIT 20
         `)
         let saved = 0
         for (const row of due) {

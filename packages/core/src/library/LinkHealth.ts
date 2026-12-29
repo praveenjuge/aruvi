@@ -7,8 +7,8 @@ import { Library } from "./Library.ts"
 const DAY = 24 * 60 * 60 * 1000
 /** How long a link goes between checks. */
 export const LINK_CHECK_DAYS = 30
-/** Links checked in one round, one at a time. */
-const PER_ROUND = 50
+/** Links checked in one round, one at a time. Two rounds an hour still reach 14,000 links a month. */
+const PER_ROUND = 10
 /** Checks in a row that find the page gone before the link counts as broken. */
 const FAILURES_TO_BREAK = 2
 

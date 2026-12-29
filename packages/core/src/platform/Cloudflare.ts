@@ -31,6 +31,55 @@ export const FilesBucket = Context.Reference<Bucket>("aruvi/FilesBucket", {
   }
 })
 
+/** Requests to other sites that one turn may make. The free plan stops a turn at 50, redirects included. */
+const REQUESTS_PER_TURN = 45
+
+/**
+ * The requests Aruvi may still make to other sites. Cloudflare counts them
+ * per turn (a request to Aruvi, or an alarm), so each turn starts with a full
+ * allowance. When it runs out, `onEmpty` asks for another turn, and requests
+ * wait for that instead of failing. Some accounts get fewer than the plan
+ * says, so Cloudflare refusing one also counts as running out.
+ */
+export const makeAllowance = (onEmpty: () => void) => {
+  let left = REQUESTS_PER_TURN
+  let turn = 0
+  let waiting: Array<() => void> = []
+  const take = async () => {
+    while (left <= 0) {
+      const refilled = new Promise<void>((resolve) => waiting.push(resolve))
+      onEmpty()
+      await refilled
+    }
+    left--
+  }
+  return {
+    refill: () => {
+      left = REQUESTS_PER_TURN
+      turn++
+      const woken = waiting
+      waiting = []
+      for (const wake of woken) wake()
+    },
+    isSpent: () => left <= 0,
+    /** `fetch`, once there's room for it. */
+    fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      while (true) {
+        await take()
+        const askedIn = turn
+        try {
+          return await globalThis.fetch(input as RequestInfo, init)
+        } catch (error) {
+          // Refused before anything was sent, so asking again is safe.
+          if (!String(error).includes("Too many subrequests")) throw error
+          if (askedIn === turn) left = 0
+        }
+      }
+    }) as typeof globalThis.fetch
+  }
+}
+export type Allowance = ReturnType<typeof makeAllowance>
+
 /** The one bucket, whatever name is asked for. */
 const R2Live = Layer.effect(S3, Effect.map(FilesBucket, (bucket) => {
   const fail = (cause: unknown) => new S3Error({ cause })
@@ -116,6 +165,9 @@ export const PlatformLive = Layer.mergeAll(
 // oxlint-disable-next-line effecttsgo/lazy-effect -- called with a file name, as on Bun
 export const SqliteLive = (): Layer.Layer<SqlClient.SqlClient> =>
   Layer.unwrap(Effect.map(DurableStorage, (storage) => SqliteClient.layer({ storage })))
+
+/** SQLite can't write a copy of itself here, since there's no disk. Cloudflare keeps 30 days of history instead. */
+export const canCopyDatabase = false
 
 /** Cloudflare tunes SQLite itself and refuses pragmas that would change it. */
 export const beforeMigrations = Effect.void

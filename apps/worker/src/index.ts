@@ -22,8 +22,7 @@ export class Aruvi extends DurableObject<Env> {
   #library: ReturnType<typeof startLibrary> | undefined
   readonly #sites = new Map<string, Site>()
 
-  /** The app at the address a request came to. Each address gets its own sign-in, on the same library. */
-  async #site(origin: string) {
+  async #open() {
     this.#library ??= import("./Library.ts").then(({ startLibrary }) => 
       startLibrary({ storage: this.ctx.storage, files: this.env.FILES, setupPassword: this.env.SETUP_PASSWORD?.trim() ?? "" }))
     const library = await this.#library.catch((error: unknown) => {
@@ -31,6 +30,12 @@ export class Aruvi extends DurableObject<Env> {
       this.#library = undefined
       throw error
     })
+    library.newTurn()
+    return library
+  }
+
+  /** The app at the address a request came to. Each address gets its own sign-in, on the same library. */
+  #site(library: Awaited<ReturnType<typeof startLibrary>>, origin: string) {
     const site = this.#sites.get(origin) ?? library.siteAt(origin)
     // Reinserted, so the map is ordered from the longest unused to the latest.
     this.#sites.delete(origin)
@@ -44,8 +49,22 @@ export class Aruvi extends DurableObject<Env> {
   }
 
   override async fetch(request: Request) {
-    const site = await this.#site(new URL(request.url).origin)
-    return site.handler(request)
+    const library = await this.#open()
+    const site = this.#site(library, new URL(request.url).origin)
+    const response = await site.handler(request)
+    if (request.method !== "GET" && request.method !== "HEAD") this.ctx.waitUntil(library.finishLater())
+    return response
+  }
+
+  /** Cloudflare calls this when the library asked to be woken: for queued jobs, a reminder, feeds and so on. */
+  override async alarm() {
+    try {
+      await (await this.#open()).work()
+    } catch (error) {
+      // Cloudflare gives up on an alarm that keeps failing, so a broken one sets the next itself.
+      console.error("A shift of background work broke.", error)
+      await this.ctx.storage.setAlarm(Date.now() + 5 * 60_000)
+    }
   }
 }
 

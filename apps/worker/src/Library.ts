@@ -1,9 +1,10 @@
 import { AddressServices, CoreServices, ServerRoutes } from "@aruvi/cli/server/App"
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
-import { DurableStorage, FilesBucket, HttpServicesLive } from "@aruvi/core/platform/Cloudflare"
+import { nextWork, workShift } from "@aruvi/core/jobs/Shift"
+import { DurableStorage, FilesBucket, HttpServicesLive, makeAllowance } from "@aruvi/core/platform/Cloudflare"
 import { Cause, Effect, Layer, Logger, Redacted, Scope } from "effect"
-import { HttpRouter } from "effect/http"
+import { FetchHttpClient, HttpRouter } from "effect/http"
 import { version } from "../../../package.json"
 
 /** Aruvi as reached at one address. */
@@ -33,8 +34,18 @@ export interface LibraryOptions {
 
 /** Opens the library in a Durable Object's storage and an R2 bucket, and starts its jobs. */
 export const startLibrary = async ({ storage, files, setupPassword }: LibraryOptions) => {
+  /** Has the next shift start by `time`, unless one already will. */
+  const wakeBy = async (time: number) => {
+    const alarm = await storage.getAlarm()
+    if (alarm === null || alarm > time) await storage.setAlarm(time)
+  }
+  const allowance = makeAllowance(() => void wakeBy(Date.now()))
   const platform = Layer.mergeAll(configWith(setupPassword), HttpServicesLive, Logger.layer([Logger.consoleJson])).pipe(
-    Layer.provideMerge(Layer.mergeAll(Layer.succeed(DurableStorage, storage), Layer.succeed(FilesBucket, files)))
+    Layer.provideMerge(Layer.mergeAll(
+      Layer.succeed(DurableStorage, storage),
+      Layer.succeed(FilesBucket, files),
+      Layer.succeed(FetchHttpClient.Fetch, allowance.fetch)
+    ))
   )
   // Never closed: Cloudflare stops the object without a word, and SQLite keeps what was written.
   const core = await Effect.runPromise(
@@ -52,5 +63,21 @@ export const startLibrary = async ({ storage, files, setupPassword }: LibraryOpt
       middleware: Effect.tapCause((cause) => Cause.hasDies(cause) ? Effect.logError("A request broke.", cause) : Effect.void)
     })
   }
-  return { siteAt }
+  const run = Effect.runPromiseWith(core)
+  // Reminders, feeds and the trash need a first alarm even if nobody comes back.
+  await wakeBy(Date.now() + 60_000)
+  return {
+    siteAt,
+    /** Each request and each alarm can make a new round of requests to other sites. */
+    newTurn: allowance.refill,
+    /** After a change, makes sure its jobs and reminders happen even if this object is put to sleep first. */
+    finishLater: async () => {
+      await wakeBy(Math.max(await run(nextWork), Date.now() + 1000))
+    },
+    /** Works through the jobs for a while, then sets the alarm for the next time there's something to do. */
+    work: async () => {
+      // Something may have asked for an earlier one meanwhile.
+      await wakeBy(await run(workShift(allowance.isSpent)))
+    }
+  }
 }

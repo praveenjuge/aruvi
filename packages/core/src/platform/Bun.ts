@@ -50,6 +50,9 @@ export const SqliteLive = (filename: string): Layer.Layer<SqlClient.SqlClient, S
     return SqliteClient.layer({ filename })
   })).pipe(Layer.provide([BunFileSystem.layer, BunPath.layer]))
 
+/** SQLite can write a copy of itself to disk, for backups. */
+export const canCopyDatabase = true
+
 /**
  * The client already turns on WAL and a busy timeout. These give the one
  * long-lived connection a 64 MB page cache, memory for temporary sorts and

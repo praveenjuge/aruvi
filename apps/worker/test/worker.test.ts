@@ -1,33 +1,11 @@
-import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
+import { env, exports } from "cloudflare:workers"
 import { beforeAll, describe, expect, it } from "vitest"
+import { password, setupPassword, visitor } from "./visitor.ts"
 
 const workersDev = "https://aruvi.someone.workers.dev"
 const ownDomain = "https://links.example.com"
 const email = "owner@example.com"
-const password = "test-password-123"
-const setupPassword = "test-setup-password"
-
-/** Someone at one of the library's addresses, keeping the cookies they're given. */
-const visitor = (origin: string, ip = "203.0.113.7") => {
-  const cookies = new Map<string, string>()
-  const fetch = async (path: string, init: { method?: string; headers?: Record<string, string>; body?: string | FormData | URLSearchParams } = {}) => {
-    const headers = new Headers(init.headers)
-    headers.set("origin", origin)
-    headers.set("cf-connecting-ip", ip)
-    if (cookies.size > 0) headers.set("cookie", [...cookies].map((pair) => pair.join("=")).join("; "))
-    const response = await exports.default.fetch(new Request(origin + path, { ...init, headers, redirect: "manual" }))
-    for (const cookie of response.headers.getSetCookie()) {
-      const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie)!
-      cookies.set(name!, value!)
-    }
-    return response
-  }
-  const send = (path: string, body: unknown, headers: Record<string, string> = {}) =>
-    fetch(path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) })
-  const json = async (path: string): Promise<any> => (await fetch(path)).json()
-  return { fetch, send, json }
-}
 
 const tables = ["user", "session", "account", "items", "items_fts", "files", "activity"]
 const rowCounts = () =>

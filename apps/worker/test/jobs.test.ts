@@ -1,0 +1,92 @@
+import { makeAllowance } from "@aruvi/core/platform/Cloudflare"
+import { abortAllDurableObjects, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
+import { env } from "cloudflare:workers"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { password, setupPassword, visitor } from "./visitor.ts"
+
+const MINUTE = 60_000
+const library = () => env.ARUVI.getByName("library")
+const alarm = () => runInDurableObject(library(), (_, state) => state.storage.getAlarm())
+const exec = (sql: string, ...values: Array<unknown>) =>
+  runInDurableObject(library(), (_, state) => state.storage.sql.exec(sql, ...values).toArray())
+
+const owner = visitor("https://aruvi.someone.workers.dev")
+const saveLink = async (url: string) => (await (await owner.send("/api/v1/items/links", { url })).json() as any).item.id as string
+const statusOf = async (id: string) => (await exec("SELECT fetch_status FROM item_content WHERE item_id = ?", id))[0]?.["fetch_status"]
+
+beforeAll(async () => {
+  expect((await owner.send("/api/auth/sign-up/email", { email: "owner@example.com", password, setupPassword })).status).toBe(200)
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe("while nobody is there", () => {
+  it("reads a saved page that was left when Cloudflare put the library to sleep", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("Busy", { status: 503 }))
+    const id = await saveLink("https://example.com/monsoon")
+    await vi.waitFor(async () => expect(await exec("SELECT attempts FROM effect_queue WHERE state = 'pending' AND acquired_at IS NULL")).toEqual([{ attempts: 1 }]))
+    // The alarm is set for that second try at the latest.
+    await vi.waitFor(async () => expect(await alarm()).toBeLessThan(Date.now() + MINUTE))
+
+    await abortAllDurableObjects()
+    await exec("UPDATE effect_queue SET visible_at = datetime('now', '-1 second') WHERE state = 'pending'")
+    fetch.mockImplementation(async () =>
+      new Response("<title>Monsoon</title><article><p>The first rain came in June, a week late, and stayed for a month.</p></article>", { headers: { "content-type": "text/html" } }))
+    expect(await runDurableObjectAlarm(library())).toBe(true)
+    await vi.waitFor(async () => expect(await statusOf(id)).toBe("ok"))
+  })
+
+  it("then sleeps until the next hourly round, or a reminder before it", async () => {
+    await runDurableObjectAlarm(library())
+    const round = (await alarm())!
+    expect(round).toBeGreaterThan(Date.now() + 55 * MINUTE)
+
+    const { items: [item] } = await owner.json("/api/v1/items")
+    const remindAt = Date.now() + 10 * MINUTE
+    expect((await owner.send("/api/v1/items/bulk", { ids: [item.id], remindAt })).status).toBe(200)
+    await vi.waitFor(async () => expect(await alarm()).toBe(remindAt))
+
+    await exec("UPDATE items SET remind_at = ? WHERE id = ?", Date.now() - 1, item.id)
+    await abortAllDurableObjects()
+    await runDurableObjectAlarm(library())
+    expect(await exec("SELECT remind_at FROM items WHERE id = ?", item.id)).toEqual([{ remind_at: null }])
+  })
+})
+
+describe("requests to other sites", () => {
+  /** A site that counts how many requests got through. */
+  const site = (perTurn: number) => {
+    let left = perTurn
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      if (left-- <= 0) throw new Error("Too many subrequests by single Worker invocation.")
+      return new Response("ok")
+    })
+    return { fetch, nextTurn: () => left = perTurn }
+  }
+
+  it("wait for the next turn once Cloudflare's allowance is used up", async () => {
+    const { fetch } = site(1000)
+    const askForTurn = vi.fn()
+    const allowance = makeAllowance(askForTurn)
+    const requests = Array.from({ length: 60 }, () => allowance.fetch("https://example.com"))
+    await vi.waitFor(() => expect(askForTurn).toHaveBeenCalled())
+    expect(fetch).toHaveBeenCalledTimes(45)
+    expect(allowance.isSpent()).toBe(true)
+    allowance.refill()
+    expect((await Promise.all(requests)).every((response) => response.ok)).toBe(true)
+  })
+
+  it("are asked again when Cloudflare allows fewer than its plan says", async () => {
+    const { nextTurn } = site(10)
+    const allowance = makeAllowance(() => setTimeout(() => {
+      nextTurn()
+      allowance.refill()
+    }))
+    const responses = await Promise.all(Array.from({ length: 25 }, () => allowance.fetch("https://example.com")))
+    expect(responses.every((response) => response.ok)).toBe(true)
+  })
+
+  it("fail as usual for any other reason", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Network connection lost."))
+    await expect(makeAllowance(() => {}).fetch("https://example.com")).rejects.toThrow("Network connection lost.")
+  })
+})

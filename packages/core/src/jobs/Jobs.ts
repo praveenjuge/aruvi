@@ -45,7 +45,8 @@ export const JobQueueLive = Layer.mergeAll(
   PersistedQueue.layer,
   PersistedQueue.layerCleanup({ timeToLive: "7 days" })
 ).pipe(
-  Layer.provide(PersistedQueue.layerStoreSql({ pollInterval: "1 second" }))
+  // New jobs wake the workers at once; looking is only for retries, whose time has come.
+  Layer.provide(PersistedQueue.layerStoreSql({ pollInterval: "5 seconds" }))
 )
 
 /** The queues background work goes through. Workers take from them in `jobs/Worker.ts`. */

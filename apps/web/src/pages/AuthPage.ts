@@ -40,7 +40,7 @@ const SignInForm = Validation.make({
 const formFor = (props: { mode: AuthMode; firstRun: boolean; setup: SessionInfo["setup"] }) =>
   props.mode === "signIn" ? SignInForm : props.firstRun && props.setup === "password" ? OwnerForm : SignUpForm
 
-export const AuthMessage = UiSchema.TaggedEnum({
+const AuthMessage = UiSchema.TaggedEnum({
   UpdatedEmail: { value: Schema.String },
   // The password travels redacted, so the message log never shows it.
   UpdatedPassword: { value: Secret },
@@ -55,7 +55,7 @@ export const AuthMessage = UiSchema.TaggedEnum({
   FailedAuth: { message: Schema.String }
 })
 
-export const AuthEvents = UiSchema.TaggedEnum({
+const AuthEvents = UiSchema.TaggedEnum({
   Authenticated: {}
 })
 
@@ -65,7 +65,7 @@ const toMessage = Effect.match({
   onFailure: (error: { message: string }) => AuthMessage.FailedAuth({ message: error.message })
 })
 
-export class SignIn extends Command.Service<SignIn>()("aruvi/SignIn", {
+class SignIn extends Command.Service<SignIn>()("aruvi/SignIn", {
   args: { email: Schema.String, password: Secret },
   success: AuthMessage
 }) {
@@ -102,7 +102,7 @@ class VerifyCode extends Command.Service<VerifyCode>()("aruvi/VerifyCode", {
   }))
 }
 
-export class SignUp extends Command.Service<SignUp>()("aruvi/SignUp", {
+class SignUp extends Command.Service<SignUp>()("aruvi/SignUp", {
   args: { email: Schema.String, password: Secret, invite: Schema.NullOr(Schema.String), setupPassword: Schema.NullOr(Secret) },
   success: AuthMessage
 }) {

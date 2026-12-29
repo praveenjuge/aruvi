@@ -1,13 +1,13 @@
 services:
   web:
-    command: ARUVI_PUBLIC_URL="$PUBLIC_URL" pnpm dev
+    command: pnpm dev
     # The port AGENTS.md and the inspecting-web-ui skill open the app on.
     port: 4100
     # Answers once the server and its database are up, without a sign-in.
     health: /health
     portal:
       title: Aruvi
-      description: Sign up with any email; the first account becomes the admin.
+      description: Sign up with any email and the setup password local-setup-password; the first account becomes the admin.
   docs:
     command: cd apps/docs && pnpm dev --port "$PORT" --host 0.0.0.0
     health: /

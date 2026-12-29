@@ -1,7 +1,7 @@
 name: Release
 
 # Release Please keeps a release PR open with the next version and changelog, built from
-# feat:/fix: commits. Merging it tags the release; this workflow then runs the full checks
+# feat:/fix: commits. Merging it tags the release; this workflow then runs the full checks,
 # publishes the `aruvi` command to npm as `aruvi-cli`, and attaches the extension zips and the source that copies update to.
 on:
   push:

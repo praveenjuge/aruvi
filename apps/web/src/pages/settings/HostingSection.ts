@@ -18,7 +18,7 @@ const number = new Intl.NumberFormat(document.documentElement.lang || "en")
 const HOUR = 3_600_000
 
 class GetHosting extends Query.Service<GetHosting>()("aruvi/GetHosting", {
-  success: Schema.Struct({ now: Schema.Finite, hosting: Schema.NullOr(Hosting) }),
+  success: Schema.Struct({ now: Schema.Finite, hosting: Hosting }),
   staleTime: "10 seconds",
   reactivityKeys: () => ["hosting"]
 }) {
@@ -74,7 +74,7 @@ const choices = ({ restore }: Hosting, now: number) => [
   ...restore.updates.toReversed().slice(0, 3).map(({ at, version }) => ({ value: `${at}`, label: t.beforeUpdate(version, exactTime(at)) }))
 ]
 
-/** What this Aruvi uses of its Cloudflare account, and going back in time. Shows nothing anywhere else. */
+/** What this Aruvi uses of its Cloudflare account, and going back in time. */
 export const HostingSection = Html.component({
   name: "HostingSection",
   model: Schema.Struct({ picked: Schema.NullOr(Schema.String), confirming: Schema.Boolean }),
@@ -91,7 +91,7 @@ export const HostingSection = Html.component({
     FailedGoBack: ($) => $.evolve({ confirming: false })
   },
   view: (h, model) => {
-    if (!AsyncResult.isSuccess(h.queries.hosting) || h.queries.hosting.value.hosting === null) return h.section.attr("hidden", "")
+    if (!AsyncResult.isSuccess(h.queries.hosting)) return h.section.attr("hidden", "")
     const { hosting, now } = h.queries.hosting.value
     const { paid } = hosting
     const going = h.isRunning(GoBack)

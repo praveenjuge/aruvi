@@ -282,15 +282,6 @@ export const eventually = async <T>(check: () => Promise<T | undefined>, ms = 15
   }
 }
 
-/** What `promise` failed with, or a failure of its own if it succeeded. */
-export const failure = (promise: Promise<unknown>) =>
-  promise.then(
-    () => {
-      throw new Error("Expected this to fail, but it succeeded")
-    },
-    (error: unknown) => error instanceof Error ? error.message : String(error)
-  )
-
 /**
  * The files in a `.tar.gz`, by path. Reads ustar and PAX headers, which is
  * how Aruvi stores names outside ASCII.

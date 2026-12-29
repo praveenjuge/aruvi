@@ -59,7 +59,7 @@ const pasted = Subscription.make(
  * What the text box holds: links when every line is one, otherwise a note.
  * A note's title comes from its first line on the server.
  */
-export const parseText = (text: string) => {
+const parseText = (text: string) => {
   const lines = text.split("\n").map((line) => line.trim()).filter((line) => line !== "")
   if (lines.length === 0) return { _tag: "Empty" as const }
   if (lines.every(looksLikeUrl)) return { _tag: "Links" as const, urls: [...new Set(lines)] }

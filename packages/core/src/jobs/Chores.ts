@@ -53,7 +53,7 @@ export class Chores extends Context.Service<Chores, {
         // Links are checked a month apart, a few at a time with a pause, so no site sees a burst.
         chore("Checking links", "30 minutes", checkLinks({ pause: Effect.sleep("1 second") }).pipe(Effect.tap(({ broken }) => logCount((n) => `Found ${n} broken links`)(broken)))),
         chore("Emptying old trash", "1 hour", library.purgeExpiredTrash.pipe(Effect.tap(logCount((n) => `Removed ${n} items from the trash after 30 days`)))),
-        ...(hosting === undefined ? [] : [chore("The daily backup", "1 hour", Effect.tryPromise(hosting.backUp))])
+        chore("The daily backup", "1 hour", Effect.tryPromise(hosting.backUp))
       ]
 
       const oneAtATime = Semaphore.makeUnsafe(1)
@@ -74,7 +74,9 @@ export class Chores extends Context.Service<Chores, {
             EXISTS (SELECT 1 FROM feeds) AS feeds
         `.pipe(Effect.orDie)
         const round = now + Duration.toMillis(row?.feeds === 1 ? "15 minutes" : "1 hour")
-        const imports = (yield* importer.waiting) ? quota.resetsAt() : round
+        // Without a daily limit, as after a move to the paid plan, an import needn't wait for tomorrow.
+        const nextDay = quota.left() === Number.POSITIVE_INFINITY ? now + Duration.toMillis("1 minute") : quota.resetsAt()
+        const imports = (yield* importer.waiting) ? nextDay : round
         return Math.min(round, imports, Math.max(now, row?.reminder ?? round))
       })
 

@@ -70,7 +70,7 @@ export const TokenResponse = Schema.Struct({
 })
 export type TokenResponse = typeof TokenResponse.Type
 
-export const OAuthError = Schema.Struct({ error: Schema.String, error_description: Schema.optional(Schema.String) })
+const OAuthError = Schema.Struct({ error: Schema.String, error_description: Schema.optional(Schema.String) })
 export const isOAuthError = Schema.is(OAuthError)
 
 const key = "connection"
@@ -116,8 +116,6 @@ export class Connection extends Context.Service<Connection, {
           const response = yield* http.execute(
             HttpClientRequest.post(url + path).pipe(HttpClientRequest.bodyUrlParams({ client_id: client.clientId, ...fields }))
           ).pipe(Effect.mapError(() => unreachable(url)))
-          // Aruvi only offers agent sign-in over HTTPS or on localhost.
-          if (response.status === 404) return yield* new ConnectionError({ message: strings.errors.noAgents(url), signedOut: false })
           return yield* HttpClientResponse.schemaBodyJson(Schema.Union([answer, OAuthError]))(response).pipe(
             Effect.mapError(() => new ConnectionError({ message: strings.errors.notAruvi(url), signedOut: false }))
           )

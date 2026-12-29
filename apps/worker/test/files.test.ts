@@ -45,7 +45,8 @@ const picture = (size: number) => {
   bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
   return bytes
 }
-const count = async () => (await env.FILES.list()).objects.length
+/** What people keep there. The daily backup may turn up at any time. */
+const count = async () => (await env.FILES.list()).objects.filter(({ key }) => !key.startsWith("aruvi/")).length
 const upload = (bytes: Uint8Array<ArrayBuffer>) => {
   const form = new FormData()
   form.set("file", new File([bytes], "falls.png"))

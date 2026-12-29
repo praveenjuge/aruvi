@@ -22,7 +22,7 @@ const DeleteForm = Validation.make({
 
 const blank = DeleteForm.init({ password: Redacted.make("") })
 
-export const DataMessage = UiSchema.TaggedEnum({
+const DataMessage = UiSchema.TaggedEnum({
   ToggledSnapshots: { on: Schema.Boolean },
   ClickedImport: {},
   ChoseImportFile: { files: Schema.Array(Schema.instanceOf(File)) },
@@ -34,7 +34,7 @@ export const DataMessage = UiSchema.TaggedEnum({
   Deleted: {}
 })
 
-export class DeleteAccount extends Command.Service<DeleteAccount>()("aruvi/DeleteAccount", {
+class DeleteAccount extends Command.Service<DeleteAccount>()("aruvi/DeleteAccount", {
   args: { password: Secret },
   success: DataMessage
 }) {

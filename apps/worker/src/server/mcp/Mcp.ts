@@ -41,12 +41,6 @@ const McpAuth = HttpRouter.middleware<{ provides: CurrentUser }>()(
 export const McpRoutes = Layer.unwrap(Effect.gen(function*() {
   const config = yield* AppConfig
   const address = yield* Address
-  if (!address.agents.enabled) {
-    yield* Effect.logWarning(
-      "Agents can't connect: MCP and OAuth need HTTPS. Open Aruvi at its https:// address."
-    )
-    return Layer.empty
-  }
   const registrations = Layer.mergeAll(McpServer.toolkit(AruviToolkit), AruviSkill, AruviPrompts).pipe(
     Layer.provide(AruviToolkitLive)
   )

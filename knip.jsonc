@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/knip/schema.json",
+  // An export only its own file uses is fine: many are schemas and limits worth finding by name.
+  "ignoreExportsUsedInFile": true,
+  "workspaces": {
+    // Lint runs both, through `effect-tsgo`. The language service is that tool's name in tsconfig.
+    ".": { "ignoreDependencies": ["oxlint", "oxlint-tsgolint", "@effect/language-service"] },
+    // Everything in them can be imported, but only by this repository.
+    "packages/api": { "includeEntryExports": true },
+    // The tests' stand-in for `@effect/vitest`, and the Worker they run in, are named in `vitest.config.ts`.
+    "packages/core": { "includeEntryExports": true, "ignore": ["test/cloudflare/*.ts"] },
+    "apps/web": { "entry": ["src/main.ts", "src/sw.ts", "scripts/*.ts"] },
+    "apps/extension": { "entry": ["src/background.ts", "src/popup/main.ts", "scripts/*.ts"] },
+    "apps/docs": { "entry": ["blume.config.ts", "scripts/*.ts"] },
+    "apps/e2e": { "entry": ["e2e.config.ts", "tests/**/*.ts", "support/serve.ts"] },
+    // `update.ts` runs in people's own copies, from the workflow in `UpdateWorkflow.ts`.
+    "tooling/scripts": { "entry": ["*.ts"], "ignoreUnresolved": ["./github.js"], "ignoreBinaries": ["devtools"] }
+  }
+}

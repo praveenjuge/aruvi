@@ -28,9 +28,8 @@ export type Invite = typeof Invite.Type
 export class AdminApi extends HttpApiGroup.make("admin")
   .add(
     HttpApiEndpoint.get("settings", "/settings", { success: AdminSettings, error: Forbidden }),
-    // Nothing when Aruvi isn't on Cloudflare.
-    HttpApiEndpoint.get("hosting", "/hosting", { success: Schema.NullOr(Hosting), error: Forbidden }),
-    HttpApiEndpoint.patch("updateHosting", "/hosting", { payload: Schema.Struct({ paid: Schema.Boolean }), success: Schema.NullOr(Hosting), error: [Forbidden, BadRequest] }),
+    HttpApiEndpoint.get("hosting", "/hosting", { success: Hosting, error: Forbidden }),
+    HttpApiEndpoint.patch("updateHosting", "/hosting", { payload: Schema.Struct({ paid: Schema.Boolean }), success: Hosting, error: Forbidden }),
     // Aruvi starts again right after it answers.
     HttpApiEndpoint.post("goBack", "/hosting/go-back", { payload: Schema.Struct({ to: RestoreTo }), error: [Forbidden, BadRequest] }),
     HttpApiEndpoint.get("users", "/users", { success: Schema.Array(AdminUser), error: Forbidden }),

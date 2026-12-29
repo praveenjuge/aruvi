@@ -23,7 +23,7 @@ const TokenResponse = Schema.Struct({
   refresh_token: Schema.optional(Schema.String),
   expires_in: Schema.optional(Schema.Finite)
 })
-export const OAuthError = Schema.Struct({ error: Schema.String, error_description: Schema.optional(Schema.String) })
+const OAuthError = Schema.Struct({ error: Schema.String, error_description: Schema.optional(Schema.String) })
 export const isOAuthError = Schema.is(OAuthError)
 
 /** Where the sign-in is kept: `$XDG_CONFIG_HOME/aruvi/config.json`, else `~/.config/aruvi/config.json`. */
@@ -49,8 +49,6 @@ export const postForm = Effect.fnUntraced(function*<A>(
   const response = yield* http.execute(HttpClientRequest.post(url + path).pipe(HttpClientRequest.bodyUrlParams(fields))).pipe(
     Effect.mapError(() => new Unreachable({ url, reason: "offline" }))
   )
-  // Aruvi only offers agent sign-in over HTTPS or on localhost.
-  if (response.status === 404) return yield* new Unreachable({ url, reason: "no-agents" })
   return yield* HttpClientResponse.schemaBodyJson(Schema.Union([answer, OAuthError]))(response).pipe(
     Effect.mapError(() => new Unreachable({ url, reason: "not-aruvi" }))
   )

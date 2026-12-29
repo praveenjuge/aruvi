@@ -1,5 +1,5 @@
 import { AddressServices, CoreServices, ServerRoutes } from "./server/App"
-import { encodeEvents, TabConnection } from "./server/http/EventsRoute"
+import { encodeEvents } from "./server/http/EventsRoute"
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { type AiBinding, makeWorkersAi, WorkersAi } from "@aruvi/core/ai/WorkersAi"
@@ -10,10 +10,10 @@ import { HISTORY, Hosting } from "@aruvi/core/ops/Hosting"
 import { parseCopySource } from "@aruvi/core/ops/UpdateWorkflow"
 import { WriteQuota } from "@aruvi/core/WriteQuota"
 import { Cause, Context, Effect, Layer, Logger, Redacted, Scope, Stream } from "effect"
-import { FetchHttpClient, HttpRouter, HttpServerResponse } from "effect/http"
+import { FetchHttpClient, HttpRouter } from "effect/http"
 import { version } from "../../../package.json"
 import { backUp, loadBackup } from "./Backup.ts"
-import { type Ring, TAB_OWNER } from "./Tabs.ts"
+import type { Ring } from "./Tabs.ts"
 
 /** Aruvi as reached at one address. */
 export interface Site {
@@ -21,7 +21,6 @@ export interface Site {
   readonly dispose: () => Promise<void>
 }
 
-/** There's no disk, port or fixed address here. Files go to the one R2 bucket, which needs no settings either. */
 const configWith = (setupPassword: string) => Layer.succeed(AppConfig, AppConfig.of({
   setupPassword: Redacted.make(setupPassword),
   version
@@ -70,7 +69,7 @@ export const startLibrary = async ({ storage: unmetered, files, ai, setupPasswor
   await loadBackup(unmetered, files)
   await noteUpdate(unmetered)
   const wentBack = async () => (await (await files.get(WENT_BACK))?.json<{ at: number; undo: string }>()) ?? null
-  const hosting: Hosting = {
+  const hosting: Hosting["Service"] = {
     databaseBytes: () => storage.sql.databaseSize,
     rowsWritten: meter.rowsWritten,
     isPaid: meter.isPaid,
@@ -125,7 +124,6 @@ export const startLibrary = async ({ storage: unmetered, files, ai, setupPasswor
   ))
   const siteAt = (origin: string): Site => {
     const app = ServerRoutes.pipe(
-      Layer.provideMerge(Layer.succeed(TabConnection, (userId) => Effect.succeed(HttpServerResponse.empty({ headers: { [TAB_OWNER]: userId } })))),
       Layer.provideMerge(AddressServices),
       Layer.provideMerge(Address.layerOf(origin)),
       Layer.provideMerge(Layer.succeedContext(core))

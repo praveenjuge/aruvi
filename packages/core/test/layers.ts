@@ -4,6 +4,7 @@ import { TestClock } from "effect/testing"
 import { expect } from "vitest"
 import { Ai } from "../src/ai/Ai.ts"
 import { AiSettings } from "../src/ai/AiSettings.ts"
+import { WorkersAi } from "../src/ai/WorkersAi.ts"
 import { Address } from "../src/Address.ts"
 import { AppConfig } from "../src/AppConfig.ts"
 import { DatabaseLive } from "../src/Database.ts"
@@ -19,9 +20,16 @@ import { JobQueueLive, Jobs } from "../src/jobs/Jobs.ts"
 import { LibraryEvents } from "../src/library/Events.ts"
 import type { Caller } from "../src/library/Changes.ts"
 import { Library } from "../src/library/Library.ts"
-import { KEEP_DELETED_FILES, PlatformLive } from "../src/Platform.ts"
+import { DurableStorage, FilesBucket, KEEP_DELETED_FILES, PlatformLive } from "../src/Platform.ts"
+import { Hosting } from "../src/ops/Hosting.ts"
 import { Secrets } from "../src/Secrets.ts"
 import { UserSettings } from "../src/UserSettings.ts"
+import { WriteQuota } from "../src/WriteQuota.ts"
+
+type Cloudflare = DurableStorage | FilesBucket | WorkersAi | WriteQuota | Hosting
+
+/** What each test is given by `cloudflare/vitest.ts`, unless it brings its own, such as an AI that answers. */
+const CloudflareLive = Layer.effectContext(Effect.context<Cloudflare>()) as unknown as Layer.Layer<Cloudflare>
 
 const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer, Shares.layer.pipe(Layer.provide(Address.layerOf("http://localhost:4100")))).pipe(
   Layer.provideMerge(Layer.mergeAll(Library.layer, SafeFetch.layer, FileStorage.layer, UserSettings.layer)),
@@ -30,7 +38,8 @@ const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Web
   Layer.provideMerge(DatabaseLive),
   Layer.provideMerge(Secrets.layer),
   Layer.provideMerge(PlatformLive),
-  Layer.provideMerge(AppConfig.layerTest())
+  Layer.provideMerge(AppConfig.layerTest()),
+  Layer.provideMerge(CloudflareLive)
 )
 
 /** An in-memory library with real SQL, queues and events. */

@@ -62,7 +62,6 @@ export const strings = {
     title: "That didn't save",
     retry: "Try again",
     unreachable: (url: string) => `Couldn't reach ${url}. Check the address and your connection.`,
-    noAgents: (url: string) => `${url} doesn't take sign-ins from apps. It needs HTTPS.`,
     notAruvi: (url: string) => `${url} doesn't look like an Aruvi.`,
     refused: (error: string) => `Aruvi turned the sign-in down: ${error}`,
     badAddress: "That doesn't look like a web address.",

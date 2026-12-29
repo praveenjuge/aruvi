@@ -147,9 +147,3 @@ export const removeFilter = (query: string, key: string, value: string) =>
       return token.toLowerCase() !== `${key}:${value}`.toLowerCase() && token.toLowerCase() !== `${key}:"${value}"`.toLowerCase()
     })
     .join(" ")
-
-/** Adds a filter token unless it is already there. */
-export const addFilter = (query: string, key: string, value: string) => {
-  const token = `${key}:${/\s/.test(value) ? `"${value}"` : value}`
-  return removeFilter(query, key, value).concat(query.trim() === "" ? token : ` ${token}`).trim()
-}

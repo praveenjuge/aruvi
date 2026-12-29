@@ -10,8 +10,8 @@ test-results/
 .env.*
 .claude/worktrees/
 .claude/settings.local.json
+# Libraries from before 0.2.0, so an old checkout never commits one.
 aruvi-data/
-dist/
 .cloudflare/
 .amp/portals/
 .tsbuild/

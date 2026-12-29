@@ -1,6 +1,7 @@
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { Address } from "@aruvi/core/Address"
 import { WorkersAi, makeWorkersAi } from "@aruvi/core/ai/WorkersAi"
+import { Hosting } from "@aruvi/core/ops/Hosting"
 import { DurableStorage, FilesBucket, HttpServicesLive, SqliteLive } from "@aruvi/core/Platform"
 import { WriteQuota } from "@aruvi/core/WriteQuota"
 import { runInDurableObject } from "cloudflare:test"
@@ -15,13 +16,15 @@ import { Auth } from "../src/server/Auth.ts"
 import { effectSqliteDialect } from "../src/server/AuthDatabase.ts"
 
 /** Runs a test with a new Durable Object's own storage. Nothing asks the object for a page, so it stays empty. */
-const inNewObject = (test: (cloudflare: Layer.Layer<DurableStorage | FilesBucket | WorkersAi | WriteQuota>) => Promise<void>) => () =>
+const inNewObject = (test: (cloudflare: Layer.Layer<DurableStorage | FilesBucket | WorkersAi | WriteQuota | Hosting>) => Promise<void>) => () =>
   runInDurableObject(env.ARUVI.get(env.ARUVI.newUniqueId()), (_, state) =>
     test(Layer.mergeAll(
       Layer.succeed(DurableStorage, state.storage),
       Layer.succeed(FilesBucket, env.FILES),
       Layer.succeed(WorkersAi, makeWorkersAi(env.AI)),
-      Layer.succeed(WriteQuota, WriteQuota.of({ left: () => Number.POSITIVE_INFINITY, resetsAt: () => 0 }))
+      Layer.succeed(WriteQuota, WriteQuota.of({ left: () => Number.POSITIVE_INFINITY, resetsAt: () => 0 })),
+      // Never backs up, since no alarm runs here.
+      Layer.succeed(Hosting, { backUp: async () => {} } as Hosting["Service"])
     )))
 
 describe("sign-in tables", () => {

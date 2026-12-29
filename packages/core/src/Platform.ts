@@ -1,7 +1,7 @@
 import type { DurableObjectStorage, SqlStorage } from "@cloudflare/workers-types"
 import { SqliteClient } from "@effect/sql-sqlite-do"
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
-import { Aead, Digest, Kdf, Mac, SecureRandom } from "effect/crypto"
+import { Digest, Mac, SecureRandom } from "effect/crypto"
 import { Etag, HttpPlatform } from "effect/http"
 import type { SqlClient } from "effect/sql"
 import { WriteQuota } from "./WriteQuota.ts"
@@ -38,7 +38,7 @@ const ROWS_FOR_PEOPLE = 20_000
 const SAVE_EVERY = 500
 const ROWS_WRITTEN = "rows-written"
 const PAID_PLAN = "paid-plan"
-/** Signs sessions and locks two-step secrets and webhook keys. */
+/** Signs sessions and locks two-step secrets. */
 export const INSTALL_SECRET = "install-secret"
 
 /** Counts the rows written through a Durable Object's storage, as Cloudflare bills them, indexes included. */
@@ -145,7 +145,6 @@ export const makeAllowance = (onEmpty: () => void, isPaid: () => boolean = () =>
     }) as typeof globalThis.fetch
   }
 }
-export type Allowance = ReturnType<typeof makeAllowance>
 
 /** R2 takes a large file in parts of at least 5 MB, all but the last of one size. */
 const PART = 5 * 1024 * 1024
@@ -199,8 +198,6 @@ export const makePartWriter = (files: Bucket, key: string, contentType: string) 
 /** The Web Crypto that Aruvi's services run on. */
 export const PlatformLive = Layer.mergeAll(
   Digest.layerWebCrypto,
-  Kdf.layerWebCrypto,
-  Aead.layerWebCrypto,
   Mac.layerWebCrypto
 ).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto))
 

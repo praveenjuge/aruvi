@@ -14,6 +14,9 @@ export const web = { platforms: ["web"] } as const
 /** Runs a test with no browser, on the `api` target: REST, MCP and the `aruvi` command. */
 export const api = { platforms: ["none"] } as const
 
+/** The suite is testing the Cloudflare Worker, not `aruvi serve`. */
+export const onCloudflare = process.env.ARUVI_E2E_WORKER === "1"
+
 /** The admin of each Aruvi this worker has used, made once, so no test meets the first-run page by surprise. */
 const admins = new Map<string, Promise<Person>>()
 const adminOf = (origin: string) => {
@@ -52,7 +55,17 @@ export const test = base.extend<{
   },
   admin: async ({ app }, use) => {
     await adminOf(app.baseUrl!)
-    await use(await signIn(app.baseUrl!, adminEmail))
+    const admin = await signIn(app.baseUrl!, adminEmail)
+    await use({
+      ...admin,
+      json: (path, init) => {
+        const fromAruvi = new Headers(init?.headers).get("origin") === null
+        if (path === "/api/v1/admin/settings" && init?.method === "PATCH" && fromAruvi) {
+          throw new Error("Other tests share this Aruvi, so its settings stay put. Use `fresh` for one of your own.")
+        }
+        return admin.json(path, init)
+      }
+    })
   },
   // oxlint-disable-next-line no-empty-pattern -- fixtures name what they use by destructuring, and this uses nothing
   fresh: async ({}, use) => {
@@ -79,3 +92,6 @@ export const asNewVisitor = (browser: Browser) => {
   const ip = visitorIp()
   return browser.route(/\/api\/auth\//, (route) => route.continue({ headers: { ...route.request.headers, "x-forwarded-for": ip } }))
 }
+
+/** For what only `aruvi serve` has: a data directory, metrics and environment switches. */
+export const serverTest = test.skipIf(onCloudflare)

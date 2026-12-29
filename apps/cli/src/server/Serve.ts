@@ -2,7 +2,7 @@ import { AppConfig } from "@aruvi/core/AppConfig"
 import { HttpServerLive } from "@aruvi/core/Platform"
 import { Config, Effect, Layer, Logger, References } from "effect"
 import { HttpRouter } from "effect/http"
-import { Routes, Services } from "./App.ts"
+import { Routes, Services } from "./BunApp.ts"
 
 const Startup = Layer.effectDiscard(Effect.gen(function*() {
   const config = yield* AppConfig

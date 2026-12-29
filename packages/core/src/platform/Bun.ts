@@ -1,6 +1,6 @@
 import { BunDns, BunFileSystem, BunHttpServer, BunPath, BunRuntime, BunServices } from "@effect/platform-bun"
 import { SqliteClient } from "@effect/sql-sqlite-bun"
-import { Effect, Layer, Redacted, Schedule, Stream } from "effect"
+import { Effect, FileSystem, Layer, Path, type PlatformError, Redacted, Schedule, Stream } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
 import { Aead, Digest, Kdf, Mac, SecureRandom } from "effect/crypto"
 import { S3, S3Error } from "../files/S3.ts"
@@ -41,8 +41,14 @@ export const PlatformLive = Layer.mergeAll(
   Mac.layerWebCrypto
 ).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto))
 
-/** The SQLite connection for a database file, or `:memory:`. */
-export const SqliteLive = (filename: string): Layer.Layer<SqlClient.SqlClient, SqlError.SqlError> => SqliteClient.layer({ filename })
+/** The SQLite connection for a database file, whose folder is made if it's missing, or for `:memory:`. */
+export const SqliteLive = (filename: string): Layer.Layer<SqlClient.SqlClient, SqlError.SqlError | PlatformError.PlatformError> =>
+  Layer.unwrap(Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    if (filename !== ":memory:") yield* fs.makeDirectory(path.dirname(filename), { recursive: true, mode: 0o700 })
+    return SqliteClient.layer({ filename })
+  })).pipe(Layer.provide([BunFileSystem.layer, BunPath.layer]))
 
 /**
  * The client already turns on WAL and a busy timeout. These give the one

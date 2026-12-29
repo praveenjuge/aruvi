@@ -1,5 +1,5 @@
 import { deviceTokens, password, requestDeviceCode } from "../../support/aruvi.ts"
-import { asNewVisitor, describe, expect, signedIn, test, web } from "../../support/test.ts"
+import { asNewVisitor, describe, expect, signedIn, test, web, onCloudflare } from "../../support/test.ts"
 
 describe("settings", () => {
   signedIn("a person switches the app to German, then back to the browser's language", web, async ({ app, screen, browser }) => {
@@ -63,7 +63,7 @@ describe("settings", () => {
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Seeds to buy in spring" } })
     await app.open("/settings/data")
     const storage = screen.getByRole("region", { name: "Storage" })
-    await expect(storage.getByText("On this server")).toBeVisible()
+    await expect(storage.getByText(onCloudflare ? "In S3 storage" : "On this server")).toBeVisible()
     await expect(storage.getByText(/^1 · \d+ bytes$/)).toBeVisible()
     await expect(storage.getByText("In the trash")).toHaveCount(0)
   })

@@ -5,7 +5,7 @@ import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
 import { SecureRandom } from "effect/crypto"
 import { SqlClient } from "effect/sql"
-import { AppConfig } from "../AppConfig.ts"
+import { Address } from "../Address.ts"
 import { decodeRows, newId } from "../Database.ts"
 import { orDie } from "../library/Changes.ts"
 import { Library } from "../library/Library.ts"
@@ -85,7 +85,7 @@ export class Shares extends Context.Service<Shares, {
       const sql = yield* SqlClient.SqlClient
       const library = yield* Library
       const random = yield* SecureRandom.SecureRandom
-      const config = yield* AppConfig
+      const address = yield* Address
 
       /** What a link is for, in words, or `undefined` when that's gone. */
       const labelOf = Effect.fnUntraced(function*(userId: string, kind: ShareKind, target: string) {
@@ -104,7 +104,7 @@ export class Shares extends Context.Service<Shares, {
           kind: row.kind,
           target: row.target,
           label: (yield* labelOf(row.user_id, row.kind, row.target)) ?? "",
-          url: `${config.publicUrl}/s/${row.token}`,
+          url: `${address.publicUrl}/s/${row.token}`,
           expiresAt: row.expires_at,
           createdAt: row.created_at,
           viewedAt: row.viewed_at

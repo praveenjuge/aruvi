@@ -1,4 +1,5 @@
 import { CurrentUser } from "@aruvi/api/Authorization"
+import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { Effect, Layer } from "effect"
 import { McpProtocol, McpServer } from "effect/ai"
@@ -39,7 +40,8 @@ const McpAuth = HttpRouter.middleware<{ provides: CurrentUser }>()(
 /** The MCP endpoint at `/mcp`, for agents such as Claude Code and Codex. */
 export const McpRoutes = Layer.unwrap(Effect.gen(function*() {
   const config = yield* AppConfig
-  if (!config.agents.enabled) {
+  const address = yield* Address
+  if (!address.agents.enabled) {
     yield* Effect.logWarning(
       "Agents can't connect: MCP and OAuth need HTTPS. Set ARUVI_PUBLIC_URL to an https:// address behind a reverse proxy."
     )
@@ -52,11 +54,11 @@ export const McpRoutes = Layer.unwrap(Effect.gen(function*() {
     name: "aruvi",
     version: config.version,
     description: "Search, read, save and organize an Aruvi bookmark library.",
-    websiteUrl: config.publicUrl,
+    websiteUrl: address.publicUrl,
     instructions,
     path: "/mcp",
     protocols: [McpProtocol.v2026_07_28, McpProtocol.v2025_11_25, McpProtocol.v2025_06_18],
-    allowedOrigins: [new URL(config.publicUrl).origin],
+    allowedOrigins: [new URL(address.publicUrl).origin],
     registrations
   }).pipe(Layer.provide(McpAuth.layer))
 }))

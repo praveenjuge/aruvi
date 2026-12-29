@@ -3,6 +3,7 @@ import { Api } from "@aruvi/api/Api"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
 import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { Invites } from "@aruvi/core/account/Invites"
+import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { availableUpdate, checkForUpdate } from "@aruvi/core/ops/Updates"
 import { DateTime, Effect, Schema } from "effect"
@@ -32,6 +33,7 @@ export const AdminHandlers = HttpApiBuilder.group(
     const withAi = <E>(effect: Effect.Effect<void, E>) => requireAdmin.pipe(Effect.andThen(effect), Effect.andThen(ai.instance))
 
     const config = yield* AppConfig
+    const address = yield* Address
     const current = Effect.gen(function*() {
       const data = yield* settings.get
       const update = yield* availableUpdate.pipe(Effect.provideService(InstanceSettings, settings), Effect.provideService(SqlClient.SqlClient, sql), Effect.provideService(AppConfig, config))
@@ -83,7 +85,7 @@ export const AdminHandlers = HttpApiBuilder.group(
       .handle("createInvite", () =>
         requireAdmin.pipe(
           Effect.flatMap((admin) => invites.create(admin.id)),
-          Effect.map(({ invite, token }) => ({ invite, url: `${config.publicUrl}/signup?invite=${token}` }))
+          Effect.map(({ invite, token }) => ({ invite, url: `${address.publicUrl}/signup?invite=${token}` }))
         ))
       .handle("revokeInvite", ({ params }) => Effect.andThen(requireAdmin, invites.revoke(params.id)))
       .handle("ai", () => withAi(Effect.void))

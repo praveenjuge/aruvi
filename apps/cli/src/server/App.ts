@@ -39,13 +39,10 @@ import { FilesRoute } from "./http/FilesRoute.ts"
 import { HealthRoute } from "./http/HealthRoute.ts"
 import { LibraryHandlers } from "./http/LibraryHandlers.ts"
 import { MeHandlers } from "./http/MeHandlers.ts"
-import { ProxyHeaders } from "./http/ProxyHeaders.ts"
-import { ApiEtags, Compression, ExtensionCors, SecurityHeaders } from "./http/ResponseMiddleware.ts"
+import { ApiEtags, ExtensionCors, SecurityHeaders } from "./http/ResponseMiddleware.ts"
 import { SessionHandlers } from "./http/SessionHandlers.ts"
-import { MetricsRoute } from "./http/MetricsRoute.ts"
 import { OpdsRoute } from "./http/OpdsRoute.ts"
 import { SharedRoute } from "./http/SharedRoute.ts"
-import { WebRoutes } from "./http/WebRoutes.ts"
 import { McpRoutes } from "./mcp/Mcp.ts"
 
 const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/v1/openapi.json" }).pipe(
@@ -55,19 +52,17 @@ const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/v1/openapi.json
 
 const DocsRoute = HttpApiScalar.layer(Api, { path: "/api/v1/docs" })
 
-/** Every HTTP route Aruvi serves. */
-export const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, FilesRoute, HealthRoute, McpRoutes, MetricsRoute, OpdsRoute, SharedRoute, WebRoutes, ProxyHeaders, ApiEtags, Compression, ExtensionCors, SecurityHeaders)
+/** Every HTTP route but the web app's own files. Whoever serves them compresses the answers, as Cloudflare does by itself. */
+export const ServerRoutes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, FilesRoute, HealthRoute, McpRoutes, OpdsRoute, SharedRoute, ApiEtags, ExtensionCors, SecurityHeaders)
 
 /** The library and everything it leans on. */
 const LibraryLive = Library.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, AiSettings.layer, Ai.layer))
 )
 
-/** The services behind the routes, given an `AppConfig`. */
-export const Services = Layer.mergeAll(ConnectedAgents.layer, Sessions.layer, WorkerLive, Exporter.layer, Importer.layer, AiAdmin.layer, Storage.layer).pipe(
-  Layer.provideMerge(AgentTokens.layer),
-  Layer.provideMerge(Layer.mergeAll(Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer, Shares.layer)),
-  Layer.provideMerge(Auth.layer),
+/** The library and its jobs, given an `AppConfig`. They're the same at every address, so none of them knows one. */
+export const CoreServices = Layer.mergeAll(WorkerLive, Exporter.layer, Importer.layer, AiAdmin.layer, Storage.layer).pipe(
+  Layer.provideMerge(Layer.mergeAll(Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer)),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),
   Layer.provideMerge(Layer.mergeAll(InstanceSettings.layer, SecurityLog.layer, Invites.layer)),
@@ -75,4 +70,10 @@ export const Services = Layer.mergeAll(ConnectedAgents.layer, Sessions.layer, Wo
   Layer.provideMerge(DatabaseLive),
   Layer.provideMerge(Secrets.layer),
   Layer.provideMerge(PlatformLive)
+)
+
+/** Sign-in and links, which belong to the one `Address` someone uses Aruvi at. */
+export const AddressServices = Layer.mergeAll(ConnectedAgents.layer, Sessions.layer, Shares.layer).pipe(
+  Layer.provideMerge(AgentTokens.layer),
+  Layer.provideMerge(Auth.layer)
 )

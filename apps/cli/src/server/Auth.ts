@@ -3,7 +3,7 @@ import { fetchClientMetadataResource } from "@better-auth/cimd/node"
 import { mcp } from "@better-auth/mcp"
 import { DEVICE_CODE_GRANT_TYPE, oauthDeviceAuthorization } from "@better-auth/oauth-provider"
 import { deleteLibrary } from "@aruvi/core/account/DeleteLibrary"
-import { type AgentUrls, AppConfig } from "@aruvi/core/AppConfig"
+import { Address, type AgentUrls } from "@aruvi/core/Address"
 import { FileStorage } from "@aruvi/core/files/FileStorage"
 import { Secrets } from "@aruvi/core/Secrets"
 import { SecurityLog } from "@aruvi/core/account/SecurityLog"
@@ -243,7 +243,7 @@ export class Auth extends Context.Service<Auth, {
   static readonly layer = Layer.effect(
     Auth,
     Effect.gen(function*() {
-      const config = yield* AppConfig
+      const address = yield* Address
       const settings = yield* InstanceSettings
       const sql = yield* SqlClient.SqlClient
       const secrets = yield* Secrets
@@ -252,8 +252,8 @@ export class Auth extends Context.Service<Auth, {
       const run = Effect.runPromiseWith(services)
       const invites = yield* Invites
       const auth = makeAuth({
-        publicUrl: config.publicUrl,
-        agents: config.agents,
+        publicUrl: address.publicUrl,
+        agents: address.agents,
         secret: Redacted.value(secrets.installSecret),
         sql,
         canSignUp: () => run(settings.signupOpen),
@@ -270,8 +270,8 @@ export class Auth extends Context.Service<Auth, {
         signedIn: (userId, userAgent) => run(log.signedIn(userId, userAgent)),
         failedSignIn: (email, userAgent) => run(log.failedSignIn(email, userAgent))
       })
-      if (config.agents.enabled) {
-        yield* Effect.tryPromise({ try: () => seedBuiltInClients(auth, config.agents), catch: (cause) => new AuthError({ cause }) })
+      if (address.agents.enabled) {
+        yield* Effect.tryPromise({ try: () => seedBuiltInClients(auth, address.agents), catch: (cause) => new AuthError({ cause }) })
       }
 
       const handler = (request: Request) => Effect.promise(() => auth.handler(request))

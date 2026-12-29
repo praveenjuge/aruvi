@@ -1,4 +1,4 @@
-import { AppConfig } from "@aruvi/core/AppConfig"
+import { Address } from "@aruvi/core/Address"
 import { SecurityLog } from "@aruvi/core/account/SecurityLog"
 import { decodeRows } from "@aruvi/core/Database"
 import type { Actor, User } from "@aruvi/api/domain/User"
@@ -55,13 +55,13 @@ export class AgentTokens extends Context.Service<AgentTokens, {
   static readonly layer = Layer.effect(
     AgentTokens,
     Effect.gen(function*() {
-      const config = yield* AppConfig
+      const address = yield* Address
       const { auth } = yield* Auth
       const sql = yield* SqlClient.SqlClient
       const log = yield* SecurityLog
-      const issuer = `${config.publicUrl}/api/auth`
-      const { mcpResource, apiResource } = config.agents
-      const metadataUrl = `${config.publicUrl}/.well-known/oauth-protected-resource/mcp`
+      const issuer = `${address.publicUrl}/api/auth`
+      const { mcpResource, apiResource } = address.agents
+      const metadataUrl = `${address.publicUrl}/.well-known/oauth-protected-resource/mcp`
 
       // The signing keys are created on first use, so an empty set is normal on a new install.
       const loadKeys = Effect.promise(async () => {

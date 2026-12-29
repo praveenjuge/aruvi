@@ -72,6 +72,15 @@
         "@effect/ui-devtools": "4.2.0",
       },
     },
+    "apps/worker": {
+      "name": "@aruvi/worker",
+      "dependencies": {
+        "@aruvi/api": "workspace:*",
+        "@aruvi/cli": "workspace:*",
+        "@aruvi/core": "workspace:*",
+        "effect": "4.2.0",
+      },
+    },
     "packages/api": {
       "name": "@aruvi/api",
       "dependencies": {
@@ -87,10 +96,12 @@
         "@effect/platform-bun": "4.2.0",
         "@effect/sql-sqlite-bun": "4.2.0",
         "@effect/sql-sqlite-do": "4.2.0",
+        "@mixmark-io/domino": "2.2.0",
         "defuddle": "0.19.13",
         "effect": "4.2.0",
         "linkedom": "0.18.15",
         "marked": "18.4.0",
+        "turndown": "7.2.5",
         "unpdf": "2.2.3",
       },
     },
@@ -126,6 +137,8 @@
     "@aruvi/scripts": ["@aruvi/scripts@workspace:tooling/scripts"],
 
     "@aruvi/web": ["@aruvi/web@workspace:apps/web"],
+
+    "@aruvi/worker": ["@aruvi/worker@workspace:apps/worker"],
 
     "@astrojs/astro2tsx": ["@astrojs/astro2tsx@0.1.5", "", { "dependencies": { "@emnapi/core": "1.11.3", "@emnapi/runtime": "1.11.3", "@napi-rs/wasm-runtime": "1.2.4" } }, "sha512-nr5F1A+mQK5jJifwVNMXrfEDd9cGT+cZfG2+ceMYqubuAdHsr6dX0wzEF1m+zaajqyYyS7XaHDK2Y5x1AzTzmA=="],
 

@@ -1,10 +1,11 @@
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Layer } from "effect"
+import { Layer, Redacted } from "effect"
 import { PersistedQueue } from "effect/persistence"
 import { Ai } from "../src/ai/Ai.ts"
 import { AiSettings } from "../src/ai/AiSettings.ts"
+import { Address } from "../src/Address.ts"
 import { AppConfig } from "../src/AppConfig.ts"
 import { DatabaseLive } from "../src/Database.ts"
 import { SafeFetch } from "../src/extract/SafeFetch.ts"
@@ -24,14 +25,20 @@ import { PlatformLive } from "../src/Platform.ts"
 import { Secrets } from "../src/Secrets.ts"
 import { UserSettings } from "../src/UserSettings.ts"
 
-const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer, Shares.layer).pipe(
+/** On Cloudflare there's no disk, so files go to the test's own R2 bucket. */
+export const onCloudflare = navigator.userAgent === "Cloudflare-Workers"
+const storage = onCloudflare
+  ? { s3: { bucket: "files", endpoint: undefined, region: undefined, accessKeyId: "", secretAccessKey: Redacted.make("") } }
+  : {}
+
+const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer, Shares.layer.pipe(Layer.provide(Address.layer))).pipe(
   Layer.provideMerge(Layer.mergeAll(Library.layer, SafeFetch.layer, FileStorage.layer, UserSettings.layer)),
   Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, InstanceSettings.layer, AiSettings.layer, Ai.layer)),
   Layer.provideMerge(queues),
   Layer.provideMerge(DatabaseLive),
   Layer.provideMerge(Secrets.layer),
   Layer.provideMerge(PlatformLive),
-  Layer.provideMerge(Layer.suspend(() => AppConfig.layerTest(mkdtempSync(join(tmpdir(), "aruvi-core-")))))
+  Layer.provideMerge(Layer.suspend(() => AppConfig.layerTest(mkdtempSync(join(tmpdir(), "aruvi-core-")), storage)))
 )
 
 /** An in-memory library with real SQL, queues and events. */

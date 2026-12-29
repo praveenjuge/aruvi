@@ -119,6 +119,32 @@ const precompress = (outdir: string) =>
       }), { concurrency: 4, discard: true })
   })
 
+/**
+ * What Cloudflare needs to serve the build itself: the headers to send, and
+ * the files to leave out. It compresses as it sends, so the compressed copies
+ * stay behind. The headers match `SecurityHeaders` in `ResponseMiddleware.ts`.
+ */
+const writeCloudflareFiles = (outdir: string) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const headers = `/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()
+  Strict-Transport-Security: max-age=31536000
+  Cache-Control: no-cache
+
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+`
+    yield* fs.writeFileString(path.join(outdir, "_headers"), headers)
+    yield* fs.writeFileString(path.join(outdir, ".assetsignore"), "*.br\n*.gz\n*.map\n")
+  })
+
 /** Bundles the app with Bun's bundler, which resolves `index.html` and everything it links to. */
 const bundle = (outdir: string, dev: boolean) =>
   Effect.gen(function*() {
@@ -165,6 +191,7 @@ const build = (outdir: string, dev: boolean) =>
     yield* writeManifest(outdir)
     yield* writeCsp(outdir, dev)
     if (!dev) yield* precompress(outdir)
+    yield* writeCloudflareFiles(outdir)
     yield* Console.log(`web: built ${files} files`)
   })
 

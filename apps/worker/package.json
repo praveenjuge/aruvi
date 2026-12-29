@@ -1,0 +1,11 @@
+{
+  "name": "@aruvi/worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aruvi/api": "workspace:*",
+    "@aruvi/cli": "workspace:*",
+    "@aruvi/core": "workspace:*",
+    "effect": "4.2.0"
+  }
+}

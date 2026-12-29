@@ -1,4 +1,4 @@
-import { AppConfig } from "@aruvi/core/AppConfig"
+import { Address } from "@aruvi/core/Address"
 import { Effect } from "effect"
 import { HttpMiddleware, HttpPlatform, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 
@@ -74,14 +74,14 @@ export const ApiEtags = HttpRouter.middleware(
  */
 export const SecurityHeaders = HttpRouter.middleware(
   Effect.gen(function*() {
-    const config = yield* AppConfig
+    const address = yield* Address
     const headers: Record<string, string> = {
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
       "x-frame-options": "DENY",
       "cross-origin-opener-policy": "same-origin",
       "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()",
-      ...(config.publicUrl.startsWith("https://") ? { "strict-transport-security": "max-age=31536000" } : {})
+      ...(address.publicUrl.startsWith("https://") ? { "strict-transport-security": "max-age=31536000" } : {})
     }
     return (app) =>
       Effect.map(app, (response) => {

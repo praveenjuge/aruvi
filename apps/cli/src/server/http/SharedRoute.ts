@@ -1,4 +1,4 @@
-import { AppConfig } from "@aruvi/core/AppConfig"
+import { Address } from "@aruvi/core/Address"
 import { type SharedLink, type SharedView, Shares } from "@aruvi/core/shares/Shares"
 import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
@@ -113,7 +113,7 @@ const notFound = HttpServerResponse.text(
  * has the link, and `/s/:token/feed.xml` is a folder's or tag's RSS feed.
  */
 export const SharedRoute = Layer.unwrap(Effect.gen(function*() {
-  const config = yield* AppConfig
+  const address = yield* Address
   return Layer.mergeAll(
     HttpRouter.add(
       "GET",
@@ -123,7 +123,7 @@ export const SharedRoute = Layer.unwrap(Effect.gen(function*() {
         const { token } = yield* HttpRouter.params
         const view = yield* shares.view(token ?? "").pipe(Effect.option)
         if (view._tag === "None") return notFound
-        const feedUrl = `${config.publicUrl}/s/${token}/feed.xml`
+        const feedUrl = `${address.publicUrl}/s/${token}/feed.xml`
         const html = view.value._tag === "Item"
           ? page(view.value.title, itemBody(view.value))
           : page(view.value.title, listBody(view.value, feedUrl), feedUrl)
@@ -140,7 +140,7 @@ export const SharedRoute = Layer.unwrap(Effect.gen(function*() {
         if (view._tag === "None" || view.value._tag !== "List") {
           return HttpServerResponse.text("This feed doesn't work anymore.", { status: 404, headers: { "x-robots-tag": "noindex" } })
         }
-        const pageUrl = `${config.publicUrl}/s/${token}`
+        const pageUrl = `${address.publicUrl}/s/${token}`
         return HttpServerResponse.text(rss(view.value, pageUrl, `${pageUrl}/feed.xml`), {
           contentType: "application/rss+xml; charset=utf-8",
           headers: { "x-robots-tag": "noindex", "cache-control": "no-cache", "content-security-policy": "default-src 'none'" }

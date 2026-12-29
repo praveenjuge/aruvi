@@ -1,11 +1,11 @@
 import type { DurableObjectStorage } from "@cloudflare/workers-types"
 import { SqliteClient } from "@effect/sql-sqlite-do"
-import { Context, Effect, FileSystem, Layer, Path } from "effect"
+import { Context, Effect, FileSystem, Layer, Path, PlatformError, Sink, Stream } from "effect"
 import { Aead, Digest, Kdf, Mac, SecureRandom } from "effect/crypto"
 import { Etag, HttpPlatform } from "effect/http"
 import { Dns, NetAddress } from "effect/net"
 import type { SqlClient } from "effect/sql"
-import { S3 } from "../files/S3.ts"
+import { S3, S3Error } from "../files/S3.ts"
 import { SecretStore } from "../SecretStore.ts"
 
 /** Aruvi on Cloudflare: one Durable Object, which holds the database. */
@@ -17,6 +17,81 @@ export const DurableStorage = Context.Reference<DurableObjectStorage>("aruvi/Dur
   }
 })
 
+/** The parts of an R2 bucket that Aruvi uses. */
+interface Bucket {
+  readonly put: (key: string, bytes: Uint8Array, options: { httpMetadata: { contentType: string } }) => Promise<unknown>
+  readonly get: (key: string) => Promise<{ readonly body: ReadableStream<Uint8Array> } | null>
+  readonly delete: (key: string) => Promise<void>
+}
+
+/** The R2 bucket that holds images, PDFs and page snapshots, which the Worker provides. */
+export const FilesBucket = Context.Reference<Bucket>("aruvi/FilesBucket", {
+  defaultValue: () => {
+    throw new Error("Aruvi's Worker didn't provide its R2 bucket.")
+  }
+})
+
+/** The one bucket, whatever name is asked for. */
+const R2Live = Layer.effect(S3, Effect.map(FilesBucket, (bucket) => {
+  const fail = (cause: unknown) => new S3Error({ cause })
+  const attempt = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: fail })
+  return S3.of({
+    bucket: () => ({
+      put: (key, bytes, mimeType) => attempt(() => bucket.put(key, bytes, { httpMetadata: { contentType: mimeType } })).pipe(Effect.asVoid),
+      stream: (key) =>
+        Stream.unwrap(Effect.map(attempt(() => bucket.get(key)), (object) =>
+          object === null
+            ? Stream.fail(fail(`${key} isn't in the bucket.`))
+            : Stream.fromReadableStream({ evaluate: () => object.body, onError: fail }))),
+      remove: (key) => attempt(() => bucket.delete(key))
+    })
+  })
+}))
+
+/**
+ * Holds an upload in memory between arriving and being saved, since there's no
+ * disk. Reading a file hands its pieces over and forgets them, so a large
+ * upload is never held twice.
+ */
+const uploads = new Map<string, Array<Uint8Array>>()
+let uploadsMade = 0
+const UploadsLive = Layer.sync(FileSystem.FileSystem, () => {
+  const take = (path: string) =>
+    Effect.suspend(() => {
+      const chunks = uploads.get(path)
+      if (chunks === undefined) {
+        return Effect.fail(PlatformError.systemError({ _tag: "NotFound", module: "FileSystem", method: "readFile", pathOrDescriptor: path }))
+      }
+      uploads.delete(path)
+      const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.byteLength, 0))
+      let offset = 0
+      for (let chunk = chunks.shift(); chunk !== undefined; chunk = chunks.shift()) {
+        bytes.set(chunk, offset)
+        offset += chunk.byteLength
+      }
+      return Effect.succeed(bytes)
+    })
+  return {
+    ...FileSystem.makeNoop({
+      makeTempDirectoryScoped: () =>
+        Effect.acquireRelease(
+          Effect.sync(() => `/uploads/${++uploadsMade}`),
+          (dir) => Effect.sync(() => {
+            for (const path of uploads.keys()) if (path.startsWith(`${dir}/`)) uploads.delete(path)
+          })
+        ),
+      readFile: take,
+      readFileString: (path) => Effect.map(take(path), (bytes) => new TextDecoder().decode(bytes))
+    }),
+    sink: (path) =>
+      Sink.unwrap(Effect.sync(() => {
+        const chunks: Array<Uint8Array> = []
+        uploads.set(path, chunks)
+        return Sink.forEach((chunk: Uint8Array) => Effect.sync(() => void chunks.push(chunk)))
+      }))
+  }
+})
+
 /**
  * A Worker's requests only ever reach the public internet, so there's no
  * private network to protect and no need to spend a request on DNS. This
@@ -25,12 +100,12 @@ export const DurableStorage = Context.Reference<DurableObjectStorage>("aruvi/Dur
 // oxlint-disable-next-line effecttsgo/experimental-api-usage -- for SafeFetch; see its checkHost
 const PublicDns = Layer.succeed(Dns.Dns, Dns.make({ lookup: () => Effect.succeed([NetAddress.ipFromStringUnsafe("1.1.1.1")]) }))
 
-/** The paths, DNS and Web Crypto that Aruvi's services run on. There is no disk. */
+/** The uploads, paths, DNS, bucket and Web Crypto that Aruvi's services run on. */
 export const PlatformLive = Layer.mergeAll(
-  FileSystem.layerNoop({}),
+  UploadsLive,
   Path.layer,
   PublicDns,
-  Layer.succeed(S3, S3.of({ bucket: () => { throw new Error("S3 isn't available on Cloudflare.") } })),
+  R2Live,
   Digest.layerWebCrypto,
   Kdf.layerWebCrypto,
   Aead.layerWebCrypto,
@@ -67,5 +142,5 @@ export const secretStoreLayer = Layer.effect(
 
 /** File responses, ETags and the rest a router needs. */
 export const HttpServicesLive = Layer.mergeAll(HttpPlatform.layer, Etag.layerWeak).pipe(
-  Layer.provideMerge(Layer.mergeAll(FileSystem.layerNoop({}), Path.layer))
+  Layer.provideMerge(Layer.mergeAll(UploadsLive, Path.layer))
 )

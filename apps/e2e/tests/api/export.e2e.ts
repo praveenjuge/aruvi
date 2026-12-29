@@ -5,7 +5,7 @@ import { createServer } from "node:http"
 import type * as NodeNet from "node:net"
 import * as NodePath from "node:path"
 import { adminEmail, failure, password, type Person, png, signIn, signUp, untar, upload } from "../../support/aruvi.ts"
-import { api, describe, expect, test } from "../../support/test.ts"
+import { api, describe, expect, test, serverTest } from "../../support/test.ts"
 
 /** Fills a library with folders, notes, a link, a trashed note and an image. */
 const fill = async (me: Person) => {
@@ -225,7 +225,8 @@ describe("page snapshots", () => {
 })
 
 describe("deleting accounts", () => {
-  test("deleting an account takes its whole library and stored files", api, async ({ fresh }) => {
+  // The Worker's own tests check this in its database and bucket.
+  serverTest("deleting an account takes its whole library and stored files", api, async ({ fresh }) => {
     const me = await signUp(fresh.origin, adminEmail)
     await fill(me)
     expect(filesUnder(NodePath.join(fresh.dataDir, "files")).length).toBeGreaterThan(0)

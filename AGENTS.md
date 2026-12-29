@@ -7,6 +7,7 @@ Self-hosted bookmarking app for people and AI agents. One Bun process, one SQLit
 - `packages/core`: services (SQL, extraction, search, AI, jobs). Write features here; REST, MCP and the CLI are thin adapters.
 - `packages/api`: HttpApi definition, domain schemas, URL helpers. Browser-safe.
 - `apps/cli`: the `aruvi` command and release binary. `src/server` is `aruvi serve`: HTTP, MCP, Better Auth, job worker, and the web build. Other commands call REST via `packages/api`.
+- `apps/worker`: Aruvi on Cloudflare, configured by the root `wrangler.jsonc`. One Durable Object holds the library and its SQLite; files are in R2; Cloudflare serves the web build. It runs `apps/cli/src/server`, once per address people use, so the library never knows an address: ask `Address` in the few places that build links or check sign-ins.
 - `apps/web`: Effect UI app. Imports `packages/api`, never `packages/core`. The logo is `src/favicon.svg`; `bun run --cwd apps/web brand` redraws the icons and the docs' copies from it.
 - `apps/extension`: the browser extension, one codebase for Chromium and Firefox (no Safari). Imports `packages/api`, never `packages/core`; signs in with the device flow as `aruvi-extension-*`. `bun run --cwd apps/extension build` writes `dist/chromium` and `dist/firefox`.
 - `apps/docs`: Blume docs site. Cloudflare Workers Builds deploys it on every push to main, so never deploy it by hand. `bun run --cwd apps/docs screenshots` retakes its screenshots.
@@ -21,7 +22,8 @@ Self-hosted bookmarking app for people and AI agents. One Bun process, one SQLit
 - `bun run seed`: with dev running, makes a dev account (login in gitignored `.dev-account`) and a sample library
 - `bun run test` (`--project core|cli`)
 - `bun run test:cloudflare`: the core tests again on Cloudflare's runtime, each in its own Durable Object. It needs Node.
-- `bun run test:e2e`: run `bunx e2e-web install chromium` in `apps/e2e` first; `ARUVI_E2E_BINARY=dist/aruvi-linux-x64` tests a binary. Set `E2E_TELEMETRY_DISABLED=1` when calling `e2e` directly.
+- `bun run test:worker`: the Worker as deployed: addresses, headers, account deletion. Run `bun run apps/web/scripts/build.ts` first.
+- `bun run test:e2e`: run `bunx e2e-web install chromium` in `apps/e2e` first; `ARUVI_E2E_BINARY=dist/aruvi-linux-x64` tests a binary and `ARUVI_E2E_WORKER=1` the Worker. Set `E2E_TELEMETRY_DISABLED=1` when calling `e2e` directly.
 - `bun run typecheck` (CI also runs `typecheck:tsc`), `bun run lint` (Effect diagnostics come from here), `bun run build`
 
 ## Releases

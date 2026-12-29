@@ -1,5 +1,5 @@
 import { adminEmail, failure, signUp, startAruvi, uniqueEmail, visitor } from "../../support/aruvi.ts"
-import { api, describe, expect, test } from "../../support/test.ts"
+import { api, describe, expect, test, serverTest } from "../../support/test.ts"
 
 describe("accounts", () => {
   test("the first account is the admin, and later ones are members", api, async ({ fresh }) => {
@@ -25,7 +25,7 @@ describe("accounts", () => {
     expect(refused.status).toBe(403)
   })
 
-  test("ARUVI_DISABLE_SIGNUP lets the first account in, then nobody else", api, async () => {
+  serverTest("ARUVI_DISABLE_SIGNUP lets the first account in, then nobody else", api, async () => {
     const aruvi = await startAruvi({ ARUVI_DISABLE_SIGNUP: "true" })
     try {
       await signUp(aruvi.origin, adminEmail)

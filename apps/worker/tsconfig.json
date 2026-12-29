@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"], "lib": ["ES2024"], "resolveJsonModule": true },
+  "references": [{ "path": "../../packages/api" }, { "path": "../../packages/core" }],
+  "include": ["src", "test"]
+}

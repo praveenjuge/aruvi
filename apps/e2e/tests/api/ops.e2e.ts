@@ -1,10 +1,10 @@
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
 import { adminEmail, signUp, startAruvi, terminal } from "../../support/aruvi.ts"
-import { api, describe, expect, test } from "../../support/test.ts"
+import { api, describe, expect, test, serverTest } from "../../support/test.ts"
 
 describe("running an Aruvi", () => {
-  test("/metrics answers Prometheus only with its token", api, async () => {
+  serverTest("/metrics answers Prometheus only with its token", api, async () => {
     const aruvi = await startAruvi({ ARUVI_METRICS_TOKEN: "test-metrics-token" })
     try {
       const admin = await signUp(aruvi.origin, adminEmail)
@@ -41,7 +41,7 @@ describe("running an Aruvi", () => {
     expect(off.body).toMatchObject({ updateCheck: false, update: null })
   })
 
-  test("aruvi backup copies the database while the server runs", api, async () => {
+  serverTest("aruvi backup copies the database while the server runs", api, async () => {
     const aruvi = await startAruvi()
     const shell = terminal()
     try {

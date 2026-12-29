@@ -5,7 +5,7 @@ import { getMigrations } from "better-auth/db/migration"
 import { Effect, FileSystem, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { Kysely } from "kysely"
-import { Services } from "../src/server/App.ts"
+import { Services } from "../src/server/BunApp.ts"
 import { Auth } from "../src/server/Auth.ts"
 import { effectSqliteDialect } from "../src/server/AuthDatabase.ts"
 

@@ -5,6 +5,7 @@
     { "path": "packages/core" },
     { "path": "packages/core/test/cloudflare" },
     { "path": "apps/cli" },
+    { "path": "apps/worker" },
     { "path": "apps/web" },
     { "path": "apps/web/scripts" },
     { "path": "apps/extension" },

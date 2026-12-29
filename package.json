@@ -19,6 +19,7 @@
     "build": "bun run --cwd tooling/scripts build",
     "test": "bun --bun vitest run",
     "test:cloudflare": "vitest run --config packages/core/vitest.cloudflare.config.ts",
+    "test:worker": "vitest run --config apps/worker/vitest.config.ts",
     "test:e2e": "bun run --cwd apps/e2e test",
     "typecheck": "effect-tsgo tsrs -b",
     "typecheck:tsc": "effect-tsgo tsc -b",

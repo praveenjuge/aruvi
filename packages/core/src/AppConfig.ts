@@ -1,4 +1,3 @@
-import { isLoopback } from "@aruvi/api/urls"
 import { Config, Context, Effect, Layer, Option, Redacted } from "effect"
 import * as NodePath from "node:path"
 
@@ -14,25 +13,6 @@ export interface S3Config {
   readonly secretAccessKey: Redacted.Redacted<string>
 }
 
-/** Where agents reach Aruvi, and whether they can at all. */
-export interface AgentUrls {
-  /** OAuth needs HTTPS, or a loopback address while developing. */
-  readonly enabled: boolean
-  /** The MCP endpoint, which is also the OAuth resource agents ask for. */
-  readonly mcpResource: string
-  /** The REST API, a second OAuth resource the same tokens work for. */
-  readonly apiResource: string
-}
-
-const agentUrls = (publicUrl: string): AgentUrls => {
-  const url = new URL(publicUrl)
-  return {
-    enabled: url.protocol === "https:" || isLoopback(url.hostname),
-    mcpResource: `${publicUrl}/mcp`,
-    apiResource: `${publicUrl}/api/v1`
-  }
-}
-
 /** The release this is, which the build sets; `dev` from source. */
 export const version = Config.String("ARUVI_VERSION").pipe(Config.withDefault("dev"))
 
@@ -41,9 +21,8 @@ export class AppConfig extends Context.Service<AppConfig, {
   readonly dataDir: string
   readonly databasePath: string
   readonly filesDir: string
-  /** The public URL as people and agents reach it, without a trailing slash. */
+  /** The public URL without a trailing slash. Only for `Address` and `aruvi doctor`. */
   readonly publicUrl: string
-  readonly agents: AgentUrls
   /** True when `ARUVI_DISABLE_SIGNUP` forces sign-ups off. */
   readonly signupForcedOff: boolean
   readonly s3: S3Config | undefined
@@ -74,7 +53,6 @@ export class AppConfig extends Context.Service<AppConfig, {
       databasePath: NodePath.join(dataDir, "aruvi.db"),
       filesDir: NodePath.join(dataDir, "files"),
       publicUrl: url,
-      agents: agentUrls(url),
       signupForcedOff,
       s3,
       version: yield* version
@@ -85,7 +63,6 @@ export class AppConfig extends Context.Service<AppConfig, {
 
   /** A config for tests, rooted in a throwaway directory. */
   static readonly layerTest = (dataDir: string, overrides: Partial<AppConfig["Service"]> = {}) => {
-    const publicUrl = overrides.publicUrl ?? "http://localhost:4100"
     return Layer.succeed(
       AppConfig,
       AppConfig.of({
@@ -93,8 +70,7 @@ export class AppConfig extends Context.Service<AppConfig, {
         dataDir,
         databasePath: ":memory:",
         filesDir: NodePath.join(dataDir, "files"),
-        publicUrl,
-        agents: agentUrls(publicUrl),
+        publicUrl: "http://localhost:4100",
         signupForcedOff: false,
         s3: undefined,
         version: "test",

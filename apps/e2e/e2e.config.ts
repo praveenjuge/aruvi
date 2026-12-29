@@ -24,7 +24,7 @@ const aruvi = {
   command: {
     executable: "bun",
     args: ["support/serve.ts"],
-    env: { PORT: "{port}", ARUVI_E2E_BINARY: process.env.ARUVI_E2E_BINARY ?? "" },
+    env: { PORT: "{port}", ARUVI_E2E_BINARY: process.env.ARUVI_E2E_BINARY ?? "", ARUVI_E2E_WORKER: process.env.ARUVI_E2E_WORKER ?? "" },
     log: ".e2e/logs/aruvi.log"
   }
 }

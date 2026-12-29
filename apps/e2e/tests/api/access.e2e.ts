@@ -1,5 +1,5 @@
 import { createServer } from "node:http"
-import { connectAgent, eventually, visitor } from "../../support/aruvi.ts"
+import { adminEmail, connectAgent, eventually, signUp, visitor } from "../../support/aruvi.ts"
 import { api, describe, expect, test } from "../../support/test.ts"
 
 describe("tokens, agent access and webhooks", () => {
@@ -47,7 +47,8 @@ describe("tokens, agent access and webhooks", () => {
     expect((await agent.json("/api/v1/items/notes", { method: "POST", headers: bearer, body: { note: "Again" } })).status).toBe(200)
   })
 
-  test("a webhook gets each change, signed, and the test button reports how it went", api, async ({ admin }) => {
+  test("a webhook gets each change, signed, and the test button reports how it went", api, async ({ fresh }) => {
+    const admin = await signUp(fresh.origin, adminEmail)
     const received: Array<{ body: any; signature: string | undefined }> = []
     const server = createServer((request, response) => {
       let body = ""
@@ -74,7 +75,6 @@ describe("tokens, agent access and webhooks", () => {
       expect((await admin.json(`/api/v1/me/webhooks/${made.body.webhook.id}`, { method: "DELETE" })).status).toBe(204)
     } finally {
       server.close()
-      await admin.json("/api/v1/admin/settings", { method: "PATCH", body: { allowPrivateNetworkFetch: false } })
     }
   })
 })

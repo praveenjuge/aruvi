@@ -1,5 +1,5 @@
 import { password, signIn, signUp, uniqueEmail, visitor } from "../../support/aruvi.ts"
-import { api, describe, expect, test } from "../../support/test.ts"
+import { api, describe, expect, test, onCloudflare } from "../../support/test.ts"
 
 describe("security", () => {
   test("pages carry a content security policy and protective headers", api, async ({ app }) => {
@@ -9,7 +9,8 @@ describe("security", () => {
     expect(page.headers.get("cross-origin-opener-policy")).toBe("same-origin")
     expect(page.headers.get("permissions-policy")).toContain("camera=()")
     // Plain HTTP here, so browsers aren't told to insist on HTTPS.
-    expect(page.headers.get("strict-transport-security")).toBeNull()
+    // Cloudflare sends one fixed set of headers, and browsers ignore this one on plain HTTP.
+    if (!onCloudflare) expect(page.headers.get("strict-transport-security")).toBeNull()
     const html = await page.text()
     expect(html).toMatch(/<meta http-equiv="Content-Security-Policy" content="[^"]*script-src 'self' 'sha256-[^']+'/)
     expect(html).toContain("object-src 'none'")

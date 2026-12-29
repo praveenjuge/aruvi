@@ -6,7 +6,7 @@ import { Effect, Layer, type Scope } from "effect"
 import { TestClock, TestConsole } from "effect/testing"
 // The real package. `@effect/vitest` itself points here while testing on Cloudflare.
 import * as Real from "effect-vitest"
-import { DurableStorage } from "../../src/platform/Cloudflare.ts"
+import { DurableStorage, FilesBucket } from "../../src/platform/Cloudflare.ts"
 
 /**
  * `@effect/vitest` for Cloudflare's runtime: the same tests, each run inside a
@@ -20,20 +20,15 @@ const TestServices = Layer.mergeAll(TestConsole.layer, TestClock.layer())
 const inObject = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
   Effect.promise(() =>
     runInDurableObject(env.TEST_OBJECT.get(env.TEST_OBJECT.newUniqueId()), (_, state) =>
-      Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(TestServices), Effect.provideService(DurableStorage, state.storage))))
+      Effect.runPromise(Effect.scoped(effect).pipe(
+        Effect.provide(TestServices),
+        Effect.provideService(DurableStorage, state.storage),
+        Effect.provideService(FilesBucket, env.FILES)
+      )))
   )
 
-/** Tests that keep files on a disk, which a Durable Object doesn't have. They move over with R2. */
-const needDisk = new Set([
-  "reads a scanned PDF with AI, then summarizes what it says; a PDF with text isn't sent",
-  "saves an uploaded PDF and makes its text searchable",
-  "counts a person's files and trash in their storage",
-  "turns a saved link to a PDF into a PDF item",
-  "uploads a link's cover, keeps it through undo and redo, and removes it with the link",
-  "removes stored files when their items are deleted for good",
-  "keeps a self-contained copy of a saved page without its scripts",
-  "keeps one copy a day, the newest few, each a whole database"
-])
+/** The backup test, which copies the database to a folder on a disk. */
+const needDisk = new Set(["keeps one copy a day, the newest few, each a whole database"])
 
 type Body = (...args: ReadonlyArray<any>) => Effect.Effect<any, any, any>
 

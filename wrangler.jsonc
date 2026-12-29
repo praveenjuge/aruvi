@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "aruvi",
+  "main": "apps/worker/src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // The whole library: one Durable Object, with its SQLite database.
+  "durable_objects": { "bindings": [{ "name": "ARUVI", "class_name": "Aruvi" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Aruvi"] }],
+  // Images, PDFs and page snapshots.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "aruvi-files" }],
+  // Cloudflare serves the web app itself. Only these paths reach the Worker.
+  "assets": {
+    "directory": "apps/web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/", "/api/*", "/mcp", "/s/*", "/opds", "/opds/*", "/.well-known/*", "/health"]
+  },
+  // Defuddle's Markdown writer picks its browser build here, which needs a `document`.
+  "alias": {
+    "turndown": "./packages/core/node_modules/turndown/lib/turndown.es.js",
+    "@mixmark-io/domino": "./packages/core/node_modules/@mixmark-io/domino/lib/index.js"
+  },
+  "minify": true,
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true }
+}

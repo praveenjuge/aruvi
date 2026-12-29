@@ -1,6 +1,6 @@
 import { folderPaths } from "@aruvi/api/domain/Item"
 import { ApiTokens, TOKEN_PREFIX } from "@aruvi/core/account/ApiTokens"
-import { AppConfig } from "@aruvi/core/AppConfig"
+import { Address } from "@aruvi/core/Address"
 import { Exporter } from "@aruvi/core/export/Export"
 import { Library } from "@aruvi/core/library/Library"
 import { Effect, Layer, Result } from "effect"
@@ -52,7 +52,7 @@ const book = (body: Uint8Array, name: string) =>
  * can download Read later and each folder as an EPUB.
  */
 export const OpdsRoute = Layer.unwrap(Effect.gen(function*() {
-  const config = yield* AppConfig
+  const address = yield* Address
   return Layer.mergeAll(
     HttpRouter.add(
       "GET",
@@ -72,10 +72,10 @@ export const OpdsRoute = Layer.unwrap(Effect.gen(function*() {
 <title>Aruvi</title>
 <updated>${updated}</updated>
 <author><name>Aruvi</name></author>
-<link rel="self" href="${escape(config.publicUrl)}/opds" type="${CATALOG}"/>
-<link rel="start" href="${escape(config.publicUrl)}/opds" type="${CATALOG}"/>
-${entry("read-later", "Read later", `${config.publicUrl}/opds/read-later.epub`, "Your Read later list as a book.")}
-${folders.map((folder) => entry(`folder:${folder.id}`, paths.get(folder.id)?.join(" / ") ?? folder.name, `${config.publicUrl}/opds/folders/${encodeURIComponent(folder.id)}.epub`, folder.itemCount === 1 ? "1 item" : `${folder.itemCount} items`)).join("\n")}
+<link rel="self" href="${escape(address.publicUrl)}/opds" type="${CATALOG}"/>
+<link rel="start" href="${escape(address.publicUrl)}/opds" type="${CATALOG}"/>
+${entry("read-later", "Read later", `${address.publicUrl}/opds/read-later.epub`, "Your Read later list as a book.")}
+${folders.map((folder) => entry(`folder:${folder.id}`, paths.get(folder.id)?.join(" / ") ?? folder.name, `${address.publicUrl}/opds/folders/${encodeURIComponent(folder.id)}.epub`, folder.itemCount === 1 ? "1 item" : `${folder.itemCount} items`)).join("\n")}
 </feed>`
         return HttpServerResponse.text(xml, { contentType: `${CATALOG};charset=utf-8`, headers: { "cache-control": "no-store" } })
       })

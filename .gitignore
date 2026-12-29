@@ -17,3 +17,5 @@ dist/
 .tsbuild/
 dist-dev/
 .dev-account
+.wrangler/
+.dev.vars

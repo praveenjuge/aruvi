@@ -1,7 +1,7 @@
 import { Authorization, CurrentUser } from "@aruvi/api/Authorization"
 import { Forbidden, Unauthorized } from "@aruvi/api/Errors"
 import { ApiTokens } from "@aruvi/core/account/ApiTokens"
-import { AppConfig } from "@aruvi/core/AppConfig"
+import { Address } from "@aruvi/core/Address"
 import { Effect, Layer } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { AgentTokens } from "../AgentTokens.ts"
@@ -13,13 +13,13 @@ const safeMethods = new Set(["GET", "HEAD", "OPTIONS"])
 export const AuthorizationLive = Layer.effect(
   Authorization,
   Effect.gen(function*() {
-    const config = yield* AppConfig
+    const address = yield* Address
     const services = Layer.mergeAll(
       Layer.succeed(Auth, yield* Auth),
       Layer.succeed(AgentTokens, yield* AgentTokens),
       Layer.succeed(ApiTokens, yield* ApiTokens)
     )
-    const origin = new URL(config.publicUrl).origin
+    const origin = new URL(address.publicUrl).origin
 
     return Authorization.of((httpEffect) =>
       Effect.gen(function*() {

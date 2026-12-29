@@ -1,0 +1,10 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"],
+    "lib": ["ES2024"],
+    "paths": { "effect-vitest": ["../../../../node_modules/@effect/vitest/dist/index.d.ts"] }
+  },
+  "references": [{ "path": "../.." }],
+  "include": ["."]
+}

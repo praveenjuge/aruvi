@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { FetchFailed } from "../src/extract/SafeFetch.ts"
@@ -41,18 +39,21 @@ const fakeGet = (responses: Record<string, Recorded>) => {
   return { asked, get }
 }
 
-const fixture = (name: string) =>
-  JSON.parse(readFileSync(join(import.meta.dirname, "fixtures/sites", `${name}.json`), "utf8")) as {
-    readonly url: string
-    readonly responses: Record<string, Recorded>
-  }
+interface Fixture {
+  readonly url: string
+  readonly responses: Record<string, Recorded>
+}
 
-const read = (name: string) => {
-  const { url, responses } = fixture(name)
+/** Imported rather than read from disk, since Cloudflare's runtime has none. */
+const fixture = (name: string) =>
+  Effect.promise(() => import(`./fixtures/sites/${name}.json`).then((module: { readonly default: Fixture }) => module.default))
+
+const read = Effect.fnUntraced(function*(name: string) {
+  const { url, responses } = yield* fixture(name)
   const run = extractSite(url, fakeGet(responses).get)
   if (run === undefined) throw new Error(`No site claimed ${url}`)
-  return run
-}
+  return yield* run
+})
 
 describe("site extractors", () => {
   it.effect("reads a GitHub repository's facts and README, with links to the repository", () =>
@@ -77,7 +78,7 @@ describe("site extractors", () => {
 
   it.effect("reads an arXiv paper's abstract and its PDF's text", () =>
     Effect.gen(function*() {
-      const { url, responses } = fixture("arxiv")
+      const { url, responses } = yield* fixture("arxiv")
       const { asked, get } = fakeGet(responses)
       const page = yield* extractSite(url, get)!
       expect(page.title).toBe("Attention Is All You Need")
@@ -90,7 +91,7 @@ describe("site extractors", () => {
 
   it.effect("keeps an arXiv paper's abstract when its PDF can't be read", () =>
     Effect.gen(function*() {
-      const { url, responses } = fixture("arxiv")
+      const { url, responses } = yield* fixture("arxiv")
       const withoutPdf = Object.fromEntries(Object.entries(responses).filter(([, r]) => r.body !== "(pdf)"))
       const page = yield* extractSite(url, fakeGet(withoutPdf).get)!
       expect(page.markdown).toContain("The dominant sequence transduction models")

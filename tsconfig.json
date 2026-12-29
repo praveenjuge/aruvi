@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/api" },
     { "path": "packages/core" },
+    { "path": "packages/core/test/cloudflare" },
     { "path": "apps/cli" },
     { "path": "apps/web" },
     { "path": "apps/web/scripts" },

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1](https://github.com/praveenjuge/aruvi/compare/v0.2.0...v0.2.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* a library that's in use moves to a new version in 30 seconds instead of five minutes ([e6e34fa](https://github.com/praveenjuge/aruvi/commit/e6e34fae4f3e304bac39f5bcf9171f316457e852))
+* automatic updates no longer stop when GitHub is busy ([eb41c08](https://github.com/praveenjuge/aruvi/commit/eb41c088b04e1599d6260c1d512bcc4c96773646))
+* install the aruvi command from npm with npm install -g aruvi-cli ([2dbb2ec](https://github.com/praveenjuge/aruvi/commit/2dbb2ec67016762df2428a2b08aac987afcea241))
+
 ## [0.2.0](https://github.com/praveenjuge/aruvi/compare/v0.1.0...v0.2.0) (2026-12-29)
 
 

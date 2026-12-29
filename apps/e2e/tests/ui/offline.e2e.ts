@@ -4,6 +4,9 @@ import { describe, expect, signedIn, web } from "../../support/test.ts"
 const keptUrls = () =>
   caches.open("aruvi-api-1").then((cache) => cache.keys()).then((keys) => keys.map((request) => new URL(request.url).pathname))
 
+/** Whether the page the service worker has kept to open offline is the app. */
+const keepsTheApp = () => caches.match("/", { cacheName: "aruvi-shell-1" }).then((page) => page?.text()).then((html) => html?.includes("manifest.webmanifest") ?? false)
+
 describe("offline reading", () => {
   signedIn("the service worker keeps Read later and its items, and lets them go at sign-out", web, async ({ app, browser, screen, me }) => {
     const sw = await me.fetch("/sw.js")
@@ -24,6 +27,13 @@ describe("offline reading", () => {
     await expect.poll(() => browser.evaluate(keptUrls), { timeout: 15_000 }).toEqual(
       expect.arrayContaining(["/offline/read-later", `/api/v1/items/${later.body.item.id}`])
     )
+
+    // The kept page opens the app offline, so the server's own pages never take its place.
+    await app.open("/")
+    await app.open("/api/v1/docs")
+    await expect(screen.getByRole("heading", { level: 1, name: "Aruvi API" })).toBeVisible()
+    expect(await browser.evaluate(keepsTheApp)).toBe(true)
+    await app.open("/")
 
     await screen.getByRole("link", { name: "Settings" }).click()
     await screen.getByRole("button", { name: "Sign out" }).click()

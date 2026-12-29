@@ -119,7 +119,11 @@ scope.addEventListener("fetch", (event) => {
   if (url.origin !== origin) return
   // Shared pages and sign-in flows are the server's own pages, not the app.
   if (/^\/(s|api\/auth|oauth2?|\.well-known)\//.test(url.pathname)) return
-  if (request.mode === "navigate") return event.respondWith(page(request))
+  if (request.mode === "navigate") {
+    // The API reference and saved files are pages too, but never the one that opens the app.
+    if (!/^\/(api|opds)\b/.test(url.pathname)) event.respondWith(page(request))
+    return
+  }
   if (url.pathname.startsWith("/assets/")) return event.respondWith(asset(request))
   if (keepable.test(url.pathname)) return event.respondWith(api(request, url))
 })

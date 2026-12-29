@@ -3,14 +3,10 @@ import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { InstanceAi } from "./domain/AiSettings.ts"
 import { User } from "./domain/User.ts"
 import { Hosting, RestoreTo } from "./domain/Hosting.ts"
-import { InstanceSettingsData } from "./domain/InstanceSettings.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
 
 export const AdminSettings = Schema.Struct({
-  ...InstanceSettingsData.fields,
-  /** A newer release, once the update check found one. */
-  update: Schema.NullOr(Schema.Struct({ version: Schema.String, url: Schema.String })),
   /** The version that's running. */
   version: Schema.String,
   /** Whether new releases arrive by themselves, and the page on GitHub for that. Nothing unless Cloudflare built this from GitHub. */
@@ -32,13 +28,6 @@ export type Invite = typeof Invite.Type
 export class AdminApi extends HttpApiGroup.make("admin")
   .add(
     HttpApiEndpoint.get("settings", "/settings", { success: AdminSettings, error: Forbidden }),
-    HttpApiEndpoint.patch("updateSettings", "/settings", {
-      payload: Schema.Struct({
-        updateCheck: Schema.optional(Schema.Boolean)
-      }),
-      success: AdminSettings,
-      error: Forbidden
-    }),
     HttpApiEndpoint.get("hosting", "/hosting", { success: Hosting, error: Forbidden }),
     HttpApiEndpoint.patch("updateHosting", "/hosting", { payload: Schema.Struct({ paid: Schema.Boolean }), success: Hosting, error: Forbidden }),
     // Aruvi starts again right after it answers.

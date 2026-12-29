@@ -16,7 +16,6 @@ import { Exporter } from "@aruvi/core/export/Export"
 import { FileStorage } from "@aruvi/core/files/FileStorage"
 import { Files } from "@aruvi/core/files/Files"
 import { Importer } from "@aruvi/core/import/Import"
-import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { JobQueueLive, Jobs } from "@aruvi/core/jobs/Jobs"
 import { Chores } from "@aruvi/core/jobs/Chores"
 import { WorkerLive } from "@aruvi/core/jobs/Worker"
@@ -27,7 +26,7 @@ import { Secrets } from "@aruvi/core/Secrets"
 import { SecurityLog } from "@aruvi/core/account/SecurityLog"
 import { UserSettings } from "@aruvi/core/UserSettings"
 import { Layer } from "effect"
-import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
+import { HttpApiBuilder } from "effect/http-api"
 import { AgentTokens } from "./AgentTokens.ts"
 import { ConnectedAgents } from "./ConnectedAgents.ts"
 import { Sessions } from "./Sessions.ts"
@@ -52,10 +51,8 @@ const ApiRoutes = HttpApiBuilder.layer(Api, { openapiPath: "/api/v1/openapi.json
   Layer.provide(AuthorizationLive)
 )
 
-const DocsRoute = HttpApiScalar.layer(Api, { path: "/api/v1/docs" })
-
 /** Every HTTP route but the web app's own files. Cloudflare compresses the answers. */
-export const ServerRoutes = Layer.mergeAll(ApiRoutes, DocsRoute, AuthRoutes, EventsRoute, FilesRoute, HealthRoute, McpRoutes, OpdsRoute, SharedRoute, ApiEtags, ExtensionCors, SecurityHeaders)
+export const ServerRoutes = Layer.mergeAll(ApiRoutes, AuthRoutes, EventsRoute, FilesRoute, HealthRoute, McpRoutes, OpdsRoute, SharedRoute, ApiEtags, ExtensionCors, SecurityHeaders)
 
 /** The library and everything it leans on. */
 const LibraryLive = Library.layer.pipe(
@@ -67,7 +64,7 @@ export const CoreServices = Layer.mergeAll(WorkerLive, Chores.layer.pipe(Layer.p
   Layer.provideMerge(Layer.mergeAll(Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer)),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),
-  Layer.provideMerge(Layer.mergeAll(InstanceSettings.layer, SecurityLog.layer, Invites.layer, SetupPassword.layer)),
+  Layer.provideMerge(Layer.mergeAll(SecurityLog.layer, Invites.layer, SetupPassword.layer)),
   Layer.provideMerge(JobQueueLive),
   Layer.provideMerge(DatabaseLive),
   Layer.provideMerge(Secrets.layer),

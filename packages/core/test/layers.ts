@@ -15,7 +15,6 @@ import { Webhooks } from "../src/hooks/Webhooks.ts"
 import { Rules } from "../src/rules/Rules.ts"
 import { Feeds } from "../src/feeds/Feeds.ts"
 import { Shares } from "../src/shares/Shares.ts"
-import { InstanceSettings } from "../src/InstanceSettings.ts"
 import { JobQueueLive, Jobs } from "../src/jobs/Jobs.ts"
 import { LibraryEvents } from "../src/library/Events.ts"
 import type { Caller } from "../src/library/Changes.ts"
@@ -26,7 +25,7 @@ import { UserSettings } from "../src/UserSettings.ts"
 
 const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Webhooks.layer, ApiTokens.layer, Rules.layer, Feeds.layer, Shares.layer.pipe(Layer.provide(Address.layerOf("http://localhost:4100")))).pipe(
   Layer.provideMerge(Layer.mergeAll(Library.layer, SafeFetch.layer, FileStorage.layer, UserSettings.layer)),
-  Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, InstanceSettings.layer, AiSettings.layer, Ai.layer)),
+  Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, AiSettings.layer, Ai.layer)),
   Layer.provideMerge(queues),
   Layer.provideMerge(DatabaseLive),
   Layer.provideMerge(Secrets.layer),

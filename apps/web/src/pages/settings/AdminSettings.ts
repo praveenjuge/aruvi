@@ -5,7 +5,7 @@ import { Command, Component, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
 import { AiSection } from "../../components/AiSection.ts"
-import { confirmDialog, settingSwitch } from "../../components/Controls.ts"
+import { confirmDialog } from "../../components/Controls.ts"
 import { icon } from "../../components/Icons.ts"
 import { exactTime } from "../../components/Time.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
@@ -40,20 +40,7 @@ class ListUsers extends Query.Service<ListUsers>()("aruvi/ListUsers", {
   }))
 }
 
-class UpdateAdminSettings extends Command.Service<UpdateAdminSettings>()("aruvi/UpdateAdminSettings", {
-  args: {
-    updateCheck: Schema.optional(Schema.Boolean)
-  }
-}) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const api = yield* ApiClient
-    const reactivity = yield* Reactivity.Reactivity
-    return (payload) => api.admin.updateSettings({ payload }).pipe(Effect.andThen(reactivity.invalidate(["admin", "session"])), Effect.ignore)
-  }))
-}
-
 const AdminMessage = UiSchema.TaggedEnum({
-  ToggledUpdateCheck: { on: Schema.Boolean },
   ClickedDelete: { id: Schema.String },
   CancelledDelete: {},
   ConfirmedDelete: { id: Schema.String, email: Schema.String },
@@ -98,15 +85,11 @@ class CreateResetLink extends Command.Service<CreateResetLink>()("aruvi/CreateRe
 }
 
 /** The version that's running, and how the next one gets here. */
-const updates = (h: Html.H<typeof AdminMessage.Type>, { version, update, updateCheck, automaticUpdates: automatic }: typeof InstanceSettings.Type) =>
+const updates = (h: Html.H<typeof AdminMessage.Type>, { version, automaticUpdates: automatic }: typeof InstanceSettings.Type) =>
   h.section.class("card-section").attr("aria-labelledby", "updates-title").children(
     h.div.class("section-intro").children(h.h2.id("updates-title").children(t.updates), h.p.class("setting-hint").children(t.runs(version))),
-    update !== null && h.p.class("notice").attr("role", "status").children(
-      `${t.updateOut(update.version)} `,
-      h.a.attrs({ href: update.url, target: "_blank", rel: "noopener noreferrer" }).children(t.updateNotes)
-    ),
-    h.div.class("setting-rows").children(
-      automatic !== null && h.div.class("setting-row").children(
+    automatic !== null && h.div.class("setting-rows").children(
+      h.div.class("setting-row").children(
         h.div.class("setting-text").children(
           h.span.class("setting-title").children(automatic.on ? t.automaticOn : t.automatic),
           h.span.class("setting-hint").children(automatic.on ? t.automaticOnHint : t.automaticHint)
@@ -115,13 +98,7 @@ const updates = (h: Html.H<typeof AdminMessage.Type>, { version, update, updateC
           h.a.class("button", "small").attrs({ href: automatic.url, target: "_blank", rel: "noopener noreferrer" })
             .children(icon(h, "externalLink"), automatic.on ? t.updateNow : t.automaticTurnOn)
         )
-      ),
-      settingSwitch(h, {
-        label: t.updateCheck,
-        hint: t.updateCheckHint,
-        checked: updateCheck,
-        onToggle: (on) => AdminMessage.ToggledUpdateCheck({ on })
-      })
+      )
     )
   )
 
@@ -142,7 +119,6 @@ export const AdminSettings = Html.component({
   init: () => ({ confirming: null, deleting: false, reset: null }),
   update: ($, message) =>
     AdminMessage.match(message, {
-      ToggledUpdateCheck: ({ on }) => $.run(UpdateAdminSettings.make({ updateCheck: on })),
       ClickedDelete: ({ id }) => $.evolve({ confirming: id }),
       CancelledDelete: () => $.model.deleting ? $.model : $.evolve({ confirming: null }),
       ConfirmedDelete: ({ id, email }) => $.model.deleting ? $.model : $.evolve({ deleting: true }).run(DeleteUser.make({ id, email })),
@@ -211,7 +187,7 @@ export const AdminSettings = Html.component({
     )
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetAdminSettings.layer, ListUsers.layer, UpdateAdminSettings.layer, DeleteUser.layer, CreateResetLink.layer, CopyText.layer).pipe(
+    Layer.mergeAll(GetAdminSettings.layer, ListUsers.layer, DeleteUser.layer, CreateResetLink.layer, CopyText.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )

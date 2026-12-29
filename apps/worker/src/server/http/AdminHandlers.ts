@@ -1,12 +1,11 @@
 import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { Api } from "@aruvi/api/Api"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
-import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { Invites } from "@aruvi/core/account/Invites"
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { goBack, hostingStatus, setPaidPlan } from "@aruvi/core/ops/Hosting"
-import { automaticUpdates, availableUpdate, checkForUpdate } from "@aruvi/core/ops/Updates"
+import { automaticUpdates } from "@aruvi/core/ops/Updates"
 import { DateTime, Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { SqlClient } from "effect/sql"
@@ -24,7 +23,6 @@ export const AdminHandlers = HttpApiBuilder.group(
   Api,
   "admin",
   Effect.fn(function*(handlers) {
-    const settings = yield* InstanceSettings
     const sql = yield* SqlClient.SqlClient
     const auth = yield* Auth
     const invites = yield* Invites
@@ -35,29 +33,9 @@ export const AdminHandlers = HttpApiBuilder.group(
 
     const config = yield* AppConfig
     const address = yield* Address
-    const current = Effect.gen(function*() {
-      const data = yield* settings.get
-      const update = yield* availableUpdate.pipe(Effect.provideService(InstanceSettings, settings), Effect.provideService(SqlClient.SqlClient, sql), Effect.provideService(AppConfig, config))
-      return { ...data, update, version: config.version, automaticUpdates: yield* automaticUpdates }
-    })
 
     return handlers
-      .handle("settings", () => Effect.andThen(requireAdmin, current))
-      .handle("updateSettings", ({ payload }) =>
-        requireAdmin.pipe(
-          Effect.andThen(settings.update(payload)),
-          // Turning the check on looks at once, so the admin sees an update without waiting a day.
-          Effect.tap(() =>
-            payload.updateCheck === true
-              ? checkForUpdate().pipe(
-                Effect.provideService(InstanceSettings, settings),
-                Effect.provideService(SqlClient.SqlClient, sql),
-                Effect.catchCause((cause) => Effect.logWarning("Couldn't check for a newer Aruvi", cause))
-              )
-              : Effect.void
-          ),
-          Effect.andThen(current)
-        ))
+      .handle("settings", () => requireAdmin.pipe(Effect.andThen(automaticUpdates), Effect.map((automaticUpdates) => ({ version: config.version, automaticUpdates }))))
       .handle("hosting", () => requireAdmin.pipe(Effect.andThen(hostingStatus), Effect.provideService(SqlClient.SqlClient, sql)))
       .handle("updateHosting", ({ payload }) =>
         requireAdmin.pipe(Effect.andThen(setPaidPlan(payload.paid)), Effect.andThen(hostingStatus), Effect.provideService(SqlClient.SqlClient, sql)))

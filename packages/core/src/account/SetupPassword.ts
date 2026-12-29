@@ -1,9 +1,17 @@
 import { Context, Effect, Layer, Redacted } from "effect"
 import { Digest } from "effect/crypto"
+import { SqlClient } from "effect/sql"
 import { AppConfig } from "../AppConfig.ts"
 
 /** Shorter ones are treated as if none was set, since anyone can reach the page that asks for it. */
 export const SETUP_PASSWORD_LENGTH = 10
+
+/** True until the first account exists. */
+export const firstRun = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  const [row] = yield* sql<{ taken: number }>`SELECT EXISTS (SELECT 1 FROM user) AS taken`
+  return row?.taken !== 1
+}).pipe(Effect.orDie)
 
 const encoder = new TextEncoder()
 

@@ -1,8 +1,11 @@
 import { Console, Effect, FileSystem, Layer, Path, Schema, Stream } from "effect"
 import { Command, Flag } from "effect/cli"
 import { Digest } from "effect/crypto"
+import { HttpRouter } from "effect/http"
+import { HttpApiScalar } from "effect/http-api"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { build as viteBuild, type InlineConfig } from "vite"
+import { Api } from "@aruvi/api/Api"
 import { strings } from "../src/strings.ts"
 
 /**
@@ -114,6 +117,23 @@ const writeCloudflareFiles = (outdir: string) =>
     yield* fs.writeFileString(path.join(outdir, ".assetsignore"), "*.map\n")
   })
 
+/**
+ * Writes the API reference as a page of its own. Its viewer is 5 MB, so it's
+ * a file Cloudflare serves, and the Worker never carries it.
+ */
+const writeApiReference = (outdir: string) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const html = yield* Effect.acquireUseRelease(
+      Effect.sync(() => HttpRouter.toWebHandler(HttpApiScalar.layer(Api, { path: "/api/v1/docs" }), { disableLogger: true })),
+      ({ handler }) => Effect.promise(() => handler(new Request("http://localhost/api/v1/docs")).then((response) => response.text())),
+      ({ dispose }) => Effect.promise(dispose)
+    )
+    yield* fs.makeDirectory(path.join(outdir, "api/v1"), { recursive: true })
+    yield* fs.writeFileString(path.join(outdir, "api/v1/docs.html"), html)
+  })
+
 /** Bundles the app from `index.html` and everything it links to, then the service worker. */
 const bundle = (outdir: string, dev: boolean) =>
   Effect.gen(function*() {
@@ -156,6 +176,7 @@ const build = (outdir: string, dev: boolean) =>
     yield* bundle(outdir, dev)
     yield* writeManifest(outdir)
     yield* writeCsp(outdir, dev)
+    yield* writeApiReference(outdir)
     yield* writeCloudflareFiles(outdir)
     yield* Console.log(`web: built ${path.relative(root, outdir)}`)
   })

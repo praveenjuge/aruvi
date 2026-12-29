@@ -35,6 +35,14 @@ describe("accounts", () => {
     expect(crossSite.status).toBe(403)
   })
 
+  test("the API reference is a page Cloudflare serves, and its document an answer", api, async ({ app }) => {
+    const page = await fetch(`${app.baseUrl}/api/v1/docs`)
+    expect(page.status).toBe(200)
+    expect(await page.text()).toContain("api-reference-container")
+    const document = await fetch(`${app.baseUrl}/api/v1/openapi.json`)
+    expect(document.headers.get("content-type")).toContain("application/json")
+  })
+
   test("/health answers without a sign-in and is never cached", api, async ({ app }) => {
     const response = await fetch(`${app.baseUrl}/health`)
     expect(response.status).toBe(200)

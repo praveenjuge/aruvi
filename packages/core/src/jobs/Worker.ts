@@ -1,4 +1,4 @@
-import { Clock, Effect, Layer, RcMap, Schedule, Schema, Semaphore } from "effect"
+import { Clock, Effect, FileSystem, Layer, RcMap, Schedule, Schema, Semaphore } from "effect"
 import { runAiJob, runBackfill, SCANNED_PDF_TEXT, sha256 } from "../ai/AiWork.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { WorkersAi } from "../ai/WorkersAi.ts"
@@ -8,7 +8,7 @@ import { FetchStatus, ItemType } from "@aruvi/api/domain/Item"
 import { decodeHtml, extractPage } from "../extract/Extract.ts"
 import { extractPdf } from "../extract/Pdf.ts"
 import { Files } from "../files/Files.ts"
-import { sniffFile } from "../files/FileTypes.ts"
+import { MAX_FILE_SIZE } from "../files/FileTypes.ts"
 import { FetchFailed, SafeFetch } from "../extract/SafeFetch.ts"
 import { extractSite } from "../extract/Sites.ts"
 import { waybackCopy } from "../extract/Wayback.ts"
@@ -90,10 +90,12 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
     return yield* store(job, copy.success.extracted, { archiveUrl: copy.success.archiveUrl, live: false })
   }
 
+  const fs = yield* FileSystem.FileSystem
+  const folder = yield* fs.makeTempDirectoryScoped().pipe(Effect.orDie)
   const fetchPage = Effect.gen(function*() {
-    const page = yield* fetcher.get(url, { maxBytes: 50 * 1024 * 1024 })
+    const page = yield* fetcher.get(url, { fileAt: { path: `${folder}/file`, maxBytes: MAX_FILE_SIZE } })
     // A link to an image or a PDF becomes that kind of item, with the file saved.
-    if (sniffFile(page.body) !== undefined && !/html/i.test(page.contentType)) {
+    if (page.file !== undefined) {
       return { page, extracted: undefined }
     }
     if (!/html|xml/i.test(page.contentType) && page.contentType !== "") {
@@ -115,8 +117,8 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
     )
   )).pipe(Effect.result)
 
-  if (outcome._tag === "Success" && outcome.success.extracted === undefined && outcome.success.page !== undefined) {
-    const attached = yield* files.attachToLink(job.userId, job.itemId, outcome.success.page.body, outcome.success.page.url)
+  if (outcome._tag === "Success" && outcome.success.extracted === undefined && outcome.success.page?.file !== undefined) {
+    const attached = yield* files.attachToLink(job.userId, job.itemId, { path: outcome.success.page.file }, outcome.success.page.url)
     if (!attached) return yield* fail("That file couldn't be saved.")
     yield* sql`UPDATE item_content SET fetch_status = 'pending', fetch_error = NULL WHERE item_id = ${job.itemId}`
     return yield* library.itemsChanged(job.userId, [job.itemId])
@@ -131,7 +133,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   if (extracted.markdown === "" && extracted.title === "") return yield* fail("The page had no text Aruvi could read.")
 
   yield* store(job, extracted, { archiveUrl: null, live: true })
-})
+}, Effect.scoped)
 
 /**
  * Stores a page's text and details, then sends the item on to rules, AI and
@@ -178,14 +180,14 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
   const sql = yield* SqlClient.SqlClient
   const files = yield* Files
   const library = yield* Library
-  const file = yield* files.bytesOfItem(job.userId, job.itemId)
+  const file = yield* files.ofItem(job.userId, job.itemId)
   if (file === undefined) return
   if (file.mimeType !== "application/pdf") {
     yield* sql`UPDATE item_content SET fetch_status = 'skipped', fetch_error = NULL WHERE item_id = ${job.itemId} AND fetch_status = 'pending'`
     yield* library.itemsChanged(job.userId, [job.itemId])
     return yield* queueAi(job.userId, job.itemId, "image")
   }
-  const result = yield* extractPdf(file.bytes).pipe(Effect.option)
+  const result = yield* extractPdf(yield* file.bytes).pipe(Effect.option)
   const now = yield* Clock.currentTimeMillis
   if (result._tag === "None") {
     yield* sql`UPDATE item_content SET fetch_status = 'failed', fetch_error = 'The PDF couldn''t be read.', fetched_at = ${now} WHERE item_id = ${job.itemId}`

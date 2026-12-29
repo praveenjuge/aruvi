@@ -70,9 +70,9 @@ const caption = Effect.fnUntraced(function*(ai: ResolvedAi, job: AiJob, row: Con
   const hash = yield* sha256(`${ai.provider}|${ai.chatModel}|${row.file_id}`)
   if (row.captioned_hash === hash) return
   const files = yield* Files
-  const image = yield* files.bytesOfItem(job.userId, job.itemId)
-  if (image === undefined || image.bytes.length > (ai.provider === "workers-ai" ? WORKERS_AI_IMAGE : MAX_AI_FILE)) return
-  const result = yield* (yield* Ai).caption(ai, image)
+  const image = yield* files.ofItem(job.userId, job.itemId)
+  if (image === undefined || image.size > (ai.provider === "workers-ai" ? WORKERS_AI_IMAGE : MAX_AI_FILE)) return
+  const result = yield* (yield* Ai).caption(ai, { mimeType: image.mimeType, bytes: yield* image.bytes })
   const markdown = [result.caption, result.text].filter((part) => part !== "").join("\n\n")
   const sql = yield* SqlClient.SqlClient
   const contentHash = yield* sha256(markdown)

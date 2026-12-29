@@ -1,4 +1,4 @@
-import { Context, Effect, FileSystem, Layer, Path, Schema, Stream } from "effect"
+import { Context, Effect, FileSystem, Layer, Path, type PlatformError, Schema, Stream } from "effect"
 import { AppConfig } from "../AppConfig.ts"
 import { S3 } from "./S3.ts"
 
@@ -9,6 +9,9 @@ export class StorageError extends Schema.TaggedError<StorageError>()("StorageErr
 
 export const StorageBackend = Schema.Literals(["disk", "s3"])
 
+/** What a file holds: its bytes, or for a large one a stream of them, so it's never all in memory. */
+export type Content = Uint8Array | { readonly size: number; readonly stream: Stream.Stream<Uint8Array, PlatformError.PlatformError> }
+
 /**
  * Where saved images and PDFs live: the `files` folder in the data
  * directory, or an S3-compatible bucket when `ARUVI_S3_BUCKET` is set. Keys
@@ -16,7 +19,7 @@ export const StorageBackend = Schema.Literals(["disk", "s3"])
  */
 export class FileStorage extends Context.Service<FileStorage, {
   readonly backend: "disk" | "s3"
-  readonly put: (key: string, bytes: Uint8Array, mimeType: string) => Effect.Effect<void, StorageError>
+  readonly put: (key: string, content: Content, mimeType: string) => Effect.Effect<void, StorageError>
   /** The file's bytes, read as the stream is consumed. Fails first if the file is missing. */
   readonly get: (key: string, backend: "disk" | "s3") => Effect.Effect<Stream.Stream<Uint8Array, StorageError>, StorageError>
   readonly remove: (key: string, backend: "disk" | "s3") => Effect.Effect<void>
@@ -40,12 +43,14 @@ export class FileStorage extends Context.Service<FileStorage, {
           : Effect.fail(new StorageError({ message: "That storage key isn't valid.", cause: key }))
       }
 
-      const put = (key: string, bytes: Uint8Array, mimeType: string) =>
+      const put = (key: string, content: Content, mimeType: string) =>
         s3 !== undefined
-          ? s3.put(key, bytes, mimeType).pipe(Effect.mapError(fail("Couldn't save the file to storage.")))
+          ? (content instanceof Uint8Array ? s3.put(key, content, mimeType) : s3.putStream(key, content.stream, content.size, mimeType)).pipe(Effect.mapError(fail("Couldn't save the file to storage.")))
           : diskPath(key).pipe(
             Effect.flatMap((file) =>
-              fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(Effect.andThen(fs.writeFile(file, bytes)))
+              fs.makeDirectory(path.dirname(file), { recursive: true }).pipe(Effect.andThen(
+                content instanceof Uint8Array ? fs.writeFile(file, content) : Stream.run(content.stream, fs.sink(file))
+              ))
             ),
             Effect.mapError(fail("Couldn't save the file to disk."))
           )
@@ -54,7 +59,12 @@ export class FileStorage extends Context.Service<FileStorage, {
         backend === "s3"
           ? s3 === undefined
             ? Effect.fail(new StorageError({ message: "This file is in S3, but S3 isn't configured.", cause: undefined }))
-            : Effect.succeed(s3.stream(key).pipe(Stream.mapError(fail("The file couldn't be read from storage."))))
+            : s3.stream(key).pipe(
+              Effect.mapBoth({
+                onFailure: fail("The file is missing from storage."),
+                onSuccess: Stream.mapError(fail("The file couldn't be read from storage."))
+              })
+            )
           : diskPath(key).pipe(
             Effect.flatMap((file) =>
               Effect.flatMap(fs.exists(file), (found) =>

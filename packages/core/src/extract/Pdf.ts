@@ -7,10 +7,10 @@ export interface PdfText {
   readonly pages: number
 }
 
-/** Reads a PDF's text and title locally, so PDFs are searchable with AI off. */
+/** Reads a PDF's text and title locally, so PDFs are searchable with AI off. The bytes are handed over, not copied, so they can't be used again. */
 export const extractPdf = (bytes: Uint8Array) =>
   Effect.tryPromise(async (): Promise<PdfText> => {
-    const pdf = await getDocumentProxy(new Uint8Array(bytes))
+    const pdf = await getDocumentProxy(bytes)
     const [{ text, totalPages }, meta] = await Promise.all([
       extractText(pdf, { mergePages: false }),
       getMeta(pdf).catch(() => undefined)

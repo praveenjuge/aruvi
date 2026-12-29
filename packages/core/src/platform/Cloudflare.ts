@@ -1,4 +1,4 @@
-import type { DurableObjectStorage, SqlStorage } from "@cloudflare/workers-types"
+import type { DurableObjectStorage, FixedLengthStream as FixedLength, SqlStorage } from "@cloudflare/workers-types"
 import { SqliteClient } from "@effect/sql-sqlite-do"
 import { Context, Effect, FileSystem, Layer, Path, PlatformError, Sink, Stream } from "effect"
 import { Aead, Digest, Kdf, Mac, SecureRandom } from "effect/crypto"
@@ -20,8 +20,13 @@ export const DurableStorage = Context.Reference<DurableObjectStorage>("aruvi/Dur
 
 /** The parts of an R2 bucket that Aruvi uses. */
 interface Bucket {
-  readonly put: (key: string, bytes: Uint8Array, options: { httpMetadata: { contentType: string } }) => Promise<unknown>
-  readonly get: (key: string) => Promise<{ readonly body: ReadableStream<Uint8Array> } | null>
+  readonly put: (key: string, bytes: Uint8Array | ReadableStream<Uint8Array>, options?: { httpMetadata: { contentType: string } }) => Promise<unknown>
+  readonly get: (key: string, options?: { range: { offset: number; length?: number } }) => Promise<{ readonly body: ReadableStream<Uint8Array> } | null>
+  readonly createMultipartUpload: (key: string) => Promise<{
+    readonly uploadPart: (number: number, bytes: Uint8Array) => Promise<{ readonly partNumber: number; readonly etag: string }>
+    readonly complete: (parts: Array<{ readonly partNumber: number; readonly etag: string }>) => Promise<unknown>
+    readonly abort: () => Promise<void>
+  }>
   readonly delete: (key: string) => Promise<void>
 }
 
@@ -150,6 +155,54 @@ export const makeAllowance = (onEmpty: () => void, isPaid: () => boolean = () =>
 }
 export type Allowance = ReturnType<typeof makeAllowance>
 
+/** R2 takes a large file in parts of at least 5 MB, all but the last of one size. */
+const PART = 5 * 1024 * 1024
+
+/**
+ * Writes a file of unknown size to the bucket as it comes in, holding one
+ * part at a time. One smaller than a part isn't written: `finish` hands it back.
+ */
+export const makePartWriter = (files: Bucket, key: string) => {
+  let buffer = new Uint8Array(64 * 1024)
+  let size = 0
+  let total = 0
+  let upload: Awaited<ReturnType<Bucket["createMultipartUpload"]>> | undefined
+  const parts: Array<{ readonly partNumber: number; readonly etag: string }> = []
+  const send = async () => {
+    upload ??= await files.createMultipartUpload(key)
+    parts.push(await upload.uploadPart(parts.length + 1, buffer.slice(0, size)))
+    size = 0
+  }
+  return {
+    write: async (chunk: Uint8Array) => {
+      total += chunk.byteLength
+      let rest = chunk
+      while (rest.byteLength > 0) {
+        if (size + rest.byteLength > buffer.byteLength && buffer.byteLength < PART) {
+          const larger = new Uint8Array(Math.min(PART, Math.max(buffer.byteLength * 2, size + rest.byteLength)))
+          larger.set(buffer.subarray(0, size))
+          buffer = larger
+        }
+        const taken = rest.subarray(0, buffer.byteLength - size)
+        buffer.set(taken, size)
+        size += taken.byteLength
+        rest = rest.subarray(taken.byteLength)
+        if (size === PART) await send()
+      }
+    },
+    /** The file's size, and its bytes when it was too small to be written. */
+    finish: async (): Promise<{ readonly size: number; readonly bytes?: Uint8Array }> => {
+      if (upload === undefined) return { size: total, bytes: buffer.subarray(0, size) }
+      if (size > 0) await send()
+      await upload.complete(parts)
+      return { size: total }
+    },
+    abort: async () => {
+      await upload?.abort()
+    }
+  }
+}
+
 /** The one bucket, whatever name is asked for. */
 const R2Live = Layer.effect(S3, Effect.map(FilesBucket, (bucket) => {
   const fail = (cause: unknown) => new S3Error({ cause })
@@ -157,59 +210,83 @@ const R2Live = Layer.effect(S3, Effect.map(FilesBucket, (bucket) => {
   return S3.of({
     bucket: () => ({
       put: (key, bytes, mimeType) => attempt(() => bucket.put(key, bytes, { httpMetadata: { contentType: mimeType } })).pipe(Effect.asVoid),
+      putStream: Effect.fnUntraced(function*(key, bytes, size, mimeType) {
+        // R2 wants to know the size before it starts.
+        const { readable, writable } = new (globalThis as unknown as { FixedLengthStream: typeof FixedLength }).FixedLengthStream(size) as unknown as TransformStream<Uint8Array, Uint8Array>
+        const context = yield* Effect.context<never>()
+        yield* attempt(() => Promise.all([
+          Stream.toReadableStreamWith(bytes, context).pipeTo(writable),
+          bucket.put(key, readable, { httpMetadata: { contentType: mimeType } })
+        ])).pipe(Effect.asVoid)
+      }),
       stream: (key) =>
-        Stream.unwrap(Effect.map(attempt(() => bucket.get(key)), (object) =>
+        Effect.flatMap(attempt(() => bucket.get(key)), (object) =>
           object === null
-            ? Stream.fail(fail(`${key} isn't in the bucket.`))
-            : Stream.fromReadableStream({ evaluate: () => object.body, onError: fail }))),
+            ? Effect.fail(fail(`${key} isn't in the bucket.`))
+            : Effect.succeed(Stream.fromReadableStream({ evaluate: () => object.body, onError: fail }))),
       remove: (key) => attempt(() => bucket.delete(key))
     })
   })
 }))
 
+/** Where uploads wait to be saved. Any left behind go with the daily backup. */
+export const UPLOADS = "aruvi/uploads/"
+
 /**
- * Holds an upload in memory between arriving and being saved, since there's no
- * disk. Reading a file hands its pieces over and forgets them, so a large
- * upload is never held twice.
+ * Holds an upload between arriving and being saved, since there's no disk: a
+ * small one in memory, and a large one in the bucket, so that several at once
+ * still fit in memory.
  */
-const uploads = new Map<string, Array<Uint8Array>>()
-let uploadsMade = 0
-const UploadsLive = Layer.sync(FileSystem.FileSystem, () => {
-  const take = (path: string) =>
+const uploads = new Map<string, { readonly size: number; readonly bytes?: Uint8Array }>()
+const UploadsLive = Layer.effect(FileSystem.FileSystem, Effect.map(FilesBucket, (bucket) => {
+  const find = (method: string, path: string) =>
     Effect.suspend(() => {
-      const chunks = uploads.get(path)
-      if (chunks === undefined) {
-        return Effect.fail(PlatformError.systemError({ _tag: "NotFound", module: "FileSystem", method: "readFile", pathOrDescriptor: path }))
-      }
-      uploads.delete(path)
-      const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.byteLength, 0))
-      let offset = 0
-      for (let chunk = chunks.shift(); chunk !== undefined; chunk = chunks.shift()) {
-        bytes.set(chunk, offset)
-        offset += chunk.byteLength
-      }
-      return Effect.succeed(bytes)
+      const upload = uploads.get(path)
+      return upload === undefined
+        ? Effect.fail(PlatformError.systemError({ _tag: "NotFound", module: "FileSystem", method, pathOrDescriptor: path }))
+        : Effect.succeed(upload)
     })
+  const failed = (method: string, path: string) => (cause: unknown) =>
+    PlatformError.systemError({ _tag: "Unknown", module: "FileSystem", method, pathOrDescriptor: path, cause })
+  const stream: FileSystem.FileSystem["stream"] = (path, options) =>
+    Stream.unwrap(Effect.gen(function*() {
+      const { size, bytes } = yield* find("stream", path)
+      const offset = options?.offset === undefined ? 0 : Number(options.offset)
+      const length = Math.min(options?.bytesToRead === undefined ? size : Number(options.bytesToRead), size - offset)
+      if (bytes !== undefined) return Stream.succeed(bytes.subarray(offset, offset + length))
+      const object = yield* Effect.tryPromise({ try: () => bucket.get(path, { range: { offset, length } }), catch: failed("stream", path) })
+      return Stream.fromReadableStream({ evaluate: () => object!.body, onError: failed("stream", path) })
+    }))
+  const readFile = (path: string) => Stream.mkUint8Array(stream(path))
   return {
     ...FileSystem.makeNoop({
       makeTempDirectoryScoped: () =>
         Effect.acquireRelease(
-          Effect.sync(() => `/uploads/${++uploadsMade}`),
-          (dir) => Effect.sync(() => {
-            for (const path of uploads.keys()) if (path.startsWith(`${dir}/`)) uploads.delete(path)
+          Effect.sync(() => `${UPLOADS}${crypto.randomUUID()}`),
+          (dir) => Effect.promise(async () => {
+            for (const [path, { bytes }] of uploads) {
+              if (!path.startsWith(`${dir}/`)) continue
+              uploads.delete(path)
+              if (bytes === undefined) await bucket.delete(path).catch(() => undefined)
+            }
           })
         ),
-      readFile: take,
-      readFileString: (path) => Effect.map(take(path), (bytes) => new TextDecoder().decode(bytes))
+      stat: (path) => Effect.map(find("stat", path), ({ size }) => ({ type: "File", size: BigInt(size) }) as FileSystem.File.Info),
+      stream,
+      readFile,
+      readFileString: (path) => Effect.map(readFile(path), (bytes) => new TextDecoder().decode(bytes))
     }),
     sink: (path) =>
-      Sink.unwrap(Effect.sync(() => {
-        const chunks: Array<Uint8Array> = []
-        uploads.set(path, chunks)
-        return Sink.forEach((chunk: Uint8Array) => Effect.sync(() => void chunks.push(chunk)))
+      Sink.unwrap(Effect.gen(function*() {
+        const writer = makePartWriter(bucket, path)
+        yield* Effect.addFinalizer((exit) => exit._tag === "Failure" ? Effect.promise(() => writer.abort().catch(() => undefined)) : Effect.void)
+        return Sink.forEach((chunk: Uint8Array) => Effect.tryPromise({ try: () => writer.write(chunk), catch: failed("sink", path) })).pipe(
+          Sink.mapEffect(() => Effect.tryPromise({ try: () => writer.finish(), catch: failed("sink", path) })),
+          Sink.map((upload) => void uploads.set(path, upload))
+        )
       }))
   }
-})
+}))
 
 /**
  * A Worker's requests only ever reach the public internet, so there's no

@@ -141,7 +141,7 @@ layer(WorkerLive.pipe(Layer.provide(Chores.layer.pipe(Layer.provide(Importer.lay
 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]>>endobj
 trailer<</Root 1 0 R>>
 %%EOF`)
-      const { item } = yield* (yield* Files).save(alice, { bytes: scan, name: "receipt.pdf" })
+      const { item } = yield* (yield* Files).save(alice, { file: scan, name: "receipt.pdf" })
       yield* advanceUntil("the summary", library.getItem("alice", item.id).pipe(Effect.map((detail) => detail.summary !== null)))
       const detail = yield* library.getItem("alice", item.id)
       expect(detail.content).toContain("750 rupees")

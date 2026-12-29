@@ -1,6 +1,7 @@
-import { Context, Effect, Layer, Option, Result, Schema, Stream } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Result, Schema, Sink, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { Dns, IpNetwork, NetAddress } from "effect/net"
+import { sniffFile } from "../files/FileTypes.ts"
 import { InstanceSettings } from "../InstanceSettings.ts"
 
 export class FetchFailed extends Schema.TaggedError<FetchFailed>()("FetchFailed", {
@@ -16,6 +17,16 @@ export interface FetchedPage {
   readonly status: number
   readonly contentType: string
   readonly body: Uint8Array
+  /** Where an image or PDF was put when `fileAt` was given. `body` then holds only its start. */
+  readonly file?: string
+}
+
+export interface FetchOptions {
+  readonly maxBytes?: number
+  readonly accept?: string
+  readonly statusOnly?: boolean
+  /** Where to write an image or PDF of up to `maxBytes` as it comes in, so a large one never sits in memory. */
+  readonly fileAt?: { readonly path: string; readonly maxBytes: number }
 }
 
 /** YouTube's own hosts, over https: the only places `videoFetch` goes. */
@@ -91,7 +102,7 @@ const checkHost = Effect.fnUntraced(function*(dns: Dns.Dns["Service"], url: URL,
  * admin allows them.
  */
 export class SafeFetch extends Context.Service<SafeFetch, {
-  readonly get: (url: string, options?: { readonly maxBytes?: number; readonly accept?: string; readonly statusOnly?: boolean }) => Effect.Effect<FetchedPage, FetchFailed>
+  readonly get: (url: string, options?: FetchOptions) => Effect.Effect<FetchedPage, FetchFailed>
   /**
    * Sends JSON to an address with the same network checks, for webhooks.
    * Redirects aren't followed. Answers with the response's status.
@@ -114,20 +125,48 @@ export class SafeFetch extends Context.Service<SafeFetch, {
       // oxlint-disable-next-line effecttsgo/experimental-api-usage -- see checkHost
       const dns = yield* Dns.Dns
 
+      const fs = yield* FileSystem.FileSystem
+      const tooLarge = new FetchFailed({ message: "That page is too large to save.", retryable: false })
+      const stopped = new FetchFailed({ message: "The page stopped loading.", retryable: true })
+
+      /** Reads a page into memory, or writes an image or PDF to `fileAt`. Its first bytes say which it is. */
+      const readPageOrFile = <E>(stream: Stream.Stream<Uint8Array, E>, declared: number, maxBytes: number, fileAt: NonNullable<FetchOptions["fileAt"]>) =>
+        Effect.gen(function*() {
+          const [start, rest] = yield* Stream.peel(
+            Stream.mapError(stream, () => stopped),
+            Sink.fold(() => new Uint8Array(), (read) => read.byteLength < 1024, (read, chunk: Uint8Array) => Effect.succeed(Buffer.concat([read, chunk])))
+          )
+          const isFile = sniffFile(start) !== undefined
+          const limit = isFile ? fileAt.maxBytes : maxBytes
+          if (declared > limit) return yield* tooLarge
+          const whole = Stream.concat(Stream.succeed(start), rest)
+          if (!isFile) return { body: yield* readBody(whole, limit) }
+          let size = 0
+          yield* whole.pipe(
+            Stream.tap((chunk) => {
+              size += chunk.byteLength
+              return size > limit ? Effect.fail(tooLarge) : Effect.void
+            }),
+            Stream.run(fs.sink(fileAt.path)),
+            Effect.mapError((error) => error instanceof FetchFailed ? error : new FetchFailed({ message: "That file couldn't be saved.", retryable: true }))
+          )
+          return { body: start.slice(0, 1024), file: fileAt.path }
+        }).pipe(Effect.scoped)
+
       const readBody = <E>(stream: Stream.Stream<Uint8Array, E>, maxBytes: number) =>
         Effect.gen(function*() {
           const chunks: Array<Uint8Array> = []
           let size = 0
           yield* Stream.runForEach(stream, (chunk) => {
             size += chunk.byteLength
-            if (size > maxBytes) return Effect.fail(new FetchFailed({ message: "That page is too large to save.", retryable: false }))
+            if (size > maxBytes) return Effect.fail(tooLarge)
             chunks.push(chunk)
             return Effect.void
-          }).pipe(Effect.mapError((error) => error instanceof FetchFailed ? error : new FetchFailed({ message: "The page stopped loading.", retryable: true })))
+          }).pipe(Effect.mapError((error) => error instanceof FetchFailed ? error : stopped))
           return Buffer.concat(chunks)
         })
 
-      const get = Effect.fn("SafeFetch.get")(function*(input: string, options?: { readonly maxBytes?: number; readonly accept?: string; readonly statusOnly?: boolean }) {
+      const get = Effect.fn("SafeFetch.get")(function*(input: string, options?: FetchOptions) {
         const maxBytes = options?.maxBytes ?? 15 * 1024 * 1024
         const { allowPrivateNetworkFetch } = yield* settings.get
         let url = new URL(input)
@@ -163,9 +202,13 @@ export class SafeFetch extends Context.Service<SafeFetch, {
             return { url: url.toString(), status: response.status, contentType: response.headers["content-type"] ?? "", body: new Uint8Array() }
           }
           const declared = Number(response.headers["content-length"] ?? "0")
-          if (declared > maxBytes) return yield* new FetchFailed({ message: "That page is too large to save.", retryable: false })
-          const body = yield* readBody(response.stream, maxBytes)
-          return { url: url.toString(), status: response.status, contentType: response.headers["content-type"] ?? "", body }
+          const fetched = { url: url.toString(), status: response.status, contentType: response.headers["content-type"] ?? "" }
+          // A page that says it's HTML is one, whatever it starts with.
+          if (options?.fileAt !== undefined && !/html/i.test(fetched.contentType)) {
+            return { ...fetched, ...(yield* readPageOrFile(response.stream, declared, maxBytes, options.fileAt)) }
+          }
+          if (declared > maxBytes) return yield* tooLarge
+          return { ...fetched, body: yield* readBody(response.stream, maxBytes) }
         }
         return yield* new FetchFailed({ message: "The page redirected too many times.", retryable: false })
       })

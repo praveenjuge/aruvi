@@ -39,7 +39,7 @@ describe("files", () => {
       Effect.gen(function*() {
         const files = yield* Files
         const library = yield* Library
-        const { item, change } = yield* files.save(person("alice"), { bytes: pdf, name: "river-trip.pdf", tags: ["Trips"] })
+        const { item, change } = yield* files.save(person("alice"), { file: pdf, name: "river-trip.pdf", tags: ["Trips"] })
         expect(item).toMatchObject({ type: "pdf", title: "river trip", file: { mimeType: "application/pdf" }, tags: [{ name: "trips" }] })
         expect(change.summary).toBe("Saved the PDF “river trip”")
         yield* extractFile({ userId: "alice", itemId: item.id })
@@ -59,8 +59,8 @@ describe("files", () => {
         const storage = { usage: (userId: string) => Storage.use((s) => s.usage(userId)).pipe(Effect.provide(Storage.layer)) }
         const empty = yield* storage.usage("alice")
         expect(empty).toMatchObject({ items: { count: 0, bytes: 0 }, files: { count: 0, bytes: 0 }, trash: { count: 0, bytes: 0 }, total: 0, backend: onCloudflare ? "s3" : "disk" })
-        const { item } = yield* files.save(person("alice"), { bytes: png, name: "dot.png" })
-        yield* files.save(person("bob"), { bytes: pdf, name: "bob.pdf" })
+        const { item } = yield* files.save(person("alice"), { file: png, name: "dot.png" })
+        yield* files.save(person("bob"), { file: pdf, name: "bob.pdf" })
         const saved = yield* storage.usage("alice")
         expect(saved).toMatchObject({ items: { count: 1 }, files: { count: 1, bytes: png.byteLength }, trash: { count: 0 } })
         expect(saved.total).toBeGreaterThanOrEqual(png.byteLength)
@@ -73,7 +73,7 @@ describe("files", () => {
     it.effect("refuses files that aren't images or PDFs", () =>
       Effect.gen(function*() {
         const files = yield* Files
-        const error = yield* Effect.flip(files.save(person("alice"), { bytes: new TextEncoder().encode("hello"), name: "a.txt" }))
+        const error = yield* Effect.flip(files.save(person("alice"), { file: new TextEncoder().encode("hello"), name: "a.txt" }))
         expect(error.message).toBe("Aruvi saves images and PDFs. That file is neither.")
       }))
 
@@ -121,7 +121,7 @@ describe("files", () => {
       Effect.gen(function*() {
         const files = yield* Files
         const library = yield* Library
-        const { item } = yield* files.save(person("alice"), { bytes: png, name: "dot.png" })
+        const { item } = yield* files.save(person("alice"), { file: png, name: "dot.png" })
         yield* library.trashItems(person("alice"), [item.id])
         yield* library.deleteForever(person("alice"), [item.id])
         yield* purgeDeleted(1)

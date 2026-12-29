@@ -22,7 +22,13 @@ const S3Live = Layer.succeed(S3, S3.of({
     return {
       put: (key, bytes, mimeType) =>
         Effect.tryPromise({ try: () => client.file(key).write(bytes, { type: mimeType }), catch: fail }).pipe(Effect.asVoid),
-      stream: (key) => Stream.fromReadableStream({ evaluate: () => client.file(key).stream(), onError: fail }),
+      putStream: (key, bytes, _size, mimeType) =>
+        Stream.mkUint8Array(bytes).pipe(
+          Effect.mapError(fail),
+          Effect.flatMap((all) => Effect.tryPromise({ try: () => client.file(key).write(all, { type: mimeType }), catch: fail })),
+          Effect.asVoid
+        ),
+      stream: (key) => Effect.succeed(Stream.fromReadableStream({ evaluate: () => client.file(key).stream(), onError: fail })),
       remove: (key) => Effect.tryPromise({ try: () => client.file(key).delete(), catch: fail })
     }
   }

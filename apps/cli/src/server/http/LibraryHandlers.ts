@@ -35,10 +35,9 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
     .handle("upload", ({ payload: { reason, file, tags, folderId, ...input } }) =>
       Effect.gen(function*() {
         const c = yield* caller(reason)
-        const bytes = yield* Effect.orDie(fs.readFile(file.path))
         return yield* files.save(c, {
           ...input,
-          bytes,
+          file,
           name: file.name,
           folderId: folderId === undefined || folderId === "" ? null : folderId,
           tags: tags?.split(",") ?? []
@@ -61,8 +60,7 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
     .handle("cover", ({ params, payload: { reason, file } }) =>
       Effect.gen(function*() {
         const c = yield* caller(reason)
-        const bytes = yield* Effect.orDie(fs.readFile(file.path))
-        return yield* files.setCover(c, params.id, bytes, file.name)
+        return yield* files.setCover(c, params.id, file, file.name)
       }))
     .handle("bulk", ({ payload: { reason, ids, ...patch } }) => Effect.flatMap(caller(reason), (c) => library.updateItems(c, ids, patch)))
     .handle("trash", ({ payload }) => Effect.flatMap(caller(payload.reason), (c) => library.trashItems(c, payload.ids)))

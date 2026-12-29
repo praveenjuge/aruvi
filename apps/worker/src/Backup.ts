@@ -1,4 +1,4 @@
-import { INSTALL_SECRET } from "@aruvi/core/platform/Cloudflare"
+import { INSTALL_SECRET, makePartWriter, UPLOADS } from "@aruvi/core/platform/Cloudflare"
 
 /**
  * A daily copy of the whole database in the bucket, for when the database
@@ -12,8 +12,6 @@ import { INSTALL_SECRET } from "@aruvi/core/platform/Cloudflare"
  */
 const FOLDER = "aruvi/backups/"
 const KEEP = 7
-/** R2 takes a large file in parts of at least 5 MB, all but the last of one size. */
-const PART = 5 * 1024 * 1024
 /** Text read before it's passed on, so a large library never fills the memory. */
 const BATCH = 1024 * 1024
 
@@ -73,33 +71,13 @@ function* dump(sql: SqlStorage, secret: string | undefined) {
 }
 
 const upload = async (files: R2Bucket, key: string, stream: ReadableStream<Uint8Array>) => {
-  const buffer = new Uint8Array(PART)
-  let size = 0
-  let whole: R2MultipartUpload | undefined
-  const parts: Array<R2UploadedPart> = []
-  const send = async () => {
-    whole ??= await files.createMultipartUpload(key)
-    parts.push(await whole.uploadPart(parts.length + 1, buffer.slice(0, size)))
-    size = 0
-  }
+  const writer = makePartWriter(files, key)
   try {
-    for await (let chunk of stream) {
-      while (chunk.byteLength > 0) {
-        const taken = chunk.subarray(0, PART - size)
-        buffer.set(taken, size)
-        size += taken.byteLength
-        chunk = chunk.subarray(taken.byteLength)
-        if (size === PART) await send()
-      }
-    }
-    if (whole === undefined) {
-      await files.put(key, buffer.slice(0, size))
-      return
-    }
-    if (size > 0) await send()
-    await whole.complete(parts)
+    for await (const chunk of stream) await writer.write(chunk)
+    const { bytes } = await writer.finish()
+    if (bytes !== undefined) await files.put(key, bytes)
   } catch (error) {
-    await whole?.abort()
+    await writer.abort()
     throw error
   }
 }
@@ -121,6 +99,10 @@ export const backUp = async (storage: DurableObjectStorage, files: R2Bucket) => 
   }, { highWaterMark: 0 })
   await upload(files, today, text.pipeThrough(new CompressionStream("gzip") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>))
   for (const old of (await backups(files)).slice(KEEP)) await files.delete(old)
+  // Uploads that Aruvi was stopped in the middle of.
+  for (const { key, uploaded } of (await files.list({ prefix: UPLOADS })).objects) {
+    if (uploaded.getTime() < Date.now() - 86_400_000) await files.delete(key)
+  }
 }
 
 const LOADING = "loading-backup"

@@ -90,6 +90,9 @@ export const RefetchPayload = Schema.Struct({
   ...reason
 })
 
+/** A little over the 50 MB that Aruvi keeps, so a file just above it gets a clear answer. */
+const UPLOAD_LIMIT = "64 MB"
+
 /** An image or PDF upload. `tags` is comma separated. */
 export const UploadPayload = Schema.Struct({
   file: Multipart.SingleFileSchema,
@@ -98,13 +101,13 @@ export const UploadPayload = Schema.Struct({
   tags: Schema.optional(Schema.String),
   folderId: Schema.optional(Schema.String),
   ...reason
-}).pipe(HttpApiSchema.asMultipart({ maxFileSize: "50 MB", maxParts: 8, maxFieldSize: "1 MB" }))
+}).pipe(HttpApiSchema.asMultipart({ maxFileSize: UPLOAD_LIMIT, maxParts: 8, maxFieldSize: "1 MB" }))
 
 /** An image to use as a link's cover. */
 export const CoverPayload = Schema.Struct({
   file: Multipart.SingleFileSchema,
   ...reason
-}).pipe(HttpApiSchema.asMultipart({ maxFileSize: "50 MB", maxParts: 2, maxFieldSize: "1 MB" }))
+}).pipe(HttpApiSchema.asMultipart({ maxFileSize: UPLOAD_LIMIT, maxParts: 2, maxFieldSize: "1 MB" }))
 
 /** A browser's bookmarks file, or a CSV export from Pocket, Instapaper, Raindrop or similar. */
 export const ImportPayload = Schema.Struct({

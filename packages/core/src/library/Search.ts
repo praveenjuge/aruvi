@@ -2,7 +2,7 @@ import { Effect } from "effect"
 import { SqlClient, type Statement } from "effect/sql"
 import type { ItemPage, ItemSort } from "@aruvi/api/domain/Item"
 import { type Matches, parseSearch, type SearchFilters } from "@aruvi/api/domain/SearchQuery"
-import { nearestItems } from "../ai/Vectors.ts"
+import { nearestItems, tooFar } from "../ai/Vectors.ts"
 import { inList } from "../Database.ts"
 import { decodeItemRows, hydrateItems, itemColumnsSql, itemJoinsSql } from "./Rows.ts"
 
@@ -155,8 +155,6 @@ export interface QueryVector {
 const hybridDepth = 200
 /** Reciprocal rank fusion constant: higher flattens the difference between ranks. */
 const rrfK = 60
-/** Cosine distance past which a passage is too far from the query to count. */
-const maxDistance = 0.75
 
 /**
  * Merges keyword and meaning matches with reciprocal rank fusion, so an item
@@ -175,7 +173,7 @@ const hybridIds = Effect.fnUntraced(function*(
     model: semantic.model,
     vector: semantic.vector,
     conditions: sql.and(filterConditions(sql, userId, filters, input)),
-    maxDistance,
+    maxDistance: tooFar(semantic.model).search,
     limit: hybridDepth
   })
   const scores = new Map<string, number>()

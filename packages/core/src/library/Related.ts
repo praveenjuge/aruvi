@@ -1,10 +1,7 @@
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
-import { itemVector, nearestItems } from "../ai/Vectors.ts"
+import { itemVector, nearestItems, tooFar } from "../ai/Vectors.ts"
 import { selectItems } from "./Rows.ts"
-
-/** Cosine distance past which another item is too far off to call related. */
-const maxDistance = 0.6
 
 /**
  * Active items about the same thing as this one, closest first. Compares
@@ -16,7 +13,7 @@ export const relatedItems = Effect.fnUntraced(function*(userId: string, itemId: 
   const others = sql`i.state = 'active' AND i.id != ${itemId}`
   const own = yield* itemVector(userId, itemId)
   if (own !== undefined) {
-    const near = yield* nearestItems({ userId, model: own.model, vector: own.vector, conditions: others, maxDistance, limit })
+    const near = yield* nearestItems({ userId, model: own.model, vector: own.vector, conditions: others, maxDistance: tooFar(own.model).related, limit })
     return yield* selectItems(userId, near.map((hit) => hit.id))
   }
   const rows = yield* sql<{ id: string }>`

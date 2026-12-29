@@ -5,7 +5,9 @@ import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { replaceChunks } from "../src/ai/Vectors.ts"
+import { EMBEDDING_MODEL } from "../src/ai/WorkersAi.ts"
 import { Library } from "../src/library/Library.ts"
+import { searchItems } from "../src/library/Search.ts"
 import { agent, person, TestLibrary } from "./layers.ts"
 
 const alice = person("alice")
@@ -397,6 +399,23 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       yield* library.updateItems(alice, [main, far], { addTags: ["shared"] })
       expect((yield* library.related("alice", far)).map((item) => item.id)).toEqual([])
       expect((yield* Effect.flip(library.related("bob", main)))._tag).toBe("NotFound")
+    }))
+
+  it.effect("leaves out what isn't close enough for Cloudflare's model, which puts everything near", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      // Distances the model gives: a right answer, the farthest right ones, and an unrelated text.
+      const at = (distance: number) => [1 - distance, Math.sqrt(1 - (1 - distance) ** 2), 0]
+      const saved = new Map<string, string>()
+      for (const distance of [0, 0.21, 0.33, 0.37, 0.45]) {
+        const { item } = yield* library.saveNote(alice, { note: `at ${distance}` })
+        yield* replaceChunks({ userId: "alice", itemId: item.id, model: EMBEDDING_MODEL, vectors: [at(distance)] })
+        saved.set(item.id, item.note)
+      }
+      const found = yield* searchItems("alice", { query: "river" }, { model: EMBEDDING_MODEL, vector: [1, 0, 0] })
+      expect(found.items.map(({ id }) => saved.get(id))).toEqual(["at 0", "at 0.21", "at 0.33"])
+      const [main] = saved.keys()
+      expect((yield* library.related("alice", main!)).map(({ id }) => saved.get(id))).toEqual(["at 0.21"])
     }))
 
   it.effect("reads vectors once, then only the ones that changed", () =>

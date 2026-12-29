@@ -32,7 +32,7 @@ export const WorkersAi = Context.Reference<WorkersAi | undefined>("aruvi/Workers
 
 /** Reads text and images, in many languages, and is on the free plan. */
 const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it"
-const EMBEDDING_MODEL = "@cf/google/embeddinggemma-2"
+export const EMBEDDING_MODEL = "@cf/google/embeddinggemma-2"
 /** Short vectors, so a whole library's fit in memory. */
 const DIMENSIONS = 256
 

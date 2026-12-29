@@ -40,12 +40,14 @@ const ROWS_FOR_PEOPLE = 20_000
 /** The count is kept in storage each time it grows by this much, since a sleeping library forgets the rest. */
 const SAVE_EVERY = 500
 const ROWS_WRITTEN = "rows-written"
+const PAID_PLAN = "paid-plan"
 
 /** Counts the rows written through a Durable Object's storage, as Cloudflare bills them, indexes included. */
 export const meterWrites = async (storage: DurableObjectStorage) => {
   const today = () => Math.floor(Date.now() / DAY)
   let { day, rows } = await storage.get<{ day: number; rows: number }>(ROWS_WRITTEN) ?? { day: today(), rows: 0 }
   let saved = rows
+  let paid = await storage.get<boolean>(PAID_PLAN) ?? false
   /** The latest query. It knows what it wrote only once its rows have been read. */
   let latest: { readonly rowsWritten: number } | undefined
   const count = () => {
@@ -78,14 +80,26 @@ export const meterWrites = async (storage: DurableObjectStorage) => {
       }
     })
   const quota: WriteQuota = {
-    left: () => Math.max(0, ROWS_PER_DAY - ROWS_FOR_PEOPLE - count()),
+    left: () => paid ? Number.POSITIVE_INFINITY : Math.max(0, ROWS_PER_DAY - ROWS_FOR_PEOPLE - count()),
     resetsAt: () => (today() + 1) * DAY
   }
-  return { storage: withParts(storage, { sql: withParts(storage.sql, { exec }) }), quota, save }
+  return {
+    storage: withParts(storage, { sql: withParts(storage.sql, { exec }) }),
+    quota,
+    save,
+    rowsWritten: count,
+    isPaid: () => paid,
+    /** The paid plan has no daily limit on writing. */
+    setPaid: async (value: boolean) => {
+      paid = value
+      await storage.put(PAID_PLAN, value)
+    }
+  }
 }
 
-/** Requests to other sites that one turn may make. The free plan stops a turn at 50, redirects included. */
+/** Requests to other sites that one turn may make. The free plan stops a turn at 50, redirects included, and the paid one at 10,000. */
 const REQUESTS_PER_TURN = 45
+const REQUESTS_PER_PAID_TURN = 1000
 
 /**
  * The requests Aruvi may still make to other sites. Cloudflare counts them
@@ -94,8 +108,9 @@ const REQUESTS_PER_TURN = 45
  * wait for that instead of failing. Some accounts get fewer than the plan
  * says, so Cloudflare refusing one also counts as running out.
  */
-export const makeAllowance = (onEmpty: () => void) => {
-  let left = REQUESTS_PER_TURN
+export const makeAllowance = (onEmpty: () => void, isPaid: () => boolean = () => false) => {
+  const full = () => isPaid() ? REQUESTS_PER_PAID_TURN : REQUESTS_PER_TURN
+  let left = full()
   let turn = 0
   let waiting: Array<() => void> = []
   const take = async () => {
@@ -108,7 +123,7 @@ export const makeAllowance = (onEmpty: () => void) => {
   }
   return {
     refill: () => {
-      left = REQUESTS_PER_TURN
+      left = full()
       turn++
       const woken = waiting
       waiting = []
@@ -221,6 +236,9 @@ export const SqliteLive = (): Layer.Layer<SqlClient.SqlClient> =>
 
 /** SQLite can't write a copy of itself here, since there's no disk. Cloudflare keeps 30 days of history instead. */
 export const canCopyDatabase = false
+
+/** Cloudflare's history of the database doesn't cover files, so theirs is kept as long: going back brings them back too. */
+export const KEEP_DELETED_FILES = 30 * DAY
 
 /** Cloudflare tunes SQLite itself and refuses pragmas that would change it. */
 export const beforeMigrations = Effect.void

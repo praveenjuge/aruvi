@@ -12,6 +12,7 @@ import { ApiClient } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
 import { CopyText } from "../../services/Commands.ts"
 import { secretBox } from "./AccessSections.ts"
+import { HostingSection } from "./HostingSection.ts"
 import { InvitesSection } from "./InvitesSection.ts"
 import { strings } from "../../strings.ts"
 
@@ -154,6 +155,7 @@ export const AdminSettings = Html.component({
             )
           )
       }),
+      HostingSection(h, {}),
       AiSection(h, {}),
       h.section.class("card-section").attr("aria-labelledby", "users-title").children(
         h.div.class("section-intro").children(h.h2.id("users-title").children(t.users), h.p.class("setting-hint").children(t.usersHint)),

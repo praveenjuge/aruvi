@@ -6,6 +6,7 @@ import { type AiBinding, makeWorkersAi, WorkersAi } from "@aruvi/core/ai/Workers
 import { nextWork, workShift } from "@aruvi/core/jobs/Shift"
 import { LibraryEvents } from "@aruvi/core/library/Events"
 import { DurableStorage, FilesBucket, HttpServicesLive, makeAllowance, meterWrites } from "@aruvi/core/platform/Cloudflare"
+import { HISTORY, Hosting } from "@aruvi/core/ops/Hosting"
 import { WriteQuota } from "@aruvi/core/WriteQuota"
 import { Cause, Context, Effect, Layer, Logger, Redacted, Scope, Stream } from "effect"
 import { FetchHttpClient, HttpRouter, HttpServerResponse } from "effect/http"
@@ -36,23 +37,71 @@ export interface LibraryOptions {
   /** What the owner chose while deploying, or nothing. */
   readonly setupPassword: string
   readonly ai: AiBinding
+  /** Stops this object once the current answer is out. The next request starts it again. */
+  readonly restart: () => void
   /** Tells open tabs about changes. */
   readonly ringTabs: (rings: ReadonlyArray<Ring>) => Promise<void>
 }
 
+/** Each version that has opened this library, and where its database stood just before. */
+const UPDATES = "updates"
+interface Update {
+  readonly at: number
+  /** The version before, or nothing for the first one. */
+  readonly from: string | null
+  readonly to: string
+  readonly bookmark: string | null
+}
+/** Kept in the bucket, because the database forgets it by going back. */
+const WENT_BACK = "aruvi/went-back.json"
+
+/** Notes a new version before it changes the database, so an update that goes wrong can be undone. */
+const noteUpdate = async (storage: DurableObjectStorage) => {
+  const updates = await storage.get<ReadonlyArray<Update>>(UPDATES) ?? []
+  const from = updates.at(-1)?.to ?? null
+  if (from === version) return
+  // Cloudflare's local runtime keeps no history.
+  const bookmark = await storage.getCurrentBookmark().catch(() => null)
+  await storage.put(UPDATES, [...updates.filter(({ at }) => at > Date.now() - HISTORY), { at: Date.now(), from, to: version, bookmark }])
+}
+
 /** Opens the library in a Durable Object's storage and an R2 bucket, and starts its jobs. */
-export const startLibrary = async ({ storage: unmetered, files, ai, setupPassword, ringTabs }: LibraryOptions) => {
-  const { storage, quota, save: saveQuota } = await meterWrites(unmetered)
+export const startLibrary = async ({ storage: unmetered, files, ai, setupPassword, restart, ringTabs }: LibraryOptions) => {
+  const meter = await meterWrites(unmetered)
+  const { storage, quota, save: saveQuota } = meter
+  await noteUpdate(unmetered)
+  const wentBack = async () => (await (await files.get(WENT_BACK))?.json<{ at: number; undo: string }>()) ?? null
+  const hosting: Hosting = {
+    databaseBytes: () => storage.sql.databaseSize,
+    rowsWritten: meter.rowsWritten,
+    isPaid: meter.isPaid,
+    setPaid: meter.setPaid,
+    updates: async () => (await storage.get<ReadonlyArray<Update>>(UPDATES) ?? []).flatMap(({ at, from }) => from === null ? [] : [{ at, version: from }]),
+    wentBackAt: async () => {
+      const last = await wentBack()
+      return last !== null && last.at > Date.now() - HISTORY ? last.at : null
+    },
+    goBack: async (to) => {
+      const updates = await storage.get<ReadonlyArray<Update>>(UPDATES) ?? []
+      const bookmark = to === "undo"
+        ? (await wentBack())!.undo
+        : updates.find(({ at }) => at === to)?.bookmark ?? await storage.getBookmarkForTime(to)
+      const undo = await storage.onNextSessionRestoreBookmark(bookmark)
+      await files.put(WENT_BACK, JSON.stringify({ at: Date.now(), undo }))
+      restart()
+    }
+  }
   /** Has the next shift start by `time`, unless one already will. */
   const wakeBy = async (time: number) => {
     const alarm = await storage.getAlarm()
     if (alarm === null || alarm > time) await storage.setAlarm(time)
   }
-  const allowance = makeAllowance(() => void wakeBy(Date.now()))
+  const allowance = makeAllowance(() => void wakeBy(Date.now()), meter.isPaid)
   const platform = Layer.mergeAll(configWith(setupPassword), HttpServicesLive, Logger.layer([Logger.consoleJson])).pipe(
     Layer.provideMerge(Layer.mergeAll(
       Layer.succeed(DurableStorage, storage),
       Layer.succeed(WriteQuota, quota),
+      Layer.succeed(Hosting, hosting),
       Layer.succeed(WorkersAi, makeWorkersAi(ai)),
       Layer.succeed(FilesBucket, files),
       Layer.succeed(FetchHttpClient.Fetch, allowance.fetch)

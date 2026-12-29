@@ -1,8 +1,10 @@
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Layer, Redacted } from "effect"
+import { Effect, Layer, Redacted } from "effect"
 import { PersistedQueue } from "effect/persistence"
+import { TestClock } from "effect/testing"
+import { expect } from "vitest"
 import { Ai } from "../src/ai/Ai.ts"
 import { AiSettings } from "../src/ai/AiSettings.ts"
 import { Address } from "../src/Address.ts"
@@ -21,7 +23,7 @@ import { JobQueueLive, Jobs } from "../src/jobs/Jobs.ts"
 import { LibraryEvents } from "../src/library/Events.ts"
 import type { Caller } from "../src/library/Changes.ts"
 import { Library } from "../src/library/Library.ts"
-import { PlatformLive } from "../src/Platform.ts"
+import { KEEP_DELETED_FILES, PlatformLive } from "../src/Platform.ts"
 import { Secrets } from "../src/Secrets.ts"
 import { UserSettings } from "../src/UserSettings.ts"
 
@@ -55,4 +57,19 @@ export const agent = (userId: string, reason?: string): Caller => ({
   userId,
   actor: { _tag: "Agent", clientId: "client-1", clientName: "Claude Code", source: "mcp" },
   reason
+})
+
+/**
+ * Removes the files of deleted items. Where they're kept for a while first,
+ * this also checks that nothing goes early.
+ */
+export const purgeDeleted = Effect.fnUntraced(function*(count: number) {
+  const files = yield* Files
+  if (KEEP_DELETED_FILES > 0) {
+    expect(yield* files.purgeOrphans).toBe(0)
+    yield* TestClock.adjust(KEEP_DELETED_FILES - 1)
+    expect(yield* files.purgeOrphans).toBe(0)
+    yield* TestClock.adjust(1)
+  }
+  expect(yield* files.purgeOrphans).toBe(count)
 })

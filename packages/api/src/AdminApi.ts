@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { AiSetupInput, InstanceAi } from "./domain/AiSettings.ts"
 import { User } from "./domain/User.ts"
+import { Hosting, RestoreTo } from "./domain/Hosting.ts"
 import { InstanceSettingsData } from "./domain/InstanceSettings.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
@@ -35,6 +36,11 @@ export class AdminApi extends HttpApiGroup.make("admin")
       success: AdminSettings,
       error: Forbidden
     }),
+    // Nothing when Aruvi isn't on Cloudflare.
+    HttpApiEndpoint.get("hosting", "/hosting", { success: Schema.NullOr(Hosting), error: Forbidden }),
+    HttpApiEndpoint.patch("updateHosting", "/hosting", { payload: Schema.Struct({ paid: Schema.Boolean }), success: Schema.NullOr(Hosting), error: [Forbidden, BadRequest] }),
+    // Aruvi starts again right after it answers.
+    HttpApiEndpoint.post("goBack", "/hosting/go-back", { payload: Schema.Struct({ to: RestoreTo }), error: [Forbidden, BadRequest] }),
     HttpApiEndpoint.get("users", "/users", { success: Schema.Array(AdminUser), error: Forbidden }),
     HttpApiEndpoint.delete("deleteUser", "/users/:id", { params: { id: Schema.String }, error: [Forbidden, BadRequest, NotFound] }),
     // Someone who forgot their password chooses a new one with this link, once. It shows only here.

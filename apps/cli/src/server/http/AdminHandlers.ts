@@ -5,6 +5,7 @@ import { InstanceSettings } from "@aruvi/core/InstanceSettings"
 import { Invites } from "@aruvi/core/account/Invites"
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
+import { goBack, hostingStatus, setPaidPlan } from "@aruvi/core/ops/Hosting"
 import { availableUpdate, checkForUpdate } from "@aruvi/core/ops/Updates"
 import { DateTime, Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -57,6 +58,10 @@ export const AdminHandlers = HttpApiBuilder.group(
           ),
           Effect.andThen(current)
         ))
+      .handle("hosting", () => requireAdmin.pipe(Effect.andThen(hostingStatus), Effect.provideService(SqlClient.SqlClient, sql)))
+      .handle("updateHosting", ({ payload }) =>
+        requireAdmin.pipe(Effect.andThen(setPaidPlan(payload.paid)), Effect.andThen(hostingStatus), Effect.provideService(SqlClient.SqlClient, sql)))
+      .handle("goBack", ({ payload }) => requireAdmin.pipe(Effect.andThen(goBack(payload.to)), Effect.provideService(SqlClient.SqlClient, sql)))
       .handle("users", () =>
         requireAdmin.pipe(
           Effect.andThen(sql`SELECT id, email, role, createdAt FROM user ORDER BY createdAt`),

@@ -53,6 +53,9 @@ export const SqliteLive = (filename: string): Layer.Layer<SqlClient.SqlClient, S
 /** SQLite can write a copy of itself to disk, for backups. */
 export const canCopyDatabase = true
 
+/** How long a deleted item's file stays, in ms. */
+export const KEEP_DELETED_FILES = 0
+
 /**
  * The client already turns on WAL and a busy timeout. These give the one
  * long-lived connection a 64 MB page cache, memory for temporary sorts and

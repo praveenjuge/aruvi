@@ -6,6 +6,7 @@ import { decodeRows, newId } from "../Database.ts"
 import type { ChangeResult, Item } from "@aruvi/api/domain/Item"
 import { Jobs } from "../jobs/Jobs.ts"
 import { type Caller, itemLabel } from "../library/Changes.ts"
+import { KEEP_DELETED_FILES } from "../Platform.ts"
 import { Library } from "../library/Library.ts"
 import { cleanTag } from "../library/Tags.ts"
 import { selectItems } from "../library/Rows.ts"
@@ -58,7 +59,7 @@ export class Files extends Context.Service<Files, {
   readonly read: (userId: string, fileId: string) => Effect.Effect<StoredFile, NotFound>
   /** Bytes of an item's file, for text extraction and AI. */
   readonly bytesOfItem: (userId: string, itemId: string) => Effect.Effect<{ bytes: Uint8Array; mimeType: string } | undefined>
-  /** Removes stored files whose items were deleted. */
+  /** Removes stored files whose items were deleted, once they've been kept long enough. */
   readonly purgeOrphans: Effect.Effect<number>
 }>()("aruvi/Files") {
   static readonly layer = Layer.effect(
@@ -242,8 +243,11 @@ export class Files extends Context.Service<Files, {
       })
 
       const purgeOrphans = Effect.gen(function*() {
+        const now = yield* Clock.currentTimeMillis
+        yield* orDie(sql`UPDATE files SET deleted_at = ${now} WHERE item_id IS NULL AND cover_of IS NULL AND deleted_at IS NULL`)
         const rows = yield* orDie(sql`
-          SELECT id, storage_key, backend FROM files WHERE item_id IS NULL AND cover_of IS NULL LIMIT 500
+          SELECT id, storage_key, backend FROM files
+          WHERE item_id IS NULL AND cover_of IS NULL AND deleted_at <= ${now - KEEP_DELETED_FILES} LIMIT 500
         `).pipe(Effect.flatMap(decodeOrphanRows))
         for (const row of rows) {
           yield* storage.remove(row.storage_key, row.backend)

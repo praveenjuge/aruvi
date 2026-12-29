@@ -35,6 +35,7 @@ export class Aruvi extends DurableObject<Env> {
         files: this.env.FILES,
         ai: this.env.AI,
         setupPassword: this.env.SETUP_PASSWORD?.trim() ?? "",
+        restart: () => this.ctx.waitUntil(new Promise((resolve) => setTimeout(resolve, 500)).then(() => this.ctx.abort("Going back in time."))),
         ringTabs: (rings) => this.env.TABS.getByName("tabs").ring(rings)
       }))
     const library = await this.#library.catch((error: unknown) => {

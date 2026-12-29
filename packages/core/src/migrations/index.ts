@@ -387,6 +387,13 @@ const importParts = Effect.gen(function*() {
   `
 })
 
+/** When a file was found to belong to no item. On Cloudflare it stays for a while, in case Aruvi goes back in time. */
+const deletedFiles = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`ALTER TABLE files ADD COLUMN deleted_at INTEGER`
+  yield* sql`CREATE INDEX files_deleted ON files(deleted_at) WHERE item_id IS NULL AND cover_of IS NULL`
+})
+
 export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
   "0001_library": library,
   "0002_access": access,
@@ -397,5 +404,6 @@ export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.S
   "0007_links": links,
   "0008_invites": invites,
   "0009_auth": authTables,
-  "0010_import_parts": importParts
+  "0010_import_parts": importParts,
+  "0011_deleted_files": deletedFiles
 }

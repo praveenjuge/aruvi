@@ -10,7 +10,7 @@ import { archivePage, MAX_SNAPSHOT_SIZE } from "../src/snapshot/Archive.ts"
 import { takeSnapshot } from "../src/snapshot/Snapshot.ts"
 import { UserSettings } from "../src/UserSettings.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { person, TestLibrary } from "./layers.ts"
+import { person, purgeDeleted, TestLibrary } from "./layers.ts"
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
 const font = Uint8Array.from([0x77, 0x4f, 0x46, 0x32, 9, 9, 9, 9])
@@ -113,7 +113,7 @@ describe("page snapshots", () => {
         const again = (yield* snapshotHtml("alice", item.id))!
         expect(again.detail.snapshot!.fileId).not.toBe(fileId)
         expect(again.detail.file).toBeNull()
-        expect(yield* (yield* Files).purgeOrphans).toBe(1)
+        yield* purgeDeleted(1)
 
         const usage = yield* Storage.use((s) => s.usage("alice")).pipe(Effect.provide(Storage.layer))
         expect(usage.snapshots).toEqual({ count: 1, bytes: again.detail.snapshot!.size })

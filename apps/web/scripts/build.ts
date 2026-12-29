@@ -9,7 +9,7 @@ import { Api } from "@aruvi/api/Api"
 import { strings } from "../src/strings.ts"
 
 /**
- * Bundles the web app into `apps/web/dist`. Pass `--watch` to rebuild on change,
+ * Bundles the web app into `apps/web/dist`. Pass `--watch` to only rebuild on change,
  * and `--dev` for an unminified build with the Effect UI devtools, which goes in
  * `apps/web/dist-dev` so a production build never replaces it under `pnpm dev`.
  */
@@ -185,7 +185,7 @@ const web = Command.make(
   "web",
   {
     dev: Flag.Boolean("dev").pipe(Flag.withDescription("An unminified build with the Effect UI devtools, in dist-dev"), Flag.withDefault(false)),
-    watch: Flag.Boolean("watch").pipe(Flag.withDescription("Rebuild when a file in src changes"), Flag.withDefault(false))
+    watch: Flag.Boolean("watch").pipe(Flag.withDescription("Keep the build that's there, and rebuild when a file in src changes"), Flag.withDefault(false))
   },
   Effect.fn(function*({ dev, watch }) {
     const fs = yield* FileSystem.FileSystem
@@ -194,7 +194,7 @@ const web = Command.make(
     if (!watch) return yield* build(outdir, dev)
     // While watching, a failed build is reported and the next change tries again.
     const rebuild = build(outdir, dev).pipe(Effect.catchCause((cause) => Console.error(cause)))
-    yield* rebuild
+    yield* Console.log("web: watching for changes")
     yield* fs.watch(path.join(root, "src"), { recursive: true }).pipe(
       Stream.debounce("80 millis"),
       Stream.runForEach(() => rebuild)

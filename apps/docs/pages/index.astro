@@ -8,30 +8,10 @@
 import PageLayout from "blume/components/layout/PageLayout.astro"
 import data from "blume:data"
 import Deploy from "./_landing/Deploy.astro"
+import Falls from "./_landing/Falls.astro"
 import Footer from "./_landing/Footer.astro"
-import { waterLayers } from "./_landing/water.ts"
 
 const { config } = data
-
-// Two lanes of three, 360px apart, each lane falling 1080px in a loop.
-const lanes = [
-  {
-    seconds: 26,
-    cards: [
-      { y: 40, title: "Waterfall", site: "Wikipedia", cover: "fall" },
-      { y: 400, title: "Dosa batter", site: "Note", text: "Soak 3 cups rice and 1 cup urad dal for 6 hours. Grind smooth, add salt." },
-      { y: 760, title: "Getting Started", site: "vitejs", cover: "vite" }
-    ]
-  },
-  {
-    seconds: 34,
-    cards: [
-      { y: -155, title: "Specification", site: "Model Context Protocol", cover: "mcp" },
-      { y: 205, title: "WCAG 2 Overview", site: "W3C", cover: "wcag" },
-      { y: 565, title: "Fonts Knowledge", site: "Google Fonts", cover: "fonts" }
-    ]
-  }
-]
 ---
 
 <PageLayout
@@ -65,22 +45,7 @@ const lanes = [
           </div>
           <p class="fine">It runs in your own Cloudflare account, and the free plan is enough.</p>
         </div>
-        <div class="falls" aria-hidden="true">
-          <div class="water">
-            {waterLayers.map(({ image, height, seconds }) => (
-              <i style={`--h:${height}px;--t:${seconds}s;background-image:${image}`} />
-            ))}
-          </div>
-          <div class="saves">
-            {lanes.map(({ seconds, cards }) => cards.map(({ y, title, site, cover, text }) => (
-              <div class="save" style={`--y:${y}px;--t:${seconds}s;--at:${(-seconds * (y + 260) / 1080).toFixed(2)}s`}>
-                {cover ? <img src={`/landing/${cover}.webp`} alt="" width="496" height="270" /> : <p>{text}</p>}
-                <strong>{title}</strong>
-                <span>{site}</span>
-              </div>
-            )))}
-          </div>
-        </div>
+        <Falls />
       </div>
     </section>
 
@@ -240,19 +205,6 @@ const lanes = [
   .docs:hover { text-decoration-color: currentColor; }
   .home .fine { margin-top: 1rem; font-size: 1.0625rem; color: #bcd9c3; }
 
-  .falls { position: relative; flex: 1 1 20rem; min-width: 0; min-height: 35rem; }
-  /* Where there's room beside the text, the water starts above the window. */
-  .water { position: absolute; inset: calc(-1 * clamp(0px, 100vw - 60rem, 12rem)) -22% 0; overflow: hidden; mask: linear-gradient(transparent, #000 6rem), linear-gradient(90deg, transparent, #000 10% 90%, transparent); mask-composite: intersect; }
-  .water i { position: absolute; inset: calc(-1 * var(--h)) 0 0; background: center top / 50rem var(--h) repeat-y; animation: fall var(--t) linear infinite; }
-  .saves { position: absolute; inset: 0; overflow: hidden; mask-image: linear-gradient(transparent, #000 7rem); }
-  .save { position: absolute; top: var(--y); left: 4%; width: min(13rem, 44.5%); padding-bottom: .75rem; overflow: hidden; border-radius: 10px; background: #fff; color: #0c1f12; line-height: 1.35; animation: save var(--t) linear var(--at) infinite; }
-  .save:nth-child(n + 4) { left: auto; right: 4%; }
-  .save :is(img, p) { display: block; box-sizing: border-box; width: 100%; height: 6.5rem; margin-bottom: .625rem; object-fit: cover; }
-  .save p { padding: .75rem .875rem; overflow: hidden; border-bottom: 1px solid #e3ebe5; font-size: .8125rem; line-height: 1.5; color: #46554b; }
-  .save :is(strong, span) { display: block; padding-inline: .875rem; }
-  .save strong { font-size: .9375rem; font-weight: 600; }
-  .save span { font-size: .8125rem; color: #56655b; }
-
   .library { position: relative; margin-top: -2px; background: linear-gradient(var(--deep) 58%, transparent 58%); }
   .library img { width: 100%; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--line); }
   .library .dark, :root[data-theme="dark"] .library .light { display: none; }
@@ -298,8 +250,6 @@ const lanes = [
   .change button:hover { background: var(--tint); }
   :is(a, button):focus-visible { outline: 3px solid #5fae70; outline-offset: 3px; border-radius: 6px; }
 
-  @keyframes fall { to { transform: translateY(var(--h)); } }
   @keyframes run { to { background-position: 0 240px, 0 0; } }
-  @keyframes save { from { transform: translateY(calc(-260px - var(--y))); } to { transform: translateY(calc(820px - var(--y))); } }
-  @media (prefers-reduced-motion: reduce) { .water i, .save, .steps li::before { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .steps li::before { animation: none; } }
 </style>

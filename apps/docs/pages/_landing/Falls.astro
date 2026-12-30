@@ -1,0 +1,109 @@
+---
+/** The waterfall beside the headline: water, and two lanes of things people save falling with it. */
+import { waterLayers } from "./water.ts"
+
+// Every kind here is one Aruvi really keeps. `chip` is something that happened to a save, not a save.
+const lanes = [
+  {
+    seconds: 44,
+    items: [
+      { cover: "fall", title: "Waterfall", from: "Wikipedia" },
+      { chip: "Tagged by your agent" },
+      { note: "Soak 3 cups rice and 1 cup urad dal for 6 hours. Grind smooth, add salt.", title: "Dosa batter", from: "Note" },
+      { drawing: "video", title: "How rivers carve rock", from: "YouTube, with captions" },
+      { quote: "The falling water digs a plunge pool into the rock below.", from: "Highlight" },
+      { cover: "vite", title: "Getting Started", from: "vitejs" },
+      { drawing: "ticket", title: "Train to Madurai", from: "PDF" },
+      { chip: "Reminder: tomorrow" }
+    ]
+  },
+  {
+    seconds: 56,
+    items: [
+      { cover: "fonts", title: "Fonts Knowledge", from: "Google Fonts" },
+      { drawing: "beach", title: "Marina at six", from: "Image" },
+      { cover: "mcp", title: "Specification", from: "Model Context Protocol" },
+      { chip: "New from a feed" },
+      { drawing: "paper", title: "Attention Is All You Need", from: "arXiv" },
+      { cover: "wcag", title: "WCAG 2 Overview", from: "W3C" },
+      { note: "1. The Overstory 2. A Pattern Language 3. Ponniyin Selvan, part one", title: "Reading list for the trip", from: "Note" },
+      { chip: "Added to Read later" },
+      { drawing: "repo", title: "praveenjuge/aruvi", from: "GitHub" }
+    ]
+  }
+]
+---
+
+<div class="falls" aria-hidden="true">
+  <div class="water">
+    {waterLayers.map(({ image, height, seconds }) => (
+      <i style={`--h:${height}px;--t:${seconds}s;background-image:${image}`} />
+    ))}
+  </div>
+  <div class="saves">
+    {lanes.map(({ seconds, items }) => (
+      <div class="lane" style={`--t:${seconds}s`}>
+        {/* Twice, so the second copy follows the first with no gap. */}
+        {[...items, ...items].map(({ cover, drawing, note, quote, chip, title, from }) =>
+          chip ? <p class="chip">{chip}</p> : (
+            <div class="save">
+              {cover && <img src={`/landing/${cover}.webp`} alt="" width="496" height="270" />}
+              {note && <p class="note">{note}</p>}
+              {quote && <p class="quote"><mark>{quote}</mark></p>}
+              {drawing === "video" && (
+                <svg viewBox="0 0 208 104" preserveAspectRatio="xMidYMid slice">
+                  <path fill="#e8b27d" d="M0 0h208v104H0z" /><path fill="#b8643c" d="M0 34l40-6 22 12 18 64H0zM208 22l-46 8-20 20-8 54h74z" /><path fill="#8d4327" d="M0 62l44-4 24 46H0zM208 56l-42 8-24 40h66z" /><path fill="#5ea3b5" d="M92 104c2-22 20-24 16-42-2-8 4-14 8-18 0 8-2 12 2 20 8 16-2 24 10 40z" />
+                  <circle cx="104" cy="52" r="19" fill="#0c1f12" /><path fill="#fff" d="M98.5 43v18l15-9z" />
+                </svg>
+              )}
+              {drawing === "beach" && (
+                <svg viewBox="0 0 208 104" preserveAspectRatio="xMidYMid slice">
+                  <path fill="#f6c58f" d="M0 0h208v104H0z" /><path fill="#f3a978" d="M0 34h208v30H0z" /><circle cx="132" cy="58" r="20" fill="#fff1cf" /><path fill="#3f7f8c" d="M0 60h208v44H0z" /><path stroke="#fff1cf" stroke-width="3" stroke-linecap="round" d="M118 67h28M124 74h20M114 81h16" /><path fill="#e2c49a" d="M0 92c50-10 90 4 208-6v18H0z" /><path fill="#2a4a52" d="M42 62h30l-6 7H48zM56 34v26h16z" />
+                </svg>
+              )}
+              {drawing === "ticket" && (
+                <svg viewBox="0 0 208 104" preserveAspectRatio="xMidYMid slice">
+                  <path fill="#dfe9e2" d="M0 0h208v104H0z" /><path fill="#fff" d="M48 16h112v88H48z" /><path fill="#1b5a2d" d="M48 16h112v16H48z" /><path stroke="#9db3a4" stroke-width="4" d="M60 46h34M116 46h32M60 58h22M116 58h24" /><path stroke="#2b7a3b" stroke-width="2" d="M98 46h12" /><path stroke="#0c1f12" stroke-width="3" d="M61.5 74v30M67.5 74v30M76 74v30M81 74v30M91 74v30M97 74v30M102 74v30M112 74v30M118 74v30M128 74v30M133 74v30M142 74v30M147 74v30" />
+                </svg>
+              )}
+              {drawing === "paper" && (
+                <svg viewBox="0 0 208 104" preserveAspectRatio="xMidYMid slice">
+                  <path fill="#e9e4d8" d="M0 0h208v104H0z" /><path fill="#fff" d="M44 14h120v90H44z" /><path stroke="#0c1f12" stroke-width="5" d="M66 29h76" /><path stroke="#8a978e" stroke-width="2.5" d="M82 40h44M56 54h44M56 61h44M56 68h40M56 75h44M56 82h44M56 89h36M56 96h44M108 54h44M108 61h38M108 96h44" /><path fill="none" stroke="#2b7a3b" stroke-width="2" d="M112 88V72h12v16zM134 88V72h12v16zM124 80h10" />
+                </svg>
+              )}
+              {drawing === "repo" && <p class="repo"><img src="/logo.svg" alt="" width="44" height="44" /></p>}
+              {title && <strong>{title}</strong>}
+              <span>{from}</span>
+            </div>
+          )
+        )}
+      </div>
+    ))}
+  </div>
+</div>
+
+<style>
+  .falls { position: relative; flex: 1 1 20rem; min-width: 0; min-height: 35rem; font-size: .8125rem; line-height: 1.35; }
+  /* Where there's room beside the text, the water starts above the window. */
+  .water { position: absolute; inset: calc(-1 * clamp(0px, 100vw - 60rem, 12rem)) -22% 0; overflow: hidden; mask: linear-gradient(transparent, #000 6rem), linear-gradient(90deg, transparent, #000 10% 90%, transparent); mask-composite: intersect; }
+  .water i { position: absolute; inset: calc(-1 * var(--h)) 0 0; background: center top / 50rem var(--h) repeat-y; animation: fall var(--t) linear infinite; }
+  .saves { position: absolute; inset: 0; overflow: hidden; mask-image: linear-gradient(transparent, #000 7rem); }
+
+  .lane { position: absolute; top: 0; left: max(4%, 50% - 13.875rem); width: min(13rem, 44.5%); animation: lane var(--t) linear -4s infinite; }
+  .lane + .lane { top: -4.5rem; left: auto; right: max(4%, 50% - 13.875rem); }
+  .lane > * { margin: 0 0 1.75rem; }
+  .save { padding-bottom: .75rem; overflow: hidden; border-radius: 10px; background: #fff; color: #0c1f12; }
+  .save > :is(img, svg, .note, .repo) { display: block; box-sizing: border-box; width: 100%; height: 6.5rem; margin: 0 0 .625rem; object-fit: cover; }
+  .note { padding: .75rem .875rem; overflow: hidden; border-bottom: 1px solid #e3ebe5; line-height: 1.5; color: #46554b; }
+  .quote { margin: 0; padding: .875rem .875rem .5rem; font-size: 1rem; line-height: 1.55; font-weight: 500; }
+  mark { padding: .1em 0; background: #bfe6c7; color: inherit; box-decoration-break: clone; }
+  .save > .repo { display: grid; place-items: center; background: #e3f1e6; }
+  .save :is(strong, span) { display: block; padding-inline: .875rem; }
+  .save strong { font-size: .9375rem; font-weight: 600; overflow-wrap: anywhere; }
+  .save span { color: #56655b; }
+  .chip { width: fit-content; padding: .4375rem .875rem; border-radius: 10px; background: #1b5a2d; color: #fff; font-size: .875rem; font-weight: 500; }
+
+  @keyframes fall { to { transform: translateY(var(--h)); } }
+  @keyframes lane { from { transform: translateY(-50%); } to { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .water i, .lane { animation: none; } }
+</style>

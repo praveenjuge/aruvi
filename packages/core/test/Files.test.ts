@@ -61,6 +61,12 @@ describe("files", () => {
         expect(yield* stored(item.file!.id)).toEqual(pdf)
       }))
 
+    it.effect("saves a file with a percent sign in its name", () =>
+      Effect.gen(function*() {
+        const { item } = yield* save(person, { file: png, name: "50% off.png" })
+        expect(item.title).toBe("50% off")
+      }))
+
     it.effect("counts a person's files and trash in their storage", () =>
       Effect.gen(function*() {
         const library = yield* Library

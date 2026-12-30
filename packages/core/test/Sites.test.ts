@@ -224,6 +224,12 @@ describe("site extractors", () => {
       expect(asked).toEqual([])
     }))
 
+  it("takes links with broken escapes", () => {
+    for (const url of ["https://github.com/oven-sh/%E0%A4%A", "https://doi.org/10.1000/%zz", "https://www.npmjs.com/package/%zz"]) {
+      expect(() => extractSite(url, fakeGet({}).get)).not.toThrow()
+    }
+  })
+
   it.effect("fails when the site's API can't be read, so the page is fetched instead", () =>
     Effect.gen(function*() {
       const missing = yield* Effect.flip(extractSite("https://github.com/oven-sh/bun/issues/1", fakeGet({}).get)!)

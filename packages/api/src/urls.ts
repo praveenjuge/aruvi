@@ -119,6 +119,15 @@ export const looksLikeUrl = (text: string) => {
   return /^https?:\/\/\S+$/i.test(trimmed) || /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(trimmed)
 }
 
+/** Text with its percent escapes read, or as it was when they're broken, as in "50% off". */
+export const decodeEscapes = (text: string) => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+
 /** Where a stored image or PDF is served to its owner. */
 export const fileUrl = (fileId: string) => `/api/v1/files/${encodeURIComponent(fileId)}`
 

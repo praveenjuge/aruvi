@@ -1,6 +1,6 @@
 import { Defuddle } from "defuddle/node"
 import { DateTime, Effect, Option, Schema } from "effect"
-import { siteKey } from "@aruvi/api/urls"
+import { decodeEscapes, siteKey } from "@aruvi/api/urls"
 import { DOMParser, parseHTML } from "linkedom"
 import { marked } from "marked"
 import { type ExtractedPage, tidyMarkdown } from "./Extract.ts"
@@ -341,7 +341,7 @@ const github: Site = (url, t) => {
     return id === undefined ? undefined : githubGist(t, id)
   }
   if (siteKey(url.hostname) !== "github.com") return undefined
-  const [owner, name, kind, ...rest] = url.pathname.split("/").filter(Boolean).map(decodeURIComponent)
+  const [owner, name, kind, ...rest] = url.pathname.split("/").filter(Boolean).map(decodeEscapes)
   if (owner === undefined || name === undefined || githubPages.has(owner.toLowerCase())) return undefined
   const repo = `${owner}/${name.replace(/\.git$/, "")}`
   const api = `https://api.github.com/repos/${repo}`
@@ -489,7 +489,7 @@ const CrossrefWork = Schema.Struct({
 /** A DOI link, read from Crossref; arXiv's DOIs go to arXiv. */
 const doi: Site = (url, t) => {
   if (!/^(dx\.)?doi\.org$/i.test(siteKey(url.hostname))) return undefined
-  const id = decodeURIComponent(url.pathname.slice(1))
+  const id = decodeEscapes(url.pathname.slice(1))
   if (!/^10\.\d{4,9}\/\S+$/.test(id)) return undefined
   const arxivDoi = /^10\.48550\/arxiv\.(.+)$/i.exec(id)?.[1]
   if (arxivDoi !== undefined && arxivId.test(arxivDoi)) return arxiv(t, arxivDoi)
@@ -1106,7 +1106,7 @@ const NpmPackage = Schema.Struct({
 })
 
 const npm: Site = (url, t) => {
-  const name = siteKey(url.hostname) === "npmjs.com" ? /^\/package\/((?:@[\w.-]+\/)?[\w.-]+)/.exec(decodeURIComponent(url.pathname))?.[1] : undefined
+  const name = siteKey(url.hostname) === "npmjs.com" ? /^\/package\/((?:@[\w.-]+\/)?[\w.-]+)/.exec(decodeEscapes(url.pathname))?.[1] : undefined
   if (name === undefined) return undefined
   // The whole document holds the readme; big packages run to megabytes.
   return t.json(NpmPackage, `https://registry.npmjs.org/${name.replace("/", "%2F")}`, { maxBytes: 40 * 1024 * 1024 }).pipe(Effect.map((pkg) => {

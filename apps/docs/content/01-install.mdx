@@ -54,7 +54,11 @@ If the Worker is ever deleted, the bucket stays. Press the deploy button again a
 
 ## Remove it
 
-Delete the Worker and the `aruvi-files` bucket in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), and your copy of the code on GitHub.
+This deletes everyone's library for good, so [export yours](/account#your-data) first if you want to keep it.
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open the Worker and choose **Delete** at the bottom of its settings.
+2. Under **R2 Object Storage**, open the `aruvi-files` bucket. In its settings choose **Empty**, then **Delete**: Cloudflare only deletes an empty bucket.
+3. Delete your copy of the code at the bottom of its settings on GitHub.
 
 ## Without the button
 

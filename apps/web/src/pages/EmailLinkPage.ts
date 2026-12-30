@@ -1,10 +1,12 @@
 import { SessionInfo } from "@aruvi/api/SessionApi"
 import { Effect, Layer, Option, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
-import { Command, Component, Head, UiSchema, Validation } from "effect/ui"
+import { Command, Component, Head, UiSchema, Validation, type View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button, Form } from "effect/ui/kit"
 import { textField } from "../components/Controls.ts"
+import { workerSettings } from "@aruvi/api/urls"
+import { setupSteps } from "../components/SetupSteps.ts"
 import { emailNotice } from "../components/EmailNotice.ts"
 import { logo } from "../components/Logo.ts"
 import { AppRoute } from "../routes.ts"
@@ -102,7 +104,7 @@ export const EmailLinkPage = Html.component({
         onEmit: () => EmailLinkMessage.Submitted(),
         view: (form) =>
           form.root(h.form).children(
-            h.p.class("muted").children(registering ? t.registerHint : t.forgotHint),
+            h.p.class("muted").children(first ? strings.setup.account : registering ? t.registerHint : t.forgotHint),
             textField(h, {
               key: "email",
               label: t.email,
@@ -119,26 +121,33 @@ export const EmailLinkPage = Html.component({
             }).children(model.submitting ? t.sendingLink : t.sendLink)
           )
       })
-    return h.main.class("centered-page").id("main").children(
-      h.div.class("auth-card").children(
-        h.header(logo(h), h.h1(sentTo !== null ? t.sentTitle : registering ? t.signUpTitle : t.forgot)),
-        emailNotice(h, email),
-        ...(sentTo !== null
-          ? [
-            h.p.class("notice").attr("role", "status").children(registering ? t.sentRegister(sentTo) : t.sentForgot(sentTo)),
-            h.p.class("muted").children(t.sentHint),
-            h.p.class("alt").children(
-              h.button.class("button", "quiet", "small").attr("type", "button").on("click", EmailLinkMessage.ClickedAgain()).children(t.sendAgain)
-            )
-          ]
-          : closed
-          ? [h.p.class("notice").children(t.registrationClosed)]
-          : email === "missing"
-          ? []
-          : [form()]),
-        link(AppRoute.SignIn.href(), t.signInInstead)
+    const title = sentTo !== null ? t.sentTitle : registering ? t.signUpTitle : t.forgot
+    // The admin's own account is part of setting up a new Aruvi.
+    const first = registering && registration === "admin"
+    const body: ReadonlyArray<View.Input<typeof EmailLinkMessage.Type>> = [
+      emailNotice(h, email),
+      first && email === "refused" && h.p(
+        h.a.class("button").attrs({ href: workerSettings(globalThis.location.hostname), target: "_blank", rel: "noopener" }).children(strings.setup.open)
+      ),
+      ...(sentTo !== null
+        ? [
+          h.p.class("notice").attr("role", "status").children(registering ? t.sentRegister(sentTo) : t.sentForgot(sentTo)),
+          h.p.class("muted").children(first ? strings.setup.accountSent : t.sentHint),
+          h.p.class("alt").children(
+            h.button.class("button", "quiet", "small").attr("type", "button").on("click", EmailLinkMessage.ClickedAgain()).children(t.sendAgain)
+          )
+        ]
+        : closed
+        ? [h.p.class("notice").children(t.registrationClosed)]
+        : email === "missing"
+        ? []
+        : [form()])
+    ]
+    return first
+      ? setupSteps(h, { current: 3, title }, ...body)
+      : h.main.class("centered-page").id("main").children(
+        h.div.class("auth-card").children(h.header(logo(h), h.h1(title)), ...body, link(AppRoute.SignIn.href(), t.signInInstead))
       )
-    )
   }
 }).pipe(
   Component.provide(Layer.merge(AskForLink.layer.pipe(Layer.provide(AuthClient.layer)), CheckEmail.layer))

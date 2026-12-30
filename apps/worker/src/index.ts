@@ -20,7 +20,7 @@ export interface Env {
   readonly FILES: R2Bucket
   readonly AI: AiBinding
   readonly EMAIL: SendEmail
-  /** Secrets the owner fills in while deploying: their own email, and the address Aruvi's emails come from. */
+  /** What the owner adds in Cloudflare's dashboard: their own email, and the address Aruvi's emails come from. */
   readonly ADMIN_EMAIL?: string
   readonly EMAIL_FROM?: string
   /** Written by `tooling/scripts/deploy.ts`: the repository, its branch, and whether updates are on. */
@@ -109,8 +109,8 @@ export class Accounts extends AruviObject<Awaited<ReturnType<typeof startAccount
       storage: this.ctx.storage,
       files: this.env.FILES,
       email: {
-        adminEmail: this.env.ADMIN_EMAIL?.trim().toLowerCase() ?? "",
-        from: this.env.EMAIL_FROM?.trim() ?? "",
+        adminEmail: this.env.ADMIN_EMAIL ?? "",
+        from: this.env.EMAIL_FROM ?? "",
         send: (mail) => this.env.EMAIL.send(mail)
       },
       source: this.env.ARUVI_SOURCE,

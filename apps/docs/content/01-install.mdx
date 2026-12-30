@@ -20,12 +20,11 @@ For just yourself, Cloudflare's free plan is enough. To let others in, you need 
 2. Under **Git account**, choose your GitHub account, or **New GitHub connection** the first time. Cloudflare puts a copy of Aruvi's code there, and your Aruvi is built from it. Tick **Create private Git repository** if you'd rather others didn't see it; your library is never in it.
 3. Leave the rest as it is, and press **Deploy**. It takes a minute or two. If the page still says **Build in progress** after that, reload it: it can miss the end.
 4. Press **Visit** at the top. That opens your Aruvi, at an address such as `https://aruvi.your-name.workers.dev`.
-5. Your Aruvi asks for [two addresses](/email#tell-aruvi): the email you'll sign in with, and the one its emails come from. Press **Open Cloudflare settings** there to add them, then come back and press **I've added them**.
-6. Type your email, and open the link you get. Choose a password there, and you're in.
+5. Follow the four steps there. They [let a domain send email](/email#let-your-domain-send), add [two addresses](/email#tell-aruvi) on Cloudflare, create your account, and turn on [automatic updates](#updates).
 
 That account is the admin's. Nobody else can create one until you [let people in](/admin#let-people-in).
 
-Two things worth doing next: turn on [automatic updates](#updates), and give it [your own domain](/domain).
+Worth doing next: give it [your own domain](/domain).
 
 ## What fits in the free plan
 
@@ -44,7 +43,7 @@ With Workers Paid, switch on **This account is on Workers Paid** in **Settings �
 
 ## Updates
 
-In **Settings › Admin › Updates**, press **Turn on**. GitHub opens with a small file filled in; press **Commit changes** and confirm. That's all, and there's no token to make.
+The last step of the setup turns them on. If you skipped it, go to **Settings › Admin › Updates** and press **Turn on**. GitHub opens with a small file filled in; press **Commit changes** and confirm. That's all, and there's no token to make.
 
 From then on, each release arrives three days after it's out, and security fixes at once. To take one now, press **Update now**, then **Run workflow** on GitHub. To stop updates, delete `.github/workflows/update.yml` from your copy on GitHub.
 
@@ -77,4 +76,4 @@ npx wrangler r2 bucket create aruvi-files
 pnpm build && pnpm run deploy
 ```
 
-Then open the address it prints, which asks for [two addresses](/email#tell-aruvi). To update, pull the newest release, then run `pnpm install`, `pnpm build` and `pnpm run deploy` again.
+Then open the address it prints, and follow the steps there. To update, pull the newest release, then run `pnpm install`, `pnpm build` and `pnpm run deploy` again.

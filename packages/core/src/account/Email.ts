@@ -9,7 +9,7 @@ export interface Mail {
   readonly text: string
 }
 
-/** What the owner filled in while deploying, and how Cloudflare sends an email. The Worker provides it. */
+/** What the owner added in Cloudflare's dashboard, and how Cloudflare sends an email. The Worker provides it. */
 export class EmailSetup extends Context.Service<EmailSetup, {
   /** Whose account is the admin's. */
   readonly adminEmail: string
@@ -17,6 +17,12 @@ export class EmailSetup extends Context.Service<EmailSetup, {
   readonly from: string
   readonly send: (mail: Mail) => Promise<unknown>
 }>()("aruvi/EmailSetup") {}
+
+/** An address the way people paste it: with spaces or quotes around it, or a name in front. */
+export const plainEmail = (value: string) => {
+  const unquoted = value.trim().replace(/^(["'])(.*)\1$/, "$2")
+  return (/^[^<>]*<([^<>]*)>$/.exec(unquoted)?.[1] ?? unquoted).trim()
+}
 
 /** What Better Auth takes as an email address. */
 export const isEmail = Schema.is(Schema.String.check(Schema.isPattern(/^(?!\.)(?!.*\.\.)[\w'+\-.]*[\w+-]@([a-z\d][a-z\d-]*\.)+[a-z]{2,}$/i), Schema.isMaxLength(254)))
@@ -36,6 +42,8 @@ const HOUR = 60 * 60 * 1000
 /** Nobody's inbox gets more than this from Aruvi in an hour, whoever asks. */
 const EACH_HOUR = 5
 
+const stateOf = (address: string) => address === "" ? "missing" : isEmail(address) ? "ready" : "invalid"
+
 export class EmailNotSent extends Schema.TaggedError<EmailNotSent>()("EmailNotSent", {
   reason: Schema.Literals(["setup", "tooMany", "failed"])
 }) {}
@@ -45,8 +53,10 @@ class NotTaken extends Data.TaggedError("NotTaken")<{ readonly code: string }> {
 
 /** Aruvi's emails. Nobody gets in without one, so it also knows whether they work. */
 export class Email extends Context.Service<Email, {
-  /** `missing` until the owner filled in both addresses, `refused` once Cloudflare turned an email down, until one goes out. */
+  /** `missing` until the owner filled in both addresses properly, `refused` once Cloudflare turned an email down, until one goes out. */
   readonly state: Effect.Effect<"ready" | "missing" | "refused">
+  /** How each of the two addresses looks, without what it says. */
+  readonly addresses: { readonly admin: "ready" | "missing" | "invalid"; readonly from: "ready" | "missing" | "invalid" }
   readonly send: (mail: Omit<Mail, "from">) => Effect.Effect<void, EmailNotSent>
 }>()("aruvi/Email") {
   static readonly layer = Layer.effect(
@@ -54,7 +64,8 @@ export class Email extends Context.Service<Email, {
     Effect.gen(function*() {
       const setup = yield* EmailSetup
       const settings = yield* InstanceSettings
-      const missing = !isEmail(setup.adminEmail) || !isEmail(setup.from)
+      const addresses = { admin: stateOf(setup.adminEmail), from: stateOf(setup.from) } as const
+      const missing = addresses.admin !== "ready" || addresses.from !== "ready"
       const sent = new Map<string, ReadonlyArray<number>>()
 
       /** Remembered, since Aruvi sleeps between visits. */
@@ -86,6 +97,7 @@ export class Email extends Context.Service<Email, {
       })
 
       return Email.of({
+        addresses,
         state: missing ? Effect.succeed("missing") : Effect.map(settings.get, ({ emailRefused }) => emailRefused ? "refused" : "ready"),
         send
       })

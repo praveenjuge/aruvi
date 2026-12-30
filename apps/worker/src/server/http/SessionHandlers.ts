@@ -19,10 +19,12 @@ export const SessionHandlers = HttpApiBuilder.group(
       Effect.gen(function*() {
         // A browser session or an agent's token, so the CLI can say who it's signed in as.
         const who = yield* ask
+        const emailState = yield* email.state
         return {
           user: who?.user ?? null,
           registration: yield* registration.state,
-          email: yield* email.state,
+          email: emailState,
+          addresses: emailState === "missing" ? email.addresses : null,
           linkFor: query.link === undefined ? null : (yield* auth.linkFor(query.link)) ?? null
         }
       }))

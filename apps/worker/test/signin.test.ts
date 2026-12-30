@@ -36,16 +36,23 @@ describe("before the admin has an account", () => {
   beforeAll(async () => { await session() })
 
   it("nobody can get an email while the addresses aren't filled in, and the pages say so", async () => {
-    for (const standIns of [{ ADMIN_EMAIL: "" }, { ADMIN_EMAIL: ownerEmail, EMAIL_FROM: "" }, { ADMIN_EMAIL: ownerEmail, EMAIL_FROM: "not an address" }]) {
+    const cases = [
+      [{ ADMIN_EMAIL: "", EMAIL_FROM: "" }, { admin: "missing", from: "missing" }],
+      [{ ADMIN_EMAIL: ownerEmail, EMAIL_FROM: "" }, { admin: "ready", from: "missing" }],
+      // Cloudflare hides what's in a secret, so the page has to say which one is wrong.
+      [{ ADMIN_EMAIL: ownerEmail, EMAIL_FROM: "example.com" }, { admin: "ready", from: "invalid" }],
+      [{ ADMIN_EMAIL: "owner@example", EMAIL_FROM: "aruvi@mail.example.com" }, { admin: "invalid", from: "ready" }]
+    ] as const
+    for (const [standIns, addresses] of cases) {
       await accountsWith(standIns)
-      expect(await session()).toEqual({ user: null, registration: "admin", email: "missing", linkFor: null })
+      expect(await session()).toEqual({ user: null, registration: "admin", email: "missing", addresses, linkFor: null })
       for (const ask of [register, forgot]) expect((await ask(ownerEmail)).status).toBe(403)
     }
     await noMail()
   })
 
   it("only the admin's email gets one, and nothing tells which that is", async () => {
-    await accountsWith({ ADMIN_EMAIL: " Owner@Example.com " })
+    await accountsWith({ ADMIN_EMAIL: " \"Owner@Example.com\" ", EMAIL_FROM: "Our links <aruvi@mail.example.com>" })
     for (const ask of [register, forgot]) {
       const others = await answer(ask("stranger@example.com"))
       expect(others.status).toBe(200)

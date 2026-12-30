@@ -6,7 +6,7 @@ describe("signing in", () => {
   test("the admin creates their account from an email, signs out and back in", web, async ({ app, screen, browser, fresh }) => {
     await app.open(`${fresh.origin}/`)
     await expect(screen.getByRole("heading", { name: "Create your account" })).toBeVisible()
-    await expect(screen.getByText("We'll email you a link to choose your password.")).toBeVisible()
+    await expect(screen.getByText(/Type the address you added as ADMIN_EMAIL/)).toBeVisible()
     await screen.getByLabel("Email").fill("not an email")
     await screen.getByRole("button", { name: "Email me a link" }).click()
     await expect(screen.getByText("That doesn't look like an email address")).toBeVisible()
@@ -24,6 +24,11 @@ describe("signing in", () => {
     await expect(screen.getByText("Use at least 10 characters")).toBeVisible()
     await screen.getByLabel("Password").fill(password)
     await screen.getByRole("button", { name: "Save password" }).click()
+    // The last step of setting up, which names the copy on GitHub, so only the admin sees it.
+    await expect(browser).toHaveURL(`${fresh.origin}/setup`)
+    await expect(screen.getByRole("heading", { name: "Turn on automatic updates" })).toBeVisible()
+    await expect(screen.getByRole("link", { name: "Turn on updates" })).toHaveAttribute("href", /^https:\/\/github\.com\/someone\/my-links\/new\/main\?/)
+    await screen.getByRole("link", { name: "Skip for now" }).click()
     await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
     await expect(browser).toHaveURL(`${fresh.origin}/`)
     await app.open(link)
@@ -52,22 +57,30 @@ describe("signing in", () => {
   })
 
   test("each page says so while email isn't set up, without naming an address", web, async ({ app, screen, browser }) => {
-    const aruvi = await startAruvi({ EMAIL_FROM: "" })
+    const aruvi = await startAruvi({ EMAIL_FROM: "mail.example.com" })
     try {
       // The owner's first page says what to add on Cloudflare, and takes nothing itself: a stranger may have come first.
       for (const path of ["/", "/signup"]) {
         await app.open(`${aruvi.origin}${path}`)
-        await expect(screen.getByRole("heading", { name: "Set up email" })).toBeVisible()
-        for (const name of ["ADMIN_EMAIL", "EMAIL_FROM"]) await expect(screen.getByText(name)).toBeVisible()
+        await expect(screen.getByRole("heading", { name: "Set up your Aruvi" })).toBeVisible()
+        // Cloudflare may hide what was typed, so the page says which of the two is wrong.
+        await expect(screen.getByText("Aruvi has it")).toHaveCount(1)
+        await expect(screen.getByText(/This isn't an email address/)).toBeVisible()
+        for (const name of ["ADMIN_EMAIL", "EMAIL_FROM"]) await expect(screen.getByRole("button", { name: `Copy ${name}` })).toBeVisible()
         await expect(screen.getByRole("link", { name: "Open Cloudflare settings" })).toHaveAttribute("href", "https://dash.cloudflare.com/?to=/:account/workers-and-pages")
         await expect(browser.locator("input")).toHaveCount(0)
-        expect(await browser.locator("body").textContent()).not.toContain(adminEmail)
+        // Nor does it say who the admin is, or where their copy of the code is.
+        const page = await browser.locator("body").textContent()
+        for (const secret of [adminEmail, "my-links"]) expect(page).not.toContain(secret)
       }
-      await screen.getByRole("button", { name: "I've added them" }).click()
-      await expect(screen.getByText(/Aruvi doesn't have both addresses yet/)).toBeVisible()
-      // Once Cloudflare has them, the same button goes on to creating the account.
-      await browser.route("**/api/v1/session*", (route) => route.fulfill({ json: { user: null, registration: "admin", email: "ready", linkFor: null } }))
-      await screen.getByRole("button", { name: "I've added them" }).click()
+      await screen.getByRole("button", { name: "Let a domain send email" }).click()
+      await expect(screen.getByRole("link", { name: "Open Email Sending" })).toHaveAttribute("href", "https://dash.cloudflare.com/?to=/:account/email-service/sending")
+      await screen.getByRole("button", { name: "My domain can send" }).click()
+      await screen.getByRole("button", { name: "Check now" }).click()
+      await expect(screen.getByText(/Looking for both addresses/)).toBeVisible()
+      // Once Cloudflare has brought them, the page goes on by itself.
+      await browser.route("**/api/v1/session*", (route) => route.fulfill({ json: { user: null, registration: "admin", email: "ready", addresses: null, linkFor: null } }))
+      await expect(screen.getByLabel("Email")).toBeVisible()
       await expect(screen.getByRole("heading", { name: "Create your account" })).toBeVisible()
       await browser.unroute("**/api/v1/session*")
       for (const [path, fields] of [["/password", 0], ["/login", 1]] as const) {
@@ -83,11 +96,12 @@ describe("signing in", () => {
   })
 
   test("says it was Cloudflare that refused an email, rather than that nothing is set up", web, async ({ app, screen, browser }) => {
-    await browser.route("**/api/v1/session*", (route) => route.fulfill({ json: { user: null, registration: "admin", email: "refused", linkFor: null } }))
+    await browser.route("**/api/v1/session*", (route) => route.fulfill({ json: { user: null, registration: "admin", email: "refused", addresses: null, linkFor: null } }))
     await app.open("/signup")
     await expect(screen.getByText("Cloudflare refused to send Aruvi's email.")).toBeVisible()
     await expect(screen.getByText("Email isn't set up yet.")).toHaveCount(0)
     await expect(screen.getByRole("link", { name: /here's how to fix it/ })).toHaveAttribute("href", "https://aruvi.praveenjuge.com/email#if-cloudflare-refuses-the-email")
+    await expect(screen.getByRole("link", { name: "Open Cloudflare settings" })).toBeVisible()
     // It can be asked for again once it's fixed.
     await expect(screen.getByLabel("Email")).toBeVisible()
   })

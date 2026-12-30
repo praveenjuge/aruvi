@@ -1,4 +1,4 @@
-import { AdminSettings as InstanceSettings, AdminUser } from "@aruvi/api/AdminApi"
+import { type AdminSettings as InstanceSettings, AdminUser } from "@aruvi/api/AdminApi"
 import { Effect, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Query, UiSchema } from "effect/ui"
@@ -9,6 +9,7 @@ import { confirmDialog } from "../../components/Controls.ts"
 import { icon } from "../../components/Icons.ts"
 import { sizeText } from "../../components/Size.ts"
 import { dayOf } from "../../components/Time.ts"
+import { GetAdminSettings } from "../../services/AdminSettings.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
 import { HostingSection } from "./HostingSection.ts"
@@ -17,17 +18,6 @@ import { strings } from "../../strings.ts"
 
 const t = strings.admin
 const number = new Intl.NumberFormat(document.documentElement.lang || "en")
-
-class GetAdminSettings extends Query.Service<GetAdminSettings>()("aruvi/GetAdminSettings", {
-  success: InstanceSettings,
-  staleTime: "1 minute",
-  reactivityKeys: () => ["admin"]
-}) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const api = yield* ApiClient
-    return () => api.admin.settings().pipe(Effect.orDie)
-  }))
-}
 
 class ListUsers extends Query.Service<ListUsers>()("aruvi/ListUsers", {
   success: Schema.Array(AdminUser),

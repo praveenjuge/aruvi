@@ -194,6 +194,7 @@ const WorkspaceBody = Html.component({
       SignIn: none,
       SignUp: none,
       Password: none,
+      Setup: none,
       Consent: none,
       Device: none,
       Share: none,
@@ -275,8 +276,9 @@ const page = (
     case "Trash":
     case "SignIn":
     case "SignUp":
-    case "Password": {
-      const libraryRoute = route._tag === "SignIn" || route._tag === "SignUp" || route._tag === "Password" ? AppRoute.Library({ search: {} }) : route
+    case "Password":
+    case "Setup": {
+      const libraryRoute = route._tag === "SignIn" || route._tag === "SignUp" || route._tag === "Password" || route._tag === "Setup" ? AppRoute.Library({ search: {} }) : route
       return LibraryPage(h, {
         key: AppRoute.printPath(libraryRoute),
         props: { route: libraryRoute },

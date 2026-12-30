@@ -19,6 +19,7 @@ const AppNavigation = Router.navigable(AppRoute)
 const AuthPage = Component.lazy("AuthPage", () => import("./pages/AuthPage.ts").then((m) => m.AuthPage))
 const EmailLinkPage = Component.lazy("EmailLinkPage", () => import("./pages/EmailLinkPage.ts").then((m) => m.EmailLinkPage))
 const SetupPage = Component.lazy("SetupPage", () => import("./pages/SetupPage.ts").then((m) => m.SetupPage))
+const SetupUpdatesPage = Component.lazy("SetupUpdatesPage", () => import("./pages/SetupUpdatesPage.ts").then((m) => m.SetupUpdatesPage))
 const PasswordPage = Component.lazy("PasswordPage", () => import("./pages/PasswordPage.ts").then((m) => m.PasswordPage))
 const ConsentPage = Component.lazy("ConsentPage", () => import("./pages/ConsentPage.ts").then((m) => m.ConsentPage))
 const DevicePage = Component.lazy("DevicePage", () => import("./pages/DevicePage.ts").then((m) => m.DevicePage))
@@ -68,6 +69,8 @@ const lazyPageOf = (route: AppRoute, session: AsyncResult.AsyncResult<SessionInf
     ? needsSetup(session.value) ? { name: "setup", lazy: SetupPage } : { name: "email", lazy: EmailLinkPage }
     : session.value.user === null
     ? { name: "auth", lazy: AuthPage }
+    : route._tag === "Setup" && session.value.user.role === "admin"
+    ? { name: "updates", lazy: SetupUpdatesPage }
     : route._tag === "Consent"
     ? { name: "consent", lazy: ConsentPage }
     : route._tag === "Device"
@@ -139,7 +142,7 @@ const askingForLink = (h: H, mode: "register" | "forgot", { registration, email 
 
 const signedOut = (h: H, route: AppRoute, session: SessionInfo) =>
   isRegistering(route, session)
-    ? needsSetup(session) ? SetupPage(h, { key: "setup", props: {}, fallback: lazyFallback(h, true) }) : askingForLink(h, "register", session)
+    ? needsSetup(session) ? SetupPage(h, { key: "setup", props: { addresses: session.addresses }, fallback: lazyFallback(h, true) }) : askingForLink(h, "register", session)
     : AuthPage(h, {
       key: "signIn",
       props: { registration: session.registration, email: session.email },
@@ -148,7 +151,9 @@ const signedOut = (h: H, route: AppRoute, session: SessionInfo) =>
     })
 
 const signedIn = (h: H, route: AppRoute, user: NonNullable<SessionInfo["user"]>) =>
-  route._tag === "Consent"
+  route._tag === "Setup" && user.role === "admin"
+    ? SetupUpdatesPage(h, { props: {}, fallback: lazyFallback(h, true) })
+    : route._tag === "Consent"
     ? ConsentPage(h, { props: { email: user.email }, fallback: lazyFallback(h, true) })
     : route._tag === "Device"
     ? DevicePage(h, { props: { userCode: route.search.user_code ?? null }, fallback: lazyFallback(h, true) })

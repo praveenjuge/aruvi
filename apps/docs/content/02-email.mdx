@@ -3,7 +3,7 @@ title: Set up email
 description: Aruvi emails a link before anyone can sign in. Here's how to let it send, from a domain on Cloudflare.
 ---
 
-Aruvi checks that each person owns their email address before they can sign in, you included. For that it sends a link, through your own Cloudflare account. If your Aruvi asks you to **Set up email**, this page is for you.
+Aruvi checks that each person owns their email address before they can sign in, you included. For that it sends a link, through your own Cloudflare account. This page helps with steps 1 and 2 of setting up your Aruvi.
 
 You need a domain that uses Cloudflare for its DNS. If you don't have one, you can [buy one from Cloudflare](https://dash.cloudflare.com/?to=/:account/domains/register) at cost, or [add one you own](https://dash.cloudflare.com/?to=/:account/add-site).
 
@@ -37,12 +37,12 @@ Skip this on Workers Paid. On the free plan, Cloudflare only sends to addresses 
 Aruvi needs two addresses, which you add on Cloudflare. That way nobody but you can say whose Aruvi it is.
 
 1. Open your new Aruvi, and press **Open Cloudflare settings**. Or find your Worker in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages) and open its **Settings**.
-2. Next to **Variables and Secrets**, press **Add**. Add these two, with the type **Text**:
+2. Next to **Runtime variables and secrets**, press **Add variable**, and add these two. Leave **Secret** unticked, so you can see what you type:
    - **ADMIN_EMAIL** is the email you'll sign in with. Its account is the admin's.
    - **EMAIL_FROM** is the address Aruvi's emails come from, on the domain you just set up, such as `aruvi@mail.example.com`. It doesn't need an inbox.
-3. Press **Deploy**. Updates leave both as they are, and you can change them there any time.
+3. Press **Add variable and deploy**. Updates leave both as they are, and you can change them there any time.
 
-Now go back to your Aruvi, press **I've added them**, and type your admin email. The email you get has a link to choose your password.
+Now go back to your Aruvi. It says which of the two it has, and whether one isn't an email address. Once it has both addresses, it goes on by itself, which can take a minute. Type your admin email there. The email you get has a link to choose your password.
 
 ## If Cloudflare refuses the email
 
@@ -51,7 +51,7 @@ The sign-in page then says **Cloudflare refused to send Aruvi's email**. Check t
 - **EMAIL_FROM** is on exactly the domain or subdomain listed under [Email Sending](https://dash.cloudflare.com/?to=/:account/email-service/sending), and it's ready there. If you set up `mail.example.com`, then `aruvi@example.com` doesn't work.
 - On the free plan, the address you sign in with is [verified in Cloudflare](#on-the-free-plan-verify-your-own-address).
 
-Change a wrong address in your Worker's **Settings › Variables and Secrets**. Then ask Aruvi for a link again: the note goes away once an email gets through. The exact reason is in your Worker's logs, after `Cloudflare didn't send an email`.
+Change a wrong address in your Worker's **Settings › Runtime variables and secrets**. Then ask Aruvi for a link again: the note goes away once an email gets through. The exact reason is in your Worker's logs, after `Cloudflare didn't send an email`.
 
 ## If the email doesn't come
 

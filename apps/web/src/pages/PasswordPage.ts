@@ -4,6 +4,7 @@ import { Command, Component, Head, UiSchema, Validation } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button, Form } from "effect/ui/kit"
 import { textField } from "../components/Controls.ts"
+import { setupSteps } from "../components/SetupSteps.ts"
 import { logo } from "../components/Logo.ts"
 import { AppRoute } from "../routes.ts"
 import { Reactivity } from "effect/reactivity"
@@ -24,6 +25,9 @@ const PasswordForm = Validation.make({
   }
 })
 
+/** The admin's own account is part of setting up a new Aruvi. */
+const isFirst = ({ linkFor, registration }: Pick<SessionInfo, "linkFor" | "registration">) => linkFor?.joining === true && registration === "admin"
+
 const PasswordMessage = UiSchema.TaggedEnum({
   // Passwords travel redacted, so the message log never shows them.
   UpdatedPassword: { value: Secret },
@@ -36,26 +40,26 @@ const PasswordMessage = UiSchema.TaggedEnum({
 })
 
 class ChoosePassword extends Command.Service<ChoosePassword>()("aruvi/ChoosePassword", {
-  args: { token: Schema.String, email: Schema.String, joining: Schema.Boolean, password: Secret },
+  args: { token: Schema.String, email: Schema.String, joining: Schema.Boolean, first: Schema.Boolean, password: Secret },
   success: PasswordMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const auth = yield* AuthClient
     const reactivity = yield* Reactivity.Reactivity
-    const enter = (email: string, password: Redacted.Redacted<string>) =>
+    const enter = (email: string, password: Redacted.Redacted<string>, first: boolean) =>
       auth.signIn({ email, password }).pipe(
         // Someone else may have used this browser, so nothing it kept for them stays.
         Effect.tap(() => Effect.sync(() => {
           navigator.serviceWorker?.controller?.postMessage({ type: "signed-out" })
-          location.replace(AppRoute.Library.href({ search: {} }))
+          location.replace(first ? AppRoute.Setup.href() : AppRoute.Library.href({ search: {} }))
         })),
         Effect.as(PasswordMessage.Entering()),
         Effect.catch(() => Effect.as(reactivity.invalidate([Keys.session]), PasswordMessage.Saved()))
       )
-    return ({ token, email, joining, password }) =>
+    return ({ token, email, joining, first, password }) =>
       auth.choosePassword({ token, joining, password }).pipe(
         Effect.matchEffect({
-          onSuccess: () => enter(email, password),
+          onSuccess: () => enter(email, password, first),
           onFailure: ({ message }) => Effect.succeed(PasswordMessage.Failed({ message }))
         })
       )
@@ -81,7 +85,7 @@ export const PasswordPage = Html.component({
       const form = PasswordForm.submit($.model.form)
       return Option.match(PasswordForm.validate(form).value, {
         onNone: () => $.evolve({ form: () => form }),
-        onSome: ({ password }) => $.evolve({ form: () => form, submitting: true, error: null }).run(ChoosePassword.make({ token, ...linkFor, password }))
+        onSome: ({ password }) => $.evolve({ form: () => form, submitting: true, error: null }).run(ChoosePassword.make({ token, ...linkFor, first: isFirst($.props), password }))
       })
     },
     Entering: ($) => $.evolve({ form: PasswordForm.change("password", noPassword) }),
@@ -116,6 +120,9 @@ export const PasswordPage = Html.component({
       })
     const choosing = !model.saved && (linkFor !== null || model.submitting)
     const link = (href: string, text: string) => h.p.class("alt").children(h.a.attr("href", href).children(text))
+    if (choosing && isFirst(h.props) && linkFor !== null) {
+      return setupSteps(h, { current: 3, title: t.chooseTitle }, h.p.class("muted").children(t.linkFor(linkFor.email)), form())
+    }
     return h.main.class("centered-page").id("main").children(
       h.div.class("auth-card").children(
         h.header(

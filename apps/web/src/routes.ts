@@ -25,6 +25,8 @@ export const AppRoute = Route.union(
     SignUp: Route.make("/signup"),
     /** With the token of a link from an email, choose a password: the first, or a new one. Without, ask for such an email. */
     Password: Route.make("/password", { search: { token: Schema.optional(Schema.String) } }),
+    /** The rest of a new Aruvi's setup, once its admin has signed in. */
+    Setup: Route.make("/setup"),
     Consent: Route.make("/consent"),
     Device: Route.make("/device", { search: { user_code: Schema.optional(Schema.String) } }),
     /** Where the phone's share sheet sends a link or text, through the installed web app. */

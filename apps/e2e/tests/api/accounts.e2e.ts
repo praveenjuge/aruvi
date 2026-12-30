@@ -4,7 +4,7 @@ import { api, describe, expect, test } from "../../support/test.ts"
 describe("accounts", () => {
   test("only the admin's email gets the first account, and nobody else registers until the admin turns it on", api, async ({ fresh }) => {
     const stranger = visitor(fresh.origin)
-    expect((await stranger.json("/api/v1/session")).body).toEqual({ user: null, registration: "admin", email: "ready", linkFor: null })
+    expect((await stranger.json("/api/v1/session")).body).toEqual({ user: null, registration: "admin", email: "ready", addresses: null, linkFor: null })
     const register = async () => (await stranger.json("/api/auth/register", { method: "POST", body: { email: uniqueEmail("stranger") } })).status
     expect(await register()).toBe(200)
     const admin = await signUp(fresh.origin, adminEmail)

@@ -13,14 +13,54 @@
     & form { display: grid; gap: var(--space-4); }
     & .alt { font-size: var(--text-sm); text-align: center; }
   }
-  .setup-steps {
+  /* Each step has its own height, so the page stays where it is rather than centring again. */
+  .centered-page:has(> .setup) { align-items: start; padding-block: clamp(var(--space-5), 10dvh, 6rem) var(--space-6); }
+  .setup {
+    width: min(100%, 30rem);
+    & .setup-steps { display: grid; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+    & .setup-steps > li {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: var(--space-3);
+      padding: var(--space-4);
+      & + li { border-top: 1px solid var(--border); }
+    }
+    & .setup-mark {
+      display: grid;
+      place-items: center;
+      width: 1.5rem;
+      height: 1.5rem;
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      color: var(--text-muted);
+      font-size: var(--text-xs);
+      font-weight: 600;
+    }
+    & .current > .setup-mark { border-color: var(--accent); color: var(--accent); }
+    & .done > .setup-mark { color: var(--accent); }
+    & .setup-step { display: grid; gap: var(--space-3); min-width: 0; }
+    & h2 { font-size: var(--text-md); line-height: 1.5rem; }
+    & li:not(.current) h2 { color: var(--text-muted); font-weight: 500; }
+    & h2 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; &:hover { color: var(--text); } }
+    & dl { border: 1px solid var(--border); border-radius: var(--radius); }
+    & dd { margin: 0; color: var(--text-muted); }
+  }
+  .setup-variable {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    & + & { border-top: 1px solid var(--border); }
+    & .button { flex: none; }
+    & .setup-ready { display: flex; align-items: center; gap: var(--space-1); color: var(--accent); }
+    & .setup-invalid { color: var(--danger); }
+  }
+  .setup-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .setup-next {
     display: grid;
-    gap: var(--space-4);
-    padding-inline-start: 1.4em;
-    list-style: decimal;
-    & li > * + * { margin-block-start: var(--space-3); }
-    & dd { margin: 0; color: var(--text-muted); font-size: var(--text-sm); }
-    & dd + dt { margin-block-start: var(--space-2); }
+    gap: var(--space-2);
+    & ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-2); padding: 0; list-style: none; }
   }
   .splash { display: grid; place-items: center; min-height: 100dvh; color: var(--text-muted); }
 

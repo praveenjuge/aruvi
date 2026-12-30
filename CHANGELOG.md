@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.3.0](https://github.com/praveenjuge/aruvi/compare/v0.2.1...v0.3.0) (2026-12-30)
+
+
+### Features
+
+* change your password in Settings, which signs out your other devices ([bfe5a20](https://github.com/praveenjuge/aruvi/commit/bfe5a20bf1b6f0e9141c8827a0426f720d6a64bd))
+* open tabs say when a new version of Aruvi is ready ([638a5cc](https://github.com/praveenjuge/aruvi/commit/638a5cc33c8cfdf0f111d1bd0bbc0d9b39e76337))
+* Settings, Admin says when the last backup was made, and each backup is read back to check it ([3da8467](https://github.com/praveenjuge/aruvi/commit/3da8467a9dd6563f92919031ab6440b490d9ad7e))
+* updates either install by themselves or wait for you, with no separate check to turn on ([fd24a2c](https://github.com/praveenjuge/aruvi/commit/fd24a2c29fcff5187936513caee1327f9f72ccf1))
+
+
+### Bug Fixes
+
+* a page's formulas keep their fractions and signs, and a summary the AI got wrong is asked for again ([be827cd](https://github.com/praveenjuge/aruvi/commit/be827cda994778a9c0b4066a8ccbcabd2305d5bb))
+* a tab that's only left open hears about a new version in minutes ([6eee34f](https://github.com/praveenjuge/aruvi/commit/6eee34fb7f20c0318092446631556b953ed20a18))
+* activity older than a year is removed, so the database stops growing on its own ([3da8467](https://github.com/praveenjuge/aruvi/commit/3da8467a9dd6563f92919031ab6440b490d9ad7e))
+* background work that keeps failing waits longer between tries ([3da8467](https://github.com/praveenjuge/aruvi/commit/3da8467a9dd6563f92919031ab6440b490d9ad7e))
+* files left behind by an upload that was cut short are cleaned up ([3da8467](https://github.com/praveenjuge/aruvi/commit/3da8467a9dd6563f92919031ab6440b490d9ad7e))
+* files of older versions no longer pile up in the browser ([efeadf2](https://github.com/praveenjuge/aruvi/commit/efeadf2660ca0b8f52805bbb2d4767157e2bbcd1))
+* mark links as broken when their site's address no longer exists ([971d246](https://github.com/praveenjuge/aruvi/commit/971d24655c0e62590ae80caf112fc8a8ca6e94a5))
+* open the app offline even after a visit to the API reference or a saved file ([046f7ae](https://github.com/praveenjuge/aruvi/commit/046f7aea252d26dfa46f4ea4f202344ecc88be04))
+* signing out lets go of items kept for offline at once ([efeadf2](https://github.com/praveenjuge/aruvi/commit/efeadf2660ca0b8f52805bbb2d4767157e2bbcd1))
+* snapshots of pages without an html tag keep their text ([3da8467](https://github.com/praveenjuge/aruvi/commit/3da8467a9dd6563f92919031ab6440b490d9ad7e))
+
+
+### Performance Improvements
+
+* an Aruvi nobody is using leaves its database alone until there's work to do ([30af121](https://github.com/praveenjuge/aruvi/commit/30af12198b8ea5533b8d64985bf84fc21a2e2546))
+* archiving, moving and pinning no longer rewrite an item's search entry ([cefd460](https://github.com/praveenjuge/aruvi/commit/cefd460ba2d6a34d4774eda446642e3914f1dcb6))
+* make the server half the size, with the API reference served as a file ([9bd297b](https://github.com/praveenjuge/aruvi/commit/9bd297b571731dfe5a94ad64959ccb27bf56f72a))
+* page snapshots are kept zipped, and use the page that was just read instead of asking its site again ([3da8467](https://github.com/praveenjuge/aruvi/commit/3da8467a9dd6563f92919031ab6440b490d9ad7e))
+* save large files in one step, without a copy in between ([f14cd6f](https://github.com/praveenjuge/aruvi/commit/f14cd6ffb86252c180486d1db1f58ca24b647a2f))
+* saved files come straight from the bucket, so PDFs jump to any page without loading the whole file ([3da8467](https://github.com/praveenjuge/aruvi/commit/3da8467a9dd6563f92919031ab6440b490d9ad7e))
+* signing in no longer loads a library of its own ([efeadf2](https://github.com/praveenjuge/aruvi/commit/efeadf2660ca0b8f52805bbb2d4767157e2bbcd1))
+* the app opens faster, with its code, Settings aside, and your session loading at once ([efeadf2](https://github.com/praveenjuge/aruvi/commit/efeadf2660ca0b8f52805bbb2d4767157e2bbcd1))
+* the hourly link check and links between notes read only the rows they need ([3da8467](https://github.com/praveenjuge/aruvi/commit/3da8467a9dd6563f92919031ab6440b490d9ad7e))
+* the Worker is 14% smaller, so a sleeping library wakes with less to read ([be827cd](https://github.com/praveenjuge/aruvi/commit/be827cda994778a9c0b4066a8ccbcabd2305d5bb))
+
 ## [0.2.1](https://github.com/praveenjuge/aruvi/compare/v0.2.0...v0.2.1) (2026-12-29)
 
 

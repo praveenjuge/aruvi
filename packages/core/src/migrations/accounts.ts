@@ -57,7 +57,8 @@ const accounts = Effect.gen(function*() {
   // What each library last said it uses.
   yield* sql`
     CREATE TABLE library_usage (
-      user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+      -- Outlives the account until the day is over: what it used is still gone from what everyone shares.
+      user_id TEXT PRIMARY KEY,
       day INTEGER NOT NULL,
       rows INTEGER NOT NULL,
       ai_paused_until INTEGER,

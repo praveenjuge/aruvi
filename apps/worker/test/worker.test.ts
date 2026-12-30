@@ -110,7 +110,7 @@ it("deletes an account with its whole library, files included", async () => {
   expect((await owner.send("/api/auth/delete-user", { password })).status).toBe(200)
   expect(await savedFiles()).toEqual([])
   expect(await runInDurableObject(accounts(), (_, state) =>
-    ["user", "session", "account", "library_usage"].map((table) => state.storage.sql.exec(`SELECT COUNT(*) AS n FROM ${table}`).one()["n"]))).toEqual([0, 0, 0, 0])
+    ["user", "session", "account"].map((table) => state.storage.sql.exec(`SELECT COUNT(*) AS n FROM ${table}`).one()["n"]))).toEqual([0, 0, 0])
   expect(await runInDurableObject(env.LIBRARIES.getByName(ownerId), async (_, state) => [
     state.storage.sql.exec("SELECT name FROM sqlite_master WHERE substr(name, 1, 4) != '_cf_'").toArray(),
     await state.storage.getAlarm(),

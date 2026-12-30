@@ -50,9 +50,19 @@ layer(TestAccounts, { buildPerTest: true })("accounts", (it) => {
       // What someone wrote yesterday, or a deleted account says, doesn't count.
       yield* usage.report("nobody", wrote(9))
       expect(yield* usage.total).toMatchObject({ rows: BACKGROUND_ROWS - 1000, databaseBytes: 20, ai: [{ kind: "summary", requests: 2, tokens: 14 }], aiUnits: 4 })
+      // Leaving gives none of the day back, or someone could join again and again and use it all up.
+      const sql = yield* SqlClient.SqlClient
+      yield* sql`DELETE FROM user WHERE id = 'alice'`
+      yield* sql`DELETE FROM user WHERE id = 'bob'`
+      yield* join("dave")
+      expect(yield* usage.terms("carol")).toMatchObject({ rowsUpTo: 1000, aiPausedUntil: 5000 })
+      expect(yield* usage.total).toMatchObject({ rows: BACKGROUND_ROWS - 1000, databaseBytes: 0, filesBytes: 0, aiPending: 0, ai: [], aiUnits: 4 })
       yield* TestClock.adjust("1 day")
+      yield* usage.report("dave", wrote(0, 1))
+      expect(yield* sql`SELECT user_id FROM library_usage`).toEqual([{ user_id: "dave" }])
       expect(yield* usage.terms("carol")).toMatchObject({ day: 1, rowsUpTo: LIBRARY_ROWS, aiPausedUntil: null })
-      expect(yield* usage.total).toMatchObject({ rows: 0, databaseBytes: 20, aiUnits: 0 })
+      yield* TestClock.adjust("1 day")
+      expect(yield* usage.total).toMatchObject({ rows: 0, databaseBytes: 10, aiUnits: 0 })
       yield* (yield* InstanceSettings).update({ paid: true, ai: false })
       expect(yield* usage.terms("carol")).toMatchObject({ paid: true, ai: null })
     }))

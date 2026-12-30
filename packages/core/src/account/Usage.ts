@@ -16,7 +16,7 @@ export class Usage extends Context.Service<Usage, {
   readonly terms: (userId: string) => Effect.Effect<Terms>
   /** What each person's library takes, by their id. */
   readonly each: Effect.Effect<ReadonlyMap<string, { readonly filesBytes: number; readonly databaseBytes: number; readonly aiUnits: number }>>
-  /** Every library's last report, added up. */
+  /** Every library's last report, added up. The day's writing and AI include people who left today. */
   readonly total: Effect.Effect<Report>
 }>()("aruvi/Usage") {
   static readonly layer = Layer.effect(
@@ -28,6 +28,7 @@ export class Usage extends Context.Service<Usage, {
       const today = Effect.map(Clock.currentTimeMillis, (now) => Math.floor(now / DAY))
 
       const report = Effect.fn("Usage.report")(function*(userId: string, { day, rows, ...rest }: Report) {
+        yield* sql`DELETE FROM library_usage WHERE day < ${yield* today} AND user_id NOT IN (SELECT id FROM user)`.pipe(Effect.orDie)
         // Nothing to keep for someone whose account just went.
         yield* sql`
           INSERT INTO library_usage (user_id, day, rows, ai_paused_until, data)
@@ -72,19 +73,22 @@ export class Usage extends Context.Service<Usage, {
       const total = Effect.gen(function*() {
         const day = yield* today
         const now = yield* Clock.currentTimeMillis
-        const rows = yield* sql<{ day: number; rows: number; data: string }>`SELECT day, rows, data FROM library_usage`.pipe(Effect.orDie)
+        const rows = yield* sql<{ here: number; day: number; rows: number; data: string }>`
+          SELECT user_id IN (SELECT id FROM user) AS here, day, rows, data FROM library_usage
+        `.pipe(Effect.orDie)
         const ai = new Map<string, Report["ai"][number]>()
         const sum = { day, rows: 0, databaseBytes: 0, filesBytes: 0, aiUnits: 0, aiPending: 0, aiPausedUntil: 0 }
         for (const row of rows) {
           const data = JSON.parse(row.data) as Omit<Report, "day" | "rows">
-          sum.databaseBytes += data.databaseBytes
-          sum.filesBytes += data.filesBytes
-          sum.aiPending += data.aiPending
           sum.aiPausedUntil = Math.max(sum.aiPausedUntil, data.aiPausedUntil ?? 0)
           if (row.day === day) {
             sum.rows += row.rows
             sum.aiUnits += data.aiUnits
           }
+          if (row.here === 0) continue
+          sum.databaseBytes += data.databaseBytes
+          sum.filesBytes += data.filesBytes
+          sum.aiPending += data.aiPending
           for (const { kind, requests, tokens } of data.ai) {
             const before = ai.get(kind)
             ai.set(kind, { kind, requests: requests + (before?.requests ?? 0), tokens: tokens + (before?.tokens ?? 0) })

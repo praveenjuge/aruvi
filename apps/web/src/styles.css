@@ -388,6 +388,8 @@
 }
 
 @layer utilities {
+  /* A smaller field makes an iPhone zoom in on it. */
+  @media (max-width: 640px) { input:not(.title-input), textarea { font-size: 1rem; } }
   .muted { color: var(--text-muted); }
   .grow { flex: 1; min-width: 0; }
   .visually-hidden {

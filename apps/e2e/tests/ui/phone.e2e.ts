@@ -14,6 +14,36 @@ describe("on a phone", () => {
     expect(await browser.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
   })
 
+  test("every page fits, with controls that don't cover each other and fields a phone won't zoom in on", web, async ({ app, screen, browser, admin }) => {
+    await browser.setCookies(admin.cookies.map((cookie) => ({ ...cookie, url: admin.origin })))
+    for (const width of [320, 390]) {
+      await browser.setViewport({ width, height: 844 })
+      for (const path of ["/", "/?q=river", "/add", "/settings", "/settings/connections", "/settings/feeds", "/settings/rules", "/settings/admin"]) {
+        await app.open(path)
+        await expect(screen.getByRole("heading", { level: 1 })).toHaveCount(1)
+        await expect(browser.locator("[aria-busy=true]")).toHaveCount(0)
+        const problems = await browser.evaluate(() => {
+          const name = (element: Element) => element.getAttribute("aria-label") ?? element.id ?? element.textContent
+          const page = document.documentElement
+          const shown = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((element) => element.checkVisibility({ visibilityProperty: true }))
+          const controls = shown(".app-bar :is(a, button, input)")
+          const covered = controls.flatMap((one, n) => controls.slice(n + 1).filter((other) => {
+            const [a, b] = [one.getBoundingClientRect(), other.getBoundingClientRect()]
+            return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+          }).map((other) => `${name(one)} and ${name(other)} overlap`))
+          return [
+            ...page.scrollWidth > innerWidth ? [`${page.scrollWidth}px wide`] : [],
+            ...controls.filter((one) => one.getBoundingClientRect().right > innerWidth).map((one) => `${name(one)} is cut off`),
+            ...covered,
+            ...shown("input:not([type=checkbox], [type=radio], [type=file]), textarea").filter((field) => parseFloat(getComputedStyle(field).fontSize) < 16).map((field) => `${name(field)} zooms in`),
+            ...shown(".sidebar a, .sidebar button").length > 0 ? ["the closed menu can be reached with a keyboard"] : []
+          ]
+        })
+        expect(problems, `${path} at ${width}px`).toEqual([])
+      }
+    }
+  })
+
   test("an article with a wide table keeps to its column on every screen", web, async ({ app, browser, me }) => {
     const cells = Array.from({ length: 14 }, (_, n) => `<td>Gauging_station_${n}</td>`).join("")
     const text = "The river rises in the hills and runs east to the sea, past dams, temples and paddy fields. ".repeat(8)

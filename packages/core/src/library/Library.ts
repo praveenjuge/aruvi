@@ -5,7 +5,7 @@ import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
 import { decodeRows, inList, newId } from "../Database.ts"
 import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type Highlight, type HighlightPage, type Item, type ItemDetail, type ItemPage, MAX_IDS, type TagCleanup, type TagSummary } from "@aruvi/api/domain/Item"
 import { Ai } from "../ai/Ai.ts"
-import { AiSettings } from "../ai/AiSettings.ts"
+import { LibraryTerms } from "../Terms.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { EMBEDDING_MODEL } from "../ai/WorkersAi.ts"
 import { queueWebhooks } from "../hooks/Queue.ts"
@@ -107,6 +107,8 @@ export class Library extends Context.Service<Library, {
   readonly deleteForever: (caller: Caller, ids: ReadonlyArray<string>) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly emptyTrash: (caller: Caller) => Effect.Effect<ChangeResult>
   readonly purgeExpiredTrash: Effect.Effect<number>
+  /** When the next item has been in the trash long enough, if there's one. */
+  readonly nextTrashExpiry: Effect.Effect<number | null>
   /** Brings items whose reminder is due back to Read later. Run by the worker; safe to run twice. */
   readonly resurfaceDue: Effect.Effect<number>
   /** A few old items at random, to keep or let go, and how many are left to go through. */
@@ -166,11 +168,11 @@ export class Library extends Context.Service<Library, {
     const sql = yield* SqlClient.SqlClient
     const events = yield* LibraryEvents
     const jobs = yield* Jobs
-    const aiSettings = yield* AiSettings
+    const terms = yield* LibraryTerms
     const ai = yield* Ai
     const queue = (userId: string, itemId: string, type: string, kinds?: Parameters<typeof queueAi>[3]) =>
       queueAi(userId, itemId, type, kinds).pipe(
-        Effect.provideService(AiSettings, aiSettings),
+        Effect.provideService(LibraryTerms, terms),
         Effect.provideService(Jobs, jobs)
       )
 
@@ -181,7 +183,7 @@ export class Library extends Context.Service<Library, {
       Effect.gen(function*() {
         const words = parseSearch(query).words
         if (toFtsQuery(words) === "") return undefined
-        if ((yield* aiSettings.running)?.embeddings !== true) return undefined
+        if (terms.current().ai?.embeddings !== true) return undefined
         const text = words.join(" ").replace(/"/g, "")
         const cached = queryVectors.get(text)
         if (cached !== undefined) return { model: EMBEDDING_MODEL, vector: cached }
@@ -536,10 +538,14 @@ export class Library extends Context.Service<Library, {
       return { activityId: null, summary: `Emptied the trash (${plural(rows.length, "item")})` }
     })
 
+    const nextTrashExpiry = orDie(sql<{ due: number | null }>`
+      SELECT MIN(trashed_at) + ${TRASH_DAYS * 24 * 60 * 60 * 1000} AS due FROM items WHERE state = 'trashed'
+    `).pipe(Effect.map(([row]) => row?.due ?? null))
+
     const purgeExpiredTrash = Effect.gen(function*() {
       const cutoff = (yield* Clock.currentTimeMillis) - TRASH_DAYS * 24 * 60 * 60 * 1000
       const rows = yield* orDie(sql<{ id: string; user_id: string }>`
-        SELECT id, user_id FROM items WHERE state = 'trashed' AND trashed_at < ${cutoff}
+        SELECT id, user_id FROM items WHERE state = 'trashed' AND trashed_at <= ${cutoff}
       `)
       const byUser = Map.groupBy(rows, (row) => row.user_id)
       for (const [userId, items] of byUser) {
@@ -748,6 +754,7 @@ export class Library extends Context.Service<Library, {
       restoreItems: p(setState("restore", (what) => `Restored ${what}`, "active")),
       deleteForever: p(deleteForever),
       emptyTrash: p(emptyTrash),
+      nextTrashExpiry,
       purgeExpiredTrash: Effect.provideService(purgeExpiredTrash, SqlClient.SqlClient, sql),
       resurfaceDue: Effect.provideService(resurfaceDue, SqlClient.SqlClient, sql),
       shuffle: p(shuffle),

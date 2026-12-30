@@ -628,20 +628,7 @@ const fr: Translation = {
     about: (amount) => `environ ${amount}`,
     resets: (time) => `Les limites quotidiennes repartent à zéro : ${time}.`,
     paid: "Ce compte est sur Workers Paid",
-    paidHint: "Lève les limites quotidiennes qu'Aruvi respecte sur l'offre gratuite. Cloudflare peut facturer ce que vous utilisez.",
-    goBack: "Revenir en arrière",
-    goBackHint: "Remet tout comme avant, pour tout le monde ici.",
-    goBackLater: "Aruvi est tout neuf, il n'y a encore rien à retrouver.",
-    goBackTo: "Revenir à",
-    hourAgo: "Il y a une heure",
-    dayAgo: "Hier à la même heure",
-    weekAgo: "La semaine dernière à la même heure",
-    beforeUpdate: (version, when) => `Avant la mise à jour depuis ${version}, ${when}`,
-    undo: (when) => `Annuler le retour en arrière du ${when}`,
-    goBackButton: "Revenir",
-    goBackTitle: (time) => `Revenir en arrière : ${time} ?`,
-    goBackDescription: "Les bibliothèques, comptes et réglages redeviennent comme à ce moment-là, et ce qui a été enregistré ou modifié depuis disparaît. Vous pouvez l'annuler depuis le même menu.",
-    goingBack: "Retour en cours…"
+    paidHint: "Lève les limites quotidiennes qu'Aruvi respecte sur l'offre gratuite. Cloudflare peut facturer ce que vous utilisez."
   },
   ai: {
     title: "IA",

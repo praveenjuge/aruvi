@@ -1,12 +1,9 @@
 import { Authorization, CurrentUser } from "@aruvi/api/Authorization"
 import { Forbidden, Unauthorized } from "@aruvi/api/Errors"
-import { ApiTokens } from "@aruvi/core/account/ApiTokens"
 import { Address } from "@aruvi/core/Address"
 import { Effect, Layer } from "effect"
 import { HttpServerRequest } from "effect/http"
-import { AgentTokens } from "../AgentTokens.ts"
-import { Auth } from "../Auth.ts"
-import { authenticate } from "./Authenticate.ts"
+import { Who } from "./Who.ts"
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"])
 
@@ -14,17 +11,13 @@ export const AuthorizationLive = Layer.effect(
   Authorization,
   Effect.gen(function*() {
     const address = yield* Address
-    const services = Layer.mergeAll(
-      Layer.succeed(Auth, yield* Auth),
-      Layer.succeed(AgentTokens, yield* AgentTokens),
-      Layer.succeed(ApiTokens, yield* ApiTokens)
-    )
+    const { ask } = yield* Who
     const origin = new URL(address.publicUrl).origin
 
     return Authorization.of((httpEffect) =>
       Effect.gen(function*() {
         const request = yield* HttpServerRequest.HttpServerRequest
-        const who = yield* authenticate.pipe(Effect.provide(services))
+        const who = yield* ask
         if (who === undefined) {
           return yield* new Unauthorized({ message: "Sign in to continue." })
         }

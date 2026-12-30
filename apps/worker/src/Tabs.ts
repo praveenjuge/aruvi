@@ -1,17 +1,11 @@
 import { DurableObject } from "cloudflare:workers"
 
-/** Whose tab a connection is. The Worker sets it, after the library has checked. */
+/** On the accounts' answer to a tab that may listen: whose it is. */
 export const TAB_OWNER = "x-aruvi-tab-owner"
 
-/** Changes to one person's library, as the message their tabs get. */
-export interface Ring {
-  readonly userId: string
-  readonly message: string
-}
-
 /**
- * Holds the connections of open tabs, and rings them when their library
- * changes. It keeps no timers or data, so Cloudflare can put it to sleep with
+ * Holds the connections of one person's open tabs, and rings them when their
+ * library changes. It keeps no timers or data, so Cloudflare can put it to sleep with
  * the connections still open. The library couldn't: its job queue always keeps a
  * timer, and an open tab would keep it awake and billed all day.
  */
@@ -22,20 +16,18 @@ export class Tabs extends DurableObject {
     state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"))
   }
 
-  override fetch(request: Request) {
+  override fetch() {
     const { 0: tab, 1: connection } = new WebSocketPair()
-    this.ctx.acceptWebSocket(connection, [request.headers.get(TAB_OWNER)!])
+    this.ctx.acceptWebSocket(connection)
     return new Response(null, { status: 101, webSocket: tab })
   }
 
-  ring(rings: ReadonlyArray<Ring>) {
-    for (const { userId, message } of rings) {
-      for (const connection of this.ctx.getWebSockets(userId)) {
-        try {
-          connection.send(message)
-        } catch {
-          // The tab just closed.
-        }
+  ring(message: string) {
+    for (const connection of this.ctx.getWebSockets()) {
+      try {
+        connection.send(message)
+      } catch {
+        // The tab just closed.
       }
     }
   }

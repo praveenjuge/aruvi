@@ -9,7 +9,7 @@ import { extractFile, fetchLink } from "../src/jobs/Worker.ts"
 import type { Caller } from "../src/library/Changes.ts"
 import { Library } from "../src/library/Library.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { person, purgeDeleted, TestLibrary } from "./layers.ts"
+import { person, TestLibrary } from "./layers.ts"
 
 /** A one-page PDF that says "Hogenakkal coracles". */
 const pdf = new TextEncoder().encode(`%PDF-1.4
@@ -128,7 +128,7 @@ describe("files", () => {
 
         yield* library.trashItems(alice, [item.id])
         yield* library.deleteForever(alice, [item.id])
-        yield* purgeDeleted(1)
+        expect(yield* files.purgeOrphans).toBe(1)
         expect((yield* Effect.flip(files.find("alice", fileId)))._tag).toBe("NotFound")
       }))
 
@@ -139,7 +139,7 @@ describe("files", () => {
         const { item } = yield* save(person("alice"), { file: png, name: "dot.png" })
         yield* library.trashItems(person("alice"), [item.id])
         yield* library.deleteForever(person("alice"), [item.id])
-        yield* purgeDeleted(1)
+        expect(yield* files.purgeOrphans).toBe(1)
         expect((yield* Effect.flip(files.find("alice", item.file!.id)))._tag).toBe("NotFound")
       }))
   })

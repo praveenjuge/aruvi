@@ -71,6 +71,8 @@ export class Feeds extends Context.Service<Feeds, {
   readonly check: (userId: string, id: string) => Effect.Effect<FeedCheck, NotFound>
   /** Checks every feed that's due, one at a time. Run by the worker; safe to run twice. */
   readonly checkDue: Effect.Effect<number>
+  /** When the next feed is due, if there's one. */
+  readonly nextDue: Effect.Effect<number | null>
 }>()("aruvi/Feeds") {
   static readonly layer = Layer.effect(
     Feeds,
@@ -276,7 +278,11 @@ export class Feeds extends Context.Service<Feeds, {
         return saved
       })
 
-      return Feeds.of({ list, add, update, remove, check, checkDue })
+      const nextDue = orDie(sql<{ due: number | null }>`SELECT MIN(COALESCE(checked_at, 0)) + ${CHECK_EVERY} AS due FROM feeds`).pipe(
+        Effect.map(([row]) => row?.due ?? null)
+      )
+
+      return Feeds.of({ list, add, update, remove, check, checkDue, nextDue })
     })
   )
 }

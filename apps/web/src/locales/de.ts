@@ -628,20 +628,7 @@ const de: Translation = {
     about: (amount) => `etwa ${amount}`,
     resets: (time) => `Die Tageslimits beginnen neu: ${time}.`,
     paid: "Dieses Konto nutzt Workers Paid",
-    paidHint: "Hebt die Tageslimits auf, an die sich Aruvi im kostenlosen Tarif hält. Cloudflare kann die Nutzung berechnen.",
-    goBack: "In der Zeit zurückgehen",
-    goBackHint: "Setzt alles für alle hier auf einen früheren Stand zurück.",
-    goBackLater: "Aruvi ist neu, es gibt noch keinen früheren Stand.",
-    goBackTo: "Zurück zu",
-    hourAgo: "Vor einer Stunde",
-    dayAgo: "Gestern um diese Zeit",
-    weekAgo: "Letzte Woche um diese Zeit",
-    beforeUpdate: (version, when) => `Vor dem Update von ${version}, ${when}`,
-    undo: (when) => `Zurückgehen vom ${when} rückgängig machen`,
-    goBackButton: "Zurückgehen",
-    goBackTitle: (time) => `Zurückgehen: ${time}?`,
-    goBackDescription: "Bibliotheken, Konten und Einstellungen sind dann wieder wie damals. Was seitdem gespeichert oder geändert wurde, verschwindet. Im selben Menü kannst du das rückgängig machen.",
-    goingBack: "Geht zurück…"
+    paidHint: "Hebt die Tageslimits auf, an die sich Aruvi im kostenlosen Tarif hält. Cloudflare kann die Nutzung berechnen."
   },
   ai: {
     title: "KI",

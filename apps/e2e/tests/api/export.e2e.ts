@@ -128,7 +128,7 @@ describe("export", () => {
     const asked = await fetch(`${origin}/opds`)
     expect(asked.status).toBe(401)
     expect(asked.headers.get("www-authenticate")).toContain("Basic")
-    const { body: { secret } } = await me.json("/api/v1/me/tokens", { method: "POST", body: { name: "KOReader", access: "read" } })
+    const { body: { secret } } = await me.json("/api/v1/account/tokens", { method: "POST", body: { name: "KOReader", access: "read" } })
     const basic = { authorization: `Basic ${btoa(`me:${secret}`)}` }
     expect((await fetch(`${origin}/opds`, { headers: { authorization: `Basic ${btoa("me:wrong")}` } })).status).toBe(401)
     const catalog = await fetch(`${origin}/opds`, { headers: basic })
@@ -144,7 +144,7 @@ describe("export", () => {
       expect(response.headers.get("content-type")).toBe("application/epub+zip")
     }
     const other = await signUp(origin)
-    const theirs = (await other.json("/api/v1/me/tokens", { method: "POST", body: { name: "Mine", access: "read" } })).body.secret
+    const theirs = (await other.json("/api/v1/account/tokens", { method: "POST", body: { name: "Mine", access: "read" } })).body.secret
     const someone = { authorization: `Basic ${btoa(`x:${theirs}`)}` }
     const folderHref = hrefs.find((href) => href.includes("/folders/"))!
     expect((await fetch(folderHref.replace(/^https?:\/\/[^/]+/, origin), { headers: someone })).status).toBe(404)

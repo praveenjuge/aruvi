@@ -5,7 +5,7 @@ import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import { Auth } from "../Auth.ts"
-import { authenticate } from "./Authenticate.ts"
+import { Who } from "./Who.ts"
 
 export const SessionHandlers = HttpApiBuilder.group(
   Api,
@@ -15,11 +15,12 @@ export const SessionHandlers = HttpApiBuilder.group(
     const invites = yield* Invites
     const setup = yield* SetupPassword
     const auth = yield* Auth
+    const { ask } = yield* Who
 
     return handlers.handle("get", ({ query }) =>
       Effect.gen(function*() {
         // A browser session or an agent's token, so the CLI can say who it's signed in as.
-        const who = yield* authenticate
+        const who = yield* ask
         const isFirst = yield* firstRun.pipe(Effect.provideService(SqlClient.SqlClient, sql))
         return {
           user: who?.user ?? null,

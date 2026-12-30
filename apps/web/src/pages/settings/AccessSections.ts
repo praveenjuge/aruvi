@@ -25,7 +25,7 @@ class ListTokens extends Query.Service<ListTokens>()("aruvi/ListTokens", {
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
-    return () => api.me.tokens().pipe(Effect.orDie)
+    return () => api.account.tokens().pipe(Effect.orDie)
   }))
 }
 
@@ -55,7 +55,7 @@ class CreateToken extends Command.Service<CreateToken>()("aruvi/CreateToken", {
     const api = yield* ApiClient
     const reactivity = yield* Reactivity.Reactivity
     return ({ name, access }) =>
-      api.me.createToken({ payload: { name, access } }).pipe(
+      api.account.createToken({ payload: { name, access } }).pipe(
         Effect.tap(() => reactivity.invalidate(["tokens"])),
         Effect.map((made: typeof NewApiToken.Type) => made),
         created
@@ -69,7 +69,7 @@ class DeleteToken extends Command.Service<DeleteToken>()("aruvi/DeleteToken", { 
     const reactivity = yield* Reactivity.Reactivity
     const changes = yield* ChangeLog
     return ({ id }) =>
-      api.me.deleteToken({ params: { id } }).pipe(
+      api.account.deleteToken({ params: { id } }).pipe(
         Effect.andThen(changes.notify(t.tokenDeleted)),
         Effect.catch(() => changes.notify(strings.errors.generic, "error")),
         Effect.ensuring(reactivity.invalidate(["tokens"]))

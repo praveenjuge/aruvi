@@ -2,10 +2,11 @@ import { makeAllowance } from "@aruvi/core/Platform"
 import { abortAllDurableObjects, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { password, setupPassword, visitor } from "./visitor.ts"
+import { setUp, visitor } from "./visitor.ts"
 
 const MINUTE = 60_000
-const library = () => env.ARUVI.getByName("library")
+let ownerId: string
+const library = () => env.LIBRARIES.getByName(ownerId)
 const alarm = () => runInDurableObject(library(), (_, state) => state.storage.getAlarm())
 const exec = (sql: string, ...values: Array<unknown>) =>
   runInDurableObject(library(), (_, state) => state.storage.sql.exec(sql, ...values).toArray())
@@ -15,7 +16,7 @@ const saveLink = async (url: string) => (await (await owner.send("/api/v1/items/
 const statusOf = async (id: string) => (await exec("SELECT fetch_status FROM item_content WHERE item_id = ?", id))[0]?.["fetch_status"]
 
 beforeAll(async () => {
-  expect((await owner.send("/api/auth/sign-up/email", { email: "owner@example.com", password, setupPassword })).status).toBe(200)
+  ownerId = await setUp(owner)
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -88,7 +89,7 @@ describe("requests to other sites", () => {
   it("wait for the next turn once Cloudflare's allowance is used up", async () => {
     const { fetch } = site(1000)
     const askForTurn = vi.fn()
-    const allowance = makeAllowance(askForTurn)
+    const allowance = makeAllowance(askForTurn, () => false)
     const requests = Array.from({ length: 60 }, () => allowance.fetch("https://example.com"))
     await vi.waitFor(() => expect(askForTurn).toHaveBeenCalled())
     expect(fetch).toHaveBeenCalledTimes(45)
@@ -102,14 +103,14 @@ describe("requests to other sites", () => {
     const allowance = makeAllowance(() => setTimeout(() => {
       nextTurn()
       allowance.refill()
-    }))
+    }), () => false)
     const responses = await Promise.all(Array.from({ length: 25 }, () => allowance.fetch("https://example.com")))
     expect(responses.every((response) => response.ok)).toBe(true)
   })
 
   it("fail as usual for any other reason", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Network connection lost."))
-    await expect(makeAllowance(() => {}).fetch("https://example.com")).rejects.toThrow("Network connection lost.")
+    await expect(makeAllowance(() => {}, () => false).fetch("https://example.com")).rejects.toThrow("Network connection lost.")
   })
 
   it("waits longer each time a shift breaks, and starts over once one works", async () => {
@@ -179,8 +180,11 @@ describe("near the free plan's daily limit on writing", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("Gone", { status: 404 }))
     await havingWritten(67_500)
     const result = await importLinks(1200)
-    expect(result).toMatchObject({ imported: 500, later: 700, change: { summary: "Imported 500 links; 700 more links will follow by themselves, some each day" } })
-    expect(await saved()).toBe(500)
+    expect(result).toMatchObject({ later: 1200 - result.imported, change: { summary: `Imported ${result.imported} links; ${result.later} more links will follow by themselves, some each day` } })
+    // The accounts wrote a little today too.
+    expect(result.imported).toBeGreaterThan(450)
+    expect(result.imported).toBeLessThanOrEqual(500)
+    expect(await saved()).toBe(result.imported)
 
     await havingWritten(0)
     expect(await runDurableObjectAlarm(library())).toBe(true)
@@ -214,7 +218,7 @@ describe("near the free plan's daily limit on writing", () => {
   it("carries on with a large import within a minute after a move to the paid plan", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("Gone", { status: 404 }))
     await havingWritten(67_500)
-    expect(await importLinks(1200, 10_000)).toMatchObject({ imported: 500, later: 700 })
+    expect((await importLinks(1200, 10_000)).later).toBeGreaterThan(600)
     const setPaid = (paid: boolean) =>
       owner.fetch("/api/v1/admin/hosting", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ paid }) })
     // Leaves only the rest of the import to wait for, once the first alarm after a start is over.

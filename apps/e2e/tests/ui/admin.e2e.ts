@@ -29,37 +29,14 @@ describe("admin", () => {
     await expect(use).not.toBeChecked()
   })
 
-  test("the admin sees what the Cloudflare account has left, and goes back in time only once there's a past", web, async ({ app, screen, browser, fresh }) => {
+  test("the admin sees what the Cloudflare account has left", web, async ({ app, screen, browser, fresh }) => {
     const admin = await signUp(fresh.origin, adminEmail)
     await inBrowser(browser, admin)
-    // Cloudflare keeps the database's history, which its local runtime doesn't, so only the page is tested here.
-    let asked: unknown
-    const status = (await admin.json("/api/v1/admin/hosting")).body
     await app.open(`${fresh.origin}/settings/admin`)
     const hosting = screen.getByRole("region", { name: "Cloudflare", exact: true })
     await expect(hosting.getByRole("row", { name: /Changes written today/ })).toContainText("of 100,000")
-    await expect(hosting.getByText(/nothing to go back to yet/)).toBeVisible()
     await hosting.getByRole("switch", { name: "This account is on Workers Paid" }).click()
     await expect(hosting.getByRole("row", { name: /Changes written today/ })).not.toContainText("of")
-
-    await browser.route(/\/admin\/hosting$/, (route) =>
-      route.fulfill({ json: { ...status, restore: { from: Date.now() - 2 * 86_400_000, updates: [], wentBackAt: null } } }))
-    await browser.route(/\/hosting\/go-back$/, async (route) => {
-      asked = JSON.parse(route.request.postData!)
-      await route.fulfill({ status: 204 })
-    })
-    await app.open(`${fresh.origin}/settings/admin`)
-    await hosting.getByRole("combobox").click()
-    await expect(screen.getByRole("option", { name: "This time last week" })).toHaveCount(0)
-    await screen.getByRole("option", { name: "This time yesterday" }).click()
-    await hosting.getByRole("button", { name: "Go back" }).click()
-    const confirm = screen.getByRole("alertdialog", { name: "Go back: This time yesterday?" })
-    await confirm.getByRole("button", { name: "Go back" }).click()
-    await expect(confirm.getByRole("button", { name: "Going back…" })).toBeVisible()
-    // The page loads again once Aruvi has.
-    await expect(confirm).toHaveCount(0)
-    const { to } = asked as { to: number }
-    expect(Math.abs(Date.now() - 86_400_000 - to)).toBeLessThan(60_000)
   })
 
   test("the admin deletes someone's account and their library", web, async ({ app, screen, browser, admin }) => {

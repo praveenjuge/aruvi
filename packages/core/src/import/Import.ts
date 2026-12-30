@@ -18,6 +18,7 @@ export const MAX_IMPORT_LINKS = 50_000
 
 /** What importing one link writes, at most: 14 rows for a plain one, and a few more for each tag. */
 const ROWS_PER_LINK = 25
+const rowsFor = (links: ReadonlyArray<unknown>) => links.length * ROWS_PER_LINK
 /** Links in one part of an import that's spread over days. */
 const LINKS_PER_PART = 500
 /** The longest part, well under the 2 MB that Cloudflare lets one value be. */
@@ -98,8 +99,8 @@ export class Importer extends Context.Service<Importer, {
   readonly importFile: (caller: Caller, text: string) => Effect.Effect<ImportResult, BadRequest>
   /** Carries on with imports that didn't fit in one day, as far as today allows. */
   readonly continueImports: Effect.Effect<void>
-  /** Whether a part of an import still waits. */
-  readonly waiting: Effect.Effect<boolean>
+  /** How many rows the next waiting part of an import may write, or nothing when none waits. */
+  readonly rowsWaiting: Effect.Effect<number | null>
 }>()("aruvi/Importer") {
   static readonly layer = Layer.effect(
     Importer,
@@ -244,15 +245,15 @@ export class Importer extends Context.Service<Importer, {
       const continueImports = Effect.gen(function*() {
         while (true) {
           const part = yield* nextPart
-          if (part === undefined || quota.left() < part.links.length * ROWS_PER_LINK) return
+          if (part === undefined || quota.left() < rowsFor(part.links)) return
           yield* importPages({ userId: part.user_id, actor: part.actor }, part.links, 0, 0)
           // Stopping right before this is fine: the next try finds the links saved already.
           yield* sql`DELETE FROM import_parts WHERE seq = ${part.seq}`.pipe(Effect.orDie)
         }
       })
-      const waiting = sql<{ n: number }>`SELECT EXISTS (SELECT 1 FROM import_parts) AS n`.pipe(Effect.map(([row]) => row?.n === 1), Effect.orDie)
+      const rowsWaiting = Effect.map(nextPart, (part) => part === undefined ? null : rowsFor(part.links))
 
-      return Importer.of({ importFile, continueImports, waiting })
+      return Importer.of({ importFile, continueImports, rowsWaiting })
     })
   )
 }

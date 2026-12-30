@@ -14,7 +14,7 @@ import {
   HttpServerResponse
 } from "effect/http"
 import { HttpApiClient, OpenApi } from "effect/http-api"
-import { InProcessCaller } from "../http/Authenticate.ts"
+import { InProcessCaller } from "../http/Visiting.ts"
 
 /** What a tool returns when it can't do what was asked. The agent sees the message. */
 class ToolError extends Schema.TaggedError<ToolError>()("ToolError", { message: Schema.String }) {}

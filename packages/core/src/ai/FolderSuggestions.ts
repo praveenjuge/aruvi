@@ -4,7 +4,7 @@ import { SqlClient } from "effect/sql"
 import { decodeRows } from "../Database.ts"
 import type { Library } from "../library/Library.ts"
 import { Ai } from "./Ai.ts"
-import { AiSettings } from "./AiSettings.ts"
+import { LibraryTerms } from "../Terms.ts"
 
 /** Loose items looked at for one round of suggestions, newest first. */
 export const SUGGEST_ITEMS = 200
@@ -42,7 +42,7 @@ const hostOf = (url: string | null) => {
  * changes: the person creates the ones they like, each one undoable.
  */
 export const suggestFolders = Effect.fn("FolderSuggestions.suggest")(function*(library: Library["Service"], userId: string) {
-  if ((yield* (yield* AiSettings).running) === undefined) return yield* new BadRequest({ message: "Folder suggestions need AI. An admin can switch it on in Settings › Admin." })
+  if ((yield* LibraryTerms).current().ai === null) return yield* new BadRequest({ message: "Folder suggestions need AI. An admin can switch it on in Settings › Admin." })
   const sql = yield* SqlClient.SqlClient
   const rows = yield* sql`
     SELECT i.id, i.title, i.url, i.site_name,

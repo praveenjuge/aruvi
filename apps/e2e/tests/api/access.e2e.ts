@@ -5,7 +5,7 @@ import { api, describe, expect, test } from "../../support/test.ts"
 describe("tokens, agent access and webhooks", () => {
   test("a personal token saves and reads; a read-only one can only read; a deleted one stops", api, async ({ app, person }) => {
     const origin = app.baseUrl!
-    const made = await person.json("/api/v1/me/tokens", { method: "POST", body: { name: "Shortcut", access: "write" } })
+    const made = await person.json("/api/v1/account/tokens", { method: "POST", body: { name: "Shortcut", access: "write" } })
     expect(made.status, JSON.stringify(made.body)).toBe(200)
     const writer = { authorization: `Bearer ${made.body.secret}` }
     const script = visitor(origin)
@@ -14,20 +14,20 @@ describe("tokens, agent access and webhooks", () => {
     const log = await person.json("/api/v1/activity")
     expect(log.body.entries[0]).toMatchObject({ actorKind: "agent", clientName: "Shortcut" })
     // Tokens can't manage tokens, webhooks or agents.
-    expect((await script.json("/api/v1/me/tokens", { headers: writer })).status).toBe(403)
+    expect((await script.json("/api/v1/account/tokens", { headers: writer })).status).toBe(403)
     expect((await script.json("/api/v1/me/webhooks", { method: "POST", headers: writer, body: { url: "https://example.com" } })).status).toBe(403)
 
-    const reader = await person.json("/api/v1/me/tokens", { method: "POST", body: { name: "Reader", access: "read" } })
+    const reader = await person.json("/api/v1/account/tokens", { method: "POST", body: { name: "Reader", access: "read" } })
     const readOnly = { authorization: `Bearer ${reader.body.secret}` }
     expect((await script.json("/api/v1/items?q=shortcut", { headers: readOnly })).body.total).toBe(1)
     const refused = await script.json("/api/v1/items/notes", { method: "POST", headers: readOnly, body: { note: "Nope" } })
     expect(refused.status).toBe(403)
     expect(refused.body.message).toContain("can only read")
 
-    const tokens = (await person.json("/api/v1/me/tokens")).body
+    const tokens = (await person.json("/api/v1/account/tokens")).body
     expect(tokens.map((token: { name: string }) => token.name)).toEqual(["Reader", "Shortcut"])
     expect(JSON.stringify(tokens)).not.toContain(made.body.secret)
-    expect((await person.json(`/api/v1/me/tokens/${made.body.token.id}`, { method: "DELETE" })).status).toBe(204)
+    expect((await person.json(`/api/v1/account/tokens/${made.body.token.id}`, { method: "DELETE" })).status).toBe(204)
     expect((await script.json("/api/v1/items", { headers: writer })).status).toBe(401)
   })
 
@@ -37,13 +37,13 @@ describe("tokens, agent access and webhooks", () => {
     const agent = visitor(origin)
     const bearer = { authorization: `Bearer ${access_token}` }
     expect((await agent.json("/api/v1/items/notes", { method: "POST", headers: bearer, body: { note: "Before" } })).status).toBe(200)
-    expect((await person.json("/api/v1/me/agents/aruvi-cli", { method: "PATCH", body: { access: "read" } })).status).toBe(204)
-    expect((await person.json("/api/v1/me/agents")).body).toEqual([expect.objectContaining({ clientId: "aruvi-cli", access: "read" })])
+    expect((await person.json("/api/v1/account/agents/aruvi-cli", { method: "PATCH", body: { access: "read" } })).status).toBe(204)
+    expect((await person.json("/api/v1/account/agents")).body).toEqual([expect.objectContaining({ clientId: "aruvi-cli", access: "read" })])
     expect((await agent.json("/api/v1/items/notes", { method: "POST", headers: bearer, body: { note: "After" } })).status).toBe(403)
     expect((await agent.json("/api/v1/items", { headers: bearer })).body.total).toBe(1)
     // An agent can't give itself write access back.
-    expect((await agent.json("/api/v1/me/agents/aruvi-cli", { method: "PATCH", headers: bearer, body: { access: "write" } })).status).toBe(403)
-    expect((await person.json("/api/v1/me/agents/aruvi-cli", { method: "PATCH", body: { access: "write" } })).status).toBe(204)
+    expect((await agent.json("/api/v1/account/agents/aruvi-cli", { method: "PATCH", headers: bearer, body: { access: "write" } })).status).toBe(403)
+    expect((await person.json("/api/v1/account/agents/aruvi-cli", { method: "PATCH", body: { access: "write" } })).status).toBe(204)
     expect((await agent.json("/api/v1/items/notes", { method: "POST", headers: bearer, body: { note: "Again" } })).status).toBe(200)
   })
 

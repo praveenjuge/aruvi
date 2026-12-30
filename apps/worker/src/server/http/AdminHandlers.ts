@@ -1,10 +1,11 @@
 import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { Api } from "@aruvi/api/Api"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
+import { InstanceSettings } from "@aruvi/core/account/InstanceSettings"
 import { Invites } from "@aruvi/core/account/Invites"
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
-import { goBack, hostingStatus, setPaidPlan } from "@aruvi/core/ops/Hosting"
+import { hostingStatus } from "@aruvi/core/ops/Hosting"
 import { automaticUpdates } from "@aruvi/core/ops/Updates"
 import { DateTime, Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -26,6 +27,7 @@ export const AdminHandlers = HttpApiBuilder.group(
     const sql = yield* SqlClient.SqlClient
     const auth = yield* Auth
     const invites = yield* Invites
+    const settings = yield* InstanceSettings
 
     const ai = yield* AiAdmin
     /** Runs an AI change as the admin, then answers with the instance's AI as it now stands. */
@@ -38,8 +40,7 @@ export const AdminHandlers = HttpApiBuilder.group(
       .handle("settings", () => requireAdmin.pipe(Effect.andThen(automaticUpdates), Effect.map((automaticUpdates) => ({ version: config.version, automaticUpdates }))))
       .handle("hosting", () => requireAdmin.pipe(Effect.andThen(hostingStatus), Effect.provideService(SqlClient.SqlClient, sql)))
       .handle("updateHosting", ({ payload }) =>
-        requireAdmin.pipe(Effect.andThen(setPaidPlan(payload.paid)), Effect.andThen(hostingStatus), Effect.provideService(SqlClient.SqlClient, sql)))
-      .handle("goBack", ({ payload }) => requireAdmin.pipe(Effect.andThen(goBack(payload.to)), Effect.provideService(SqlClient.SqlClient, sql)))
+        requireAdmin.pipe(Effect.andThen(settings.update({ paid: payload.paid })), Effect.andThen(ai.catchUpAll), Effect.andThen(hostingStatus), Effect.provideService(SqlClient.SqlClient, sql)))
       .handle("users", () =>
         requireAdmin.pipe(
           Effect.andThen(sql`SELECT id, email, role, createdAt FROM user ORDER BY createdAt`),
@@ -83,11 +84,7 @@ export const AdminHandlers = HttpApiBuilder.group(
         ))
       .handle("revokeInvite", ({ params }) => Effect.andThen(requireAdmin, invites.revoke(params.id)))
       .handle("ai", () => withAi(Effect.void))
-      .handle("setAiJobs", ({ payload }) => withAi(Effect.gen(function*() {
-        const { enabled, ...jobs } = payload
-        yield* ai.setJobs(jobs)
-        if (enabled !== undefined) yield* ai.setEnabled(enabled)
-      })))
-      .handle("backfillAi", () => withAi(ai.backfillAll))
+      .handle("setAiJobs", ({ payload }) => withAi(ai.update(payload)))
+      .handle("backfillAi", () => withAi(ai.catchUpAll))
   })
 )

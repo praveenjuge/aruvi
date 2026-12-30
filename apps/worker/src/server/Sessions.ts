@@ -1,4 +1,4 @@
-import type { ActiveSession } from "@aruvi/api/MeApi"
+import type { ActiveSession } from "@aruvi/api/AccountApi"
 import { describeDevice } from "@aruvi/core/account/Device"
 import { decodeRows } from "@aruvi/core/Database"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"

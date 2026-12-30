@@ -4,12 +4,12 @@ description: What Aruvi keeps, who can see it, and what it talks to.
 ---
 
 - **No telemetry.** Aruvi runs in your own Cloudflare account. Outside it, it only talks to pages you save, and the Internet Archive when you ask for a page's Wayback Machine copy. Automatic updates run on GitHub, in your own copy of the code.
-- **Private libraries.** Nothing is public unless you make a shared link, and that shows only what's listed under [Share](/organize#share). Agents and API tokens can't make one. The admin can't open anyone's items.
+- **Private libraries.** Each person's library is a database of its own, which only their requests reach. Nothing is public unless you make a shared link, and that shows only what's listed under [Share](/organize#share). Agents and API tokens can't make one. The admin can't open anyone's items.
 - **Sign-in** by email and password, rate limited, with optional two-step sign-in using an authenticator app's codes. Agents use OAuth over HTTPS with hour-long tokens.
 - **Page fetching** only reaches the public internet: Cloudflare refuses addresses on private networks, redirects included. For a YouTube video, Aruvi also asks YouTube for its captions, and for the [sites it knows](/using#sites-aruvi-knows), it asks that site's public API, such as GitHub's or arXiv's, instead of the page. DOIs are read from Crossref. A page snapshot also reads the page's images, stylesheets and fonts, the same way, and so do feeds you follow. About once a month Aruvi asks each saved page whether it's still there, reading only the start of the answer.
 - **Uploads and snapshots** are served so they can't run scripts or load anything from elsewhere. Snapshots have the page's scripts removed too.
 - **Offline copies** of Read later and recently opened pages stay in your browser's storage for this site, and go when you sign out.
 - **AI** is Cloudflare's, in your own account, and the admin can switch it off.
-- **Backups** go to your own bucket, readable only from your Cloudflare account. A deleted account's library stays in them for up to 7 days, and in Cloudflare's own history for up to 30.
+- **Backups** go to your own bucket, readable only from your Cloudflare account. Deleting an account deletes its library's copies too. Cloudflare keeps its own history of a deleted database for up to 30 days.
 
 Found a security problem? Please report it privately through [GitHub security advisories](https://github.com/praveenjuge/aruvi/security/advisories/new).

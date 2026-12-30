@@ -7,11 +7,12 @@ import type { SqlClient } from "effect/sql"
 import { WriteQuota } from "./WriteQuota.ts"
 
 /**
- * The one module that names Cloudflare: Aruvi runs in one Durable Object, which
- * holds the database. Everything else talks to Effect services.
+ * The one module that names Cloudflare: the accounts and each library run in a
+ * Durable Object of their own, which holds their database. Everything else
+ * talks to Effect services.
  */
 
-/** The storage of the Durable Object that Aruvi runs in, which the Worker provides. */
+/** The storage of the Durable Object this runs in, which the Worker provides. */
 export class DurableStorage extends Context.Service<DurableStorage, DurableObjectStorage>()("aruvi/DurableStorage") {}
 
 /** The parts of an R2 bucket that Aruvi uses. */
@@ -24,7 +25,7 @@ interface Bucket {
     readonly abort: () => Promise<void>
   }>
   readonly delete: (keys: string | Array<string>) => Promise<void>
-  readonly list: (options: { cursor?: string }) => Promise<
+  readonly list: (options: { prefix?: string; cursor?: string }) => Promise<
     { readonly objects: ReadonlyArray<{ readonly key: string; readonly uploaded: Date }> } & ({ readonly truncated: false } | { readonly truncated: true; readonly cursor: string })
   >
 }
@@ -33,28 +34,34 @@ interface Bucket {
 export class FilesBucket extends Context.Service<FilesBucket, Bucket>()("aruvi/FilesBucket") {}
 
 const DAY = 86_400_000
-/** What Cloudflare's free plan lets a library write in a day (UTC). */
-const ROWS_PER_DAY = 100_000
-/** Kept for what people do themselves, once background work has stopped. */
-const ROWS_FOR_PEOPLE = 20_000
 /** The count is kept in storage each time it grows by this much, since a sleeping library forgets the rest. */
 const SAVE_EVERY = 500
 const ROWS_WRITTEN = "rows-written"
-const PAID_PLAN = "paid-plan"
+/** When the first change since the last backup was made. */
+const CHANGED_AT = "changed-at"
 /** Signs sessions and locks two-step secrets. */
 export const INSTALL_SECRET = "install-secret"
 
-/** Counts the rows written through a Durable Object's storage, as Cloudflare bills them, indexes included. */
-export const meterWrites = async (storage: DurableObjectStorage) => {
+/**
+ * Counts the rows written through a Durable Object's storage, as Cloudflare
+ * bills them, indexes included. `left` says how many more background work may
+ * write today after this many.
+ */
+export const meterWrites = async (storage: DurableObjectStorage, left: (written: number, day: number) => number) => {
   const today = () => Math.floor(Date.now() / DAY)
   let { day, rows } = await storage.get<{ day: number; rows: number }>(ROWS_WRITTEN) ?? { day: today(), rows: 0 }
   let saved = rows
-  let paid = await storage.get<boolean>(PAID_PLAN) ?? false
+  let changedAt = await storage.get<number>(CHANGED_AT) ?? null
   /** The latest query. It knows what it wrote only once its rows have been read. */
   let latest: { readonly rowsWritten: number } | undefined
   const count = () => {
-    rows += latest?.rowsWritten ?? 0
+    const written = latest?.rowsWritten ?? 0
     latest = undefined
+    rows += written
+    if (written > 0 && changedAt === null) {
+      changedAt = Date.now()
+      void storage.put(CHANGED_AT, changedAt)
+    }
     if (day !== today()) {
       day = today()
       rows = saved = 0
@@ -82,7 +89,7 @@ export const meterWrites = async (storage: DurableObjectStorage) => {
       }
     })
   const quota = WriteQuota.of({
-    left: () => paid ? Number.POSITIVE_INFINITY : Math.max(0, ROWS_PER_DAY - ROWS_FOR_PEOPLE - count()),
+    left: () => Math.max(0, left(count(), today())),
     resetsAt: () => (today() + 1) * DAY
   })
   return {
@@ -90,11 +97,22 @@ export const meterWrites = async (storage: DurableObjectStorage) => {
     quota,
     save,
     rowsWritten: count,
-    isPaid: () => paid,
-    /** The paid plan has no daily limit on writing. */
-    setPaid: async (value: boolean) => {
-      paid = value
-      await storage.put(PAID_PLAN, value)
+    /** The day the count is for, in days since the epoch. */
+    today,
+    /** When the first change since the last backup was made, or nothing. */
+    changedAt: () => (count(), changedAt),
+    /** Runs a backup, and starts watching for changes again from when it began. */
+    whileBackingUp: async <A>(backUp: () => Promise<A>) => {
+      const before = changedAt
+      changedAt = null
+      try {
+        const result = await backUp()
+        if (changedAt === null) await storage.delete(CHANGED_AT)
+        return result
+      } catch (error) {
+        changedAt = before
+        throw error
+      }
     }
   }
 }
@@ -110,7 +128,7 @@ const REQUESTS_PER_PAID_TURN = 1000
  * wait for that instead of failing. Some accounts get fewer than the plan
  * says, so Cloudflare refusing one also counts as running out.
  */
-export const makeAllowance = (onEmpty: () => void, isPaid: () => boolean = () => false) => {
+export const makeAllowance = (onEmpty: () => void, isPaid: () => boolean) => {
   const full = () => isPaid() ? REQUESTS_PER_PAID_TURN : REQUESTS_PER_TURN
   let left = full()
   let turn = 0
@@ -206,9 +224,6 @@ export const PlatformLive = Layer.mergeAll(
 
 /** The Durable Object's own SQLite database. */
 export const SqliteLive: Layer.Layer<SqlClient.SqlClient, never, DurableStorage> = Layer.unwrap(Effect.map(DurableStorage, (storage) => SqliteClient.layer({ storage })))
-
-/** Cloudflare's history of the database doesn't cover files, so theirs is kept as long: going back brings them back too. */
-export const KEEP_DELETED_FILES = 30 * DAY
 
 /**
  * The install's one secret, or the one `create` makes on the first run. It's in

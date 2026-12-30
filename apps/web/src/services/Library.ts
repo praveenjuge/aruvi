@@ -1,5 +1,5 @@
 import { ActivityPage } from "@aruvi/api/LibraryApi"
-import { ConnectedAgent } from "@aruvi/api/MeApi"
+import { ConnectedAgent } from "@aruvi/api/AccountApi"
 import { Folder, Item, ItemDetail, ItemPage, ItemSort, ItemState, TagCleanup, TagSummary } from "@aruvi/api/domain/Item"
 import { StorageUsage } from "@aruvi/api/domain/Storage"
 import { UserSettingsData } from "@aruvi/api/domain/UserSettings"
@@ -164,7 +164,7 @@ export class ListAgents extends Query.Service<ListAgents>()("aruvi/ListAgents", 
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
-    return () => api.me.agents().pipe(Effect.orDie)
+    return () => api.account.agents().pipe(Effect.orDie)
   }))
 }
 

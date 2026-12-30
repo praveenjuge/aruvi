@@ -26,8 +26,8 @@ export class FileStorage extends Context.Service<FileStorage, {
   readonly remove: (key: string) => Effect.Effect<void>
   /** Removes any number of files, a thousand to a request. */
   readonly removeAll: (keys: ReadonlyArray<string>) => Effect.Effect<void, StorageError>
-  /** Every key in the bucket that was written before `time`, a page at a time. */
-  readonly olderThan: (time: number) => Stream.Stream<ReadonlyArray<string>, StorageError>
+  /** A person's keys that were written before `time`, a page at a time. */
+  readonly olderThan: (userId: string, time: number) => Stream.Stream<ReadonlyArray<string>, StorageError>
 }>()("aruvi/FileStorage") {
   static readonly layer = Layer.effect(
     FileStorage,
@@ -66,9 +66,9 @@ export class FileStorage extends Context.Service<FileStorage, {
         removeAll: (keys) =>
           Effect.forEach(Array.from({ length: Math.ceil(keys.length / 1000) }, (_, n) => keys.slice(n * 1000, (n + 1) * 1000)), (page) =>
             attempt("Couldn't remove the files.", () => bucket.delete(page)), { discard: true }),
-        olderThan: (time) =>
+        olderThan: (userId, time) =>
           Stream.paginate(undefined as string | undefined, (cursor) =>
-            Effect.map(attempt("Couldn't list the files.", () => bucket.list(cursor === undefined ? {} : { cursor })), (page) => [
+            Effect.map(attempt("Couldn't list the files.", () => bucket.list({ prefix: `${userId}/`, ...(cursor === undefined ? {} : { cursor }) })), (page) => [
               [page.objects.filter(({ uploaded }) => uploaded.getTime() < time).map(({ key }) => key)],
               page.truncated ? Option.some(page.cursor) : Option.none()
             ]))

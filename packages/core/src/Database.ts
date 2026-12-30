@@ -1,15 +1,18 @@
 import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Migrator, SqlClient } from "effect/sql"
-import { migrations } from "./migrations/index.ts"
+import { accountsMigrations } from "./migrations/accounts.ts"
+import { libraryMigrations } from "./migrations/library.ts"
 import { SqliteLive } from "./Platform.ts"
 
-const migrate = Migrator.make({})({
-  loader: Migrator.fromRecord(migrations)
-})
-
 /** The SQLite connection, with every migration applied. */
-export const DatabaseLive = Layer.effectDiscard(migrate).pipe(Layer.provideMerge(SqliteLive))
+const databaseWith = (migrations: Parameters<typeof Migrator.fromRecord>[0]) =>
+  Layer.effectDiscard(Migrator.make({})({ loader: Migrator.fromRecord(migrations) })).pipe(Layer.provideMerge(SqliteLive))
+
+/** One person's library. */
+export const LibraryDatabase = databaseWith(libraryMigrations)
+/** Everyone's accounts. */
+export const AccountsDatabase = databaseWith(accountsMigrations)
 
 /** Checks query rows against a schema. A row that doesn't match is a bug, so it dies. */
 export const decodeRows = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) => {

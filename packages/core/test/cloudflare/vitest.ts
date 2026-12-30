@@ -7,8 +7,9 @@ import { TestClock, TestConsole } from "effect/testing"
 // The real package. `@effect/vitest` itself points here while testing on Cloudflare.
 import * as Real from "effect-vitest"
 import { makeWorkersAi, WorkersAi } from "../../src/ai/WorkersAi.ts"
-import { Hosting } from "../../src/ops/Hosting.ts"
 import { DurableStorage, FilesBucket } from "../../src/Platform.ts"
+import { defaultAiJobs } from "@aruvi/api/domain/AiSettings"
+import { LibraryTerms, unknownTerms } from "../../src/Terms.ts"
 import { WriteQuota } from "../../src/WriteQuota.ts"
 
 /**
@@ -29,8 +30,7 @@ const inObject = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
         Effect.provideService(FilesBucket, env.FILES),
         Effect.provideService(WorkersAi, makeWorkersAi({ run: async () => new Response("No AI here.", { status: 400 }) })),
         Effect.provideService(WriteQuota, WriteQuota.of({ left: () => Number.POSITIVE_INFINITY, resetsAt: () => 0 })),
-        // Never backs up, since no alarm runs here.
-        Effect.provideService(Hosting, { backUp: async () => false } as Hosting["Service"])
+        Effect.provideService(LibraryTerms, { current: () => ({ ...unknownTerms, ai: defaultAiJobs }) })
       )))
   )
 

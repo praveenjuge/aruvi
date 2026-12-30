@@ -20,6 +20,17 @@ const decodeDue = decodeRows(Schema.Struct({
   broken_at: Schema.NullOr(Schema.Finite)
 }))
 
+/** When the next link is due a check, if there's one. */
+export const nextLinkCheck = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  const [row] = yield* sql<{ checked: number }>`
+    SELECT c.link_checked_at AS checked FROM item_content c CROSS JOIN items i ON i.id = c.item_id
+    WHERE i.type = 'link' AND i.url IS NOT NULL AND i.state != 'trashed' AND c.fetch_status != 'pending' AND c.link_checked_at IS NOT NULL
+    ORDER BY c.link_checked_at LIMIT 1
+  `.pipe(Effect.orDie)
+  return row === undefined ? null : row.checked + LINK_CHECK_DAYS * DAY
+})
+
 /**
  * Checks whether saved links still work, oldest check first. A page that's
  * gone (a 404 or 410) twice in a row marks the link broken; one that answers

@@ -15,12 +15,19 @@ export class WorkersAi extends Context.Service<WorkersAi, {
 
 const DAY = 86_400_000
 
-/** Cloudflare's AI, with a note of when its allowance ran out. It starts again at midnight UTC. */
-export const makeWorkersAi = (binding: AiBinding) => {
+/**
+ * Cloudflare's AI, with a note of when its allowance ran out. It starts again
+ * at midnight UTC. `othersUntil` is when it does if someone else on this Aruvi
+ * ran into that first.
+ */
+export const makeWorkersAi = (binding: AiBinding, othersUntil: () => number | null = () => null) => {
   let until = 0
   return WorkersAi.of({
     binding,
-    pausedUntil: () => until > Date.now() ? until : undefined,
+    pausedUntil: () => {
+      const latest = Math.max(until, othersUntil() ?? 0)
+      return latest > Date.now() ? latest : undefined
+    },
     pause: () => {
       until = (Math.floor(Date.now() / DAY) + 1) * DAY
     }
@@ -29,6 +36,11 @@ export const makeWorkersAi = (binding: AiBinding) => {
 
 /** Reads text and images, in many languages, and is on the free plan. */
 export const CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+/** Cloudflare's price list in its AI unit, per token. Summaries are about nine parts reading to one part writing. */
+const UNITS_PER_TOKEN = { chat: (0.9 * 9091 + 0.1 * 27273) / 1e6, embedding: 154 / 1e6 }
+/** What this much of a kind of AI work takes of the day's allowance, about. */
+export const unitsOf = ({ kind, tokens }: { readonly kind: string; readonly tokens: number }) =>
+  tokens * (kind === "embedding" ? UNITS_PER_TOKEN.embedding : UNITS_PER_TOKEN.chat)
 export const EMBEDDING_MODEL = "@cf/google/embeddinggemma-2"
 /** Short vectors, so a whole library's fit in memory. */
 export const DIMENSIONS = 256

@@ -110,7 +110,7 @@ layer(TestLibrary, { buildPerTest: true })("Shares", (it) => {
 
       const one = yield* shares.create("alice", { kind: "item", target: item.id })
       expect(one).toMatchObject({ kind: "item", target: item.id, label: "A post", expiresAt: null, viewedAt: null })
-      expect(one.url).toMatch(/\/s\/[\w-]{24}$/)
+      expect(one.url).toMatch(/\/s\/alice-[\w-]{24}$/)
       const token = one.url.split("/s/")[1]!
       expect(yield* shares.view(token)).toMatchObject({ _tag: "Item", title: "A post", url: "https://example.com/a", note: "Worth it", highlights: [] })
       expect((yield* shares.list("alice"))[0]?.viewedAt).not.toBeNull()

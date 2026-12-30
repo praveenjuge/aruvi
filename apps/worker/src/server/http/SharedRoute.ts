@@ -103,7 +103,7 @@ const rss = (view: Extract<SharedView, { _tag: "List" }>, pageUrl: string, feedU
 ${view.items.filter((link) => link.url !== null).map((link) => `<item><title>${escape(link.title)}</title><link>${escape(link.url!)}</link><guid isPermaLink="true">${escape(link.url!)}</guid><pubDate>${new Date(link.savedAt).toUTCString()}</pubDate></item>`).join("\n")}
 </channel></rss>`
 
-const notFound = HttpServerResponse.text(
+export const notFoundPage = HttpServerResponse.text(
   page("Link not found", `<h1>This link doesn't work anymore</h1><p class="muted">It may have been turned off, or it ran out.</p>`),
   { status: 404, contentType: "text/html; charset=utf-8", headers: pageHeaders }
 )
@@ -122,7 +122,7 @@ export const SharedRoute = Layer.unwrap(Effect.gen(function*() {
         const shares = yield* Shares
         const { token } = yield* HttpRouter.params
         const view = yield* shares.view(token ?? "").pipe(Effect.option)
-        if (view._tag === "None") return notFound
+        if (view._tag === "None") return notFoundPage
         const feedUrl = `${address.publicUrl}/s/${token}/feed.xml`
         const html = view.value._tag === "Item"
           ? page(view.value.title, itemBody(view.value))

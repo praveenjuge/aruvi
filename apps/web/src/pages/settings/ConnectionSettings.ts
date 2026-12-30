@@ -30,7 +30,7 @@ class DisconnectAgent extends Command.Service<DisconnectAgent>()("aruvi/Disconne
     const reactivity = yield* Reactivity.Reactivity
     const changes = yield* ChangeLog
     return ({ clientId }) =>
-      api.me.disconnectAgent({ params: { clientId } }).pipe(
+      api.account.disconnectAgent({ params: { clientId } }).pipe(
         Effect.andThen(reactivity.invalidate(["agents"])),
         Effect.andThen(changes.notify(t.disconnected)),
         Effect.catch(() => changes.notify(strings.errors.generic, "error"))
@@ -46,7 +46,7 @@ class SetAgentAccess extends Command.Service<SetAgentAccess>()("aruvi/SetAgentAc
     const reactivity = yield* Reactivity.Reactivity
     const changes = yield* ChangeLog
     return ({ clientId, access }) =>
-      api.me.setAgentAccess({ params: { clientId }, payload: { access } }).pipe(
+      api.account.setAgentAccess({ params: { clientId }, payload: { access } }).pipe(
         Effect.andThen(changes.notify(t.accessChanged)),
         Effect.catch(() => changes.notify(strings.errors.generic, "error")),
         Effect.ensuring(reactivity.invalidate(["agents"]))

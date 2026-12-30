@@ -1,7 +1,7 @@
 import { abortAllDurableObjects, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { beforeAll, expect, it, vi } from "vitest"
-import { password, setupPassword, visitor } from "./visitor.ts"
+import { reopenWith, setUp, visitor } from "./visitor.ts"
 
 const MB = 1024 * 1024
 const owner = visitor("https://aruvi.someone.workers.dev")
@@ -30,12 +30,10 @@ const watched = new Proxy(env.FILES, {
   }
 })
 
+let ownerId: string
 beforeAll(async () => {
-  await runInDurableObject(env.ARUVI.getByName("library"), (library) => {
-    const { env } = library as unknown as { env: Record<string, unknown> }
-    Object.defineProperty(library, "env", { value: { ...env, FILES: watched } })
-  })
-  expect((await owner.send("/api/auth/sign-up/email", { email: "owner@example.com", password, setupPassword })).status).toBe(200)
+  ownerId = await setUp(owner)
+  await reopenWith(ownerId, { FILES: watched })
 })
 
 /** A picture of this size: right at the start, and different throughout. */
@@ -148,7 +146,7 @@ it("says so when a file is gone from the bucket", async () => {
 })
 
 const exec = (sql: string, ...values: Array<unknown>) =>
-  runInDurableObject(env.ARUVI.getByName("library"), (_, state) => state.storage.sql.exec(sql, ...values).toArray())
+  runInDurableObject(env.LIBRARIES.getByName(ownerId), (_, state) => state.storage.sql.exec(sql, ...values).toArray())
 
 /** A PDF of one page of text and a picture that makes it this large. */
 const paper = (size: number) => {
@@ -185,7 +183,7 @@ it("saves a large PDF from a link as it comes in, and reads its text", async () 
   const { item } = await (await owner.send("/api/v1/items/links", { url: "https://example.com/kaveri-study.pdf" })).json() as any
   const saved = async () => (await owner.fetch(`/api/v1/items/${item.id}`)).json() as Promise<any>
   await vi.waitFor(async () => {
-    await runDurableObjectAlarm(env.ARUVI.getByName("library"))
+    await runDurableObjectAlarm(env.LIBRARIES.getByName(ownerId))
     expect((await saved()).fetchStatus).toBe("ok")
   }, { timeout: 20_000, interval: 250 })
   const detail = await saved()
@@ -210,7 +208,7 @@ it("removes old files that nothing in the library knows, and nobody else's", asy
     await owner.json("/api/v1/items")
     const now = Date.now
     const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + ahead)
-    await runDurableObjectAlarm(env.ARUVI.getByName("library"))
+    await runDurableObjectAlarm(env.LIBRARIES.getByName(ownerId))
     clock.mockRestore()
   }
   await sunday(10)

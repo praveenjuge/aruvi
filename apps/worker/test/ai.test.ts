@@ -1,7 +1,5 @@
-import { runInDurableObject } from "cloudflare:test"
-import { env } from "cloudflare:workers"
 import { beforeAll, beforeEach, expect, it, vi } from "vitest"
-import { password, setupPassword, visitor } from "./visitor.ts"
+import { reopenWith, setUp, visitor } from "./visitor.ts"
 
 const owner = visitor("https://aruvi.someone.workers.dev")
 
@@ -30,12 +28,7 @@ const item = (id: string) => owner.json(`/api/v1/items/${id}`)
 const setAi = (body: unknown) => owner.fetch("/api/v1/admin/ai/jobs", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
 
 beforeAll(async () => {
-  // Before its first request, so the library opens with it.
-  await runInDurableObject(env.ARUVI.getByName("library"), (library) => {
-    const { env } = library as unknown as { env: Record<string, unknown> }
-    Object.defineProperty(library, "env", { value: { ...env, AI: { run } } })
-  })
-  expect((await owner.send("/api/auth/sign-up/email", { email: "owner@example.com", password, setupPassword })).status).toBe(200)
+  await reopenWith(await setUp(owner), { AI: { run } as unknown as Ai })
 })
 beforeEach(() => {
   run.mockReset()

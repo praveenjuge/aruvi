@@ -5,13 +5,13 @@
   "compatibility_date": "2026-12-01",
   // The job queue's timers would otherwise keep the library in memory, and billed, all day. Its alarm wakes it instead.
   "compatibility_flags": ["nodejs_compat", "durable_object_io_tasks_do_not_prevent_eviction"],
-  // One object is the whole library, with its SQLite database. The other holds open tabs' connections, so the library can sleep.
+  // One object has everyone's accounts. Each person's library is an object with a database of its own, and another holds their open tabs' connections, so the library can sleep.
   "durable_objects": {
-    "bindings": [{ "name": "ARUVI", "class_name": "Aruvi" }, { "name": "TABS", "class_name": "Tabs" }],
+    "bindings": [{ "name": "ACCOUNTS", "class_name": "Accounts" }, { "name": "LIBRARIES", "class_name": "Library" }, { "name": "TABS", "class_name": "Tabs" }],
     // A library in use would otherwise run the old version for five minutes, with the new web app already talking to it.
     "code_update_strategy": { "mode": "deferred", "max_delay": 30 }
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Aruvi", "Tabs"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Accounts", "Library", "Tabs"] }],
   // Images, PDFs and page snapshots.
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "aruvi-files" }],
   // Summaries, tags and search by meaning.

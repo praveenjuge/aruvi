@@ -1,7 +1,7 @@
 import { evictDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { beforeAll, describe, expect, it, vi } from "vitest"
-import { password, setupPassword, visitor } from "./visitor.ts"
+import { setUp, visitor } from "./visitor.ts"
 
 const origin = "https://aruvi.someone.workers.dev"
 const owner = visitor(origin)
@@ -15,8 +15,9 @@ const tab = async (who: ReturnType<typeof visitor>, headers: Record<string, stri
   return { status: response.status, socket: response.webSocket!, messages }
 }
 
+let ownerId: string
 beforeAll(async () => {
-  expect((await owner.send("/api/auth/sign-up/email", { email: "owner@example.com", password, setupPassword })).status).toBe(200)
+  ownerId = await setUp(owner)
 })
 
 describe("an open tab", () => {
@@ -24,7 +25,7 @@ describe("an open tab", () => {
     const { status, socket, messages } = await tab(owner)
     expect(status).toBe(101)
     // It has nothing that keeps it awake, or this would fail.
-    await evictDurableObject(env.TABS.getByName("tabs"))
+    await evictDurableObject(env.TABS.getByName(ownerId))
 
     const { item }: any = await (await owner.send("/api/v1/items/notes", { note: "Kolam" })).json()
     await vi.waitFor(() => expect(messages.flat()).toContainEqual({ kind: "items", ids: [item.id] }), { timeout: 4000 })

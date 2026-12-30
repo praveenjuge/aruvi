@@ -18,17 +18,17 @@ describe("security", () => {
     const laptop = await signUp(app.baseUrl!, email)
     const phone = await signIn(app.baseUrl!, email)
 
-    const listed = await laptop.json("/api/v1/me/sessions")
+    const listed = await laptop.json("/api/v1/account/sessions")
     expect(listed.status).toBe(200)
     expect(listed.body).toHaveLength(2)
     expect(listed.body.filter((session: { current: boolean }) => session.current)).toHaveLength(1)
-    expect((await laptop.json("/api/v1/me/sessions/not-a-session", { method: "DELETE" })).status).toBe(404)
+    expect((await laptop.json("/api/v1/account/sessions/not-a-session", { method: "DELETE" })).status).toBe(404)
 
-    const out = await laptop.json("/api/v1/me/sessions/sign-out-others", { method: "POST" })
+    const out = await laptop.json("/api/v1/account/sessions/sign-out-others", { method: "POST" })
     expect(out.body).toEqual({ count: 1 })
     expect((await phone.json("/api/v1/items")).status).toBe(401)
     expect((await laptop.json("/api/v1/items")).status).toBe(200)
-    expect((await laptop.json("/api/v1/me/sessions")).body).toHaveLength(1)
+    expect((await laptop.json("/api/v1/account/sessions")).body).toHaveLength(1)
   })
 
   test("wrong passwords show once in the activity log", api, async ({ app }) => {

@@ -2,11 +2,10 @@ import { cimd } from "@better-auth/cimd"
 import { fetchClientMetadataResource } from "@better-auth/cimd/node"
 import { mcp } from "@better-auth/mcp"
 import { DEVICE_CODE_GRANT_TYPE, oauthDeviceAuthorization } from "@better-auth/oauth-provider"
-import { deleteLibrary } from "@aruvi/core/account/DeleteLibrary"
+import { Libraries } from "@aruvi/core/account/Libraries"
 import { Address, type AgentUrls } from "@aruvi/core/Address"
-import { FileStorage } from "@aruvi/core/files/FileStorage"
 import { Secrets } from "@aruvi/core/Secrets"
-import { SecurityLog } from "@aruvi/core/account/SecurityLog"
+import { securityNotes } from "@aruvi/core/account/SecurityLog"
 import { Invites } from "@aruvi/core/account/Invites"
 import { firstRun, SetupPassword } from "@aruvi/core/account/SetupPassword"
 import { betterAuth } from "better-auth"
@@ -294,8 +293,8 @@ export class Auth extends Context.Service<Auth, {
       const address = yield* Address
       const sql = yield* SqlClient.SqlClient
       const secrets = yield* Secrets
-      const log = yield* SecurityLog
-      const services = yield* Effect.context<SqlClient.SqlClient | FileStorage>()
+      const libraries = yield* Libraries
+      const services = yield* Effect.context<SqlClient.SqlClient>()
       const run = Effect.runPromiseWith(services)
       const invites = yield* Invites
       const setup = yield* SetupPassword
@@ -335,8 +334,8 @@ export class Auth extends Context.Service<Auth, {
             if (admin === undefined) return yield* Effect.die(new Error("There's no account to reset yet."))
             return yield* createReset(admin.id, "15 minutes")
           })),
-        passwordReset: (userId, userAgent) => run(Effect.andThen(forgetResets(userId), log.passwordReset(userId, userAgent))),
-        passwordChanged: (userId, userAgent) => run(Effect.andThen(forgetResets(userId), log.passwordChanged(userId, userAgent))),
+        passwordReset: (userId, userAgent) => run(Effect.andThen(forgetResets(userId), libraries.note(userId, securityNotes.passwordReset(userAgent)))),
+        passwordChanged: (userId, userAgent) => run(Effect.andThen(forgetResets(userId), libraries.note(userId, securityNotes.passwordChanged(userAgent)))),
         claimInvite: (token) => run(invites.claim(token)),
         settleInvite: (token, userId) => run(invites.settle(token, userId)),
         ensureAdmin: () =>
@@ -345,10 +344,13 @@ export class Auth extends Context.Service<Auth, {
             WHERE id = (SELECT id FROM user ORDER BY createdAt, id LIMIT 1)
               AND NOT EXISTS (SELECT 1 FROM user WHERE role = 'admin')
           `.pipe(Effect.asVoid, Effect.orDie)),
-        deleteLibrary: (userId) =>
-          run(deleteLibrary(userId).pipe(Effect.orDie)),
-        signedIn: (userId, userAgent) => run(log.signedIn(userId, userAgent)),
-        failedSignIn: (email, userAgent) => run(log.failedSignIn(email, userAgent))
+        deleteLibrary: (userId) => run(libraries.erase(userId)),
+        signedIn: (userId, userAgent) => run(libraries.note(userId, securityNotes.signedIn(userAgent))),
+        failedSignIn: (email, userAgent) => 
+          run(sql<{ id: string }>`SELECT id FROM user WHERE email = ${email.toLowerCase()}`.pipe(
+            Effect.orDie,
+            Effect.flatMap(Effect.forEach(({ id }) => libraries.note(id, securityNotes.failedSignIn(userAgent)), { discard: true }))
+          ))
       })
       yield* Effect.tryPromise({ try: () => seedBuiltInClients(auth, address.agents), catch: (cause) => new AuthError({ cause }) })
 
@@ -370,10 +372,10 @@ export class Auth extends Context.Service<Auth, {
 
       const deleteAccount = (userId: string) =>
         Effect.gen(function*() {
-          yield* deleteLibrary(userId).pipe(Effect.provideContext(services))
+          yield* libraries.erase(userId)
           const context = yield* Effect.promise(() => auth.$context)
           yield* Effect.promise(() => context.internalAdapter.deleteUser(userId))
-        }).pipe(Effect.orDie)
+        })
 
       return Auth.of({ auth, deleteAccount, createReset, resetFor, handler, sessionUser })
     })

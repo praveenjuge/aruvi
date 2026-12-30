@@ -629,20 +629,7 @@ export const strings = {
     about: (amount: string) => `about ${amount}`,
     resets: (time: string) => `Daily limits start again at ${time}.`,
     paid: "This account is on Workers Paid",
-    paidHint: "Lifts the daily limits that Aruvi keeps to on the free plan. Cloudflare may charge for what you use.",
-    goBack: "Go back in time",
-    goBackHint: "Puts everything back to how it was, for everyone here.",
-    goBackLater: "Aruvi is new, so there's nothing to go back to yet.",
-    goBackTo: "Go back to",
-    hourAgo: "An hour ago",
-    dayAgo: "This time yesterday",
-    weekAgo: "This time last week",
-    beforeUpdate: (version: string, when: string) => `Before the update from ${version}, ${when}`,
-    undo: (when: string) => `Undo going back on ${when}`,
-    goBackButton: "Go back",
-    goBackTitle: (time: string) => `Go back: ${time}?`,
-    goBackDescription: "Libraries, accounts and settings go back to how they were then, and what was saved or changed since goes away. You can undo this from the same menu.",
-    goingBack: "Going back…"
+    paidHint: "Lifts the daily limits that Aruvi keeps to on the free plan. Cloudflare may charge for what you use."
   },
   ai: {
     title: "AI",

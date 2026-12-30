@@ -1,17 +1,13 @@
 import { runInDurableObject } from "cloudflare:test"
 import { env, exports } from "cloudflare:workers"
 import { beforeAll, describe, expect, it } from "vitest"
-import { password, setupPassword, visitor } from "./visitor.ts"
+import { accounts, password, setUp, setupPassword, visitor } from "./visitor.ts"
 
 const workersDev = "https://aruvi.someone.workers.dev"
 const ownDomain = "https://links.example.com"
 const email = "owner@example.com"
 
-const tables = ["user", "session", "account", "items", "items_fts", "files", "activity"]
-const rowCounts = () =>
-  runInDurableObject(env.ARUVI.getByName("library"), (_, state) =>
-    Object.fromEntries(tables.map((table) => [table, state.storage.sql.exec(`SELECT COUNT(*) AS n FROM ${table}`).one()["n"]])))
-
+let ownerId: string
 const owner = visitor(workersDev)
 beforeAll(async () => {
   // Whoever finds the address first still isn't the owner.
@@ -20,7 +16,7 @@ beforeAll(async () => {
   expect((await stranger.send("/api/auth/sign-up/email", { email: "stranger@example.com", password })).status).toBe(403)
   expect((await stranger.send("/api/auth/sign-up/email", { email: "stranger@example.com", password, setupPassword: "a guess at it" })).status).toBe(403)
   expect((await stranger.send("/api/auth/reset-owner", { setupPassword: "a guess at it" })).status).toBe(403)
-  expect((await owner.send("/api/auth/sign-up/email", { email, password, setupPassword })).status).toBe(200)
+  ownerId = await setUp(owner, email)
 })
 
 describe("addresses", () => {
@@ -113,5 +109,11 @@ it("deletes an account with its whole library, files included", async () => {
 
   expect((await owner.send("/api/auth/delete-user", { password })).status).toBe(200)
   expect(await savedFiles()).toEqual([])
-  expect(await rowCounts()).toEqual(Object.fromEntries(tables.map((table) => [table, 0])))
+  expect(await runInDurableObject(accounts(), (_, state) =>
+    ["user", "session", "account", "library_usage"].map((table) => state.storage.sql.exec(`SELECT COUNT(*) AS n FROM ${table}`).one()["n"]))).toEqual([0, 0, 0, 0])
+  expect(await runInDurableObject(env.LIBRARIES.getByName(ownerId), async (_, state) => [
+    state.storage.sql.exec("SELECT name FROM sqlite_master WHERE substr(name, 1, 4) != '_cf_'").toArray(),
+    await state.storage.getAlarm(),
+    (await state.storage.list()).size
+  ])).toEqual([[], null, 0])
 })

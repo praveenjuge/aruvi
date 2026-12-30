@@ -1,9 +1,8 @@
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { Address } from "@aruvi/core/Address"
-import { WorkersAi, makeWorkersAi } from "@aruvi/core/ai/WorkersAi"
+import { Libraries } from "@aruvi/core/account/Libraries"
 import { Hosting } from "@aruvi/core/ops/Hosting"
 import { DurableStorage, FilesBucket, HttpServicesLive, SqliteLive } from "@aruvi/core/Platform"
-import { WriteQuota } from "@aruvi/core/WriteQuota"
 import { runInDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { getAuthTables } from "better-auth/db"
@@ -11,20 +10,18 @@ import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { Kysely } from "kysely"
 import { describe, expect, it } from "vitest"
-import { AddressServices, CoreServices } from "../src/server/App.ts"
+import { AccountsServices, AddressServices } from "../src/server/AccountsApp.ts"
 import { Auth } from "../src/server/Auth.ts"
 import { effectSqliteDialect } from "../src/server/AuthDatabase.ts"
 
 /** Runs a test with a new Durable Object's own storage. Nothing asks the object for a page, so it stays empty. */
-const inNewObject = (test: (cloudflare: Layer.Layer<DurableStorage | FilesBucket | WorkersAi | WriteQuota | Hosting>) => Promise<void>) => () =>
-  runInDurableObject(env.ARUVI.get(env.ARUVI.newUniqueId()), (_, state) =>
+const inNewObject = (test: (cloudflare: Layer.Layer<DurableStorage | FilesBucket | Libraries | Hosting>) => Promise<void>) => () =>
+  runInDurableObject(env.ACCOUNTS.get(env.ACCOUNTS.newUniqueId()), (_, state) =>
     test(Layer.mergeAll(
       Layer.succeed(DurableStorage, state.storage),
       Layer.succeed(FilesBucket, env.FILES),
-      Layer.succeed(WorkersAi, makeWorkersAi(env.AI)),
-      Layer.succeed(WriteQuota, WriteQuota.of({ left: () => Number.POSITIVE_INFINITY, resetsAt: () => 0 })),
-      // Never backs up, since no alarm runs here.
-      Layer.succeed(Hosting, { backUp: async () => false } as Hosting["Service"])
+      Layer.succeed(Libraries, { note: () => Effect.void, catchUp: () => Effect.void, erase: () => Effect.void }),
+      Layer.succeed(Hosting, { databaseBytes: () => 0, rowsWritten: () => 0, source: null, backedUpAt: async () => null })
     )))
 
 describe("sign-in tables", () => {
@@ -45,7 +42,7 @@ describe("sign-in tables", () => {
       expect(missing).toEqual([])
     }).pipe(
       Effect.provide(AddressServices.pipe(
-        Layer.provideMerge(CoreServices),
+        Layer.provideMerge(AccountsServices),
         Layer.provide(Layer.mergeAll(AppConfig.layerTest(), HttpServicesLive, Address.layerOf("https://aruvi.example.com"))),
         Layer.provide(cloudflare)
       )),

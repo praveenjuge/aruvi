@@ -1,13 +1,13 @@
 import { EXTENSION_CLIENTS } from "@aruvi/api/Authorization"
 import { beforeAll, describe, expect, it } from "vitest"
-import { password, setupPassword, visitor } from "./visitor.ts"
+import { setUp, visitor } from "./visitor.ts"
 
 const origin = "https://aruvi.someone.workers.dev"
 const extensionOrigin = "chrome-extension://gjflobknghkglnfkdllpkfeejomafodp"
 const owner = visitor(origin)
 
 beforeAll(async () => {
-  expect((await owner.send("/api/auth/sign-up/email", { email: "owner@example.com", password, setupPassword })).status).toBe(200)
+  await setUp(owner)
 })
 
 describe("browser extension", () => {

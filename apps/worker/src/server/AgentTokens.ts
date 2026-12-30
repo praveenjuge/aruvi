@@ -1,5 +1,6 @@
 import { Address } from "@aruvi/core/Address"
-import { SecurityLog } from "@aruvi/core/account/SecurityLog"
+import { Libraries } from "@aruvi/core/account/Libraries"
+import { securityNotes } from "@aruvi/core/account/SecurityLog"
 import { decodeRows } from "@aruvi/core/Database"
 import type { Actor, User } from "@aruvi/api/domain/User"
 import { Clock, Context, Effect, Layer, Ref, Schema } from "effect"
@@ -58,7 +59,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
       const address = yield* Address
       const { auth } = yield* Auth
       const sql = yield* SqlClient.SqlClient
-      const log = yield* SecurityLog
+      const libraries = yield* Libraries
       const issuer = `${address.publicUrl}/api/auth`
       const { mcpResource, apiResource } = address.agents
       const metadataUrl = `${address.publicUrl}/.well-known/oauth-protected-resource/mcp`
@@ -122,7 +123,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
             `.pipe(Effect.orDie)
             // Its first use since it was connected, or reconnected after a disconnect.
             if (row.last_used_at === null || (row.revoked_at !== null && row.last_used_at <= row.revoked_at)) {
-              yield* log.agentConnected(userId, clientId, row.client_name ?? clientId)
+              yield* libraries.note(userId, securityNotes.agentConnected(clientId, row.client_name ?? clientId))
             }
           }
           return {

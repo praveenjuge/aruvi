@@ -1,5 +1,5 @@
 import { Clock, Context, Effect, FiberMap, Layer, RcMap, Schema, Semaphore } from "effect"
-import { runAiJob, runBackfill, sha256 } from "../ai/AiWork.ts"
+import { runAiJob, runBackfill } from "../ai/AiWork.ts"
 import { queueAi } from "../ai/Queue.ts"
 import { WorkersAi } from "../ai/WorkersAi.ts"
 import { SqlClient } from "effect/sql"
@@ -146,7 +146,6 @@ const store = Effect.fnUntraced(function*(
 ) {
   const sql = yield* SqlClient.SqlClient
   const library = yield* Library
-  const contentHash = yield* sha256(extracted.markdown)
   const now = yield* Clock.currentTimeMillis
   yield* Effect.gen(function*() {
     yield* sql`
@@ -160,7 +159,7 @@ const store = Effect.fnUntraced(function*(
     `
     yield* sql`
       UPDATE item_content SET markdown = ${extracted.markdown}, word_count = ${extracted.wordCount},
-        content_hash = ${contentHash}, fetch_status = 'ok', fetch_error = NULL, fetched_at = ${now},
+        fetch_status = 'ok', fetch_error = NULL, fetched_at = ${now},
         page_html = NULL, fetch_via = NULL, archive_url = ${options.archiveUrl}
       WHERE item_id = ${job.itemId}
     `
@@ -194,14 +193,13 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
     return yield* library.itemsChanged(job.userId, [job.itemId])
   }
   const { text, title } = result.value
-  const contentHash = yield* sha256(text)
   yield* Effect.gen(function*() {
     if (title !== null) {
       yield* sql`UPDATE items SET title = ${title}, updated_at = ${now} WHERE id = ${job.itemId} AND title = ''`
     }
     yield* sql`
       UPDATE item_content SET markdown = ${text}, word_count = ${text.split(/\s+/).filter(Boolean).length},
-        content_hash = ${contentHash}, fetch_status = 'ok', fetch_error = NULL, fetched_at = ${now}
+        fetch_status = 'ok', fetch_error = NULL, fetched_at = ${now}
       WHERE item_id = ${job.itemId}
     `
   }).pipe(sql.withTransaction)

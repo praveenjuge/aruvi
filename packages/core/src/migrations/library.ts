@@ -1,10 +1,8 @@
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
-import { authTables } from "./auth.ts"
 
 /**
- * Aruvi's own tables. Better Auth manages its tables separately, and
- * `PersistedQueue` creates the queue tables. Every row carries `user_id`.
+ * One person's library. `PersistedQueue` creates the queue tables itself.
  * Times are milliseconds since the epoch.
  */
 const library = Effect.gen(function*() {
@@ -48,7 +46,10 @@ const library = Effect.gen(function*() {
       source TEXT NOT NULL CHECK (source IN ('web', 'rest', 'mcp')),
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
-      saved_at INTEGER NOT NULL
+      saved_at INTEGER NOT NULL,
+      -- When a reminder brings it back to Read later, and when Shuffle last showed it.
+      remind_at INTEGER,
+      reviewed_at INTEGER
     )
   `
   yield* sql`CREATE UNIQUE INDEX items_user_url ON items(user_id, url_key) WHERE url_key IS NOT NULL`
@@ -57,6 +58,7 @@ const library = Effect.gen(function*() {
   yield* sql`CREATE INDEX items_user_folder ON items(user_id, folder_id, state, saved_at DESC, seq DESC)`
   yield* sql`CREATE INDEX items_trashed ON items(state, trashed_at)`
   yield* sql`CREATE INDEX items_user_read_later ON items(user_id, read_later_at) WHERE read_later_at IS NOT NULL`
+  yield* sql`CREATE INDEX items_remind ON items(remind_at) WHERE remind_at IS NOT NULL`
   yield* sql`CREATE INDEX items_user_pinned ON items(user_id, pinned_at) WHERE pinned_at IS NOT NULL`
 
   yield* sql`
@@ -68,14 +70,23 @@ const library = Effect.gen(function*() {
       fetch_status TEXT NOT NULL DEFAULT 'pending'
         CHECK (fetch_status IN ('pending', 'ok', 'failed', 'skipped')),
       fetch_error TEXT,
-      content_hash TEXT,
       fetched_at INTEGER,
+      -- HTML the browser extension sent, waiting for the fetch job.
+      page_html TEXT,
+      -- How the text was read, and the Wayback Machine copy it came from, if it did.
+      fetch_via TEXT,
+      archive_url TEXT,
+      -- When the link was last checked. One never checked counts from when it was saved.
+      link_checked_at INTEGER,
+      link_failures INTEGER NOT NULL DEFAULT 0,
+      broken_at INTEGER,
+      -- What each AI job last read, so it doesn't read the same thing twice.
       summarized_hash TEXT,
-      tagged_hash TEXT,
       captioned_hash TEXT,
       embedded_hash TEXT
     )
   `
+  yield* sql`CREATE INDEX item_content_link_checked ON item_content(link_checked_at) WHERE link_checked_at IS NOT NULL`
 
   // An item's original image or PDF, or a snapshot: a self-contained HTML copy of a link's page.
   yield* sql`
@@ -87,14 +98,29 @@ const library = Effect.gen(function*() {
       -- An image uploaded as a link's cover. Its item keeps it, so undo and redo can switch back to it.
       cover_of TEXT REFERENCES items(id) ON DELETE SET NULL,
       storage_key TEXT NOT NULL,
-      backend TEXT NOT NULL CHECK (backend IN ('disk', 's3')),
       mime_type TEXT NOT NULL,
       size INTEGER NOT NULL,
+      -- What it takes in the bucket, when that isn't its size: snapshots are kept zipped.
+      stored_size INTEGER,
       name TEXT,
       created_at INTEGER NOT NULL
     )
   `
   yield* sql`CREATE UNIQUE INDEX files_item ON files(item_id, kind) WHERE item_id IS NOT NULL`
+  yield* sql`CREATE INDEX files_orphans ON files(id) WHERE item_id IS NULL AND cover_of IS NULL`
+  // What the files take together, kept up to date, so nobody has to go over all of them to know.
+  yield* sql`CREATE TABLE files_size (id INTEGER PRIMARY KEY CHECK (id = 1), bytes INTEGER NOT NULL)`
+  yield* sql`INSERT INTO files_size (id, bytes) VALUES (1, 0)`
+  yield* sql`
+    CREATE TRIGGER files_size_added AFTER INSERT ON files BEGIN
+      UPDATE files_size SET bytes = bytes + COALESCE(NEW.stored_size, NEW.size);
+    END
+  `
+  yield* sql`
+    CREATE TRIGGER files_size_removed AFTER DELETE ON files BEGIN
+      UPDATE files_size SET bytes = bytes - COALESCE(OLD.stored_size, OLD.size);
+    END
+  `
 
   yield* sql`
     CREATE TABLE tags (
@@ -168,12 +194,6 @@ const library = Effect.gen(function*() {
     )
   `
   yield* sql`
-    CREATE TABLE instance_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    )
-  `
-  yield* sql`
     CREATE TABLE ai_usage (
       day TEXT NOT NULL,
       user_id TEXT NOT NULL,
@@ -183,41 +203,6 @@ const library = Effect.gen(function*() {
       PRIMARY KEY (day, user_id, kind)
     )
   `
-  // When each agent last used a library, and when the person disconnected it.
-  // Access tokens issued before `revoked_at` stop working at once.
-  yield* sql`
-    CREATE TABLE agent_access (
-      user_id TEXT NOT NULL,
-      client_id TEXT NOT NULL,
-      last_used_at INTEGER,
-      revoked_at INTEGER,
-      PRIMARY KEY (user_id, client_id)
-    )
-  `
-})
-
-/**
- * Personal API tokens, read-only access for agents, and webhooks.
- * Tokens are stored only as a SHA-256 hash; the person sees a token once.
- */
-const access = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
-
-  yield* sql`
-    CREATE TABLE api_tokens (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      name TEXT NOT NULL,
-      token_hash TEXT NOT NULL UNIQUE,
-      access TEXT NOT NULL CHECK (access IN ('read', 'write')),
-      created_at INTEGER NOT NULL,
-      last_used_at INTEGER
-    )
-  `
-  yield* sql`CREATE INDEX api_tokens_user ON api_tokens(user_id, created_at)`
-
-  // What an agent signed in with OAuth may do. Agents can write unless the person limits them.
-  yield* sql`ALTER TABLE agent_access ADD COLUMN access TEXT NOT NULL DEFAULT 'write' CHECK (access IN ('read', 'write'))`
 
   // Addresses that get every change to the library as a signed POST.
   yield* sql`
@@ -233,11 +218,8 @@ const access = Effect.gen(function*() {
     )
   `
   yield* sql`CREATE INDEX webhooks_user ON webhooks(user_id)`
-})
 
-/** Rules: a saved search and what to do to new items that match it, once each. */
-const rules = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
+  // Rules: a saved search and what to do to new items that match it, once each.
   yield* sql`
     CREATE TABLE rules (
       id TEXT PRIMARY KEY,
@@ -261,11 +243,8 @@ const rules = Effect.gen(function*() {
       PRIMARY KEY (rule_id, item_id)
     )
   `
-})
 
-/** Highlights: passages marked in a saved page, each with an optional note. */
-const highlights = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
+  // Passages marked in a saved page, each with an optional note.
   yield* sql`
     CREATE TABLE highlights (
       id TEXT PRIMARY KEY,
@@ -280,14 +259,8 @@ const highlights = Effect.gen(function*() {
   `
   yield* sql`CREATE INDEX highlights_item ON highlights(item_id, created_at)`
   yield* sql`CREATE INDEX highlights_user ON highlights(user_id, created_at)`
-})
 
-/**
- * Feeds a person follows, whose new entries are saved as links, and links
- * that show a folder, a tag or one item to anyone who has them.
- */
-const feeds = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
+  // Feeds the person follows, whose new entries are saved as links.
   yield* sql`
     CREATE TABLE feeds (
       id TEXT PRIMARY KEY,
@@ -326,57 +299,8 @@ const feeds = Effect.gen(function*() {
     )
   `
   yield* sql`CREATE INDEX shares_user ON shares(user_id, kind, target)`
-})
 
-/**
- * Resurfacing: a reminder brings an item back to Read later at a set time,
- * and Shuffle remembers when an old item was last kept, so it rests a while.
- */
-const resurface = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
-  yield* sql`ALTER TABLE items ADD COLUMN remind_at INTEGER`
-  yield* sql`ALTER TABLE items ADD COLUMN reviewed_at INTEGER`
-  yield* sql`CREATE INDEX items_remind ON items(remind_at) WHERE remind_at IS NOT NULL`
-})
-
-/**
- * Link health and other ways to read a page: HTML the browser extension
- * sent, waiting for the fetch job; the Wayback Machine copy its text came
- * from; and when a link was last checked and found broken.
- */
-const links = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
-  yield* sql`ALTER TABLE item_content ADD COLUMN page_html TEXT`
-  yield* sql`ALTER TABLE item_content ADD COLUMN fetch_via TEXT`
-  yield* sql`ALTER TABLE item_content ADD COLUMN archive_url TEXT`
-  yield* sql`ALTER TABLE item_content ADD COLUMN link_checked_at INTEGER`
-  yield* sql`ALTER TABLE item_content ADD COLUMN link_failures INTEGER NOT NULL DEFAULT 0`
-  yield* sql`ALTER TABLE item_content ADD COLUMN broken_at INTEGER`
-})
-
-/**
- * Invite links: an admin lets one person make an account while sign-ups
- * are off. Only a hash of the link's token is kept. `user_id` is the admin
- * who made it.
- */
-const invites = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
-  yield* sql`
-    CREATE TABLE invites (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      token_hash TEXT NOT NULL UNIQUE,
-      created_at INTEGER NOT NULL,
-      expires_at INTEGER NOT NULL,
-      used_at INTEGER,
-      used_by TEXT
-    )
-  `
-})
-
-/** What's left of an import too large for one day's writing. Each part is some of its links, as JSON. */
-const importParts = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
+  // What's left of an import too large for one day's writing. Each part is some of its links, as JSON.
   yield* sql`
     CREATE TABLE import_parts (
       seq INTEGER PRIMARY KEY,
@@ -387,51 +311,6 @@ const importParts = Effect.gen(function*() {
   `
 })
 
-/** When a file was found to belong to no item. On Cloudflare it stays for a while, in case Aruvi goes back in time. */
-const deletedFiles = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
-  yield* sql`ALTER TABLE files ADD COLUMN deleted_at INTEGER`
-  yield* sql`CREATE INDEX files_deleted ON files(deleted_at) WHERE item_id IS NULL AND cover_of IS NULL`
-})
-
-/** Every file is in the one bucket, so a row needn't say where. */
-const oneBucket = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
-  yield* sql`ALTER TABLE files DROP COLUMN backend`
-})
-
-/**
- * Links are checked by when they were last checked, oldest first. One that was
- * never checked counts from when it was saved, so one index holds them all.
- */
-const linkChecks = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
-  yield* sql`
-    UPDATE item_content SET link_checked_at = (SELECT i.created_at FROM items i WHERE i.id = item_content.item_id)
-    WHERE link_checked_at IS NULL AND item_id IN (SELECT id FROM items WHERE type = 'link')
-  `
-  yield* sql`CREATE INDEX item_content_link_checked ON item_content(link_checked_at) WHERE link_checked_at IS NOT NULL`
-})
-
-/** What a file takes in the bucket, when that isn't its size: snapshots are kept zipped. */
-const storedSize = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
-  yield* sql`ALTER TABLE files ADD COLUMN stored_size INTEGER`
-})
-
-export const migrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
-  "0001_library": library,
-  "0002_access": access,
-  "0003_rules": rules,
-  "0004_highlights": highlights,
-  "0005_feeds": feeds,
-  "0006_resurface": resurface,
-  "0007_links": links,
-  "0008_invites": invites,
-  "0009_auth": authTables,
-  "0010_import_parts": importParts,
-  "0011_deleted_files": deletedFiles,
-  "0012_one_bucket": oneBucket,
-  "0013_link_checks": linkChecks,
-  "0014_stored_size": storedSize
+export const libraryMigrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
+  "0001_library": library
 }

@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { InstanceAi } from "./domain/AiSettings.ts"
 import { User } from "./domain/User.ts"
-import { Hosting, RestoreTo } from "./domain/Hosting.ts"
+import { Hosting } from "./domain/Hosting.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
 
@@ -30,8 +30,6 @@ export class AdminApi extends HttpApiGroup.make("admin")
     HttpApiEndpoint.get("settings", "/settings", { success: AdminSettings, error: Forbidden }),
     HttpApiEndpoint.get("hosting", "/hosting", { success: Hosting, error: Forbidden }),
     HttpApiEndpoint.patch("updateHosting", "/hosting", { payload: Schema.Struct({ paid: Schema.Boolean }), success: Hosting, error: Forbidden }),
-    // Aruvi starts again right after it answers.
-    HttpApiEndpoint.post("goBack", "/hosting/go-back", { payload: Schema.Struct({ to: RestoreTo }), error: [Forbidden, BadRequest] }),
     HttpApiEndpoint.get("users", "/users", { success: Schema.Array(AdminUser), error: Forbidden }),
     HttpApiEndpoint.delete("deleteUser", "/users/:id", { params: { id: Schema.String }, error: [Forbidden, BadRequest, NotFound] }),
     // Someone who forgot their password chooses a new one with this link, once. It shows only here.

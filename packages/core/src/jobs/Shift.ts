@@ -26,7 +26,7 @@ const nextJob = Effect.gen(function*() {
   return quota.left() > 0 ? at : Math.max(at, quota.resetsAt())
 })
 
-/** When there's next something to do, with a job or a chore. */
+/** When there's next something to do, with a job or a chore, or `Infinity`. */
 export const nextWork = Effect.gen(function*() {
   const chores = yield* Chores
   return Math.max(yield* Clock.currentTimeMillis, Math.min(yield* nextJob, yield* chores.nextDue))

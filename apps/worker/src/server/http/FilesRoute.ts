@@ -2,7 +2,7 @@ import { Files } from "@aruvi/core/files/Files"
 import { Effect } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
 import { FILE_KEY } from "../../StoredFile.ts"
-import { authenticate } from "./Authenticate.ts"
+import { Who } from "./Who.ts"
 
 /**
  * Says where an image, PDF or page snapshot is, if it's the asker's own. The
@@ -16,7 +16,7 @@ export const FilesRoute = HttpRouter.add(
   "/api/v1/files/:id",
   Effect.gen(function*() {
     const files = yield* Files
-    const who = yield* authenticate
+    const who = yield* (yield* Who).ask
     if (who === undefined) return HttpServerResponse.text("Sign in to continue.", { status: 401 })
     const { id } = yield* HttpRouter.params
     const file = yield* files.find(who.user.id, id ?? "").pipe(Effect.option)

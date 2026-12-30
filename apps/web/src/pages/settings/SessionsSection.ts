@@ -1,4 +1,4 @@
-import { ActiveSession } from "@aruvi/api/MeApi"
+import { ActiveSession } from "@aruvi/api/AccountApi"
 import { Effect, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Query, UiSchema } from "effect/ui"
@@ -18,7 +18,7 @@ class ListSessions extends Query.Service<ListSessions>()("aruvi/ListSessions", {
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
-    return () => api.me.sessions().pipe(Effect.orDie)
+    return () => api.account.sessions().pipe(Effect.orDie)
   }))
 }
 
@@ -30,7 +30,7 @@ class SignOutSession extends Command.Service<SignOutSession>()("aruvi/SignOutSes
     const reactivity = yield* Reactivity.Reactivity
     const changes = yield* ChangeLog
     return ({ id }) =>
-      api.me.signOutSession({ params: { id } }).pipe(
+      api.account.signOutSession({ params: { id } }).pipe(
         Effect.andThen(changes.notify(t.signedOut)),
         Effect.catch(() => changes.notify(strings.errors.generic, "error")),
         Effect.ensuring(reactivity.invalidate(["sessions"]))
@@ -44,7 +44,7 @@ class SignOutOthers extends Command.Service<SignOutOthers>()("aruvi/SignOutOther
     const reactivity = yield* Reactivity.Reactivity
     const changes = yield* ChangeLog
     return () =>
-      api.me.signOutOtherSessions().pipe(
+      api.account.signOutOtherSessions().pipe(
         Effect.flatMap(({ count }) => changes.notify(t.signedOutOthers(count))),
         Effect.catch(() => changes.notify(strings.errors.generic, "error")),
         Effect.ensuring(reactivity.invalidate(["sessions"]))

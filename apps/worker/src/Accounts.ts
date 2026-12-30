@@ -1,0 +1,84 @@
+import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
+import { Address } from "@aruvi/core/Address"
+import { Libraries } from "@aruvi/core/account/Libraries"
+import { Usage } from "@aruvi/core/account/Usage"
+import { Hosting } from "@aruvi/core/ops/Hosting"
+import { parseCopySource } from "@aruvi/core/ops/UpdateWorkflow"
+import type { Report } from "@aruvi/core/Terms"
+import { Effect, Layer } from "effect"
+import { HttpRouter } from "effect/http"
+import { SqlClient } from "effect/sql"
+import { ACCOUNTS_BACKUPS, backedUpAt } from "./Backup.ts"
+import { logBreak, openHome, type Site, startServices } from "./Home.ts"
+import type { Library } from "./index.ts"
+import { AccountsRoutes, AccountsServices } from "./server/AccountsApp.ts"
+
+export interface AccountsOptions {
+  readonly storage: DurableObjectStorage
+  readonly files: R2Bucket
+  readonly setupPassword: string
+  /** Where this copy's code is, as the deploy wrote it down. */
+  readonly source: string | undefined
+  readonly libraryOf: (userId: string) => Pick<DurableObjectStub<Library>, "note" | "catchUp" | "stop" | "erase">
+}
+
+/** Asks libraries for things that may fail without anyone's sign-in failing with them. */
+const librariesFrom = (libraryOf: AccountsOptions["libraryOf"]): Libraries["Service"] => {
+  const ask = (what: string, asked: () => Promise<unknown>) =>
+    Effect.tryPromise(asked).pipe(Effect.catchCause((cause) => Effect.logError(what, cause)), Effect.asVoid)
+  return {
+    note: (userId, note) => ask("A library didn't take a security note.", () => libraryOf(userId).note(note)),
+    catchUp: (userId) => ask("A library didn't catch up.", () => libraryOf(userId).catchUp()),
+    erase: (userId) => Effect.promise(async () => {
+      // Work that's still going could leave files behind. A stopped library never answers.
+      await libraryOf(userId).stop().catch(() => {})
+      await libraryOf(userId).erase()
+    })
+  }
+}
+
+/** Opens everyone's accounts. */
+export const startAccounts = async ({ storage, files, setupPassword, source, libraryOf }: AccountsOptions) => {
+  const home = await openHome({ storage, files, setupPassword, backups: ACCOUNTS_BACKUPS, rowsLeft: () => Number.POSITIVE_INFINITY })
+  const services = await startServices(AccountsServices.pipe(
+    Layer.provideMerge(Layer.mergeAll(
+      home.platform,
+      Layer.succeed(Libraries, librariesFrom(libraryOf)),
+      Layer.succeed(Hosting, {
+        databaseBytes: () => home.storage.sql.databaseSize,
+        rowsWritten: home.meter.rowsWritten,
+        source: parseCopySource(source),
+        backedUpAt: () => backedUpAt(files, ACCOUNTS_BACKUPS)
+      })
+    ))
+  ))
+  const run = Effect.runPromiseWith(services)
+  // Their databases were lost along with this one, and only this one knows whose reminders and feeds are waiting.
+  if (home.restored) void run(Effect.flatMap(AiAdmin, (ai) => ai.catchUpAll))
+  return {
+    siteAt: (origin: string): Site =>
+      HttpRouter.toWebHandler(
+        AccountsRoutes.pipe(Layer.provideMerge(Address.layerOf(origin)), Layer.provideMerge(Layer.succeedContext(services))),
+        { disableLogger: true, middleware: Effect.tapCause(logBreak) }
+      ),
+    finishLater: async () => {
+      await home.wakeBy(home.backups.due())
+      await home.meter.save()
+    },
+    work: async () => {
+      if (home.backups.due() <= Date.now()) await home.backups.make()
+      await home.wakeBy(home.backups.due())
+      await home.meter.save()
+    },
+    /** Takes a library's report, and answers with what it may do. Nothing when nobody has that library any more. */
+    checkIn: (userId: string, report: Report) =>
+      run(Effect.gen(function*() {
+        const sql = yield* SqlClient.SqlClient
+        const usage = yield* Usage
+        const known = yield* sql`SELECT 1 FROM user WHERE id = ${userId}`
+        if (known.length === 0) return null
+        yield* usage.report(userId, report)
+        return yield* usage.terms(userId)
+      }))
+  }
+}

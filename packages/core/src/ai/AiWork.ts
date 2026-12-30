@@ -12,14 +12,14 @@ import { UserSettings } from "../UserSettings.ts"
 import { queueRules } from "../rules/Queue.ts"
 import { Ai } from "./Ai.ts"
 import type { AiJobs } from "@aruvi/api/domain/AiSettings"
-import { AiSettings } from "./AiSettings.ts"
+import { LibraryTerms } from "../Terms.ts"
 import { type AiFailed, CHAT_MODEL, DIMENSIONS, EMBEDDING_MODEL, MAX_AI_IMAGE } from "./WorkersAi.ts"
 import { chunkText, replaceChunks } from "./Vectors.ts"
 
 const encoder = new TextEncoder()
 
 /** The hex SHA-256 of a text, for telling whether content changed. */
-export const sha256 = Effect.fnUntraced(function*(text: string) {
+const sha256 = Effect.fnUntraced(function*(text: string) {
   return yield* (yield* Digest.Digest).digestHex(Digest.sha256, encoder.encode(text))
 })
 
@@ -71,11 +71,10 @@ const caption = Effect.fnUntraced(function*(running: AiJobs, job: AiJob, row: Co
   const result = yield* (yield* Ai).caption({ mimeType: image.mimeType, bytes: yield* image.bytes })
   const markdown = [result.caption, result.text].filter((part) => part !== "").join("\n\n")
   const sql = yield* SqlClient.SqlClient
-  const contentHash = yield* sha256(markdown)
   const now = yield* Clock.currentTimeMillis
   yield* sql`
     UPDATE item_content SET markdown = ${markdown}, word_count = ${markdown.split(/\s+/).filter(Boolean).length},
-      content_hash = ${contentHash}, captioned_hash = ${hash}, fetch_status = 'ok', fetch_error = NULL, fetched_at = ${now}
+      captioned_hash = ${hash}, fetch_status = 'ok', fetch_error = NULL, fetched_at = ${now}
     WHERE item_id = ${job.itemId}
   `
   yield* (yield* Ai).recordUsage(job.userId, "caption", result.tokens)
@@ -105,7 +104,7 @@ const enrich = Effect.fnUntraced(function*(running: AiJobs, job: AiJob, row: Con
     if (result.summary !== null) {
       yield* sql`UPDATE items SET summary = ${result.summary}, updated_at = ${now} WHERE id = ${job.itemId} AND user_id = ${job.userId}`
     }
-    yield* sql`UPDATE item_content SET summarized_hash = ${hash}, tagged_hash = ${hash} WHERE item_id = ${job.itemId}`
+    yield* sql`UPDATE item_content SET summarized_hash = ${hash} WHERE item_id = ${job.itemId}`
   }).pipe(sql.withTransaction)
   if (result.tags.length > 0) {
     yield* library.addAiTags(job.userId, job.itemId, result.tags)
@@ -143,8 +142,8 @@ const embed = Effect.fnUntraced(function*(running: AiJobs, job: AiJob, row: Cont
  * fail the job so the queue retries it later; other errors are logged.
  */
 export const runAiJob = Effect.fn("AiWork.run")(function*(job: AiJob, attempt: number, maxAttempts: number) {
-  const running = yield* (yield* AiSettings).running
-  if (running === undefined) return
+  const running = (yield* LibraryTerms).current().ai
+  if (running === null) return
   const row = yield* loadRow(job.userId, job.itemId)
   if (row === undefined || row.state === "trashed") return
   const step: Effect.Effect<void, AiFailed | SqlError.SqlError, Ai | Digest.Digest | Files | Jobs | Library | SqlClient.SqlClient | UserSettings> =

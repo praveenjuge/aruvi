@@ -1,16 +1,18 @@
 import { INSTALL_SECRET, makePartWriter } from "@aruvi/core/Platform"
 
 /**
- * A daily copy of the whole database in the bucket, for when the database
+ * A daily copy of a whole database in the bucket, for when the database
  * itself is lost, such as by deleting the Worker. A new Aruvi given the same
- * bucket starts from the latest one. For anything smaller there's Cloudflare's
- * own history, which going back in time uses.
+ * bucket starts from the latest ones. The accounts and each library have a
+ * folder of their own.
  *
  * A copy is gzipped lines of JSON. The first says how to make each table, and
  * the rest are rows. It holds everything, sign-ins included, like the bucket's
  * other files it's readable only from the owner's Cloudflare account.
  */
 const FOLDER = "aruvi/backups/"
+export const ACCOUNTS_BACKUPS = `${FOLDER}accounts/`
+export const libraryBackups = (userId: string) => `${FOLDER}libraries/${userId}/`
 const KEEP = 7
 /** Text read before it's passed on, so a large library never fills the memory. */
 const BATCH = 1024 * 1024
@@ -81,9 +83,9 @@ const upload = async (files: R2Bucket, key: string, stream: ReadableStream<Uint8
   }
 }
 
-const list = async (files: R2Bucket) => (await files.list({ prefix: FOLDER })).objects.sort((a, b) => a.key < b.key ? 1 : -1)
-const backups = async (files: R2Bucket) => (await list(files)).map(({ key }) => key)
-export const backedUpAt = async (files: R2Bucket) => (await list(files))[0]?.uploaded.getTime() ?? null
+const list = async (files: R2Bucket, folder: string) => (await files.list({ prefix: folder })).objects.sort((a, b) => a.key < b.key ? 1 : -1)
+const backups = async (files: R2Bucket, folder: string) => (await list(files, folder)).map(({ key }) => key)
+export const backedUpAt = async (files: R2Bucket, folder: string) => (await list(files, folder))[0]?.uploaded.getTime() ?? null
 
 /** Reads a copy back from the bucket, to the end. */
 const sizeOf = async (files: R2Bucket, key: string) => {
@@ -94,10 +96,10 @@ const sizeOf = async (files: R2Bucket, key: string) => {
   return size
 }
 
-/** Makes today's copy, unless there's one, and lets go of all but the newest few. Says whether it made one. */
-export const backUp = async (storage: DurableObjectStorage, files: R2Bucket) => {
-  const today = `${FOLDER}${new Date().toISOString().slice(0, 10)}.jsonl.gz`
-  if ((await backups(files))[0] === today) return false
+/** Makes today's copy, unless there's one, and lets go of all but the newest few. */
+export const backUp = async (storage: DurableObjectStorage, files: R2Bucket, folder: string) => {
+  const today = `${folder}${new Date().toISOString().slice(0, 10)}.jsonl.gz`
+  if ((await backups(files, folder))[0] === today) return
   const lines = dump(storage.sql, await storage.get<string>(INSTALL_SECRET))
   const encoder = new TextEncoder()
   let size = 0
@@ -118,9 +120,8 @@ export const backUp = async (storage: DurableObjectStorage, files: R2Bucket) => 
     await files.delete(today)
     throw new Error("The copy in the bucket isn't what was written.")
   }
-  const old = (await backups(files)).slice(KEEP)
+  const old = (await backups(files, folder)).slice(KEEP)
   if (old.length > 0) await files.delete(old)
-  return true
 }
 
 const LOADING = "loading-backup"
@@ -131,14 +132,14 @@ const checkReferences = async (storage: DurableObjectStorage, on: boolean) => {
   storage.sql.exec(`PRAGMA foreign_keys = ${on ? "ON" : "OFF"}`)
 }
 
-/** Fills a database that has nothing in it from the bucket's latest copy, if there is one. */
-export const loadBackup = async (storage: DurableObjectStorage, files: R2Bucket) => {
+/** Fills a database that has nothing in it from the bucket's latest copy, if there is one. Says whether it did. */
+export const loadBackup = async (storage: DurableObjectStorage, files: R2Bucket, folder: string) => {
   const { sql } = storage
   const isLoading = await storage.get(LOADING) === true
-  if (!isLoading && describe(sql).tables.length > 0) return
-  const [latest] = await backups(files)
+  if (!isLoading && describe(sql).tables.length > 0) return false
+  const [latest] = await backups(files, folder)
   const copy = latest === undefined ? null : await files.get(latest)
-  if (copy === null) return
+  if (copy === null) return false
   // One that stopped halfway starts over.
   if (isLoading) await storage.deleteAll()
   await storage.put(LOADING, true)
@@ -172,4 +173,5 @@ export const loadBackup = async (storage: DurableObjectStorage, files: R2Bucket)
   await checkReferences(storage, true)
   await storage.delete(LOADING)
   console.log(`Started from the backup ${latest}.`)
+  return true
 }

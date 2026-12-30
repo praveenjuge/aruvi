@@ -628,20 +628,7 @@ const pt: Translation = {
     about: (amount) => `cerca de ${amount}`,
     resets: (time) => `Os limites diários recomeçam: ${time}.`,
     paid: "Esta conta está no Workers Paid",
-    paidHint: "Remove os limites diários que o Aruvi respeita no plano gratuito. A Cloudflare pode cobrar pelo uso.",
-    goBack: "Voltar no tempo",
-    goBackHint: "Deixa tudo como estava antes, para todos aqui.",
-    goBackLater: "O Aruvi é novo, então ainda não há para onde voltar.",
-    goBackTo: "Voltar para",
-    hourAgo: "Uma hora atrás",
-    dayAgo: "Ontem a esta hora",
-    weekAgo: "Semana passada a esta hora",
-    beforeUpdate: (version, when) => `Antes da atualização a partir da ${version}, ${when}`,
-    undo: (when) => `Desfazer a volta de ${when}`,
-    goBackButton: "Voltar",
-    goBackTitle: (time) => `Voltar no tempo: ${time}?`,
-    goBackDescription: "Bibliotecas, contas e ajustes voltam a ser como eram, e o que foi salvo ou alterado desde então some. Você pode desfazer isso no mesmo menu.",
-    goingBack: "Voltando…"
+    paidHint: "Remove os limites diários que o Aruvi respeita no plano gratuito. A Cloudflare pode cobrar pelo uso."
   },
   ai: {
     title: "IA",

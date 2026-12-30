@@ -628,20 +628,7 @@ const ja: Translation = {
     about: (amount) => `約 ${amount}`,
     resets: (time) => `1日の上限は ${time} に戻ります。`,
     paid: "このアカウントはWorkers Paidです",
-    paidHint: "無料プラン向けの1日の上限を外します。使った分をCloudflareが請求することがあります。",
-    goBack: "過去に戻す",
-    goBackHint: "ここの全員について、すべてを以前の状態に戻します。",
-    goBackLater: "Aruviを始めたばかりなので、まだ戻せる時点がありません。",
-    goBackTo: "戻す時点",
-    hourAgo: "1時間前",
-    dayAgo: "昨日のこの時刻",
-    weekAgo: "先週のこの時刻",
-    beforeUpdate: (version, when) => `${version} からの更新の前、${when}`,
-    undo: (when) => `${when} に戻したのを取り消す`,
-    goBackButton: "戻す",
-    goBackTitle: (time) => `戻しますか：${time}`,
-    goBackDescription: "ライブラリ、アカウント、設定がその時点の状態に戻り、それ以降に保存や変更したものは消えます。同じメニューから取り消せます。",
-    goingBack: "戻しています…"
+    paidHint: "無料プラン向けの1日の上限を外します。使った分をCloudflareが請求することがあります。"
   },
   ai: {
     title: "AI",

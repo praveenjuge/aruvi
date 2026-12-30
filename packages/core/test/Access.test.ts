@@ -1,7 +1,6 @@
 import { expect, layer } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
-import { ApiTokens } from "../src/account/ApiTokens.ts"
 import { signBody, Webhooks } from "../src/hooks/Webhooks.ts"
 import { JobQueues, type WebhookJob } from "../src/jobs/Jobs.ts"
 import { Library } from "../src/library/Library.ts"
@@ -10,25 +9,7 @@ import { person, TestLibrary } from "./layers.ts"
 
 const alice = person("alice")
 
-layer(TestLibrary, { buildPerTest: true })("API tokens and webhooks", (it) => {
-  it.effect("a token works until it's deleted, only for its owner, and shows once", () =>
-    Effect.gen(function*() {
-      const tokens = yield* ApiTokens
-      const { token, secret } = yield* tokens.create("alice", "  iPhone Shortcut ", "read")
-      expect(secret).toMatch(/^aruvi_[A-Za-z0-9_-]{40,}$/)
-      expect(token).toMatchObject({ name: "iPhone Shortcut", access: "read", lastUsedAt: null })
-      const owner = yield* tokens.verify(secret)
-      expect(owner).toMatchObject({ userId: "alice", token: { id: token.id, access: "read" } })
-      expect((yield* tokens.list("alice"))[0]?.lastUsedAt).not.toBeNull()
-      expect(yield* tokens.list("bob")).toEqual([])
-      expect(yield* tokens.verify(`${secret}x`)).toBeUndefined()
-      expect(yield* tokens.verify("not-a-token")).toBeUndefined()
-      expect((yield* Effect.flip(tokens.remove("bob", token.id)))._tag).toBe("NotFound")
-      yield* tokens.remove("alice", token.id)
-      expect(yield* tokens.verify(secret)).toBeUndefined()
-      expect((yield* Effect.flip(tokens.create("alice", " ", "write"))).message).toContain("name")
-    }))
-
+layer(TestLibrary, { buildPerTest: true })("webhooks", (it) => {
   it.effect("each change queues a delivery per webhook, signed, and a retry is asked for when the receiver is down", () =>
     Effect.gen(function*() {
       const received: Array<{ body: string; signature: string | undefined; delivery: string | undefined }> = []

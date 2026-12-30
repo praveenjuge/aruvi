@@ -6,7 +6,6 @@ import { decodeRows, inList, newId } from "../Database.ts"
 import type { ChangeResult, Item } from "@aruvi/api/domain/Item"
 import { Jobs } from "../jobs/Jobs.ts"
 import { type Caller, itemLabel } from "../library/Changes.ts"
-import { KEEP_DELETED_FILES } from "../Platform.ts"
 import { Library } from "../library/Library.ts"
 import { cleanTag } from "../library/Tags.ts"
 import { selectItems } from "../library/Rows.ts"
@@ -82,14 +81,14 @@ export class Files extends Context.Service<Files, {
   readonly find: (userId: string, fileId: string) => Effect.Effect<StoredFile, NotFound>
   /** An item's file for text extraction and AI, with its bytes still to be read. */
   readonly ofItem: (userId: string, itemId: string) => Effect.Effect<{ readonly mimeType: string; readonly size: number; readonly bytes: Effect.Effect<Uint8Array> } | undefined>
-  /** Removes stored files whose items were deleted, once they've been kept long enough. */
+  /** Removes stored files whose items were deleted. */
   readonly purgeOrphans: Effect.Effect<number>
   /**
-   * Removes files in people's folders that nothing in the library knows, such as
+   * Removes files in the person's folder that nothing in the library knows, such as
    * an upload cut short between storage and the database. Only old ones, so
    * one that's just coming in is safe.
    */
-  readonly sweepStrays: Effect.Effect<number, StorageError>
+  readonly sweepStrays: (userId: string) => Effect.Effect<number, StorageError>
 }>()("aruvi/Files") {
   static readonly layer = Layer.effect(
     Files,
@@ -282,11 +281,8 @@ export class Files extends Context.Service<Files, {
       })
 
       const purgeOrphans = Effect.gen(function*() {
-        const now = yield* Clock.currentTimeMillis
-        yield* orDie(sql`UPDATE files SET deleted_at = ${now} WHERE item_id IS NULL AND cover_of IS NULL AND deleted_at IS NULL`)
         const rows = yield* orDie(sql`
-          SELECT id, storage_key FROM files
-          WHERE item_id IS NULL AND cover_of IS NULL AND deleted_at <= ${now - KEEP_DELETED_FILES} LIMIT 500
+          SELECT id, storage_key FROM files WHERE item_id IS NULL AND cover_of IS NULL LIMIT 500
         `).pipe(Effect.flatMap(decodeOrphanRows))
         if (rows.length === 0) return 0
         const removed = yield* storage.removeAll(rows.map((row) => row.storage_key)).pipe(
@@ -298,22 +294,20 @@ export class Files extends Context.Service<Files, {
         return rows.length
       })
 
-      const sweepStrays = Effect.gen(function*() {
-        const now = yield* Clock.currentTimeMillis
-        // The bucket may hold other things too, so only a folder named after someone here is looked at.
-        const people = new Set((yield* orDie(sql<{ id: string }>`SELECT id FROM user`)).map(({ id }) => id))
-        return yield* storage.olderThan(now - KEEP_DELETED_FILES - DAY).pipe(Stream.runFoldEffect(() => 0, (count, keys) =>
-          Effect.gen(function*() {
-            const own = keys.filter((key) => people.has(key.slice(0, key.indexOf("/"))))
-            if (own.length === 0) return count
-            const known = new Set((yield* orDie(sql<{ storage_key: string }>`
-              SELECT storage_key FROM files WHERE ${inList(sql, "id", own.map((key) => key.slice(key.indexOf("/") + 1).split(".")[0]!))}
-            `)).map((row) => row.storage_key))
-            const strays = own.filter((key) => !known.has(key))
-            yield* storage.removeAll(strays)
-            return count + strays.length
-          })))
-      })
+      const sweepStrays = (userId: string) =>
+        Effect.gen(function*() {
+          const now = yield* Clock.currentTimeMillis
+          return yield* storage.olderThan(userId, now - DAY).pipe(Stream.runFoldEffect(() => 0, (count, keys) =>
+            Effect.gen(function*() {
+              if (keys.length === 0) return count
+              const known = new Set((yield* orDie(sql<{ storage_key: string }>`
+                SELECT storage_key FROM files WHERE ${inList(sql, "id", keys.map((key) => key.slice(key.indexOf("/") + 1).split(".")[0]!))}
+              `)).map((row) => row.storage_key))
+              const strays = keys.filter((key) => !known.has(key))
+              yield* storage.removeAll(strays)
+              return count + strays.length
+            })))
+        })
 
       return Files.of({ add, discard, save, setCover, attachToLink, saveSnapshot, find, ofItem, purgeOrphans, sweepStrays })
     })

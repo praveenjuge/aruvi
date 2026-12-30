@@ -19,6 +19,6 @@ Only the latest release gets security fixes. A copy with automatic updates takes
 
 ## Out of scope
 
-- An admin doing what the admin can do, such as going back in time or deleting an account.
+- An admin doing what the admin can do, such as deleting an account.
 - Problems that need someone else's unlocked device, or access to your Cloudflare or GitHub account.
 - Missing security headers with no way to exploit them, and reports from automated scanners alone.

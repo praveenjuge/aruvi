@@ -1,4 +1,4 @@
-import type { ConnectedAgent } from "@aruvi/api/MeApi"
+import type { ConnectedAgent } from "@aruvi/api/AccountApi"
 import { decodeRows } from "@aruvi/core/Database"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"

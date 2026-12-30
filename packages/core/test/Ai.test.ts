@@ -1,8 +1,8 @@
 import { expect, layer } from "@effect/vitest"
 import { Clock, Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
-import { AiSettings } from "../src/ai/AiSettings.ts"
 import { suggestFolders } from "../src/ai/FolderSuggestions.ts"
+import { LibraryTerms, unknownTerms } from "../src/Terms.ts"
 import { makeWorkersAi, WorkersAi } from "../src/ai/WorkersAi.ts"
 import { Jobs } from "../src/jobs/Jobs.ts"
 import { Workers } from "../src/jobs/Worker.ts"
@@ -107,13 +107,12 @@ layer(Layer.effectDiscard(Effect.flatMap(Workers, ({ start }) => start)).pipe(La
       }
       const library = yield* Library
       // While AI is off there's nothing to ask.
-      yield* (yield* AiSettings).setEnabled(false)
-      expect((yield* Effect.flip(suggestFolders(library, "alice"))).message).toContain("need AI")
+      const refused = yield* Effect.flip(suggestFolders(library, "alice")).pipe(Effect.provideService(LibraryTerms, { current: () => unknownTerms }))
+      expect(refused.message).toContain("need AI")
       const notes = ["Garden compost", "Pruning roses", "Tomato seedlings", "Rasam recipe", "Dosa batter", "Sambar powder"]
       const ids: Array<string> = []
       for (const title of notes) ids.push((yield* library.saveNote(alice, { title, note: title })).item.id)
       yield* library.saveNote(person("bob"), { title: "Bob's secret", note: "Not Alice's" })
-      yield* (yield* AiSettings).setEnabled(true)
       const suggestions = yield* suggestFolders(library, "alice").pipe(TestClock.withLive)
       // Newest first: 1 is Sambar powder.
       expect(suggestions).toEqual([

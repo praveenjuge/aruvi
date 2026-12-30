@@ -1,12 +1,8 @@
-import { LibraryEvent } from "@aruvi/api/domain/Item"
 import { Address } from "@aruvi/core/Address"
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { TAB_OWNER } from "../../Tabs.ts"
-import { authenticate } from "./Authenticate.ts"
-
-/** Turns changes into the message an open tab gets: a JSON list, so a burst of changes is one message. */
-export const encodeEvents = Schema.encodeSync(Schema.fromJsonString(Schema.Array(LibraryEvent)))
+import { Who } from "./Who.ts"
 
 /**
  * Changes to the signed-in person's library, as they happen, over a WebSocket.
@@ -17,7 +13,7 @@ export const EventsRoute = HttpRouter.add(
   "GET",
   "/api/v1/events",
   Effect.gen(function*() {
-    const who = yield* authenticate
+    const who = yield* (yield* Who).ask
     if (who === undefined) return HttpServerResponse.text("Sign in to continue.", { status: 401 })
     const request = yield* HttpServerRequest.HttpServerRequest
     // Browsers let any site open a WebSocket, so a cookie only counts on Aruvi's own pages.

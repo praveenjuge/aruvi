@@ -6,6 +6,7 @@ import { Base64Url } from "effect/encoding"
 import { SecureRandom } from "effect/crypto"
 import { SqlClient } from "effect/sql"
 import { Address } from "../Address.ts"
+import { shareOwner, shareToken } from "./ShareToken.ts"
 import { decodeRows, newId } from "../Database.ts"
 import { orDie } from "../library/Changes.ts"
 import { Library } from "../library/Library.ts"
@@ -146,7 +147,8 @@ export class Shares extends Context.Service<Shares, {
         const row: ShareRow = {
           id: newId(),
           user_id: userId,
-          token: Base64Url.encode(yield* random.randomBytes(18)),
+          // The person's id comes first, so a link says which library to ask.
+          token: shareToken(userId, Base64Url.encode(yield* random.randomBytes(18))),
           kind: input.kind,
           target,
           expires_at: input.days === undefined ? null : now + input.days * DAY,
@@ -165,7 +167,7 @@ export class Shares extends Context.Service<Shares, {
       const gone = new NotFound({ message: "This link doesn't work anymore." })
 
       const view = Effect.fn("Shares.view")(function*(token: string) {
-        if (!/^[\w-]{16,64}$/.test(token)) return yield* gone
+        if (shareOwner(token) === undefined) return yield* gone
         const now = yield* Clock.currentTimeMillis
         const [row] = yield* sql`SELECT * FROM shares WHERE token = ${token}`.pipe(Effect.flatMap(decodeShareRows), Effect.orDie)
         if (row === undefined || (row.expires_at !== null && row.expires_at <= now)) return yield* gone

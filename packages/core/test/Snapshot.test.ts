@@ -11,7 +11,7 @@ import { takeSnapshot } from "../src/snapshot/Snapshot.ts"
 import { FilesBucket } from "../src/Platform.ts"
 import { UserSettings } from "../src/UserSettings.ts"
 import { fakeServer } from "./FakeServer.ts"
-import { person, purgeDeleted, TestLibrary } from "./layers.ts"
+import { person, TestLibrary } from "./layers.ts"
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
 const font = Uint8Array.from([0x77, 0x4f, 0x46, 0x32, 9, 9, 9, 9])
@@ -116,7 +116,7 @@ describe("page snapshots", () => {
         const again = (yield* snapshotHtml("alice", item.id))!
         expect(again.detail.snapshot!.fileId).not.toBe(fileId)
         expect(again.detail.file).toBeNull()
-        yield* purgeDeleted(1)
+        expect(yield* (yield* Files).purgeOrphans).toBe(1)
 
         // It's kept zipped, and that's the room it takes.
         expect(again.inBucket).toBeLessThan(again.detail.snapshot!.size)

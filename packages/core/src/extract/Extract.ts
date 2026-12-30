@@ -34,6 +34,22 @@ const webUrl = (value: string | undefined | null, base: string) => {
   }
 }
 
+const longestForwardWait = 5
+
+/** Where a page sends every browser at once with `<meta http-equiv="refresh">`, for sites that can't answer with a redirect. */
+export const forwardsTo = (html: string, url: string) => {
+  // Parsing takes long on a large page, and very few have one.
+  if (!/http-equiv\s*=\s*["']?refresh/i.test(html)) return null
+  const { document } = parseHTML(html)
+  for (const element of (document as unknown as Document).querySelectorAll("meta[http-equiv]")) {
+    if (element.getAttribute("http-equiv")!.toLowerCase() !== "refresh" || element.closest("noscript") !== null) continue
+    const [, seconds, address] = /^\s*([\d.]+)\s*[;,]\s*(?:url\s*=\s*)?["']?([^"']+)/i.exec(element.getAttribute("content") ?? "") ?? []
+    const next = webUrl(address, url)
+    if (next !== null && next !== url && Number(seconds) <= longestForwardWait) return next
+  }
+  return null
+}
+
 const cellText = (cell: Element) =>
   (cell.textContent ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|").trim()
 

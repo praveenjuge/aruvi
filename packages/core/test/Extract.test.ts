@@ -50,6 +50,35 @@ describe("fetching links", () => {
         expect(found.items.map((i) => i.id)).toEqual([item.id])
       }))
 
+    it.effect("follows a page that only forwards to another, as a browser would, but not one that says so for browsers without scripts", () =>
+      Effect.gen(function*() {
+        const forward = (content: string) => `<meta http-equiv="Refresh" content="${content}">`
+        const pages: Record<string, string> = {
+          "/old": `<html><head><title>Moved</title>${forward("0; url=/older")}</head></html>`,
+          "/older": `<html><head>${forward("1;URL='article'")}</head></html>`,
+          "/article": article.replace("<head>", `<head><noscript>${forward("0; url=/plain")}</noscript>${forward("300")}${forward("60; url=/later")}`),
+          "/circle": `<html><head>${forward("0; url=/round")}</head></html>`,
+          "/round": `<html><head>${forward("0; url=/circle")}</head></html>`,
+          "/elsewhere": `<html><head>${forward("0; url=javascript:alert(1)")}</head></html>`
+        }
+        const server = yield* fakeServer(Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
+          HttpServerResponse.text(pages[request.url] ?? "", { contentType: "text/html" })))
+        const library = yield* Library
+        const fetched = Effect.fnUntraced(function*(path: string) {
+          const { item } = yield* library.saveLink(person, { url: `${server}${path}` })
+          yield* fetchLink({ itemId: item.id }, 1, 1)
+          return yield* library.getItem(item.id)
+        })
+        expect(yield* fetched("/old")).toMatchObject({
+          fetchStatus: "ok",
+          url: `${server}/old`,
+          title: "Waterfalls of Tamil Nadu",
+          previewImageUrl: `${server}/images/cover.jpg`
+        })
+        expect(yield* fetched("/circle")).toMatchObject({ fetchStatus: "failed", fetchError: "The page redirected too many times." })
+        expect((yield* fetched("/elsewhere")).fetchStatus).toBe("failed")
+      }))
+
     it.effect("fetches a link again, keeping the title and cover chosen for it", () =>
       Effect.gen(function*() {
         let page = article

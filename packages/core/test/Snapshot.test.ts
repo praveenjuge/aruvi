@@ -18,7 +18,7 @@ const font = Uint8Array.from([0x77, 0x4f, 0x46, 0x32, 9, 9, 9, 9])
 
 const page = `<!doctype html><html><head>
   <meta charset="windows-1252">
-  <meta http-equiv="refresh" content="0; url=https://evil.example/">
+  <meta http-equiv="refresh" content="600; url=https://evil.example/">
   <title>Coracles of Hogenakkal</title>
   <base href="https://evil.example/">
   <link rel="stylesheet" href="/site.css">

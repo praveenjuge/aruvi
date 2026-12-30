@@ -5,7 +5,7 @@ import { WorkersAi } from "../ai/WorkersAi.ts"
 import { SqlClient } from "effect/sql"
 import { decodeRows } from "../Database.ts"
 import { FetchStatus, ItemType } from "@aruvi/api/domain/Item"
-import { decodeHtml, extractPage } from "../extract/Extract.ts"
+import { decodeHtml, extractPage, forwardsTo } from "../extract/Extract.ts"
 import { extractPdf } from "../extract/Pdf.ts"
 import { Files } from "../files/Files.ts"
 import { FetchFailed, type FetchOptions, SafeFetch } from "../extract/SafeFetch.ts"
@@ -28,6 +28,8 @@ const decodeLinkRows = decodeRows(Schema.Struct({
   page_html: Schema.NullOr(Schema.String),
   fetch_via: Schema.NullOr(Schema.String)
 }))
+
+const maxForwards = 3
 
 export const recheckRules = Effect.fnUntraced(function*(itemId: string, stage: string) {
   yield* queueRules(yield* SqlClient.SqlClient, yield* Jobs)([itemId], `${stage}:${itemId}`)
@@ -88,16 +90,21 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
       Effect.catchTag(["BadRequest", "StorageError"], (error) => Effect.fail(new FetchFailed({ message: error.message, retryable: error._tag === "StorageError" })))
     )
   const fetchPage = Effect.gen(function*() {
-    const page = yield* fetcher.get(url, { keepFile })
-    if (page.file !== undefined) {
-      return { page, extracted: undefined }
+    let address = url
+    for (let forwards = 0; forwards <= maxForwards; forwards++) {
+      const page = yield* fetcher.get(address, { keepFile })
+      if (page.file !== undefined) {
+        return { page, extracted: undefined }
+      }
+      if (!/html|xml/i.test(page.contentType) && page.contentType !== "") {
+        return yield* new FetchFailed({ message: "That address isn't a web page Aruvi can read.", retryable: false })
+      }
+      const html = decodeHtml(page.body, page.contentType)
+      const next = forwardsTo(html, page.url)
+      if (next === null) return { page, extracted: yield* extractPage(html, page.url, { videoFetch: fetcher.videoFetch }).pipe(readFailed) }
+      address = next
     }
-    if (!/html|xml/i.test(page.contentType) && page.contentType !== "") {
-      return yield* new FetchFailed({ message: "That address isn't a web page Aruvi can read.", retryable: false })
-    }
-    return { page, extracted: yield* extractPage(decodeHtml(page.body, page.contentType), page.url, { videoFetch: fetcher.videoFetch }).pipe(
-      Effect.mapError(() => new FetchFailed({ message: "The page couldn't be read.", retryable: false }))
-    ) }
+    return yield* new FetchFailed({ message: "The page redirected too many times.", retryable: false })
   })
   const fromSite = extractSite(url, fetcher.get)
   const outcome = yield* (fromSite === undefined ? fetchPage : fromSite.pipe(

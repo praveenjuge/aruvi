@@ -1,0 +1,90 @@
+import XCTest
+
+/// Opens every main screen and keeps a picture of each, to look at. `test.sh tour` runs it.
+@MainActor final class TourTests: AruviTest {
+    func testTour() throws {
+        try XCTSkipIf(pictures == nil, "Only for looking at")
+        launch(fresh: true)
+        _ = app.textFields["address"].waitForExistence(timeout: 10)
+        try shoot("01-address")
+        try signIn()
+        Thread.sleep(forTimeInterval: 2)
+        try shoot("02-everything")
+        if UIDevice.current.userInterfaceIdiom == .pad { try wide() } else { try phone() }
+    }
+
+    private func phone() throws {
+        row("Effect docs").press(forDuration: 1.2)
+        app.buttons["Read later"].firstMatch.tap()
+        app.buttons["places"].tap()
+        try shoot("03-places")
+        app.buttons["Read later"].firstMatch.tap()
+        try shoot("04-read-later")
+        items.firstMatch.tap()
+        Thread.sleep(forTimeInterval: 2)
+        try shoot("05-reader")
+        app.buttons["details"].tap()
+        try shoot("06-details")
+        app.buttons["done"].tap()
+        back()
+        app.buttons["places"].tap()
+        app.buttons["Folders"].firstMatch.tap()
+        try shoot("07-folders")
+        back()
+        app.buttons["places"].tap()
+        app.buttons["Tags"].firstMatch.tap()
+        try shoot("08-tags")
+        back()
+        app.buttons["places"].tap()
+        app.buttons["Everything"].firstMatch.tap()
+        app.buttons["view"].tap()
+        try shoot("09-view")
+        app.buttons["List"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        try shoot("10-list")
+        items.firstMatch.swipeLeft(velocity: .slow)
+        try shoot("11-swipe")
+        app.buttons["view"].tap()
+        if app.buttons["Grid"].firstMatch.waitForExistence(timeout: 1) == false { app.buttons["view"].tap() }
+        app.buttons["Grid"].firstMatch.tap()
+        items.firstMatch.press(forDuration: 1.2)
+        try shoot("12-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        app.buttons["Add"].firstMatch.tap()
+        try shoot("13-add")
+        app.buttons["Cancel"].firstMatch.tap()
+        app.buttons["Search"].firstMatch.tap()
+        try shoot("14-search")
+        let field = app.searchFields.firstMatch
+        if !field.isHittable { app.buttons["Search"].firstMatch.tap() }
+        type("design", in: field)
+        Thread.sleep(forTimeInterval: 1)
+        try shoot("15-search-results")
+        app.terminate()
+        launch()
+        app.buttons["places"].tap()
+        app.buttons["Settings"].firstMatch.tap()
+        try shoot("16-settings")
+    }
+
+    private func wide() throws {
+        items.firstMatch.tap()
+        Thread.sleep(forTimeInterval: 2)
+        try shoot("03-reader")
+        app.buttons["details"].tap()
+        try shoot("04-details")
+        app.buttons["done"].tap()
+        app.buttons["view"].tap()
+        app.buttons["List"].firstMatch.tap()
+        try shoot("05-list")
+        app.buttons["view"].tap()
+        app.buttons["Grid"].firstMatch.tap()
+        app.buttons["Add"].firstMatch.tap()
+        try shoot("06-add")
+        app.buttons["Cancel"].firstMatch.tap()
+        app.buttons["Search"].firstMatch.tap()
+        try shoot("07-search")
+        app.buttons["Settings"].firstMatch.tap()
+        try shoot("08-settings")
+    }
+}

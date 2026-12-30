@@ -26,7 +26,7 @@ const decodeLoose = decodeRows(Schema.Struct({
 }))
 
 export const suggestFolders = Effect.fn("FolderSuggestions.suggest")(function*(library: Library["Service"]) {
-  if ((yield* LibraryTerms).current().ai === null) return yield* new BadRequest({ message: "Folder suggestions need AI. An admin can switch it on in Settings › Admin." })
+  if ((yield* LibraryTerms).current().ai === null) return yield* new BadRequest({ message: "Folder suggestions need AI. An admin can switch it on in Settings › System." })
   const sql = yield* SqlClient.SqlClient
   const rows = yield* sql`
     SELECT i.id, i.title, i.url, i.site_name,

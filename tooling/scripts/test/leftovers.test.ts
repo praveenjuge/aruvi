@@ -68,7 +68,7 @@ describe("nothing is left behind", () => {
     expect(docs.filter((file) => !existsSync(join(root, dirname(file), "meta.ts")))).toEqual([])
   })
 
-  it("names places in the app one way, as Settings › Admin", () => {
+  it("names places in the app one way, as Settings › System", () => {
     expect(files("*.md", "*.mdx", "*.ts", ":!CHANGELOG.md", ":!packages/core/test/fixtures").filter((file) => /\bSettings(?:\*\*)? ?(?:→|>|->) ?[A-Z]/.test(read(file)))).toEqual([])
     // Cloudflare's dashboard has the last one.
     const pages = [...Array.from(/sections: \{([^}]*)\}/.exec(read("apps/web/src/strings.ts"))![1]!.matchAll(/"([^"]+)"/g), ([, name]) => name!), "Runtime variables and secrets"]

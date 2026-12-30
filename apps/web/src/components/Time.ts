@@ -29,6 +29,20 @@ const anyYear = new Intl.DateTimeFormat(document.documentElement.lang || "en", {
 export const dayOf = (ms: number) =>
   (new Date(ms).getFullYear() === new Date().getFullYear() ? thisYear : anyYear).format(ms)
 
+/** The day, as a heading: today and yesterday by name. */
+export const dayName = (ms: number) => {
+  const midnight = new Date().setHours(0, 0, 0, 0)
+  if (ms >= midnight) return strings.activity.today
+  return ms >= new Date(midnight).setDate(new Date(midnight).getDate() - 1) ? strings.activity.yesterday : dayOf(ms)
+}
+
+const clock = new Intl.DateTimeFormat(document.documentElement.lang || "en", { timeStyle: "short" })
+
+export const clockTime = (ms: number) => clock.format(ms)
+
+export const timeOfDay = <M>(h: Html.H<M>, ms: number) =>
+  h.time.attrs({ datetime: DateTime.formatIso(DateTime.makeUnsafe(ms)), title: exactTime(ms) }).children(clockTime(ms))
+
 export const exactTime = (ms: number) => exact.format(ms)
 
 export const timeView = <M>(h: Html.H<M>, ms: number) =>

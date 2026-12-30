@@ -1,4 +1,4 @@
-import type { Folder } from "@aruvi/api/domain/Item"
+import { type Folder, folderPaths } from "@aruvi/api/domain/Item"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
@@ -31,6 +31,19 @@ export const folderOptions = (folders: ReadonlyArray<Folder>, options: { readonl
   }
   walk("", 0)
   return out
+}
+
+export const folderPath = (folders: ReadonlyArray<Folder>, id: string) => (folderPaths(folders).get(id) ?? []).join(" / ")
+
+/** Every folder items can be moved to, for a `SelectMenu` where an empty value means none. */
+export const folderChoices = (folders: ReadonlyArray<Folder>, none: string) => {
+  const paths = folderPaths(folders)
+  return [
+    { value: "", label: none },
+    ...folders.filter((folder) => folder.query === null)
+      .map(({ id }) => ({ value: id, label: (paths.get(id) ?? []).join(" / ") }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+  ]
 }
 
 /** The picker's value for "no folder", since the kit reads an empty string as nothing picked. */

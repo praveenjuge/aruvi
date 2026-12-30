@@ -5,11 +5,11 @@ sidebar:
   icon: shield-check
 ---
 
-The admin is whoever has the email you gave as `ADMIN_EMAIL`, and has an **Admin** page in Settings. It has nothing that opens anyone else's library, and only you can use it: your agents and API tokens can't.
+The admin is whoever has the email you gave as `ADMIN_EMAIL`, and has two more pages in Settings: **People** and **System**. Nothing there opens anyone else's library, and only you can use them: your agents and API tokens can't.
 
 ## Let people in
 
-Nobody else can create an account until you say so. In **Settings › Admin**, under **Registration and limits**, switch on **Public registration**. The sign-in page then has a **Create an account** link, until you switch it off.
+Nobody else can create an account until you say so. In **Settings › People**, switch on **Public registration**. The sign-in page then has a **Create an account** link, until you switch it off.
 
 People type their email, open the link they get and choose a password. Then they're in, with a library of their own. You don't approve anyone, so for a few friends, switch it on, send them your address, and switch it off once they've joined. Everyone there keeps their account.
 
@@ -17,9 +17,9 @@ Emailing other people needs [Workers Paid](/email#choose-your-plan). Set both li
 
 ## Set limits
 
-Aruvi has no limits of its own. In **Registration and limits** you can give each person the same two, you included:
+Aruvi has no limits of its own. Under **Limits for each person** you can give each person the same two, you included:
 
-- **Room for files:** images, PDFs and page snapshots. When someone's room is full, links and notes still save, and Aruvi tells them why a file didn't.
+- **Files:** images, PDFs and page snapshots. When someone's room is full, links and notes still save, and Aruvi tells them why a file didn't.
 - **AI a day:** when someone reaches it, their AI work waits for the next day.
 
 **Accounts** shows who has registered and when, and what each person uses of both. What someone used today still counts for the day after their account is deleted, since Cloudflare counts it too.
@@ -34,7 +34,7 @@ If you can't open your own inbox any more, or mistyped your admin email:
 2. Change `ADMIN_EMAIL` to an address you can open.
 3. In Aruvi, choose **Forgot your password?** and type the new address. Once you've used the link, your account and library belong to that address.
 
-Agents and API tokens stay connected through a new password. If someone else may have been in the account, remove the ones you don't know in **Settings › Sign-in & agents**.
+Agents and API tokens stay connected through a new password. If someone else may have been in the account, remove the ones you don't know in **Settings › Connections**.
 
 ## Accounts
 
@@ -42,8 +42,8 @@ Each person's library is a database of its own. Deleting an account removes that
 
 ## AI, usage and updates
 
-**Settings › Admin** also has:
+**Settings › System** has:
 
-- **AI:** switch all of it off, or one job, and see 30 days of usage. [What AI does](/organize#ai).
-- **Cloudflare:** what everyone here uses of your account, and when the last [backup](/install#backups) was made.
+- **AI:** switch all of it off, or one job, and see how much it did in the last 30 days. [What AI does](/organize#ai).
+- **Usage:** what everyone here uses of your Cloudflare account, and when the last [backup](/install#backups) was made.
 - **Updates:** install releases [automatically](/install#updates), or take one now.

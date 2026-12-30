@@ -18,7 +18,7 @@ describe("on a phone", () => {
     await browser.setCookies(admin.cookies.map((cookie) => ({ ...cookie, url: admin.origin })))
     for (const width of [320, 390]) {
       await browser.setViewport({ width, height: 844 })
-      for (const path of ["/", "/?q=river", "/add", "/settings", "/settings/connections", "/settings/feeds", "/settings/rules", "/settings/admin"]) {
+      for (const path of ["/", "/?q=river", "/add", "/settings", ...["account", "connections", "automation", "tags", "data", "activity", "people", "system"].map((page) => `/settings/${page}`)]) {
         await app.open(path)
         await expect(screen.getByRole("heading", { level: 1 })).toHaveCount(1)
         await expect(browser.locator("[aria-busy=true]")).toHaveCount(0)
@@ -26,7 +26,7 @@ describe("on a phone", () => {
           const name = (element: Element) => element.getAttribute("aria-label") ?? element.id ?? element.textContent
           const page = document.documentElement
           const shown = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((element) => element.checkVisibility({ visibilityProperty: true }))
-          const controls = shown(".app-bar :is(a, button, input)")
+          const controls = shown(":is(.app-bar, .mobile-bar, .settings-page) :is(a, button, input)")
           const covered = controls.flatMap((one, n) => controls.slice(n + 1).filter((other) => {
             const [a, b] = [one.getBoundingClientRect(), other.getBoundingClientRect()]
             return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1

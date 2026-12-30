@@ -30,7 +30,7 @@ Worth doing next: give it [an address on your own domain](/email#give-aruvi-its-
 
 ## What fits in the free plan
 
-One person fits comfortably. Letting others in needs Workers Paid, since the free plan only emails addresses you've verified in Cloudflare. **Settings › Admin** shows how much you've used.
+One person fits comfortably. Letting others in needs Workers Paid, since the free plan only emails addresses you've verified in Cloudflare. **Settings › System** shows how much you've used.
 
 | | On the free plan |
 | --- | --- |
@@ -41,11 +41,11 @@ One person fits comfortably. Letting others in needs Workers Paid, since the fre
 
 Everyone here shares this, and one library can take 1 GB of the database. When a day's allowance runs out, Aruvi carries on by itself the next day. The numbers are Cloudflare's and [can change](https://developers.cloudflare.com/workers/platform/pricing/).
 
-With Workers Paid, switch on **This account is on Workers Paid** in **Settings › Admin** to lift the daily limits Aruvi keeps to. Cloudflare may then charge for what you use.
+With Workers Paid, switch on **This account is on Workers Paid** in **Settings › System** to lift the daily limits Aruvi keeps to. Cloudflare may then charge for what you use.
 
 ## Updates
 
-The last step of the setup turns them on. If you skipped it, go to **Settings › Admin › Updates** and press **Turn on**. GitHub opens with a small file filled in; press **Commit changes** and confirm. That's all, and there's no token to make.
+The last step of the setup turns them on. If you skipped it, go to **Settings › System** and press **Turn on**. GitHub opens with a small file filled in; press **Commit changes** and confirm. That's all, and there's no token to make.
 
 From then on, each release arrives three days after it's out, and security fixes at once. To take one now, press **Update now**, then **Run workflow** on GitHub. To stop updates, delete `.github/workflows/update.yml` from your copy on GitHub.
 
@@ -53,7 +53,7 @@ The name, bucket and domains you chose stay as they are.
 
 ## Backups
 
-- **Daily copies.** Each day something changed, Aruvi puts a copy of the accounts and of each library in your R2 bucket, next to your files. It keeps the last seven of each. **Settings › Admin** shows when the accounts were last copied.
+- **Daily copies.** Each day something changed, Aruvi puts a copy of the accounts and of each library in your R2 bucket, next to your files. It keeps the last seven of each. **Settings › System** shows when the accounts were last copied.
 - **Your own copy.** Anyone can [export their library](/account#your-data) as Markdown with the original files.
 
 If the Worker is ever deleted, the bucket stays. Press the deploy button again and choose the old bucket, and the new Aruvi starts from the latest copies, with everyone's accounts, items and files. Sign in with the email and password you had. Give the new one the same **ADMIN_EMAIL**.

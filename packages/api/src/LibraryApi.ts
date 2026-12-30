@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { Multipart } from "effect/http"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
-import { ActivityEntry, ChangeResult, Folder, Highlight, HighlightPage, Item, ItemDetail, ItemPage, ItemSort, ItemState, MAX_IDS, TagCleanup, TagSummary } from "./domain/Item.ts"
+import { ActivityActor, ActivityEntry, ChangeResult, Folder, Highlight, HighlightPage, Item, ItemDetail, ItemPage, ItemSort, ItemState, MAX_IDS, TagCleanup, TagSummary } from "./domain/Item.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Conflict, NotFound } from "./Errors.ts"
 
@@ -319,7 +319,7 @@ export class HighlightsApi extends HttpApiGroup.make("highlights")
 export class ActivityApi extends HttpApiGroup.make("activity")
   .add(
     HttpApiEndpoint.get("list", "/", {
-      query: { offset: Schema.optional(Schema.Int), limit: Schema.optional(Schema.Int) },
+      query: { offset: Schema.optional(Schema.Int), limit: Schema.optional(Schema.Int), by: Schema.optional(ActivityActor) },
       success: ActivityPage
     }),
     HttpApiEndpoint.post("undo", "/:id/undo", { params: { id: Schema.String }, query: reason, success: ChangeResult, error: [BadRequest, NotFound] })

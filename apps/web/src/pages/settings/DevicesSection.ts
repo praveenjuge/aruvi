@@ -3,11 +3,11 @@ import { Effect, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { icon } from "../../components/Icons.ts"
 import { timeView } from "../../components/Time.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
 import { strings } from "../../strings.ts"
+import { loaded, settingItem, settingsSection } from "./Parts.ts"
 
 const t = strings.settings
 
@@ -52,29 +52,33 @@ class SignOutOthers extends Command.Service<SignOutOthers>()("aruvi/SignOutOther
   }))
 }
 
-const SessionsMessage = UiSchema.TaggedEnum({
+const DevicesMessage = UiSchema.TaggedEnum({
   ClickedSignOut: { id: Schema.String },
   ClickedSignOutOthers: {}
 })
 
-const sessionRow = (h: Html.H<typeof SessionsMessage.Type>, session: ActiveSession, busy: boolean) =>
-  h.li.key(session.id).class("plain-row").children(
-    h.span.class("row-icon").children(icon(h, "monitor")),
-    h.span.class("setting-text").attr("title", session.ipAddress ?? "").children(
-      h.span.class("setting-title").children(session.device),
-      h.span.class("setting-hint").children(
-        session.current ? t.thisDevice : h.span(t.lastActive, " ", timeView(h, session.lastActiveAt))
-      )
-    ),
+const isPhone = (device: string) => /iPhone|iPad|Android/.test(device)
+
+const deviceRow = (h: Html.H<typeof DevicesMessage.Type>, session: ActiveSession, busy: boolean) =>
+  settingItem(
+    h,
+    session.id,
+    {
+      icon: isPhone(session.device) ? "smartphone" : "laptop",
+      title: h.span.attr("title", session.ipAddress ?? "").children(session.device),
+      ...(session.current
+        ? { tag: h.span.class("pill", "accent").children(t.thisDevice) }
+        : { hint: [t.lastActive, " ", timeView(h, session.lastActiveAt)] })
+    },
     !session.current &&
-      h.button.class("button", "small", "danger").attrs({ type: "button", "aria-label": t.signOutDevice(session.device) })
-        .disabled(busy).on("click", SessionsMessage.ClickedSignOut({ id: session.id })).children(t.signOut)
+      h.button.class("button").attrs({ type: "button", "aria-label": t.signOutDevice(session.device) })
+        .disabled(busy).on("click", DevicesMessage.ClickedSignOut({ id: session.id })).children(t.signOut)
   )
 
-export const SessionsSection = Html.component({
-  name: "SessionsSection",
+export const DevicesSection = Html.component({
+  name: "DevicesSection",
   model: Schema.Null,
-  message: SessionsMessage,
+  message: DevicesMessage,
   queries: { sessions: { query: ListSessions, args: () => ({}) } }
 }).make({
   init: () => null,
@@ -84,16 +88,18 @@ export const SessionsSection = Html.component({
   },
   view: (h) => {
     const busy = h.isRunning(SignOutSession) || h.isRunning(SignOutOthers)
-    return h.section.class("card-section").attr("aria-labelledby", "sessions-title").children(
-      h.div.class("section-intro").children(h.h2.id("sessions-title").children(t.sessions), h.p.class("setting-hint").children(t.sessionsHint)),
-      AsyncResult.match(h.queries.sessions, {
-        onInitial: () => h.p.class("muted").children(strings.loading),
-        onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
-        onSuccess: ({ value }) => h.ul.class("plain-list").children(value.map((session) => sessionRow(h, session, busy)))
-      }),
-      AsyncResult.isSuccess(h.queries.sessions) && h.queries.sessions.value.length > 1 &&
-        h.button.class("button", "small").attr("type", "button").disabled(busy)
-          .on("click", SessionsMessage.ClickedSignOutOthers()).children(icon(h, "logOut"), t.signOutOthers)
+    const others = AsyncResult.isSuccess(h.queries.sessions) && h.queries.sessions.value.length > 1
+    return settingsSection(
+      h,
+      {
+        id: "devices-title",
+        title: t.devices,
+        hint: t.devicesHint,
+        action: others && h.button.class("button").attr("type", "button").disabled(busy)
+          .on("click", DevicesMessage.ClickedSignOutOthers()).children(t.signOutOthers)
+      },
+      loaded(h, h.queries.sessions, (sessions) =>
+        h.ul.class("settings-card").children(sessions.map((session) => deviceRow(h, session, busy))))
     )
   }
 }).pipe(

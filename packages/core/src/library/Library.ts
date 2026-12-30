@@ -3,7 +3,7 @@ import { Array as Arr, Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
 import { decodeRows, inList, newId } from "../Database.ts"
-import { type ActivityEntry, type ChangeResult, type Folder, folderPaths, type Highlight, type HighlightPage, type Item, type ItemDetail, type ItemPage, MAX_IDS, type TagCleanup, type TagSummary } from "@aruvi/api/domain/Item"
+import { type ActivityActor, type ActivityEntry, type ChangeResult, type Folder, folderPaths, type Highlight, type HighlightPage, type Item, type ItemDetail, type ItemPage, MAX_IDS, type TagCleanup, type TagSummary } from "@aruvi/api/domain/Item"
 import { Ai } from "../ai/Ai.ts"
 import { LibraryTerms } from "../Terms.ts"
 import { queueAi } from "../ai/Queue.ts"
@@ -117,7 +117,7 @@ export class Library extends Context.Service<Library, {
   readonly mergeTags: (caller: Caller, from: ReadonlyArray<string>, into: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly deleteTags: (caller: Caller, names: ReadonlyArray<string>) => Effect.Effect<ChangeResult, NotFound>
   readonly addAiTags: (itemId: string, tags: ReadonlyArray<string>) => Effect.Effect<void>
-  readonly listActivity: (input: { offset?: number | undefined; limit?: number | undefined }) => Effect.Effect<{ entries: ReadonlyArray<ActivityEntry>; nextOffset: number | null }>
+  readonly listActivity: (input: { offset?: number | undefined; limit?: number | undefined; by?: ActivityActor | undefined }) => Effect.Effect<{ entries: ReadonlyArray<ActivityEntry>; nextOffset: number | null }>
   readonly undo: (caller: Caller, activityId: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly redo: (caller: Caller, activityId: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly runChange: <A, E>(
@@ -572,12 +572,13 @@ export class Library extends Context.Service<Library, {
       created_at: Schema.Finite
     })
 
-    const listActivity = Effect.fn("Library.listActivity")(function*(input: { offset?: number | undefined; limit?: number | undefined }) {
+    const listActivity = Effect.fn("Library.listActivity")(function*(input: { offset?: number | undefined; limit?: number | undefined; by?: ActivityActor | undefined }) {
       const limit = Math.min(Math.max(input.limit ?? 50, 1), 200)
       const offset = Math.max(input.offset ?? 0, 0)
       const rows = yield* orDie(sql`
         SELECT id, actor_kind, client_name, source, action, summary, reason, item_ids, undo, undone_at, created_at
-        FROM activity ORDER BY created_at DESC, id DESC LIMIT ${limit + 1} OFFSET ${offset}
+        FROM activity ${input.by === undefined ? sql`` : sql`WHERE actor_kind = ${input.by}`}
+        ORDER BY created_at DESC, id DESC LIMIT ${limit + 1} OFFSET ${offset}
       `.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(ActivityRow))), Effect.orDie))
       return {
         entries: rows.slice(0, limit).map((row): ActivityEntry => ({

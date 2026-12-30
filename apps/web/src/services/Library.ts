@@ -1,6 +1,6 @@
 import { ActivityPage } from "@aruvi/api/LibraryApi"
 import { ConnectedAgent } from "@aruvi/api/AccountApi"
-import { Folder, Item, ItemDetail, ItemPage, ItemSort, ItemState, TagCleanup, TagSummary } from "@aruvi/api/domain/Item"
+import { ActivityActor, Folder, Item, ItemDetail, ItemPage, ItemSort, ItemState, TagCleanup, TagSummary } from "@aruvi/api/domain/Item"
 import { StorageUsage } from "@aruvi/api/domain/Storage"
 import { UserSettingsData } from "@aruvi/api/domain/UserSettings"
 import { Effect, Option, Schema } from "effect"
@@ -97,6 +97,7 @@ export class GetTagCleanup extends Query.Service<GetTagCleanup>()("aruvi/GetTagC
 }
 
 export class ListActivity extends Query.InfiniteService<ListActivity>()("aruvi/ListActivity", {
+  args: { by: Schema.NullOr(ActivityActor) },
   page: ActivityPage,
   items: (page) => page.entries,
   key: (entry) => entry.id,
@@ -105,9 +106,9 @@ export class ListActivity extends Query.InfiniteService<ListActivity>()("aruvi/L
   staleTime: "30 seconds",
   reactivityKeys: () => [Keys.activity, Keys.items, Keys.folders]
 }) {
-  static readonly layer = this.toLayer(Effect.fnUntraced(function*(_, cursor) {
+  static readonly layer = this.toLayer(Effect.fnUntraced(function*({ by }, cursor) {
     const api = yield* ApiClient
-    return yield* api.activity.list({ query: { offset: Option.getOrElse(cursor, () => 0), limit: 50 } }).pipe(Effect.orDie)
+    return yield* api.activity.list({ query: { offset: Option.getOrElse(cursor, () => 0), limit: 50, ...(by === null ? {} : { by }) } }).pipe(Effect.orDie)
   }))
 }
 

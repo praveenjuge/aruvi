@@ -1,22 +1,31 @@
-import type { TagSummary } from "@aruvi/api/domain/Item"
+import type { TagCleanup, TagSummary } from "@aruvi/api/domain/Item"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, UiSchema } from "effect/ui"
+import { Command, Component, UiSchema, type View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Button, Dialog, Field, Form, Input } from "effect/ui/kit"
+import { formDialog, textField } from "../../components/Controls.ts"
 import { emptyState } from "../../components/EmptyState.ts"
+import { icon } from "../../components/Icons.ts"
+import { RowMenu } from "../../components/RowMenu.ts"
 import { AppRoute } from "../../routes.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
 import { DeleteTags, MergeTags } from "../../services/Commands.ts"
 import { GetTagCleanup, ListTags } from "../../services/Library.ts"
 import { strings } from "../../strings.ts"
+import { FolderSuggestions } from "./FolderSuggestions.ts"
+import { loaded, settingsPage, settingsSection } from "./Parts.ts"
 
 const t = strings.tags
+
+/** How many tags show before asking for the rest. A row holds a menu, so thousands at once would be slow. */
+const FIRST = 100
 
 const TagsMessage = UiSchema.TaggedEnum({
   ClickedMerge: { tags: Schema.Array(Schema.String), into: Schema.String },
   ClickedRemove: { names: Schema.Array(Schema.String) },
+  UpdatedFind: { value: Schema.String },
+  ClickedShowAll: {},
   ClickedRename: { name: Schema.String },
   UpdatedName: { name: Schema.String },
   SubmittedRename: {},
@@ -25,49 +34,93 @@ const TagsMessage = UiSchema.TaggedEnum({
 type TagsMessage = typeof TagsMessage.Type
 type H = Html.H<TagsMessage>
 
-const Renaming = Schema.NullOr(Schema.Struct({ from: Schema.String, name: Schema.String }))
+const TagsModel = Schema.Struct({
+  find: Schema.String,
+  all: Schema.Boolean,
+  renaming: Schema.Boolean,
+  from: Schema.String,
+  name: Schema.String
+})
 
 const uses = (tag: TagSummary) => tag.personCount + tag.aiCount
 
 export const TagsSettings = Html.component({
   name: "TagsSettings",
-  model: Schema.Struct({ renaming: Renaming }),
+  model: TagsModel,
   message: TagsMessage,
   queries: {
     tags: { query: ListTags, args: () => ({}) },
     cleanup: { query: GetTagCleanup, args: () => ({}) }
   }
 }).make({
-  init: () => ({ renaming: null }),
+  init: () => ({ find: "", all: false, renaming: false, from: "", name: "" }),
   update: {
     ClickedMerge: ($, { tags, into }) => $.run(MergeTags.make({ tags, into }).pipe(Command.asNoop)),
     ClickedRemove: ($, { names }) => $.run(DeleteTags.make({ names }).pipe(Command.asNoop)),
-    ClickedRename: ($, { name }) => $.evolve({ renaming: { from: name, name } }),
-    UpdatedName: ($, { name }) => $.evolve({ renaming: (r) => r === null ? r : { ...r, name } }),
-    CancelledRename: ($) => $.evolve({ renaming: null }),
+    UpdatedFind: ($, { value }) => $.evolve({ find: value }),
+    ClickedShowAll: ($) => $.evolve({ all: true }),
+    ClickedRename: ($, { name }) => $.evolve({ renaming: true, from: name, name }),
+    UpdatedName: ($, { name }) => $.evolve({ name }),
+    CancelledRename: ($) => $.evolve({ renaming: false }),
     SubmittedRename: ($) => {
-      const renaming = $.model.renaming
-      if (renaming === null) return $.model
-      const done = $.evolve({ renaming: null })
-      const name = renaming.name.trim()
-      return name === "" || name === renaming.from ? done : done.run(MergeTags.make({ tags: [renaming.from], into: name }).pipe(Command.asNoop))
+      const { from } = $.model
+      const name = $.model.name.trim()
+      if (name === "") return $.model
+      const done = $.evolve({ renaming: false })
+      return name === from ? done : done.run(MergeTags.make({ tags: [from], into: name }).pipe(Command.asNoop))
     }
   },
   view: (h, model) => {
     const busy = h.isRunning(MergeTags) || h.isRunning(DeleteTags)
-    return h.div.class("stack").children(
-      AsyncResult.match(h.queries.tags, {
-        onInitial: () => h.p.class("muted").children(strings.loading),
-        onFailure: () => h.p.class("notice", "error").attr("role", "alert").children(strings.errors.generic),
-        onSuccess: ({ value }) =>
-          value.length === 0
-            ? emptyState(h, { icon: "hash", title: t.empty, hint: t.emptyHint })
-            : [
-              ...(AsyncResult.isSuccess(h.queries.cleanup) ? cleanupView(h, h.queries.cleanup.value, busy) : []),
-              allTags(h, value, busy)
-            ]
-      }),
-      renameDialog(h, model.renaming)
+    const some = AsyncResult.isSuccess(h.queries.tags) && h.queries.tags.value.length > 0
+    return settingsPage(
+      h,
+      "tags",
+      null,
+      settingsSection(
+        h,
+        { id: "suggestions-title", title: t.suggestions },
+        h.div.class("settings-card").children(
+          AsyncResult.isSuccess(h.queries.cleanup) && cleanupRows(h, h.queries.cleanup.value, busy),
+          FolderSuggestions(h, { key: "folders" })
+        )
+      ),
+      settingsSection(
+        h,
+        {
+          id: "all-tags-title",
+          title: t.all,
+          action: some && h.label.class("find").children(
+            icon(h, "search"),
+            h.input.attrs({ type: "search", "aria-label": t.find, placeholder: t.find, autocomplete: "off" }).value(model.find)
+              .on("input", ({ value }) => TagsMessage.UpdatedFind({ value }))
+          )
+        },
+        loaded(h, h.queries.tags, (tags) =>
+          tags.length === 0
+            ? h.div.class("settings-card").children(emptyState(h, { icon: "hash", title: t.empty, hint: t.emptyHint }))
+            : tagTable(h, tags, model, busy))
+      ),
+      formDialog(
+        h,
+        {
+          key: "rename",
+          open: model.renaming,
+          title: t.renameTag(model.from),
+          hint: t.renameHint,
+          submit: t.rename,
+          disabled: model.name.trim() === "",
+          onSubmit: TagsMessage.SubmittedRename(),
+          onClose: TagsMessage.CancelledRename()
+        },
+        textField(h, {
+          key: "new-name",
+          label: t.newName,
+          takeFocus: true,
+          value: model.name,
+          onUpdate: (name) => TagsMessage.UpdatedName({ name })
+        })
+      )
     )
   }
 }).pipe(
@@ -79,94 +132,81 @@ export const TagsSettings = Html.component({
   )
 )
 
-const tagPill = (h: H, tag: TagSummary) =>
-  h.li.key(tag.name).class("tag", tag.personCount === 0 ? "tag-ai" : "").children(
-    h.a.attr("href", AppRoute.Library.href({ search: { q: `tag:${tag.name}` } })).children(tag.name),
-    h.span.class("tag-count").children(String(uses(tag)))
-  )
+const hrefOf = (tag: TagSummary) => AppRoute.Library.href({ search: { q: `tag:${tag.name}` } })
 
-const cleanupView = (h: H, cleanup: { similar: ReadonlyArray<ReadonlyArray<TagSummary>>; rare: ReadonlyArray<TagSummary> }, busy: boolean) => [
-  cleanup.similar.length > 0 &&
-    h.section.key("similar").class("card-section").attr("aria-labelledby", "similar-title").children(
-      h.div.class("section-intro").children(h.h2.id("similar-title").children(t.similar), h.p.class("setting-hint").children(t.similarHint)),
-      h.ul.class("plain-list").children(cleanup.similar.map((group) => {
-        const into = group[0]!.name
-        return h.li.key(group.map((tag) => tag.name).join("\u0000")).class("plain-row").children(
-          h.ul.class("tag-list", "grow").children(group.map((tag) => tagPill(h, tag))),
-          h.button.class("button", "small").attr("type", "button").disabled(busy)
-            .on("click", TagsMessage.ClickedMerge({ tags: group.slice(1).map((tag) => tag.name), into }))
-            .children(t.mergeInto(into))
+const cleanupRows = (h: H, { similar, rare }: TagCleanup, busy: boolean) => {
+  const row = (key: string, title: string, tags: ReadonlyArray<TagSummary>, action: View.Content<TagsMessage>) =>
+    h.div.key(key).class("setting-row", "wide").children(
+      h.div.class("setting-text").children(
+        h.span.class("setting-title").children(title),
+        h.ul.class("tag-list").children(tags.map((tag) =>
+          h.li.key(tag.name).class("tag").children(h.a.attr("href", hrefOf(tag)).children(tag.name), h.span.class("tag-count").children(`${uses(tag)}`))
+        ))
+      ),
+      action
+    )
+  return [
+    ...similar.map((group) => {
+      const into = group[0]!.name
+      return row(
+        group.map((tag) => tag.name).join("\u0000"),
+        t.similar,
+        group,
+        h.button.class("button").attr("type", "button").disabled(busy)
+          .on("click", TagsMessage.ClickedMerge({ tags: group.slice(1).map((tag) => tag.name), into })).children(t.mergeInto(into))
+      )
+    }),
+    ...(rare.length === 0 ? [] : [row(
+      "\u0000rare",
+      t.rare(rare.length),
+      rare,
+      h.button.class("button", "danger").attr("type", "button").disabled(busy)
+        .on("click", TagsMessage.ClickedRemove({ names: rare.map((tag) => tag.name) })).children(t.removeAll(rare.length))
+    )])
+  ]
+}
+
+const tagTable = (h: H, tags: ReadonlyArray<TagSummary>, model: typeof TagsModel.Type, busy: boolean) => {
+  const find = model.find.trim().toLowerCase()
+  const found = tags.filter((tag) => tag.name.toLowerCase().includes(find))
+  const shown = model.all ? found : found.slice(0, FIRST)
+  if (found.length === 0) return h.p.class("muted").attr("role", "status").children(t.noMatch)
+  return h.div.class("settings-card").children(
+    h.table.class("table").children(
+      h.thead(h.tr(
+        h.th.attr("scope", "col").children(t.tag),
+        h.th.class("number", "not-on-phone").attr("scope", "col").children(t.itemsColumn),
+        h.th.class("not-on-phone").attr("scope", "col").children(t.addedBy),
+        h.td.class("menu-cell")
+      )),
+      h.tbody(shown.map((tag) => {
+        const byAi = tag.personCount === 0
+        return h.tr.key(tag.name).children(
+          h.th.attr("scope", "row").children(
+            h.a.attr("href", hrefOf(tag)).children(tag.name),
+            h.span.class("setting-hint", "on-phone").children(t.items(uses(tag)), byAi && ` · ${t.byAi}`)
+          ),
+          h.td.class("number", "not-on-phone").children(uses(tag).toLocaleString()),
+          h.td.class("muted", "not-on-phone").children(byAi ? t.ai : strings.activity.you),
+          h.td.class("menu-cell").children(RowMenu(h, {
+            key: `more-${tag.name}`,
+            props: {
+              label: strings.settings.more(tag.name),
+              groups: [
+                { items: [{ value: "rename", label: t.rename, icon: "pencil" }] },
+                { items: [{ value: "remove", label: t.remove, icon: "trash", danger: true }] }
+              ]
+            },
+            onEmit: {
+              Picked: ({ value }) =>
+                value === "rename" ? TagsMessage.ClickedRename({ name: tag.name }) : busy ? undefined : TagsMessage.ClickedRemove({ names: [tag.name] })
+            }
+          }))
         )
       }))
     ),
-  cleanup.rare.length > 0 &&
-    h.section.key("rare").class("card-section").attr("aria-labelledby", "rare-title").children(
-      h.div.class("section-intro").children(h.h2.id("rare-title").children(t.rare), h.p.class("setting-hint").children(t.rareHint)),
-      h.ul.class("tag-list").children(cleanup.rare.map((tag) => tagPill(h, tag))),
-      h.button.class("button", "small", "danger").attr("type", "button").disabled(busy)
-        .on("click", TagsMessage.ClickedRemove({ names: cleanup.rare.map((tag) => tag.name) }))
-        .children(t.removeAll(cleanup.rare.length))
+    shown.length < found.length && h.div.class("load-older").children(
+      h.button.class("button").attr("type", "button").on("click", TagsMessage.ClickedShowAll()).children(t.showAll(found.length))
     )
-]
-
-const allTags = (h: H, tags: ReadonlyArray<TagSummary>, busy: boolean) =>
-  h.section.key("all").class("card-section").attr("aria-labelledby", "all-tags-title").children(
-    h.div.class("section-intro").children(h.h2.id("all-tags-title").children(t.all), h.p.class("setting-hint").children(t.allHint)),
-    h.ul.class("plain-list").children(tags.map((tag) =>
-      h.li.key(tag.name).class("plain-row").children(
-        h.span.class("tag-row-text").children(
-          h.a.class("tag-row-name").attr("href", AppRoute.Library.href({ search: { q: `tag:${tag.name}` } })).children(tag.name),
-          h.span.class("meta").children(t.items(uses(tag)), tag.personCount === 0 ? ` · ${t.byAi}` : "")
-        ),
-        h.div.class("row-actions").children(
-          h.button.class("button", "small", "quiet").attrs({ type: "button", "aria-label": t.renameTag(tag.name) })
-            .disabled(busy).on("click", TagsMessage.ClickedRename({ name: tag.name })).children(t.rename),
-          h.button.class("button", "small", "quiet", "danger").attrs({ type: "button", "aria-label": t.removeTag(tag.name) })
-            .disabled(busy).on("click", TagsMessage.ClickedRemove({ names: [tag.name] })).children(t.remove)
-        )
-      )
-    ))
   )
-
-const renameDialog = (h: H, renaming: typeof Renaming.Type) =>
-  Dialog(h, {
-    props: { open: renaming !== null },
-    onEmit: {
-      RequestedOpen: () => undefined,
-      RequestedClose: () => TagsMessage.CancelledRename(),
-      Settled: () => undefined
-    },
-    view: (dialog) =>
-      h.div.class("dialog-root").children(dialog.portal(h.div)?.children(
-        dialog.backdrop(h.div.class("dialog-backdrop")),
-        dialog.viewport(h.div.class("dialog-viewport")).children(
-          dialog.popup(h.div.class("dialog", "small")).children(
-            dialog.title(h.h2).children(t.renameTag(renaming?.from ?? "")),
-            Form(h, {
-              onEmit: { Submitted: () => TagsMessage.SubmittedRename() },
-              view: (form) =>
-                form.root(h.form.class("stack")).children(
-                  Field(h, {
-                    view: (field) =>
-                      field.root(h.div.class("field")).children(
-                        field.label(h.label.class("visually-hidden")).children(t.newName),
-                        Input(h, {
-                          element: dialog.initialFocus(field.control(h.input.class("input").attrs({ placeholder: t.newName, autocomplete: "off" }))),
-                          props: { value: renaming?.name ?? "" },
-                          onUpdate: ({ value }) => TagsMessage.UpdatedName({ name: value })
-                        })
-                      )
-                  }),
-                  h.div.class("dialog-actions").children(
-                    Button(h, { element: dialog.close(h.button.class("button")) }).children(strings.cancel),
-                    Button(h, {
-                      element: h.button.class("button", "primary"),
-                      props: { type: "submit", disabled: (renaming?.name ?? "").trim() === "", focusableWhenDisabled: true }
-                    }).children(strings.save)
-                  )
-                )
-            })
-          )
-        )
-      ))
-  })
+}

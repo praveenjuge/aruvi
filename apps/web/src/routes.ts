@@ -3,8 +3,10 @@ import { Route } from "effect/ui"
 
 const search = { q: Schema.optional(Schema.String) }
 
-export const SettingsSection = Schema.Literals(["connections", "data", "activity", "tags", "rules", "feeds", "keyboard", "admin"])
+export const SettingsSection = Schema.Literals(["account", "connections", "automation", "tags", "data", "activity", "people", "system"])
 export type SettingsSection = typeof SettingsSection.Type
+
+const settings = (section: SettingsSection) => ({ _tag: "SettingsPage" as const, params: { section }, search: {} })
 
 export const AppRoute = Route.union(
   {
@@ -31,7 +33,11 @@ export const AppRoute = Route.union(
     }),
     NotFound: Route.make("/*")
   },
-  Route.redirect("/activity", () => ({ _tag: "SettingsPage", params: { section: "activity" }, search: {} })),
-  Route.redirect("/admin", () => ({ _tag: "SettingsPage", params: { section: "admin" }, search: {} }))
+  Route.redirect("/activity", () => settings("activity")),
+  Route.redirect("/admin", () => settings("people")),
+  Route.redirect("/settings/admin", () => settings("people")),
+  Route.redirect("/settings/rules", () => settings("automation")),
+  Route.redirect("/settings/feeds", () => settings("automation")),
+  Route.redirect("/settings/keyboard", () => settings("account"))
 )
 export type AppRoute = typeof AppRoute.Type

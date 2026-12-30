@@ -26,8 +26,9 @@ import { strings } from "../strings.ts"
 import { CommandPalette } from "./CommandPalette.ts"
 import { awaitPage, lazyFallback } from "./LazyPages.ts"
 import { logo } from "../components/Logo.ts"
-import { modKey } from "../components/Shortcuts.ts"
+import { modKey, shortcutsWindow } from "../components/Shortcuts.ts"
 import { IconButton } from "../components/Tooltip.ts"
+import { settingsNav } from "./SettingsNav.ts"
 import { Sidebar } from "./Sidebar.ts"
 
 const SettingsPage = Component.lazy("SettingsPage", () => import("../pages/SettingsPage.ts").then((m) => m.SettingsPage))
@@ -58,9 +59,11 @@ const BodyMessage = UiSchema.TaggedEnum({
   ClickedMenu: {},
   ClosedMenu: {},
   ToggledSidebar: {},
+  OpenedShortcuts: {},
+  ClosedShortcuts: {},
   PressedTheme: {},
   LoadedPage: { name: Schema.String },
-  PressedGo: { to: Schema.Literals(["library", "pinned", "later", "archive", "trash", "settings", "keyboard", "add"]) },
+  PressedGo: { to: Schema.Literals(["library", "pinned", "later", "archive", "trash", "settings", "add"]) },
   RequestedSignOut: {}
 })
 type BodyMessage = typeof BodyMessage.Type
@@ -80,7 +83,7 @@ const shortcutsFor = (menuOpen: boolean): Array<HtmlKeyboard.Shortcut<BodyMessag
   { key: ",", mod: true, message: go("settings"), whileTyping: true },
   { key: "[", message: BodyMessage.ToggledSidebar() },
   { key: "T", shift: true, message: BodyMessage.PressedTheme() },
-  { key: "?", message: go("keyboard") },
+  { key: "?", message: BodyMessage.OpenedShortcuts() },
   { key: "n", message: go("add") },
   { keys: ["g", "e"], message: go("library") },
   { keys: ["g", "p"], message: go("pinned") },
@@ -113,6 +116,7 @@ const WorkspaceBody = Html.component({
   model: Schema.Struct({
     palette: Schema.Struct({ open: Schema.Boolean, mode: PaletteMode }),
     menuOpen: Schema.Boolean,
+    shortcutsOpen: Schema.Boolean,
     loadedPages: Schema.Array(Schema.String),
     selection: Schema.Struct({ route: Schema.String, ids: Schema.Array(Schema.String) })
   }),
@@ -121,7 +125,7 @@ const WorkspaceBody = Html.component({
   queries: { folders: { query: ListFolders, args: () => ({}) }, settings: { query: GetSettings, args: () => ({}) } },
   reads: { sidebarOpen: SidebarOpen, preview: ItemPreview }
 }).make({
-  init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, loadedPages: [], selection: { route: "", ids: [] } }),
+  init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, shortcutsOpen: false, loadedPages: [], selection: { route: "", ids: [] } }),
   update: ($, message) => {
     const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
     const folderId = filingFolder($.props.route._tag === "Folder" ? $.props.route.params.id : null, folders)
@@ -139,7 +143,9 @@ const WorkspaceBody = Html.component({
       RequestedPalette: ({ mode }) => $.evolve({ palette: { open: true, mode } }),
       ClickedMenu: () => $.evolve({ menuOpen: (open) => !open }),
       ClosedMenu: () => $.evolve({ menuOpen: false }),
-      ToggledSidebar: () => $.run(SidebarOpen.set(!$.reads.sidebarOpen)),
+      ToggledSidebar: () => isSettings($.props.route) ? $.model : $.run(SidebarOpen.set(!$.reads.sidebarOpen)),
+      OpenedShortcuts: () => $.evolve({ shortcutsOpen: true }),
+      ClosedShortcuts: () => $.evolve({ shortcutsOpen: false }),
       PressedTheme: () => {
         const theme = AsyncResult.isSuccess($.queries.settings) ? $.queries.settings.value.theme : "system"
         const next = theme === "system" ? "light" : theme === "light" ? "dark" : "system"
@@ -159,8 +165,6 @@ const WorkspaceBody = Html.component({
             ? AppNavigation.Trash.push({ search: {} })
             : to === "add"
             ? AppNavigation.Add.push()
-            : to === "keyboard"
-            ? AppNavigation.SettingsPage.push({ params: { section: "keyboard" } })
             : AppNavigation.Settings.push()
         ).pipe(Command.asNoop)),
       RequestedSignOut: () => $.emit(WorkspaceEvents.RequestedSignOut())
@@ -200,11 +204,12 @@ const WorkspaceBody = Html.component({
       : model.selection.route === routeKey(route)
       ? model.selection.ids
       : []
-    const sidebarOpen = h.reads.sidebarOpen
+    const inSettings = isSettings(route)
+    const sidebarOpen = inSettings || h.reads.sidebarOpen
     const press = (message: BodyMessage) => ({ Pressed: () => message })
     return TooltipProvider(h, { props: {}, view: () => h.div.class("workspace", model.menuOpen && "menu-open", !sidebarOpen && "sidebar-closed").children(
       h.a.class("skip-link").attr("href", "#main").children(strings.skipToContent),
-      h.header.class("mobile-bar").children(
+      inSettings ? h.header.key("settings-bar").class("mobile-bar").children(settingsBack(h, route)) : h.header.key("bar").class("mobile-bar").children(
         IconButton(h, {
           key: "menu",
           props: { label: model.menuOpen ? strings.library.closeMenu : strings.library.menu, icon: model.menuOpen ? "x" : "menu", expanded: model.menuOpen, controls: "sidebar" },
@@ -213,7 +218,9 @@ const WorkspaceBody = Html.component({
         h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), strings.appName),
         IconButton(h, { key: "mobile-palette", props: { label: strings.library.commandPalette, icon: "command" }, onEmit: press(BodyMessage.PressedPalette()) })
       ),
-      h.div.class("app-brand").children(
+      inSettings ? h.div.key("settings-brand").class("app-brand").children(
+        h.a.class("settings-back").attr("href", AppRoute.Library.href()).children(icon(h, "arrowLeft"), strings.settings.backToLibrary)
+      ) : h.div.key("brand").class("app-brand").children(
         sidebarOpen && h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), h.span(strings.appName)),
         h.div.class("app-brand-actions").children(
           sidebarOpen && IconButton(h, {
@@ -230,13 +237,20 @@ const WorkspaceBody = Html.component({
         )
       ),
       h.aside.class("sidebar").id("sidebar").children(
-        Sidebar(h, {
-          props: { route },
-          onEmit: { Navigated: () => BodyMessage.ClosedMenu() }
-        })
+        inSettings
+          ? settingsNav(h, {
+            current: route._tag === "SettingsPage" ? route.params.section : "account",
+            isAdmin: h.props.user.role === "admin",
+            onShortcuts: BodyMessage.OpenedShortcuts()
+          })
+          : Sidebar(h, {
+            props: { route },
+            onEmit: { Navigated: () => BodyMessage.ClosedMenu() }
+          })
       ),
       model.menuOpen && h.div.class("scrim").attr("aria-hidden", "true").on("click", BodyMessage.ClosedMenu()),
       h.main.class("main").id("main").attr("tabindex", "-1").children(page(h, route, h.props.user, h.reads.preview)),
+      shortcutsWindow(h, { open: model.shortcutsOpen, onClose: BodyMessage.ClosedShortcuts() }),
       h.p.class("offline-note").attr("role", "status").children(strings.offline),
       CommandPalette(h, {
         props: { open: model.palette.open, mode: model.palette.mode, route, targets },
@@ -250,6 +264,13 @@ const WorkspaceBody = Html.component({
 }).pipe(
   Component.provide(Layer.mergeAll(UndoLast.layer, SaveLink.layer, UploadFiles.layer, ListFolders.layer, GetSettings.layer, UpdateSettings.layer, GetItem.layer, RelatedItems.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer)))
 )
+
+const settingsBack = (h: Html.H<BodyMessage>, route: AppRoute) => {
+  const [href, label] = route._tag === "SettingsPage"
+    ? [AppRoute.Settings.href(), strings.settings.title]
+    : [AppRoute.Library.href(), strings.settings.library]
+  return h.a.class("settings-back").attr("href", href).children(icon(h, "chevronLeft"), label)
+}
 
 const page = (
   h: Html.H<BodyMessage>,

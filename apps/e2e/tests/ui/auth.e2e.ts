@@ -34,7 +34,7 @@ describe("signing in", () => {
     await expect(screen.getByText(/This link has been used or has expired/)).toBeVisible()
 
     await app.open(`${fresh.origin}/settings`)
-    await expect(screen.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Admin" })).toBeVisible()
+    await expect(screen.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "System" })).toBeVisible()
     await screen.getByRole("button", { name: "Sign out" }).click()
     await expect(browser).toHaveURL(/\/login$/)
     await screen.getByLabel("Email").fill(adminEmail)

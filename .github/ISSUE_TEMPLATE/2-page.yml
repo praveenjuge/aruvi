@@ -32,5 +32,5 @@ body:
     id: version
     attributes:
       label: Version
-      description: The admin finds it in Settings › Admin.
+      description: The admin finds it in Settings › System.
       placeholder: 0.3.0

@@ -195,6 +195,7 @@ export const TagCleanup = Schema.Struct({
 export type TagCleanup = typeof TagCleanup.Type
 
 export const ActivityActor = Schema.Literals(["person", "agent", "system"])
+export type ActivityActor = typeof ActivityActor.Type
 
 export const ActivityEntry = Schema.Struct({
   id: Schema.String,

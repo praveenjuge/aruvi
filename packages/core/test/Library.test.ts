@@ -72,6 +72,21 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect(entries.map(({ summary }) => summary)).toEqual(["Emptied the trash (110 items)", "Emptied the trash (500 items)"])
     }))
 
+  it.effect("lists changes by one kind of actor, page by page", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      for (const n of [1, 2]) {
+        yield* library.saveNote(alice, { title: `Mine ${n}`, note: "" })
+        yield* library.saveNote(agent(), { title: `Theirs ${n}`, note: "" })
+      }
+      const first = yield* library.listActivity({ by: "agent", limit: 1 })
+      const rest = yield* library.listActivity({ by: "agent", limit: 1, offset: first.nextOffset! })
+      expect([...first.entries, ...rest.entries].map(({ actorKind }) => actorKind)).toEqual(["agent", "agent"])
+      expect(rest.nextOffset).toBeNull()
+      expect((yield* library.listActivity({ by: "person" })).entries).toHaveLength(2)
+      expect((yield* library.listActivity({ by: "system" })).entries).toEqual([])
+    }))
+
   it.effect("says how many match on every page, also when the library changes in between", () =>
     Effect.gen(function*() {
       const library = yield* Library

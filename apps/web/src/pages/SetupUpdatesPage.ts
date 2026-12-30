@@ -60,7 +60,7 @@ export const SetupUpdatesPage = Html.component({
         h.li(h.a.attrs(outside(`${docs}/domain`)).children(t.nextDomain)),
         h.li(h.a.attrs(outside(`${docs}/extension`)).children(t.nextExtension)),
         h.li(h.a.attrs(outside(`${docs}/agents`)).children(t.nextAgents)),
-        h.li(h.a.attr("href", AppRoute.SettingsPage.href({ params: { section: "admin" } })).children(t.nextPeople))
+        h.li(h.a.attr("href", AppRoute.SettingsPage.href({ params: { section: "people" } })).children(t.nextPeople))
       )
     )
     return setupSteps(h, { current: 4, after: next }, ...body)

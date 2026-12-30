@@ -166,7 +166,7 @@ export const Sidebar = Html.component({
             link(AppRoute.Shuffle.href(), "shuffle", t.shuffle, route._tag === "Shuffle"),
             link(AppRoute.Archive.href(), "archive", t.archive, route._tag === "Archive"),
             link(AppRoute.Trash.href(), "trash", t.trash, route._tag === "Trash"),
-            link(AppRoute.Settings.href(), "settings", t.settings, route._tag === "Settings" || route._tag === "SettingsPage")
+            link(AppRoute.Settings.href(), "settings", t.settings, false)
           ),
           h.div.class("nav-section").attrs({ role: "group", "aria-labelledby": "nav-folders" }).children(
             h.div.class("nav-heading", model.dropOn === top && "drop-here")

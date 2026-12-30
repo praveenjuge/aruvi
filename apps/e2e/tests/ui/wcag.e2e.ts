@@ -64,11 +64,16 @@ describe("accessibility", () => {
       await check(browser, "item, with its details open on a phone")
       await browser.keyboard.press("Escape")
       await browser.setViewport({ width: 1280, height: 720 })
-      for (const path of ["/add", "/later", "/archive", "/trash", "/settings", "/settings/connections", "/settings/data", "/settings/activity", "/settings/tags", "/settings/keyboard", "/settings/admin", "/device", "/nowhere"]) {
+      for (const path of ["/add", "/later", "/archive", "/trash", "/settings", "/settings/connections", "/settings/automation", "/settings/tags", "/settings/data", "/settings/activity", "/settings/people", "/settings/system", "/device", "/nowhere"]) {
         await app.open(path)
         await expect(screen.getByRole("heading", { level: 1 })).toBeVisible()
         await check(browser, path)
       }
+      await app.open("/settings/connections")
+      await screen.getByRole("button", { name: "Connect", exact: true }).click()
+      await expect(screen.getByRole("dialog", { name: "What do you want to connect?" })).toBeVisible()
+      await check(browser, "choosing what to connect")
+      await browser.keyboard.press("Escape")
       await app.open("/consent")
       await expect(screen.getByRole("alert")).toBeVisible()
       await check(browser, "/consent")

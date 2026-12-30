@@ -15,7 +15,7 @@ for (const copy of ["apps/docs/public/logo.svg", "apps/docs/public/favicon.svg"]
 const square = svg.replace(/rx="8"/, 'rx="0"')
 
 // What a link to Aruvi's GitHub page shows: the promise beside the library, which runs off the edge.
-// GitHub has no API for it, so upload a new one by hand under the repository's Settings › General.
+// GitHub has no API for it, so upload a new one by hand in the repository's general settings.
 const library = NodeFs.readFileSync(NodePath.join(root, "apps/docs/public/screenshots/library.webp")).toString("base64")
 const preview = `<div style="position:relative;overflow:hidden;width:100%;height:100%;background:#fafafa;font-family:Inter,system-ui,-apple-system,sans-serif;color:#0a0a0a">
   <div style="position:absolute;left:72px;top:0;width:470px;height:100%;display:flex;flex-direction:column;justify-content:center">

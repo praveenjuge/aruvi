@@ -26,7 +26,7 @@ export const AuthorizationLive = Layer.effect(
           return yield* new Forbidden({ message: "This request came from another site." })
         }
         if (who.actor._tag === "Agent" && who.actor.readOnly === true && !safeMethods.has(request.method)) {
-          return yield* new Forbidden({ message: `${who.actor.clientName} can only read this library. Allow changes in Settings › Sign-in & agents.` })
+          return yield* new Forbidden({ message: `${who.actor.clientName} can only read this library. Allow changes in Settings › Connections.` })
         }
         return yield* Effect.provideService(httpEffect, CurrentUser, { user: who.user, actor: who.actor })
       })

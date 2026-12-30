@@ -2,13 +2,12 @@ import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { Command, Component, UiSchema, Validation } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Button, Form } from "effect/ui/kit"
-import { textField } from "../../components/Controls.ts"
-import { icon } from "../../components/Icons.ts"
+import { formDialog, textField } from "../../components/Controls.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
 import { AuthClient } from "../../services/AuthClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
 import { strings } from "../../strings.ts"
+import { settingRow } from "./Parts.ts"
 
 const t = strings.settings
 
@@ -56,15 +55,15 @@ class ChangePassword extends Command.Service<ChangePassword>()("aruvi/ChangePass
   }))
 }
 
-export const PasswordSection = Html.component({
-  name: "PasswordSection",
+export const PasswordRow = Html.component({
+  name: "PasswordRow",
   model: Schema.Struct({ open: Schema.Boolean, form: PasswordForm.State, saving: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
   message: PasswordMessage
 }).make({
   init: () => ({ open: false, form: blank, saving: false, error: null }),
   update: {
-    ClickedChange: ($) => $.evolve({ open: true }),
-    ClickedCancel: ($) => $.model.saving ? $.model : { open: false, form: blank, saving: false, error: null },
+    ClickedChange: () => ({ open: true, form: blank, saving: false, error: null }),
+    ClickedCancel: ($) => $.model.saving ? $.model : $.evolve({ open: false }),
     UpdatedCurrent: ($, { value }) => $.evolve({ form: PasswordForm.change("current", value) }),
     UpdatedNext: ($, { value }) => $.evolve({ form: PasswordForm.change("next", value) }),
     Submitted: ($) => {
@@ -81,48 +80,42 @@ export const PasswordSection = Html.component({
   },
   view: (h, model) => {
     const { current, next } = PasswordForm.validate(model.form).fields
-    return h.section.class("card-section").attr("aria-labelledby", "password-title").children(
-      h.div.class("section-intro").children(
-        h.h2.id("password-title").children(strings.auth.password),
-        h.p.class("setting-hint").children(t.passwordHint)
-      ),
-      model.open
-        ? Form(h, {
-          onEmit: () => PasswordMessage.Submitted(),
-          view: (form) =>
-            form.root(h.form.class("stack")).children(
-              textField(h, {
-                key: "current-password",
-                label: t.currentPassword,
-                type: "password",
-                autocomplete: "current-password",
-                autofocus: true,
-                value: Redacted.value(current.value),
-                check: current,
-                onUpdate: (value) => PasswordMessage.UpdatedCurrent({ value: Redacted.make(value) })
-              }),
-              textField(h, {
-                key: "new-password",
-                label: strings.auth.newPassword,
-                type: "password",
-                autocomplete: "new-password",
-                value: Redacted.value(next.value),
-                check: next,
-                onUpdate: (value) => PasswordMessage.UpdatedNext({ value: Redacted.make(value) })
-              }),
-              model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error),
-              h.div.class("row-actions").children(
-                Button(h, {
-                  element: h.button.class("button", "primary"),
-                  props: { type: "submit", disabled: model.saving, focusableWhenDisabled: true }
-                }).children(model.saving ? strings.auth.passwordSaving : strings.auth.passwordSave),
-                h.button.class("button", "quiet").attr("type", "button").on("click", PasswordMessage.ClickedCancel()).children(t.cancel)
-              )
-            )
+    return settingRow(
+      h,
+      { title: strings.auth.password, hint: t.passwordHint },
+      h.button.class("button").attrs({ type: "button", "aria-label": t.changePassword }).on("click", PasswordMessage.ClickedChange()).children(t.change),
+      formDialog(
+        h,
+        {
+          key: "password",
+          open: model.open,
+          title: t.changePassword,
+          hint: t.passwordHint,
+          submit: model.saving ? strings.auth.passwordSaving : strings.auth.passwordSave,
+          disabled: model.saving,
+          error: model.error,
+          onSubmit: PasswordMessage.Submitted(),
+          onClose: PasswordMessage.ClickedCancel()
+        },
+        textField(h, {
+          key: "current-password",
+          label: t.currentPassword,
+          type: "password",
+          autocomplete: "current-password",
+          value: Redacted.value(current.value),
+          check: current,
+          onUpdate: (value) => PasswordMessage.UpdatedCurrent({ value: Redacted.make(value) })
+        }),
+        textField(h, {
+          key: "new-password",
+          label: strings.auth.newPassword,
+          type: "password",
+          autocomplete: "new-password",
+          value: Redacted.value(next.value),
+          check: next,
+          onUpdate: (value) => PasswordMessage.UpdatedNext({ value: Redacted.make(value) })
         })
-        : h.div.children(
-          h.button.class("button").attr("type", "button").on("click", PasswordMessage.ClickedChange()).children(icon(h, "key"), t.changePassword)
-        )
+      )
     )
   }
 }).pipe(

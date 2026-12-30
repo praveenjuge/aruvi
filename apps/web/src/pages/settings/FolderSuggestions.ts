@@ -6,6 +6,7 @@ import { icon } from "../../components/Icons.ts"
 import { ApiClient, Keys } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
 import { strings } from "../../strings.ts"
+import { settingRow } from "./Parts.ts"
 
 const t = strings.suggestFolders
 
@@ -67,25 +68,20 @@ export const FolderSuggestions = Html.component({
   view: (h, model) => {
     const asking = h.isRunning(AskForFolders)
     const making = h.isRunning(MakeFolder)
-    return h.section.class("card-section").attr("aria-labelledby", "suggest-title").children(
-      h.div.class("section-intro").children(h.h2.id("suggest-title").children(t.title), h.p.class("setting-hint").children(t.hint)),
-      model.suggestions !== null && (model.suggestions.length === 0
-        ? h.p.class("muted").children(t.none)
-        : h.ul.class("plain-list").children(model.suggestions.map((suggestion) =>
-          h.li.key(suggestion.name).class("plain-row").children(
-            h.span.class("row-icon").children(icon(h, "folder")),
-            h.span.class("setting-text").children(
-              h.span.class("setting-title").children(suggestion.name),
-              h.span.class("setting-hint").children(t.holds(suggestion.itemIds.length, suggestion.titles))
-            ),
-            h.button.class("button", "small").attrs({ type: "button", "aria-label": t.makeLabel(suggestion.name) }).disabled(making)
-              .on("click", Message.ClickedMake({ suggestion })).children(suggestion.folderId === null ? t.make : t.moveThere)
-          )
-        ))),
-      model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error),
-      h.div.class("row-actions").children(
-        h.button.class("button", "small").attrs({ type: "button", "aria-busy": `${asking}` }).disabled(asking)
+    return h.div.class("setting-rows").children(
+      settingRow(
+        h,
+        { title: t.title, hint: model.suggestions?.length === 0 ? t.none : t.hint, error: model.error, wide: true },
+        h.button.class("button").attrs({ type: "button", "aria-busy": `${asking}` }).disabled(asking)
           .on("click", Message.ClickedAsk()).children(icon(h, asking ? "loader" : "sparkles"), asking ? t.asking : model.suggestions === null ? t.ask : t.askAgain)
+      ),
+      model.suggestions !== null && model.suggestions.map((suggestion) =>
+        settingRow(
+          h,
+          { icon: "folder", title: suggestion.name, hint: t.holds(suggestion.itemIds.length, suggestion.titles) },
+          h.button.class("button").attrs({ type: "button", "aria-label": t.makeLabel(suggestion.name) }).disabled(making)
+            .on("click", Message.ClickedMake({ suggestion })).children(suggestion.folderId === null ? t.make : t.moveThere)
+        ).key(suggestion.name)
       )
     )
   }

@@ -1,4 +1,12 @@
 import type { Html } from "effect/ui/html"
+import ArrowLeft from "vadivam/icons/arrow-left"
+import Cloud from "vadivam/icons/cloud"
+import Laptop from "vadivam/icons/laptop"
+import Puzzle from "vadivam/icons/puzzle"
+import Server from "vadivam/icons/server"
+import Smartphone from "vadivam/icons/smartphone"
+import Tags from "vadivam/icons/tags"
+import Webhook from "vadivam/icons/webhook"
 import Archive from "vadivam/icons/archive"
 import ArchiveRestore from "vadivam/icons/archive-arrow-up"
 import ArrowRight from "vadivam/icons/arrow-right"
@@ -49,7 +57,6 @@ import RefreshCw from "vadivam/icons/refresh-cw"
 import RotateCcw from "vadivam/icons/rotate-ccw"
 import Search from "vadivam/icons/search"
 import Settings from "vadivam/icons/settings"
-import Shield from "vadivam/icons/shield"
 import Sparkles from "vadivam/icons/sparkles"
 import Square from "vadivam/icons/square"
 import SquareCheck from "vadivam/icons/square-check"
@@ -77,6 +84,14 @@ import Play from "vadivam/icons/play"
 type IconNode = typeof Search
 
 const icons = {
+  webhook: Webhook,
+  tags: Tags,
+  smartphone: Smartphone,
+  server: Server,
+  puzzle: Puzzle,
+  laptop: Laptop,
+  cloud: Cloud,
+  arrowLeft: ArrowLeft,
   archive: Archive,
   archiveRestore: ArchiveRestore,
   arrowRight: ArrowRight,
@@ -137,7 +152,6 @@ const icons = {
   restore: RotateCcw,
   search: Search,
   settings: Settings,
-  shield: Shield,
   sparkles: Sparkles,
   square: Square,
   squareCheck: SquareCheck,

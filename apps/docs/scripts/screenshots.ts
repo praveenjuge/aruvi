@@ -1,7 +1,7 @@
 import * as NodePath from "node:path"
 import { out, withSampleLibrary } from "./library.ts"
 
-await withSampleLibrary({ port: 4190, width: 1360, height: 860, scale: 2 }, async ({ origin, page }) => {
+await withSampleLibrary({ port: 4192, width: 1360, height: 860, scale: 2 }, async ({ origin, page }) => {
   const shot = (name: string) => page.screenshot({ path: NodePath.join(out, `${name}.webp`), type: "webp", quality: 85 })
 
   await page.goto(origin)

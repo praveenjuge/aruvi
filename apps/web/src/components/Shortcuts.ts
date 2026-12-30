@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html"
 import { strings } from "../strings.ts"
+import { dialogWindow } from "./Controls.ts"
 
 const t = strings.keys
 
@@ -66,4 +67,18 @@ export const keycaps = <M>(h: Html.H<M>, row: Pick<ShortcutRow, "keys" | "sequen
       ...(index > 0 && row.sequence === true ? [h.span.class("keycaps-then").children(t.after)] : []),
       h.kbd.class("keycap").children(key)
     ])
+  )
+
+export const shortcutsWindow = <M>(h: Html.H<M>, options: { readonly open: boolean; readonly onClose: M }) =>
+  dialogWindow(
+    h,
+    { key: "shortcuts", open: options.open, title: strings.settings.shortcuts, className: "widest", onClose: options.onClose },
+    h.div.class("shortcut-groups").children(
+      shortcutGroups.map((group, index) =>
+        h.section.key(group.title).class("shortcut-group").attr("aria-labelledby", `keys-${index}`).children(
+          h.h3.id(`keys-${index}`).children(group.title),
+          h.dl(group.rows.map((row, at) => h.div.key(`${at}`).class("shortcut").children(h.dt(row.label), h.dd(keycaps(h, row)))))
+        )
+      )
+    )
   )

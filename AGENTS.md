@@ -34,7 +34,7 @@ Each folder below with rules of its own has an `AGENTS.md`. Read it before chang
 - Keep dependencies on their latest release. Upgrade Effect with the full test suite.
 - Comment only what the code can't say: a limit of the platform, a protocol, an attack, or a choice that looks wrong. Name things well instead.
 - Test a behaviour once, at the lowest level that shows it. End-to-end tests are for what needs a browser or the whole server.
-- Copy is short, plain and warm. Web strings live in `apps/web/src/strings.ts`; CLI copy sits next to its commands. Name a place in the app as **Settings › Admin**.
+- Copy is short, plain and warm. Web strings live in `apps/web/src/strings.ts`; CLI copy sits next to its commands. Name a place in the app as **Settings › System**.
 - Write commits as Conventional Commits. `feat:`, `fix:` and `perf:` go in the changelog, so write those for users. `fix(security):` reaches people's copies at once, other releases after three days.
 - To release, merge the PR labelled `autorelease: pending` with a squash. Never edit the version by hand.
 - CI stops a Worker over 6.3 MB or a first screen over 1 MB of code. Look at what grew before raising either.

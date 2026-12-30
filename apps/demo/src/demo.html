@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Demo · Aruvi</title>
+    <meta name="description" content="Try Aruvi in your browser, with a sample library. Nothing is sent anywhere." />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="../../web/src/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../../web/src/apple-touch-icon.png" />
+    <link rel="stylesheet" href="../../web/src/styles.css" />
+    <link rel="stylesheet" href="../../web/src/app.css" />
+    <link rel="stylesheet" href="./demo.css" />
+    <script>
+      try {
+        var theme = localStorage.getItem("aruvi-theme")
+        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -10,6 +10,8 @@
     // The tests' stand-in for `@effect/vitest`, and the Worker they run in, are named in `vitest.config.ts`.
     "packages/core": { "includeEntryExports": true, "ignore": ["test/cloudflare/*.ts"] },
     "apps/web": { "entry": ["src/main.ts", "src/sw.ts", "scripts/*.ts"] },
+    // The build swaps `readers` in for the parts of the library too big for a page.
+    "apps/demo": { "entry": ["src/main.ts", "src/readers/*.ts", "scripts/*.ts"] },
     "apps/extension": { "entry": ["src/background.ts", "src/popup/main.ts", "scripts/*.ts"] },
     // Knip doesn't read the `.astro` files that import what's in `pages`.
     "apps/docs": { "entry": ["blume.config.ts", "scripts/*.ts", "pages/**/*.ts", "content/**/meta.ts"], "ignoreBinaries": ["ffmpeg"] },

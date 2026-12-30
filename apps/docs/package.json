@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "blume dev",
-    "build": "blume build",
-    "deploy": "blume build && cf deploy dist",
+    "build": "blume build && node ../demo/scripts/build.ts --into dist",
+    "deploy": "pnpm build && cf deploy dist",
     "recording": "node scripts/recording.ts",
     "screenshots": "node scripts/screenshots.ts"
   },

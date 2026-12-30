@@ -1,0 +1,19 @@
+{
+  "name": "@aruvi/demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "check": "node scripts/check.ts"
+  },
+  "dependencies": {
+    "@aruvi/api": "workspace:*",
+    "@aruvi/core": "workspace:*",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "vite": "8.4.6"
+  }
+}

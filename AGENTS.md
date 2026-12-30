@@ -12,6 +12,7 @@ Each folder below with rules of its own has an `AGENTS.md`. Read it before chang
 - `apps/web`: Effect UI app.
 - `apps/extension`: the browser extension, one codebase for Chromium and Firefox (no Safari).
 - `apps/cli`: the `aruvi` command, on npm as `aruvi-cli`.
+- `apps/demo`: the app at `/demo` on the docs site, running wholly in the visitor's browser.
 - `apps/docs`: Blume docs site. The landing page is `pages/index.astro`. Every push to main deploys it, so never deploy it by hand.
 - `apps/e2e`: [e2e.com](https://e2e.com) suite.
 - `tooling/scripts`: development, deploys and updates, and the tests that hold this repository to its rules (`test/rules.test.ts`, `test/leftovers.test.ts`).

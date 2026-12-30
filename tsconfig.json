@@ -8,6 +8,7 @@
     { "path": "apps/worker" },
     { "path": "apps/web" },
     { "path": "apps/web/scripts" },
+    { "path": "apps/demo" },
     { "path": "apps/extension" },
     { "path": "apps/extension/scripts" },
     { "path": "apps/docs/scripts" },

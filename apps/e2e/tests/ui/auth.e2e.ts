@@ -65,6 +65,16 @@ describe("signing in", () => {
       await aruvi.stop()
     }
   })
+
+  test("says it was Cloudflare that refused an email, rather than that nothing is set up", web, async ({ app, screen, browser }) => {
+    await browser.route("**/api/v1/session*", (route) => route.fulfill({ json: { user: null, registration: "admin", email: "refused", linkFor: null } }))
+    await app.open("/signup")
+    await expect(screen.getByText("Cloudflare refused to send Aruvi's email.")).toBeVisible()
+    await expect(screen.getByText("Email isn't set up yet.")).toHaveCount(0)
+    await expect(screen.getByRole("link", { name: /here's how to fix it/ })).toHaveAttribute("href", "https://aruvi.praveenjuge.com/email#if-cloudflare-refuses-the-email")
+    // It can be asked for again once it's fixed.
+    await expect(screen.getByLabel("Email")).toBeVisible()
+  })
 })
 
 describe("connecting an agent", () => {

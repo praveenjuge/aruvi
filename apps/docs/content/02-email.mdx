@@ -43,10 +43,18 @@ If Aruvi is already there, open your Worker in the [Cloudflare dashboard](https:
 
 Now open your Aruvi and type your admin email. The email you get has a link to choose your password.
 
+## If Cloudflare refuses the email
+
+The sign-in page then says **Cloudflare refused to send Aruvi's email**. Check these:
+
+- **EMAIL_FROM** is on exactly the domain or subdomain listed under [Email Sending](https://dash.cloudflare.com/?to=/:account/email-service/sending), and it's ready there. If you set up `mail.example.com`, then `aruvi@example.com` doesn't work.
+- On the free plan, the address you sign in with is [verified in Cloudflare](#on-the-free-plan-verify-your-own-address).
+
+Change a wrong address in your Worker's **Settings › Variables and Secrets**. Then ask Aruvi for a link again: the note goes away once an email gets through. The exact reason is in your Worker's logs, after `Cloudflare didn't send an email`.
+
 ## If the email doesn't come
 
 - Look in your spam folder. Emails with a link to a `workers.dev` address land there more often, so give Aruvi [your own domain](/domain) too.
 - Check both addresses for typos. For safety, the page looks the same when an email has no account and can't make one.
 - The [Email Sending](https://dash.cloudflare.com/?to=/:account/email-service/sending) page lists every email and what became of it.
 - An address gets at most five emails an hour. Wait a while and try again.
-- If the page still says email isn't set up after you've fixed it, ask for a link once more. The note goes away when an email gets through.

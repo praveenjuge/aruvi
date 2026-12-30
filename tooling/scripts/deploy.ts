@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { existsSync } from "node:fs"
 import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -91,6 +91,28 @@ const sourceVar = (copy: string) => {
   return ["--var", `ARUVI_SOURCE:${repository} ${branch} ${existsSync(join(copy, ".github/workflows/update.yml")) ? "on" : "off"}`]
 }
 
+const TOKEN_USED = 100312
+
+/**
+ * Wrangler sends an upload again when the connection drops, but its token only works once. If Cloudflare
+ * had already taken the first one, only a whole new deploy gets another token.
+ */
+const wranglerDeploy = async (args: ReadonlyArray<string>, cwd: string, exec: Run) => {
+  // Cloudflare's builds may name a file or folder of their own to read afterwards, so this stays in it.
+  const output = process.env["WRANGLER_OUTPUT_FILE_PATH"]
+    ?? join(process.env["WRANGLER_OUTPUT_FILE_DIRECTORY"] ?? await mkdtemp(join(tmpdir(), "aruvi-deploy-")), `wrangler-output-${randomUUID()}.json`)
+  const start = () => exec(["npx", "wrangler", "deploy", ...args], cwd, { WRANGLER_OUTPUT_FILE_PATH: output })
+  try {
+    start()
+  } catch (error) {
+    const last = (await readFile(output, "utf8").catch(() => "")).trim().split("\n").at(-1)
+    const { type, code } = JSON.parse(last || "{}") as { readonly type?: string; readonly code?: number }
+    if (type !== "command-failed" || code !== TOKEN_USED) throw error
+    console.log("The connection to Cloudflare dropped during the upload. Trying once more.")
+    start()
+  }
+}
+
 interface Options {
   readonly copy?: string | undefined
   readonly run?: Run
@@ -136,7 +158,7 @@ export const deploy = async (root: string, args: ReadonlyArray<string>, options:
     await writeFile(join(root, "wrangler.copy.json"), JSON.stringify(merged, null, 2))
     config.push("--config", "wrangler.copy.json")
   }
-  exec(["npx", "wrangler", "deploy", ...config, ...sourceVar(options.copy ?? root), ...args], root)
+  await wranglerDeploy([...config, ...sourceVar(options.copy ?? root), ...args], root, exec)
 }
 
 if (import.meta.main) {

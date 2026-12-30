@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { UPDATE_WORKFLOW, updatesPage, WORKFLOW_PATH, parseCopySource } from "../../../packages/core/src/ops/UpdateWorkflow.ts"
-import { build, deploy, readOwnConfig } from "../deploy.ts"
+import { build, deploy, readOwnConfig, type Run } from "../deploy.ts"
 import { type GitHubRelease, nextRelease, SOURCE, WAIT } from "../releases.ts"
 
 const root = join(import.meta.dirname, "../../..")
@@ -121,6 +121,36 @@ describe("a deploy", () => {
       routes: [{ pattern: "links.example.com", custom_domain: true }],
       r2_buckets: [{ binding: "FILES", bucket_name: "my-files" }]
     })
+  })
+})
+
+describe("a deploy that Cloudflare stops", () => {
+  const deployWith = async (...failures: ReadonlyArray<number>) => {
+    const { copy } = copyAndRelease()
+    mkdirSync(join(copy, "apps/web/dist"), { recursive: true })
+    writeFileSync(join(copy, "apps/web/dist/index.html"), "")
+    const left = [...failures]
+    let tries = 0
+    const run: Run = (_command, _cwd, env) => {
+      tries++
+      const code = left.shift()
+      if (env?.["WRANGLER_OUTPUT_FILE_PATH"] !== undefined) {
+        const entry = code === undefined ? { type: "deploy", version: 1 } : { type: "command-failed", version: 1, code }
+        appendFileSync(env["WRANGLER_OUTPUT_FILE_PATH"], `${JSON.stringify(entry)}\n`)
+      }
+      if (code !== undefined) throw new Error(`stopped with ${code}`)
+    }
+    const error = await deploy(copy, [], { run }).then(() => undefined, (error: Error) => error.message)
+    return { tries, error }
+  }
+
+  it("starts over once when the connection dropped and the upload's token was already used", async () => {
+    expect(await deployWith(100312)).toEqual({ tries: 2, error: undefined })
+    expect(await deployWith(100312, 100312)).toEqual({ tries: 2, error: "stopped with 100312" })
+  })
+
+  it("isn't tried again for anything else", async () => {
+    expect(await deployWith(10021)).toEqual({ tries: 1, error: "stopped with 10021" })
   })
 })
 

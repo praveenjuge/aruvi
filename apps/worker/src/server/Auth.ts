@@ -6,6 +6,7 @@ import { DEVICE_CODE_GRANT_TYPE, oauthDeviceAuthorization } from "@better-auth/o
 import { Libraries } from "@aruvi/core/account/Libraries"
 import { Address, type AgentUrls } from "@aruvi/core/Address"
 import { Secrets } from "@aruvi/core/Secrets"
+import { describeApp } from "@aruvi/core/account/Device"
 import { securityNotes } from "@aruvi/core/account/SecurityLog"
 import { Email, isEmail } from "@aruvi/core/account/Email"
 import { Registration } from "@aruvi/core/account/Registration"
@@ -25,7 +26,10 @@ class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
   cause: Schema.Defect()
 }) {}
 
+const DAY = 24 * 60 * 60 * 1000
 const LINK_LASTS = 60 * 60 * 1000
+/** A phone remembers who it belongs to, so Aruvi's apps stay signed in for this long after they were last used. */
+const APP_SESSION_LASTS = 365 * DAY
 
 interface MakeAuthOptions {
   readonly publicUrl: string
@@ -386,8 +390,16 @@ export class Auth extends Context.Service<Auth, {
 
       const handler = (request: Request) =>
         isOpen(new URL(request.url).pathname) ? Effect.promise(() => auth.handler(request)) : Effect.succeed(new Response("Not Found", { status: 404 }))
+      // Better Auth has one length for every session, and only renews those with less than that left.
+      const keepAppSignedIn = Effect.fnUntraced(function*({ id, expiresAt, userAgent }: { readonly id: string; readonly expiresAt: Date; readonly userAgent?: string | null | undefined }) {
+        const now = Date.now()
+        if (describeApp(userAgent) === undefined || expiresAt.getTime() > now + APP_SESSION_LASTS - DAY) return
+        const fresh = { expiresAt: new Date(now + APP_SESSION_LASTS).toISOString(), updatedAt: new Date(now).toISOString() }
+        yield* sql`UPDATE session SET ${sql.update(fresh)} WHERE id = ${id}`
+      })
       const sessionUser = (headers: Headers) =>
         Effect.promise(() => auth.api.getSession({ headers })).pipe(
+          Effect.tap((session) => session === null ? Effect.void : keepAppSignedIn(session.session)),
           Effect.map((session): SessionUser | undefined =>
             session === null
               ? undefined

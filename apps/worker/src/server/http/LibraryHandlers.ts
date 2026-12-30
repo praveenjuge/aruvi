@@ -33,8 +33,9 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
     .handle("saveNote", ({ payload: { reason, ...input } }) => Effect.flatMap(caller(reason), (c) => library.saveNote(c, input)))
     .handle("upload", ({ payload }) =>
       Effect.gen(function*() {
-        const { file, name, fields: { reason, title, note, tags, folderId } } = yield* receive(payload)
+        const { file, name, fields: { id, reason, title, note, tags, folderId } } = yield* receive(payload)
         return yield* files.save(yield* caller(reason), {
+          id,
           file,
           name,
           title,

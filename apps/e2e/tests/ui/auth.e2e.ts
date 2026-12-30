@@ -73,7 +73,7 @@ describe("signing in", () => {
       await screen.getByRole("button", { name: "My domain can send" }).click()
       await screen.getByRole("button", { name: "Check now" }).click()
       await expect(screen.getByText(/Looking for both addresses/)).toBeVisible()
-      await browser.route("**/api/v1/session*", (route) => route.fulfill({ json: { user: null, registration: "admin", email: "ready", addresses: null, linkFor: null } }))
+      await browser.route("**/api/v1/session*", (route) => route.fulfill({ json: { api: 1, user: null, registration: "admin", email: "ready", addresses: null, linkFor: null } }))
       await expect(screen.getByLabel("Email")).toBeVisible()
       await expect(screen.getByRole("heading", { name: "Create your account" })).toBeVisible()
       await browser.unroute("**/api/v1/session*")
@@ -90,7 +90,7 @@ describe("signing in", () => {
   })
 
   test("says it was Cloudflare that refused an email, rather than that nothing is set up", web, async ({ app, screen, browser }) => {
-    await browser.route("**/api/v1/session*", (route) => route.fulfill({ json: { user: null, registration: "admin", email: "refused", addresses: null, linkFor: null } }))
+    await browser.route("**/api/v1/session*", (route) => route.fulfill({ json: { api: 1, user: null, registration: "admin", email: "refused", addresses: null, linkFor: null } }))
     await app.open("/signup")
     await expect(screen.getByText("Cloudflare refused to send Aruvi's email.")).toBeVisible()
     await expect(screen.getByText("Email isn't set up yet.")).toHaveCount(0)

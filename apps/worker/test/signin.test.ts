@@ -42,7 +42,7 @@ describe("before the admin has an account", () => {
     ] as const
     for (const [standIns, addresses] of cases) {
       await accountsWith(standIns)
-      expect(await session()).toEqual({ user: null, registration: "admin", email: "missing", addresses, linkFor: null })
+      expect(await session()).toEqual({ api: 1, user: null, registration: "admin", email: "missing", addresses, linkFor: null })
       for (const ask of [register, forgot]) expect((await ask(ownerEmail)).status).toBe(403)
     }
     await noMail()
@@ -85,6 +85,34 @@ describe("before the admin has an account", () => {
     expect((await owner.json("/api/v1/session")).user).toEqual({ id, email: ownerEmail, role: "admin" })
     expect((await session()).registration).toBe("closed")
   }, 30_000)
+})
+
+describe("Aruvi's own apps", () => {
+  const app = { "user-agent": "Aruvi/0.5.0 (iPhone; iOS 27.1)" }
+  const days = async (device: string) => {
+    const [row] = await runInDurableObject(accounts(), (_, state) =>
+      state.storage.sql.exec("SELECT expiresAt FROM session WHERE userAgent LIKE ? ORDER BY createdAt DESC", `${device}%`).toArray())
+    return Math.round((new Date(row!.expiresAt as string).getTime() - Date.now()) / 86_400_000)
+  }
+
+  it("stay signed in for a year after they were last used, and browsers for two weeks", async () => {
+    const phone = browser()
+    const laptop = browser()
+    const firefox = { "user-agent": "Mozilla/5.0 (Macintosh) Firefox/150.0" }
+    for (const [who, headers] of [[phone, app], [laptop, firefox]] as const) {
+      expect((await who.send("/api/auth/sign-in/email", { email: ownerEmail, password }, headers)).status).toBe(200)
+      expect((await who.fetch("/api/v1/items", { headers })).status).toBe(200)
+    }
+    expect([await days("Aruvi/"), await days("Mozilla/")]).toEqual([365, 14])
+
+    const almostOver = new Date(Date.now() + 40 * 86_400_000).toISOString()
+    await runInDurableObject(accounts(), (_, state) => void state.storage.sql.exec("UPDATE session SET expiresAt = ? WHERE userAgent LIKE 'Aruvi/%'", almostOver))
+    await phone.fetch("/api/v1/items", { headers: app })
+    expect(await days("Aruvi/")).toBe(365)
+
+    const devices = (await phone.json("/api/v1/account/sessions")).map(({ device }: { device: string }) => device)
+    expect(devices[0]).toBe("Aruvi for iPhone")
+  })
 })
 
 describe("creating an account", () => {

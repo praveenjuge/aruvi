@@ -1,0 +1,819 @@
+DELETE /api/v1/account/agents/{clientId} answers
+DELETE /api/v1/account/agents/{clientId} needs clientId
+DELETE /api/v1/account/sessions/{id} answers
+DELETE /api/v1/account/sessions/{id} needs id
+DELETE /api/v1/account/tokens/{id} answers
+DELETE /api/v1/account/tokens/{id} needs id
+DELETE /api/v1/feeds/{id} answers
+DELETE /api/v1/feeds/{id} needs id
+DELETE /api/v1/folders/{id} answers
+DELETE /api/v1/folders/{id} answers.activityId: string or null
+DELETE /api/v1/folders/{id} answers.summary: string
+DELETE /api/v1/folders/{id} needs id
+DELETE /api/v1/highlights/{id} answers
+DELETE /api/v1/highlights/{id} answers.activityId: string or null
+DELETE /api/v1/highlights/{id} answers.summary: string
+DELETE /api/v1/highlights/{id} needs id
+DELETE /api/v1/me/shares/{id} answers
+DELETE /api/v1/me/shares/{id} needs id
+DELETE /api/v1/me/webhooks/{id} answers
+DELETE /api/v1/me/webhooks/{id} needs id
+DELETE /api/v1/rules/{id} answers
+DELETE /api/v1/rules/{id} needs id
+GET /api/v1/account/agents answers
+GET /api/v1/account/agents answers[].access: string
+GET /api/v1/account/agents answers[].clientId: string
+GET /api/v1/account/agents answers[].connectedAt: number or null
+GET /api/v1/account/agents answers[].host: string or null
+GET /api/v1/account/agents answers[].icon: string or null
+GET /api/v1/account/agents answers[].lastUsedAt: number or null
+GET /api/v1/account/agents answers[].name: string
+GET /api/v1/account/sessions answers
+GET /api/v1/account/sessions answers[].current: boolean
+GET /api/v1/account/sessions answers[].device: string
+GET /api/v1/account/sessions answers[].id: string
+GET /api/v1/account/sessions answers[].ipAddress: string or null
+GET /api/v1/account/sessions answers[].lastActiveAt: number
+GET /api/v1/account/sessions answers[].signedInAt: number
+GET /api/v1/account/tokens answers
+GET /api/v1/account/tokens answers[].access: string
+GET /api/v1/account/tokens answers[].createdAt: number
+GET /api/v1/account/tokens answers[].id: string
+GET /api/v1/account/tokens answers[].lastUsedAt: number or null
+GET /api/v1/account/tokens answers[].name: string
+GET /api/v1/activity answers
+GET /api/v1/activity answers.entries: list of ActivityEntry
+GET /api/v1/activity answers.entries[].action: string
+GET /api/v1/activity answers.entries[].actorKind: string
+GET /api/v1/activity answers.entries[].canRedo: boolean
+GET /api/v1/activity answers.entries[].canUndo: boolean
+GET /api/v1/activity answers.entries[].clientName: string or null
+GET /api/v1/activity answers.entries[].createdAt: number
+GET /api/v1/activity answers.entries[].id: string
+GET /api/v1/activity answers.entries[].itemIds: list of string
+GET /api/v1/activity answers.entries[].reason: string or null
+GET /api/v1/activity answers.entries[].source: string
+GET /api/v1/activity answers.entries[].summary: string
+GET /api/v1/activity answers.entries[].undoneAt: number or null
+GET /api/v1/activity answers.nextOffset: number or null
+GET /api/v1/export/bookmarks answers
+GET /api/v1/export/csv answers
+GET /api/v1/export/epub answers
+GET /api/v1/export/markdown answers
+GET /api/v1/export/sync answers
+GET /api/v1/export/sync answers.items: list of object
+GET /api/v1/export/sync answers.items[].id: string
+GET /api/v1/export/sync answers.items[].version: string
+GET /api/v1/feeds answers
+GET /api/v1/feeds answers[].checkedAt: number or null
+GET /api/v1/feeds answers[].createdAt: number
+GET /api/v1/feeds answers[].folderId: string or null
+GET /api/v1/feeds answers[].id: string
+GET /api/v1/feeds answers[].lastError: string or null
+GET /api/v1/feeds answers[].readLater: boolean
+GET /api/v1/feeds answers[].saved: number
+GET /api/v1/feeds answers[].title: string
+GET /api/v1/feeds answers[].url: string
+GET /api/v1/folders answers
+GET /api/v1/folders answers[].createdAt: number
+GET /api/v1/folders answers[].id: string
+GET /api/v1/folders answers[].itemCount: number
+GET /api/v1/folders answers[].name: string
+GET /api/v1/folders answers[].parentId: string or null
+GET /api/v1/folders answers[].query: string or null
+GET /api/v1/highlights answers
+GET /api/v1/highlights answers.highlights: list of HighlightWithItem
+GET /api/v1/highlights answers.highlights[].createdAt: number
+GET /api/v1/highlights answers.highlights[].id: string
+GET /api/v1/highlights answers.highlights[].item.title: string
+GET /api/v1/highlights answers.highlights[].item.type: string
+GET /api/v1/highlights answers.highlights[].item.url: string or null
+GET /api/v1/highlights answers.highlights[].item: object
+GET /api/v1/highlights answers.highlights[].itemId: string
+GET /api/v1/highlights answers.highlights[].note: string
+GET /api/v1/highlights answers.highlights[].prefix: string
+GET /api/v1/highlights answers.highlights[].quote: string
+GET /api/v1/highlights answers.nextOffset: number or null
+GET /api/v1/items answers
+GET /api/v1/items answers.items: list of Item
+GET /api/v1/items answers.items[].brokenAt: number or null
+GET /api/v1/items answers.items[].coverUrl: string or null
+GET /api/v1/items answers.items[].createdAt: number
+GET /api/v1/items answers.items[].faviconUrl: string or null
+GET /api/v1/items answers.items[].fetchError: string or null
+GET /api/v1/items answers.items[].fetchStatus: string
+GET /api/v1/items answers.items[].file.id: string
+GET /api/v1/items answers.items[].file.mimeType: string
+GET /api/v1/items answers.items[].file.name: string or null
+GET /api/v1/items answers.items[].file.size: number
+GET /api/v1/items answers.items[].file: ItemFile or null
+GET /api/v1/items answers.items[].folderId: string or null
+GET /api/v1/items answers.items[].id: string
+GET /api/v1/items answers.items[].note: string
+GET /api/v1/items answers.items[].pinnedAt: number or null
+GET /api/v1/items answers.items[].previewImageUrl: string or null
+GET /api/v1/items answers.items[].readLaterAt: number or null
+GET /api/v1/items answers.items[].remindAt: number or null
+GET /api/v1/items answers.items[].savedAt: number
+GET /api/v1/items answers.items[].siteName: string or null
+GET /api/v1/items answers.items[].source: string
+GET /api/v1/items answers.items[].state: string
+GET /api/v1/items answers.items[].summary: string or null
+GET /api/v1/items answers.items[].tags: list of ItemTag
+GET /api/v1/items answers.items[].tags[].addedBy: string
+GET /api/v1/items answers.items[].tags[].name: string
+GET /api/v1/items answers.items[].title: string
+GET /api/v1/items answers.items[].trashedAt: number or null
+GET /api/v1/items answers.items[].type: string
+GET /api/v1/items answers.items[].updatedAt: number
+GET /api/v1/items answers.items[].url: string or null
+GET /api/v1/items answers.items[].wordCount: number or null
+GET /api/v1/items answers.nextOffset: number or null
+GET /api/v1/items answers.total: number
+GET /api/v1/items/context-pack answers
+GET /api/v1/items/context-pack answers.estimatedTokens: number
+GET /api/v1/items/context-pack answers.items: number
+GET /api/v1/items/context-pack answers.markdown: string
+GET /api/v1/items/context-pack answers.total: number
+GET /api/v1/items/ids answers
+GET /api/v1/items/ids answers.ids: list of string
+GET /api/v1/items/links answers
+GET /api/v1/items/links answers.item.brokenAt: number or null
+GET /api/v1/items/links answers.item.coverUrl: string or null
+GET /api/v1/items/links answers.item.createdAt: number
+GET /api/v1/items/links answers.item.faviconUrl: string or null
+GET /api/v1/items/links answers.item.fetchError: string or null
+GET /api/v1/items/links answers.item.fetchStatus: string
+GET /api/v1/items/links answers.item.file.id: string
+GET /api/v1/items/links answers.item.file.mimeType: string
+GET /api/v1/items/links answers.item.file.name: string or null
+GET /api/v1/items/links answers.item.file.size: number
+GET /api/v1/items/links answers.item.file: ItemFile or null
+GET /api/v1/items/links answers.item.folderId: string or null
+GET /api/v1/items/links answers.item.id: string
+GET /api/v1/items/links answers.item.note: string
+GET /api/v1/items/links answers.item.pinnedAt: number or null
+GET /api/v1/items/links answers.item.previewImageUrl: string or null
+GET /api/v1/items/links answers.item.readLaterAt: number or null
+GET /api/v1/items/links answers.item.remindAt: number or null
+GET /api/v1/items/links answers.item.savedAt: number
+GET /api/v1/items/links answers.item.siteName: string or null
+GET /api/v1/items/links answers.item.source: string
+GET /api/v1/items/links answers.item.state: string
+GET /api/v1/items/links answers.item.summary: string or null
+GET /api/v1/items/links answers.item.tags: list of ItemTag
+GET /api/v1/items/links answers.item.tags[].addedBy: string
+GET /api/v1/items/links answers.item.tags[].name: string
+GET /api/v1/items/links answers.item.title: string
+GET /api/v1/items/links answers.item.trashedAt: number or null
+GET /api/v1/items/links answers.item.type: string
+GET /api/v1/items/links answers.item.updatedAt: number
+GET /api/v1/items/links answers.item.url: string or null
+GET /api/v1/items/links answers.item.wordCount: number or null
+GET /api/v1/items/links answers.item: Item or null
+GET /api/v1/items/links needs url
+GET /api/v1/items/shuffle answers
+GET /api/v1/items/shuffle answers.items: list of Item
+GET /api/v1/items/shuffle answers.items[].brokenAt: number or null
+GET /api/v1/items/shuffle answers.items[].coverUrl: string or null
+GET /api/v1/items/shuffle answers.items[].createdAt: number
+GET /api/v1/items/shuffle answers.items[].faviconUrl: string or null
+GET /api/v1/items/shuffle answers.items[].fetchError: string or null
+GET /api/v1/items/shuffle answers.items[].fetchStatus: string
+GET /api/v1/items/shuffle answers.items[].file.id: string
+GET /api/v1/items/shuffle answers.items[].file.mimeType: string
+GET /api/v1/items/shuffle answers.items[].file.name: string or null
+GET /api/v1/items/shuffle answers.items[].file.size: number
+GET /api/v1/items/shuffle answers.items[].file: ItemFile or null
+GET /api/v1/items/shuffle answers.items[].folderId: string or null
+GET /api/v1/items/shuffle answers.items[].id: string
+GET /api/v1/items/shuffle answers.items[].note: string
+GET /api/v1/items/shuffle answers.items[].pinnedAt: number or null
+GET /api/v1/items/shuffle answers.items[].previewImageUrl: string or null
+GET /api/v1/items/shuffle answers.items[].readLaterAt: number or null
+GET /api/v1/items/shuffle answers.items[].remindAt: number or null
+GET /api/v1/items/shuffle answers.items[].savedAt: number
+GET /api/v1/items/shuffle answers.items[].siteName: string or null
+GET /api/v1/items/shuffle answers.items[].source: string
+GET /api/v1/items/shuffle answers.items[].state: string
+GET /api/v1/items/shuffle answers.items[].summary: string or null
+GET /api/v1/items/shuffle answers.items[].tags: list of ItemTag
+GET /api/v1/items/shuffle answers.items[].tags[].addedBy: string
+GET /api/v1/items/shuffle answers.items[].tags[].name: string
+GET /api/v1/items/shuffle answers.items[].title: string
+GET /api/v1/items/shuffle answers.items[].trashedAt: number or null
+GET /api/v1/items/shuffle answers.items[].type: string
+GET /api/v1/items/shuffle answers.items[].updatedAt: number
+GET /api/v1/items/shuffle answers.items[].url: string or null
+GET /api/v1/items/shuffle answers.items[].wordCount: number or null
+GET /api/v1/items/shuffle answers.left: number
+GET /api/v1/items/{id} answers
+GET /api/v1/items/{id} answers.archiveUrl: string or null
+GET /api/v1/items/{id} answers.backlinks: list of LinkedItem
+GET /api/v1/items/{id} answers.backlinks[].id: string
+GET /api/v1/items/{id} answers.backlinks[].title: string
+GET /api/v1/items/{id} answers.backlinks[].type: string
+GET /api/v1/items/{id} answers.backlinks[].url: string or null
+GET /api/v1/items/{id} answers.brokenAt: number or null
+GET /api/v1/items/{id} answers.content: string or null
+GET /api/v1/items/{id} answers.coverUrl: string or null
+GET /api/v1/items/{id} answers.createdAt: number
+GET /api/v1/items/{id} answers.faviconUrl: string or null
+GET /api/v1/items/{id} answers.fetchError: string or null
+GET /api/v1/items/{id} answers.fetchStatus: string
+GET /api/v1/items/{id} answers.file.id: string
+GET /api/v1/items/{id} answers.file.mimeType: string
+GET /api/v1/items/{id} answers.file.name: string or null
+GET /api/v1/items/{id} answers.file.size: number
+GET /api/v1/items/{id} answers.file: ItemFile or null
+GET /api/v1/items/{id} answers.folderId: string or null
+GET /api/v1/items/{id} answers.folderPath: string or null
+GET /api/v1/items/{id} answers.highlights: list of Highlight
+GET /api/v1/items/{id} answers.highlights[].createdAt: number
+GET /api/v1/items/{id} answers.highlights[].id: string
+GET /api/v1/items/{id} answers.highlights[].itemId: string
+GET /api/v1/items/{id} answers.highlights[].note: string
+GET /api/v1/items/{id} answers.highlights[].prefix: string
+GET /api/v1/items/{id} answers.highlights[].quote: string
+GET /api/v1/items/{id} answers.id: string
+GET /api/v1/items/{id} answers.links: list of ItemLink
+GET /api/v1/items/{id} answers.links[].item.id: string
+GET /api/v1/items/{id} answers.links[].item.title: string
+GET /api/v1/items/{id} answers.links[].item.type: string
+GET /api/v1/items/{id} answers.links[].item.url: string or null
+GET /api/v1/items/{id} answers.links[].item: LinkedItem or null
+GET /api/v1/items/{id} answers.links[].label: string
+GET /api/v1/items/{id} answers.note: string
+GET /api/v1/items/{id} answers.pinnedAt: number or null
+GET /api/v1/items/{id} answers.previewImageUrl: string or null
+GET /api/v1/items/{id} answers.readLaterAt: number or null
+GET /api/v1/items/{id} answers.remindAt: number or null
+GET /api/v1/items/{id} answers.savedAt: number
+GET /api/v1/items/{id} answers.siteName: string or null
+GET /api/v1/items/{id} answers.snapshot.fileId: string
+GET /api/v1/items/{id} answers.snapshot.savedAt: number
+GET /api/v1/items/{id} answers.snapshot.size: number
+GET /api/v1/items/{id} answers.snapshot: ItemSnapshot or null
+GET /api/v1/items/{id} answers.source: string
+GET /api/v1/items/{id} answers.state: string
+GET /api/v1/items/{id} answers.summary: string or null
+GET /api/v1/items/{id} answers.tags: list of ItemTag
+GET /api/v1/items/{id} answers.tags[].addedBy: string
+GET /api/v1/items/{id} answers.tags[].name: string
+GET /api/v1/items/{id} answers.title: string
+GET /api/v1/items/{id} answers.trashedAt: number or null
+GET /api/v1/items/{id} answers.type: string
+GET /api/v1/items/{id} answers.updatedAt: number
+GET /api/v1/items/{id} answers.url: string or null
+GET /api/v1/items/{id} answers.wordCount: number or null
+GET /api/v1/items/{id} needs id
+GET /api/v1/items/{id}/related answers
+GET /api/v1/items/{id}/related answers[].brokenAt: number or null
+GET /api/v1/items/{id}/related answers[].coverUrl: string or null
+GET /api/v1/items/{id}/related answers[].createdAt: number
+GET /api/v1/items/{id}/related answers[].faviconUrl: string or null
+GET /api/v1/items/{id}/related answers[].fetchError: string or null
+GET /api/v1/items/{id}/related answers[].fetchStatus: string
+GET /api/v1/items/{id}/related answers[].file.id: string
+GET /api/v1/items/{id}/related answers[].file.mimeType: string
+GET /api/v1/items/{id}/related answers[].file.name: string or null
+GET /api/v1/items/{id}/related answers[].file.size: number
+GET /api/v1/items/{id}/related answers[].file: ItemFile or null
+GET /api/v1/items/{id}/related answers[].folderId: string or null
+GET /api/v1/items/{id}/related answers[].id: string
+GET /api/v1/items/{id}/related answers[].note: string
+GET /api/v1/items/{id}/related answers[].pinnedAt: number or null
+GET /api/v1/items/{id}/related answers[].previewImageUrl: string or null
+GET /api/v1/items/{id}/related answers[].readLaterAt: number or null
+GET /api/v1/items/{id}/related answers[].remindAt: number or null
+GET /api/v1/items/{id}/related answers[].savedAt: number
+GET /api/v1/items/{id}/related answers[].siteName: string or null
+GET /api/v1/items/{id}/related answers[].source: string
+GET /api/v1/items/{id}/related answers[].state: string
+GET /api/v1/items/{id}/related answers[].summary: string or null
+GET /api/v1/items/{id}/related answers[].tags: list of ItemTag
+GET /api/v1/items/{id}/related answers[].tags[].addedBy: string
+GET /api/v1/items/{id}/related answers[].tags[].name: string
+GET /api/v1/items/{id}/related answers[].title: string
+GET /api/v1/items/{id}/related answers[].trashedAt: number or null
+GET /api/v1/items/{id}/related answers[].type: string
+GET /api/v1/items/{id}/related answers[].updatedAt: number
+GET /api/v1/items/{id}/related answers[].url: string or null
+GET /api/v1/items/{id}/related answers[].wordCount: number or null
+GET /api/v1/items/{id}/related needs id
+GET /api/v1/me/settings answers
+GET /api/v1/me/settings answers.aiExistingTagsOnly: boolean, sometimes
+GET /api/v1/me/settings answers.aiInstructions: string, sometimes
+GET /api/v1/me/settings answers.snapshots: boolean
+GET /api/v1/me/settings answers.sorts: object
+GET /api/v1/me/settings answers.theme: string
+GET /api/v1/me/settings answers.views: object
+GET /api/v1/me/shares answers
+GET /api/v1/me/shares answers[].createdAt: number
+GET /api/v1/me/shares answers[].expiresAt: number or null
+GET /api/v1/me/shares answers[].id: string
+GET /api/v1/me/shares answers[].kind: string
+GET /api/v1/me/shares answers[].label: string
+GET /api/v1/me/shares answers[].target: string
+GET /api/v1/me/shares answers[].url: string
+GET /api/v1/me/shares answers[].viewedAt: number or null
+GET /api/v1/me/storage answers
+GET /api/v1/me/storage answers.files.bytes: number
+GET /api/v1/me/storage answers.files.count: number
+GET /api/v1/me/storage answers.files: object
+GET /api/v1/me/storage answers.items.bytes: number
+GET /api/v1/me/storage answers.items.count: number
+GET /api/v1/me/storage answers.items: object
+GET /api/v1/me/storage answers.room.limit: number or null
+GET /api/v1/me/storage answers.room.used: number
+GET /api/v1/me/storage answers.room: object
+GET /api/v1/me/storage answers.searchIndex: number
+GET /api/v1/me/storage answers.snapshots.bytes: number
+GET /api/v1/me/storage answers.snapshots.count: number
+GET /api/v1/me/storage answers.snapshots: object
+GET /api/v1/me/storage answers.text.bytes: number
+GET /api/v1/me/storage answers.text.count: number
+GET /api/v1/me/storage answers.text: object
+GET /api/v1/me/storage answers.total: number
+GET /api/v1/me/storage answers.trash.bytes: number
+GET /api/v1/me/storage answers.trash.count: number
+GET /api/v1/me/storage answers.trash: object
+GET /api/v1/me/webhooks answers
+GET /api/v1/me/webhooks answers[].createdAt: number
+GET /api/v1/me/webhooks answers[].id: string
+GET /api/v1/me/webhooks answers[].lastAt: number or null
+GET /api/v1/me/webhooks answers[].lastError: string or null
+GET /api/v1/me/webhooks answers[].lastStatus: number or null
+GET /api/v1/me/webhooks answers[].url: string
+GET /api/v1/rules answers
+GET /api/v1/rules answers[].actions.addTags: list of string or null, sometimes
+GET /api/v1/rules answers[].actions.archive: boolean or null, sometimes
+GET /api/v1/rules answers[].actions.folder: string or null, sometimes
+GET /api/v1/rules answers[].actions.pin: boolean or null, sometimes
+GET /api/v1/rules answers[].actions.readLater: boolean or null, sometimes
+GET /api/v1/rules answers[].actions: object
+GET /api/v1/rules answers[].createdAt: number
+GET /api/v1/rules answers[].enabled: boolean
+GET /api/v1/rules answers[].id: string
+GET /api/v1/rules answers[].name: string
+GET /api/v1/rules answers[].query: string
+GET /api/v1/rules answers[].runs: number
+GET /api/v1/session answers
+GET /api/v1/session answers.addresses.admin: string
+GET /api/v1/session answers.addresses.from: string
+GET /api/v1/session answers.addresses: object or null
+GET /api/v1/session answers.api: number
+GET /api/v1/session answers.email: string
+GET /api/v1/session answers.linkFor.email: string
+GET /api/v1/session answers.linkFor.joining: boolean
+GET /api/v1/session answers.linkFor: object or null
+GET /api/v1/session answers.registration: string
+GET /api/v1/session answers.user.email: string
+GET /api/v1/session answers.user.id: string
+GET /api/v1/session answers.user.role: string
+GET /api/v1/session answers.user: User or null
+GET /api/v1/tags answers
+GET /api/v1/tags answers[].aiCount: number
+GET /api/v1/tags answers[].name: string
+GET /api/v1/tags answers[].personCount: number
+GET /api/v1/tags/cleanup answers
+GET /api/v1/tags/cleanup answers.rare: list of TagSummary
+GET /api/v1/tags/cleanup answers.rare[].aiCount: number
+GET /api/v1/tags/cleanup answers.rare[].name: string
+GET /api/v1/tags/cleanup answers.rare[].personCount: number
+GET /api/v1/tags/cleanup answers.similar: list of list of TagSummary
+GET /api/v1/tags/cleanup answers.similar[][].aiCount: number
+GET /api/v1/tags/cleanup answers.similar[][].name: string
+GET /api/v1/tags/cleanup answers.similar[][].personCount: number
+PATCH /api/v1/account/agents/{clientId} answers
+PATCH /api/v1/account/agents/{clientId} needs access
+PATCH /api/v1/account/agents/{clientId} needs clientId
+PATCH /api/v1/feeds/{id} answers
+PATCH /api/v1/feeds/{id} answers.checkedAt: number or null
+PATCH /api/v1/feeds/{id} answers.createdAt: number
+PATCH /api/v1/feeds/{id} answers.folderId: string or null
+PATCH /api/v1/feeds/{id} answers.id: string
+PATCH /api/v1/feeds/{id} answers.lastError: string or null
+PATCH /api/v1/feeds/{id} answers.readLater: boolean
+PATCH /api/v1/feeds/{id} answers.saved: number
+PATCH /api/v1/feeds/{id} answers.title: string
+PATCH /api/v1/feeds/{id} answers.url: string
+PATCH /api/v1/feeds/{id} needs id
+PATCH /api/v1/folders/{id} answers
+PATCH /api/v1/folders/{id} answers.change.activityId: string or null
+PATCH /api/v1/folders/{id} answers.change.summary: string
+PATCH /api/v1/folders/{id} answers.change: ChangeResult
+PATCH /api/v1/folders/{id} answers.folder.createdAt: number
+PATCH /api/v1/folders/{id} answers.folder.id: string
+PATCH /api/v1/folders/{id} answers.folder.itemCount: number
+PATCH /api/v1/folders/{id} answers.folder.name: string
+PATCH /api/v1/folders/{id} answers.folder.parentId: string or null
+PATCH /api/v1/folders/{id} answers.folder.query: string or null
+PATCH /api/v1/folders/{id} answers.folder: Folder
+PATCH /api/v1/folders/{id} needs id
+PATCH /api/v1/highlights/{id} answers
+PATCH /api/v1/highlights/{id} answers.change.activityId: string or null
+PATCH /api/v1/highlights/{id} answers.change.summary: string
+PATCH /api/v1/highlights/{id} answers.change: ChangeResult
+PATCH /api/v1/highlights/{id} answers.highlight.createdAt: number
+PATCH /api/v1/highlights/{id} answers.highlight.id: string
+PATCH /api/v1/highlights/{id} answers.highlight.itemId: string
+PATCH /api/v1/highlights/{id} answers.highlight.note: string
+PATCH /api/v1/highlights/{id} answers.highlight.prefix: string
+PATCH /api/v1/highlights/{id} answers.highlight.quote: string
+PATCH /api/v1/highlights/{id} answers.highlight: Highlight
+PATCH /api/v1/highlights/{id} needs id
+PATCH /api/v1/highlights/{id} needs note
+PATCH /api/v1/items/{id} answers
+PATCH /api/v1/items/{id} answers.change.activityId: string or null
+PATCH /api/v1/items/{id} answers.change.summary: string
+PATCH /api/v1/items/{id} answers.change: ChangeResult
+PATCH /api/v1/items/{id} answers.item.brokenAt: number or null
+PATCH /api/v1/items/{id} answers.item.coverUrl: string or null
+PATCH /api/v1/items/{id} answers.item.createdAt: number
+PATCH /api/v1/items/{id} answers.item.faviconUrl: string or null
+PATCH /api/v1/items/{id} answers.item.fetchError: string or null
+PATCH /api/v1/items/{id} answers.item.fetchStatus: string
+PATCH /api/v1/items/{id} answers.item.file.id: string
+PATCH /api/v1/items/{id} answers.item.file.mimeType: string
+PATCH /api/v1/items/{id} answers.item.file.name: string or null
+PATCH /api/v1/items/{id} answers.item.file.size: number
+PATCH /api/v1/items/{id} answers.item.file: ItemFile or null
+PATCH /api/v1/items/{id} answers.item.folderId: string or null
+PATCH /api/v1/items/{id} answers.item.id: string
+PATCH /api/v1/items/{id} answers.item.note: string
+PATCH /api/v1/items/{id} answers.item.pinnedAt: number or null
+PATCH /api/v1/items/{id} answers.item.previewImageUrl: string or null
+PATCH /api/v1/items/{id} answers.item.readLaterAt: number or null
+PATCH /api/v1/items/{id} answers.item.remindAt: number or null
+PATCH /api/v1/items/{id} answers.item.savedAt: number
+PATCH /api/v1/items/{id} answers.item.siteName: string or null
+PATCH /api/v1/items/{id} answers.item.source: string
+PATCH /api/v1/items/{id} answers.item.state: string
+PATCH /api/v1/items/{id} answers.item.summary: string or null
+PATCH /api/v1/items/{id} answers.item.tags: list of ItemTag
+PATCH /api/v1/items/{id} answers.item.tags[].addedBy: string
+PATCH /api/v1/items/{id} answers.item.tags[].name: string
+PATCH /api/v1/items/{id} answers.item.title: string
+PATCH /api/v1/items/{id} answers.item.trashedAt: number or null
+PATCH /api/v1/items/{id} answers.item.type: string
+PATCH /api/v1/items/{id} answers.item.updatedAt: number
+PATCH /api/v1/items/{id} answers.item.url: string or null
+PATCH /api/v1/items/{id} answers.item.wordCount: number or null
+PATCH /api/v1/items/{id} answers.item: Item
+PATCH /api/v1/items/{id} needs id
+PATCH /api/v1/me/settings answers
+PATCH /api/v1/me/settings answers.aiExistingTagsOnly: boolean, sometimes
+PATCH /api/v1/me/settings answers.aiInstructions: string, sometimes
+PATCH /api/v1/me/settings answers.snapshots: boolean
+PATCH /api/v1/me/settings answers.sorts: object
+PATCH /api/v1/me/settings answers.theme: string
+PATCH /api/v1/me/settings answers.views: object
+PATCH /api/v1/rules/{id} answers
+PATCH /api/v1/rules/{id} answers.actions.addTags: list of string or null, sometimes
+PATCH /api/v1/rules/{id} answers.actions.archive: boolean or null, sometimes
+PATCH /api/v1/rules/{id} answers.actions.folder: string or null, sometimes
+PATCH /api/v1/rules/{id} answers.actions.pin: boolean or null, sometimes
+PATCH /api/v1/rules/{id} answers.actions.readLater: boolean or null, sometimes
+PATCH /api/v1/rules/{id} answers.actions: object
+PATCH /api/v1/rules/{id} answers.createdAt: number
+PATCH /api/v1/rules/{id} answers.enabled: boolean
+PATCH /api/v1/rules/{id} answers.id: string
+PATCH /api/v1/rules/{id} answers.name: string
+PATCH /api/v1/rules/{id} answers.query: string
+PATCH /api/v1/rules/{id} answers.runs: number
+PATCH /api/v1/rules/{id} needs id
+POST /api/v1/account/sessions/sign-out-others answers
+POST /api/v1/account/sessions/sign-out-others answers.count: number
+POST /api/v1/account/tokens answers
+POST /api/v1/account/tokens answers.secret: string
+POST /api/v1/account/tokens answers.token.access: string
+POST /api/v1/account/tokens answers.token.createdAt: number
+POST /api/v1/account/tokens answers.token.id: string
+POST /api/v1/account/tokens answers.token.lastUsedAt: number or null
+POST /api/v1/account/tokens answers.token.name: string
+POST /api/v1/account/tokens answers.token: object
+POST /api/v1/account/tokens needs access
+POST /api/v1/account/tokens needs name
+POST /api/v1/activity/{id}/redo answers
+POST /api/v1/activity/{id}/redo answers.activityId: string or null
+POST /api/v1/activity/{id}/redo answers.summary: string
+POST /api/v1/activity/{id}/redo needs id
+POST /api/v1/activity/{id}/undo answers
+POST /api/v1/activity/{id}/undo answers.activityId: string or null
+POST /api/v1/activity/{id}/undo answers.summary: string
+POST /api/v1/activity/{id}/undo needs id
+POST /api/v1/export/sync answers
+POST /api/v1/export/sync answers.files: list of object
+POST /api/v1/export/sync answers.files[].folder: list of string
+POST /api/v1/export/sync answers.files[].id: string
+POST /api/v1/export/sync answers.files[].name: string
+POST /api/v1/export/sync answers.files[].text: string
+POST /api/v1/export/sync answers.files[].version: string
+POST /api/v1/export/sync needs ids
+POST /api/v1/feeds answers
+POST /api/v1/feeds answers.feed.checkedAt: number or null
+POST /api/v1/feeds answers.feed.createdAt: number
+POST /api/v1/feeds answers.feed.folderId: string or null
+POST /api/v1/feeds answers.feed.id: string
+POST /api/v1/feeds answers.feed.lastError: string or null
+POST /api/v1/feeds answers.feed.readLater: boolean
+POST /api/v1/feeds answers.feed.saved: number
+POST /api/v1/feeds answers.feed.title: string
+POST /api/v1/feeds answers.feed.url: string
+POST /api/v1/feeds answers.feed: object
+POST /api/v1/feeds answers.saved: number
+POST /api/v1/feeds needs url
+POST /api/v1/feeds/{id}/check answers
+POST /api/v1/feeds/{id}/check answers.feed.checkedAt: number or null
+POST /api/v1/feeds/{id}/check answers.feed.createdAt: number
+POST /api/v1/feeds/{id}/check answers.feed.folderId: string or null
+POST /api/v1/feeds/{id}/check answers.feed.id: string
+POST /api/v1/feeds/{id}/check answers.feed.lastError: string or null
+POST /api/v1/feeds/{id}/check answers.feed.readLater: boolean
+POST /api/v1/feeds/{id}/check answers.feed.saved: number
+POST /api/v1/feeds/{id}/check answers.feed.title: string
+POST /api/v1/feeds/{id}/check answers.feed.url: string
+POST /api/v1/feeds/{id}/check answers.feed: object
+POST /api/v1/feeds/{id}/check answers.saved: number
+POST /api/v1/feeds/{id}/check needs id
+POST /api/v1/folders answers
+POST /api/v1/folders answers.change.activityId: string or null
+POST /api/v1/folders answers.change.summary: string
+POST /api/v1/folders answers.change: ChangeResult
+POST /api/v1/folders answers.folder.createdAt: number
+POST /api/v1/folders answers.folder.id: string
+POST /api/v1/folders answers.folder.itemCount: number
+POST /api/v1/folders answers.folder.name: string
+POST /api/v1/folders answers.folder.parentId: string or null
+POST /api/v1/folders answers.folder.query: string or null
+POST /api/v1/folders answers.folder: Folder
+POST /api/v1/folders needs name
+POST /api/v1/folders/suggest answers
+POST /api/v1/folders/suggest answers.suggestions: list of object
+POST /api/v1/folders/suggest answers.suggestions[].folderId: string or null
+POST /api/v1/folders/suggest answers.suggestions[].itemIds: list of string
+POST /api/v1/folders/suggest answers.suggestions[].name: string
+POST /api/v1/folders/suggest answers.suggestions[].titles: list of string
+POST /api/v1/highlights answers
+POST /api/v1/highlights answers.change.activityId: string or null
+POST /api/v1/highlights answers.change.summary: string
+POST /api/v1/highlights answers.change: ChangeResult
+POST /api/v1/highlights answers.highlight.createdAt: number
+POST /api/v1/highlights answers.highlight.id: string
+POST /api/v1/highlights answers.highlight.itemId: string
+POST /api/v1/highlights answers.highlight.note: string
+POST /api/v1/highlights answers.highlight.prefix: string
+POST /api/v1/highlights answers.highlight.quote: string
+POST /api/v1/highlights answers.highlight: Highlight
+POST /api/v1/highlights needs itemId
+POST /api/v1/highlights needs quote
+POST /api/v1/items/bulk answers
+POST /api/v1/items/bulk answers.activityId: string or null
+POST /api/v1/items/bulk answers.summary: string
+POST /api/v1/items/bulk needs ids
+POST /api/v1/items/delete-forever answers
+POST /api/v1/items/delete-forever answers.activityId: string or null
+POST /api/v1/items/delete-forever answers.summary: string
+POST /api/v1/items/delete-forever needs ids
+POST /api/v1/items/empty-trash answers
+POST /api/v1/items/empty-trash answers.activityId: string or null
+POST /api/v1/items/empty-trash answers.summary: string
+POST /api/v1/items/files answers
+POST /api/v1/items/files answers.change.activityId: string or null
+POST /api/v1/items/files answers.change.summary: string
+POST /api/v1/items/files answers.change: ChangeResult
+POST /api/v1/items/files answers.item.brokenAt: number or null
+POST /api/v1/items/files answers.item.coverUrl: string or null
+POST /api/v1/items/files answers.item.createdAt: number
+POST /api/v1/items/files answers.item.faviconUrl: string or null
+POST /api/v1/items/files answers.item.fetchError: string or null
+POST /api/v1/items/files answers.item.fetchStatus: string
+POST /api/v1/items/files answers.item.file.id: string
+POST /api/v1/items/files answers.item.file.mimeType: string
+POST /api/v1/items/files answers.item.file.name: string or null
+POST /api/v1/items/files answers.item.file.size: number
+POST /api/v1/items/files answers.item.file: ItemFile or null
+POST /api/v1/items/files answers.item.folderId: string or null
+POST /api/v1/items/files answers.item.id: string
+POST /api/v1/items/files answers.item.note: string
+POST /api/v1/items/files answers.item.pinnedAt: number or null
+POST /api/v1/items/files answers.item.previewImageUrl: string or null
+POST /api/v1/items/files answers.item.readLaterAt: number or null
+POST /api/v1/items/files answers.item.remindAt: number or null
+POST /api/v1/items/files answers.item.savedAt: number
+POST /api/v1/items/files answers.item.siteName: string or null
+POST /api/v1/items/files answers.item.source: string
+POST /api/v1/items/files answers.item.state: string
+POST /api/v1/items/files answers.item.summary: string or null
+POST /api/v1/items/files answers.item.tags: list of ItemTag
+POST /api/v1/items/files answers.item.tags[].addedBy: string
+POST /api/v1/items/files answers.item.tags[].name: string
+POST /api/v1/items/files answers.item.title: string
+POST /api/v1/items/files answers.item.trashedAt: number or null
+POST /api/v1/items/files answers.item.type: string
+POST /api/v1/items/files answers.item.updatedAt: number
+POST /api/v1/items/files answers.item.url: string or null
+POST /api/v1/items/files answers.item.wordCount: number or null
+POST /api/v1/items/files answers.item: Item
+POST /api/v1/items/files needs file
+POST /api/v1/items/import answers
+POST /api/v1/items/import answers.change.activityId: string or null
+POST /api/v1/items/import answers.change.summary: string
+POST /api/v1/items/import answers.change: ChangeResult
+POST /api/v1/items/import answers.imported: number
+POST /api/v1/items/import answers.later: number
+POST /api/v1/items/import answers.merged: number
+POST /api/v1/items/import answers.skipped: number
+POST /api/v1/items/import needs file
+POST /api/v1/items/keep answers
+POST /api/v1/items/keep needs ids
+POST /api/v1/items/links answers
+POST /api/v1/items/links answers.change.activityId: string or null
+POST /api/v1/items/links answers.change.summary: string
+POST /api/v1/items/links answers.change: ChangeResult
+POST /api/v1/items/links answers.item.brokenAt: number or null
+POST /api/v1/items/links answers.item.coverUrl: string or null
+POST /api/v1/items/links answers.item.createdAt: number
+POST /api/v1/items/links answers.item.faviconUrl: string or null
+POST /api/v1/items/links answers.item.fetchError: string or null
+POST /api/v1/items/links answers.item.fetchStatus: string
+POST /api/v1/items/links answers.item.file.id: string
+POST /api/v1/items/links answers.item.file.mimeType: string
+POST /api/v1/items/links answers.item.file.name: string or null
+POST /api/v1/items/links answers.item.file.size: number
+POST /api/v1/items/links answers.item.file: ItemFile or null
+POST /api/v1/items/links answers.item.folderId: string or null
+POST /api/v1/items/links answers.item.id: string
+POST /api/v1/items/links answers.item.note: string
+POST /api/v1/items/links answers.item.pinnedAt: number or null
+POST /api/v1/items/links answers.item.previewImageUrl: string or null
+POST /api/v1/items/links answers.item.readLaterAt: number or null
+POST /api/v1/items/links answers.item.remindAt: number or null
+POST /api/v1/items/links answers.item.savedAt: number
+POST /api/v1/items/links answers.item.siteName: string or null
+POST /api/v1/items/links answers.item.source: string
+POST /api/v1/items/links answers.item.state: string
+POST /api/v1/items/links answers.item.summary: string or null
+POST /api/v1/items/links answers.item.tags: list of ItemTag
+POST /api/v1/items/links answers.item.tags[].addedBy: string
+POST /api/v1/items/links answers.item.tags[].name: string
+POST /api/v1/items/links answers.item.title: string
+POST /api/v1/items/links answers.item.trashedAt: number or null
+POST /api/v1/items/links answers.item.type: string
+POST /api/v1/items/links answers.item.updatedAt: number
+POST /api/v1/items/links answers.item.url: string or null
+POST /api/v1/items/links answers.item.wordCount: number or null
+POST /api/v1/items/links answers.item: Item
+POST /api/v1/items/links answers.merged: boolean
+POST /api/v1/items/links needs url
+POST /api/v1/items/notes answers
+POST /api/v1/items/notes answers.change.activityId: string or null
+POST /api/v1/items/notes answers.change.summary: string
+POST /api/v1/items/notes answers.change: ChangeResult
+POST /api/v1/items/notes answers.item.brokenAt: number or null
+POST /api/v1/items/notes answers.item.coverUrl: string or null
+POST /api/v1/items/notes answers.item.createdAt: number
+POST /api/v1/items/notes answers.item.faviconUrl: string or null
+POST /api/v1/items/notes answers.item.fetchError: string or null
+POST /api/v1/items/notes answers.item.fetchStatus: string
+POST /api/v1/items/notes answers.item.file.id: string
+POST /api/v1/items/notes answers.item.file.mimeType: string
+POST /api/v1/items/notes answers.item.file.name: string or null
+POST /api/v1/items/notes answers.item.file.size: number
+POST /api/v1/items/notes answers.item.file: ItemFile or null
+POST /api/v1/items/notes answers.item.folderId: string or null
+POST /api/v1/items/notes answers.item.id: string
+POST /api/v1/items/notes answers.item.note: string
+POST /api/v1/items/notes answers.item.pinnedAt: number or null
+POST /api/v1/items/notes answers.item.previewImageUrl: string or null
+POST /api/v1/items/notes answers.item.readLaterAt: number or null
+POST /api/v1/items/notes answers.item.remindAt: number or null
+POST /api/v1/items/notes answers.item.savedAt: number
+POST /api/v1/items/notes answers.item.siteName: string or null
+POST /api/v1/items/notes answers.item.source: string
+POST /api/v1/items/notes answers.item.state: string
+POST /api/v1/items/notes answers.item.summary: string or null
+POST /api/v1/items/notes answers.item.tags: list of ItemTag
+POST /api/v1/items/notes answers.item.tags[].addedBy: string
+POST /api/v1/items/notes answers.item.tags[].name: string
+POST /api/v1/items/notes answers.item.title: string
+POST /api/v1/items/notes answers.item.trashedAt: number or null
+POST /api/v1/items/notes answers.item.type: string
+POST /api/v1/items/notes answers.item.updatedAt: number
+POST /api/v1/items/notes answers.item.url: string or null
+POST /api/v1/items/notes answers.item.wordCount: number or null
+POST /api/v1/items/notes answers.item: Item
+POST /api/v1/items/notes needs note
+POST /api/v1/items/refetch answers
+POST /api/v1/items/refetch answers.activityId: string or null
+POST /api/v1/items/refetch answers.summary: string
+POST /api/v1/items/refetch needs ids
+POST /api/v1/items/restore answers
+POST /api/v1/items/restore answers.activityId: string or null
+POST /api/v1/items/restore answers.summary: string
+POST /api/v1/items/restore needs ids
+POST /api/v1/items/trash answers
+POST /api/v1/items/trash answers.activityId: string or null
+POST /api/v1/items/trash answers.summary: string
+POST /api/v1/items/trash needs ids
+POST /api/v1/items/{id}/cover answers
+POST /api/v1/items/{id}/cover answers.change.activityId: string or null
+POST /api/v1/items/{id}/cover answers.change.summary: string
+POST /api/v1/items/{id}/cover answers.change: ChangeResult
+POST /api/v1/items/{id}/cover answers.item.brokenAt: number or null
+POST /api/v1/items/{id}/cover answers.item.coverUrl: string or null
+POST /api/v1/items/{id}/cover answers.item.createdAt: number
+POST /api/v1/items/{id}/cover answers.item.faviconUrl: string or null
+POST /api/v1/items/{id}/cover answers.item.fetchError: string or null
+POST /api/v1/items/{id}/cover answers.item.fetchStatus: string
+POST /api/v1/items/{id}/cover answers.item.file.id: string
+POST /api/v1/items/{id}/cover answers.item.file.mimeType: string
+POST /api/v1/items/{id}/cover answers.item.file.name: string or null
+POST /api/v1/items/{id}/cover answers.item.file.size: number
+POST /api/v1/items/{id}/cover answers.item.file: ItemFile or null
+POST /api/v1/items/{id}/cover answers.item.folderId: string or null
+POST /api/v1/items/{id}/cover answers.item.id: string
+POST /api/v1/items/{id}/cover answers.item.note: string
+POST /api/v1/items/{id}/cover answers.item.pinnedAt: number or null
+POST /api/v1/items/{id}/cover answers.item.previewImageUrl: string or null
+POST /api/v1/items/{id}/cover answers.item.readLaterAt: number or null
+POST /api/v1/items/{id}/cover answers.item.remindAt: number or null
+POST /api/v1/items/{id}/cover answers.item.savedAt: number
+POST /api/v1/items/{id}/cover answers.item.siteName: string or null
+POST /api/v1/items/{id}/cover answers.item.source: string
+POST /api/v1/items/{id}/cover answers.item.state: string
+POST /api/v1/items/{id}/cover answers.item.summary: string or null
+POST /api/v1/items/{id}/cover answers.item.tags: list of ItemTag
+POST /api/v1/items/{id}/cover answers.item.tags[].addedBy: string
+POST /api/v1/items/{id}/cover answers.item.tags[].name: string
+POST /api/v1/items/{id}/cover answers.item.title: string
+POST /api/v1/items/{id}/cover answers.item.trashedAt: number or null
+POST /api/v1/items/{id}/cover answers.item.type: string
+POST /api/v1/items/{id}/cover answers.item.updatedAt: number
+POST /api/v1/items/{id}/cover answers.item.url: string or null
+POST /api/v1/items/{id}/cover answers.item.wordCount: number or null
+POST /api/v1/items/{id}/cover answers.item: Item
+POST /api/v1/items/{id}/cover needs file
+POST /api/v1/items/{id}/cover needs id
+POST /api/v1/me/shares answers
+POST /api/v1/me/shares answers.createdAt: number
+POST /api/v1/me/shares answers.expiresAt: number or null
+POST /api/v1/me/shares answers.id: string
+POST /api/v1/me/shares answers.kind: string
+POST /api/v1/me/shares answers.label: string
+POST /api/v1/me/shares answers.target: string
+POST /api/v1/me/shares answers.url: string
+POST /api/v1/me/shares answers.viewedAt: number or null
+POST /api/v1/me/shares needs kind
+POST /api/v1/me/shares needs target
+POST /api/v1/me/webhooks answers
+POST /api/v1/me/webhooks answers.secret: string
+POST /api/v1/me/webhooks answers.webhook.createdAt: number
+POST /api/v1/me/webhooks answers.webhook.id: string
+POST /api/v1/me/webhooks answers.webhook.lastAt: number or null
+POST /api/v1/me/webhooks answers.webhook.lastError: string or null
+POST /api/v1/me/webhooks answers.webhook.lastStatus: number or null
+POST /api/v1/me/webhooks answers.webhook.url: string
+POST /api/v1/me/webhooks answers.webhook: object
+POST /api/v1/me/webhooks needs url
+POST /api/v1/me/webhooks/{id}/test answers
+POST /api/v1/me/webhooks/{id}/test answers.createdAt: number
+POST /api/v1/me/webhooks/{id}/test answers.id: string
+POST /api/v1/me/webhooks/{id}/test answers.lastAt: number or null
+POST /api/v1/me/webhooks/{id}/test answers.lastError: string or null
+POST /api/v1/me/webhooks/{id}/test answers.lastStatus: number or null
+POST /api/v1/me/webhooks/{id}/test answers.url: string
+POST /api/v1/me/webhooks/{id}/test needs id
+POST /api/v1/rules answers
+POST /api/v1/rules answers.actions.addTags: list of string or null, sometimes
+POST /api/v1/rules answers.actions.archive: boolean or null, sometimes
+POST /api/v1/rules answers.actions.folder: string or null, sometimes
+POST /api/v1/rules answers.actions.pin: boolean or null, sometimes
+POST /api/v1/rules answers.actions.readLater: boolean or null, sometimes
+POST /api/v1/rules answers.actions: object
+POST /api/v1/rules answers.createdAt: number
+POST /api/v1/rules answers.enabled: boolean
+POST /api/v1/rules answers.id: string
+POST /api/v1/rules answers.name: string
+POST /api/v1/rules answers.query: string
+POST /api/v1/rules answers.runs: number
+POST /api/v1/rules needs actions
+POST /api/v1/rules needs name
+POST /api/v1/rules needs query
+POST /api/v1/rules/{id}/run answers
+POST /api/v1/rules/{id}/run answers.items: number
+POST /api/v1/rules/{id}/run needs id
+POST /api/v1/tags/delete answers
+POST /api/v1/tags/delete answers.activityId: string or null
+POST /api/v1/tags/delete answers.summary: string
+POST /api/v1/tags/delete needs names
+POST /api/v1/tags/merge answers
+POST /api/v1/tags/merge answers.activityId: string or null
+POST /api/v1/tags/merge answers.summary: string
+POST /api/v1/tags/merge needs into
+POST /api/v1/tags/merge needs tags
+POST /api/v1/tags/promote answers
+POST /api/v1/tags/promote answers.activityId: string or null
+POST /api/v1/tags/promote answers.summary: string
+POST /api/v1/tags/promote needs name

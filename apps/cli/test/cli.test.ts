@@ -22,7 +22,7 @@ const fakeAruvi = () => {
     }
     const signedIn = request.headers.get("authorization") === `Bearer ${token}`
     const user = signedIn ? { id: "u1", email: "me@aruvi.test", role: "admin" } : null
-    return Response.json({ user, registration: "closed", email: "ready", addresses: null, linkFor: null })
+    return Response.json({ api: 1, user, registration: "closed", email: "ready", addresses: null, linkFor: null })
   }) as typeof globalThis.fetch
   return { fetch, refreshes }
 }

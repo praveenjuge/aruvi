@@ -7,6 +7,7 @@ import type { ApiToken } from "@aruvi/api/domain/Access"
 import { defaultAiJobs, type InstanceAi } from "@aruvi/api/domain/AiSettings"
 import type { Hosting } from "@aruvi/api/domain/Hosting"
 import type { Limits } from "@aruvi/api/domain/Limits"
+import { API_VERSION } from "@aruvi/api/Limits"
 import { FREE_PLAN } from "@aruvi/core/ops/Hosting"
 import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
@@ -67,7 +68,7 @@ export const startAccounts = (version: string) => {
     })
 
   const Session = HttpApiBuilder.group(Api, "session", (handlers) =>
-    handlers.handle("get", () => Effect.succeed({ user: you, registration: state.limits.signup, email: "ready" as const, addresses: null, linkFor: null })))
+    handlers.handle("get", () => Effect.succeed({ api: API_VERSION, user: you, registration: state.limits.signup, email: "ready" as const, addresses: null, linkFor: null })))
 
   const Account = HttpApiBuilder.group(Api, "account", (handlers) =>
     handlers

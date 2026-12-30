@@ -3,7 +3,7 @@ import { Clock, Context, Effect, Layer, Schema, Sink, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
 import { decodeRows, inList, newId } from "../Database.ts"
-import type { ChangeResult, Item } from "@aruvi/api/domain/Item"
+import { type ChangeResult, type Item, NewItemId } from "@aruvi/api/domain/Item"
 import { Jobs } from "../jobs/Jobs.ts"
 import { type Caller, itemLabel } from "../library/Changes.ts"
 import { Library } from "../library/Library.ts"
@@ -24,6 +24,7 @@ export interface NewFile {
 }
 
 export interface SaveFileInput {
+  readonly id?: string | undefined
   readonly file: NewFile
   readonly name: string
   readonly title?: string | undefined
@@ -43,6 +44,7 @@ const DAY = 86_400_000
 const tooLarge = new BadRequest({ message: "Files can be at most 50 MB." })
 const unsupported = new BadRequest({ message: "Aruvi saves images and PDFs. That file is neither." })
 const full = new BadRequest({ message: "Your room for files is used up, though links and notes still save. To make room, delete some items and empty the trash." })
+const badId = new BadRequest({ message: "An id for a new item has to be a UUIDv7." })
 const notImage = new BadRequest({ message: "A cover has to be an image." })
 
 export const firstBytes = Sink.fold(
@@ -121,12 +123,18 @@ export class Files extends Context.Service<Files, {
       const discard = (file: NewFile) => storage.remove(file.key)
 
       const save = Effect.fn("Files.save")(function*(caller: Caller, input: SaveFileInput) {
+        if (input.id !== undefined && !Schema.is(NewItemId)(input.id)) return yield* badId
+        const already = yield* library.alreadySaved(input.id)
+        if (already !== undefined) {
+          yield* discard(input.file)
+          return already
+        }
         const folderId = (yield* library.resolveFolder(input.folderId)) ?? null
         const stored = input.file
         const title = input.title?.trim() || titleFromName(input.name) || (stored.kind.kind === "pdf" ? "PDF" : "Image")
         const result = yield* library.runChange(caller, "save", (recorder) =>
           Effect.gen(function*() {
-            const id = newId()
+            const id = input.id?.toLowerCase() ?? newId()
             yield* recorder.insertItem({
               id,
               type: stored.kind.kind,

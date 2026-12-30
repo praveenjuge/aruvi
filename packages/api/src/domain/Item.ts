@@ -25,7 +25,10 @@ export type FetchStatus = typeof FetchStatus.Type
 export const TagOrigin = Schema.Literals(["person", "ai"])
 export type TagOrigin = typeof TagOrigin.Type
 
-export const ItemTag = Schema.Struct({ name: Schema.String, addedBy: TagOrigin })
+/** The id an app gives something before sending it, so sending it again after a lost answer doesn't save it twice. */
+export const NewItemId = Schema.String.check(Schema.isUUID(7))
+
+export const ItemTag = Schema.Struct({ name: Schema.String, addedBy: TagOrigin }).annotate({ identifier: "ItemTag" })
 export type ItemTag = typeof ItemTag.Type
 
 export const ItemFile = Schema.Struct({
@@ -33,7 +36,7 @@ export const ItemFile = Schema.Struct({
   mimeType: Schema.String,
   size: Schema.Finite,
   name: Schema.NullOr(Schema.String)
-})
+}).annotate({ identifier: "ItemFile" })
 export type ItemFile = typeof ItemFile.Type
 
 export const Item = Schema.Struct({
@@ -65,7 +68,7 @@ export const Item = Schema.Struct({
   /** When a link was found broken (its page gone two checks in a row), or `null` while it works. `is:broken` finds these. */
   brokenAt: Schema.NullOr(Schema.Finite),
   file: Schema.NullOr(ItemFile)
-})
+}).annotate({ identifier: "Item" })
 export type Item = typeof Item.Type
 
 export const readingMinutes = (wordCount: number | null): number | null =>
@@ -75,7 +78,7 @@ export const readingMinutes = (wordCount: number | null): number | null =>
  * A link's page as it was when saved: one HTML file with its images and
  * styles inside and no scripts, read from `/api/v1/files/<fileId>`.
  */
-export const ItemSnapshot = Schema.Struct({ fileId: Schema.String, size: Schema.Finite, savedAt: Schema.Finite })
+export const ItemSnapshot = Schema.Struct({ fileId: Schema.String, size: Schema.Finite, savedAt: Schema.Finite }).annotate({ identifier: "ItemSnapshot" })
 export type ItemSnapshot = typeof ItemSnapshot.Type
 
 export const Highlight = Schema.Struct({
@@ -87,7 +90,7 @@ export const Highlight = Schema.Struct({
   prefix: Schema.String,
   note: Schema.String,
   createdAt: Schema.Finite
-})
+}).annotate({ identifier: "Highlight" })
 export type Highlight = typeof Highlight.Type
 
 export const LinkedItem = Schema.Struct({
@@ -95,10 +98,10 @@ export const LinkedItem = Schema.Struct({
   title: Schema.String,
   type: ItemType,
   url: Schema.NullOr(Schema.String)
-})
+}).annotate({ identifier: "LinkedItem" })
 export type LinkedItem = typeof LinkedItem.Type
 
-export const ItemLink = Schema.Struct({ label: Schema.String, item: Schema.NullOr(LinkedItem) })
+export const ItemLink = Schema.Struct({ label: Schema.String, item: Schema.NullOr(LinkedItem) }).annotate({ identifier: "ItemLink" })
 export type ItemLink = typeof ItemLink.Type
 
 export const ItemDetail = Schema.Struct({
@@ -111,26 +114,26 @@ export const ItemDetail = Schema.Struct({
   archiveUrl: Schema.NullOr(Schema.String),
   links: Schema.Array(ItemLink),
   backlinks: Schema.Array(LinkedItem)
-})
+}).annotate({ identifier: "ItemDetail" })
 export type ItemDetail = typeof ItemDetail.Type
 
 export const HighlightWithItem = Schema.Struct({
   ...Highlight.fields,
   item: Schema.Struct({ title: Schema.String, url: Schema.NullOr(Schema.String), type: ItemType })
-})
+}).annotate({ identifier: "HighlightWithItem" })
 export type HighlightWithItem = typeof HighlightWithItem.Type
 
 export const HighlightPage = Schema.Struct({
   highlights: Schema.Array(HighlightWithItem),
   nextOffset: Schema.NullOr(Schema.Finite)
-})
+}).annotate({ identifier: "HighlightPage" })
 export type HighlightPage = typeof HighlightPage.Type
 
 export const ItemPage = Schema.Struct({
   items: Schema.Array(Item),
   total: Schema.Finite,
   nextOffset: Schema.NullOr(Schema.Finite)
-})
+}).annotate({ identifier: "ItemPage" })
 export type ItemPage = typeof ItemPage.Type
 
 export const Folder = Schema.Struct({
@@ -141,7 +144,7 @@ export const Folder = Schema.Struct({
   query: Schema.NullOr(Schema.String),
   itemCount: Schema.Finite,
   createdAt: Schema.Finite
-})
+}).annotate({ identifier: "Folder" })
 export type Folder = typeof Folder.Type
 
 export interface FolderNode {
@@ -185,13 +188,13 @@ export const TagSummary = Schema.Struct({
   name: Schema.String,
   personCount: Schema.Finite,
   aiCount: Schema.Finite
-})
+}).annotate({ identifier: "TagSummary" })
 export type TagSummary = typeof TagSummary.Type
 
 export const TagCleanup = Schema.Struct({
   similar: Schema.Array(Schema.Array(TagSummary)),
   rare: Schema.Array(TagSummary)
-})
+}).annotate({ identifier: "TagCleanup" })
 export type TagCleanup = typeof TagCleanup.Type
 
 export const ActivityActor = Schema.Literals(["person", "agent", "system"])
@@ -210,13 +213,13 @@ export const ActivityEntry = Schema.Struct({
   canRedo: Schema.Boolean,
   undoneAt: Schema.NullOr(Schema.Finite),
   createdAt: Schema.Finite
-})
+}).annotate({ identifier: "ActivityEntry" })
 export type ActivityEntry = typeof ActivityEntry.Type
 
 export const ChangeResult = Schema.Struct({
   activityId: Schema.NullOr(Schema.String),
   summary: Schema.String
-})
+}).annotate({ identifier: "ChangeResult" })
 export type ChangeResult = typeof ChangeResult.Type
 
 export const LibraryEvent = Schema.Struct({

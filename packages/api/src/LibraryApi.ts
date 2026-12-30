@@ -1,13 +1,18 @@
 import { Schema } from "effect"
 import { Multipart } from "effect/http"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
-import { ActivityActor, ActivityEntry, ChangeResult, Folder, Highlight, HighlightPage, Item, ItemDetail, ItemPage, ItemSort, ItemState, MAX_IDS, TagCleanup, TagSummary } from "./domain/Item.ts"
+import { ActivityActor, ActivityEntry, ChangeResult, Folder, Highlight, HighlightPage, Item, ItemDetail, ItemPage, ItemSort, ItemState, MAX_IDS, NewItemId, TagCleanup, TagSummary } from "./domain/Item.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Conflict, NotFound } from "./Errors.ts"
 
 const reason = {
   reason: Schema.optional(Schema.String.check(Schema.isMaxLength(500))).annotate({
     description: "Why you're making this change, in a short sentence. It shows in the activity log."
+  })
+}
+const newId = {
+  id: Schema.optional(NewItemId).annotate({
+    description: "A UUIDv7 of your own for the new item. Sending the same one again answers with the item it made, so a save is safe to retry."
   })
 }
 const tagList = Schema.Array(Schema.String.check(Schema.isMaxLength(50))).check(Schema.isMaxLength(50))
@@ -33,6 +38,7 @@ const itemChanges = {
 }
 
 export const SaveLinkPayload = Schema.Struct({
+  ...newId,
   url: Schema.String.check(Schema.isMaxLength(4000)),
   /** The page as the browser has it, up to 5 MB, read instead of fetching it. */
   html: Schema.optional(Schema.String.check(Schema.isMaxLength(5_000_000))).annotate({
@@ -46,6 +52,7 @@ export const SaveLinkPayload = Schema.Struct({
 })
 
 export const SaveNotePayload = Schema.Struct({
+  ...newId,
   title: Schema.optional(Schema.String),
   note: Schema.String,
   tags: Schema.optional(tagList),
@@ -80,6 +87,7 @@ export const RefetchPayload = Schema.Struct({
 })
 
 export const UploadPayload = Schema.Struct({
+  ...newId,
   file: Multipart.SingleFileSchema,
   title: Schema.optional(Schema.String),
   note: Schema.optional(Schema.String),
@@ -106,11 +114,11 @@ export const ImportResult = Schema.Struct({
   change: ChangeResult
 })
 
-export const SavedItem = Schema.Struct({ item: Item, change: ChangeResult })
-export const SavedLink = Schema.Struct({ item: Item, merged: Schema.Boolean, change: ChangeResult })
-export const FoundLink = Schema.Struct({ item: Schema.NullOr(Item) })
-export const SavedFolder = Schema.Struct({ folder: Folder, change: ChangeResult })
-export const ActivityPage = Schema.Struct({ entries: Schema.Array(ActivityEntry), nextOffset: Schema.NullOr(Schema.Finite) })
+export const SavedItem = Schema.Struct({ item: Item, change: ChangeResult }).annotate({ identifier: "SavedItem" })
+export const SavedLink = Schema.Struct({ item: Item, merged: Schema.Boolean, change: ChangeResult }).annotate({ identifier: "SavedLink" })
+export const FoundLink = Schema.Struct({ item: Schema.NullOr(Item) }).annotate({ identifier: "FoundLink" })
+export const SavedFolder = Schema.Struct({ folder: Folder, change: ChangeResult }).annotate({ identifier: "SavedFolder" })
+export const ActivityPage = Schema.Struct({ entries: Schema.Array(ActivityEntry), nextOffset: Schema.NullOr(Schema.Finite) }).annotate({ identifier: "ActivityPage" })
 
 export class ItemsApi extends HttpApiGroup.make("items")
   .add(
@@ -272,7 +280,7 @@ export class TagsApi extends HttpApiGroup.make("tags")
   .prefix("/api/v1/tags")
 {}
 
-export const SavedHighlight = Schema.Struct({ highlight: Highlight, change: ChangeResult })
+export const SavedHighlight = Schema.Struct({ highlight: Highlight, change: ChangeResult }).annotate({ identifier: "SavedHighlight" })
 
 export class HighlightsApi extends HttpApiGroup.make("highlights")
   .add(

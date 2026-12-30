@@ -38,6 +38,7 @@ const MAX_NOTE = 200_000
 const MAX_TITLE = 500
 
 export interface SaveLinkInput {
+  readonly id?: string | undefined
   readonly url: string
   readonly html?: string | undefined
   readonly title?: string | undefined
@@ -47,6 +48,7 @@ export interface SaveLinkInput {
 }
 
 export interface SaveNoteInput {
+  readonly id?: string | undefined
   readonly title?: string | undefined
   readonly note: string
   readonly tags?: ReadonlyArray<string> | undefined
@@ -82,6 +84,8 @@ export class Library extends Context.Service<Library, {
   >
   readonly findLink: (url: string) => Effect.Effect<Item | null, BadRequest>
   readonly saveNote: (caller: Caller, input: SaveNoteInput) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
+  /** What a save with this id already made, for a save that's sent again because its answer got lost. */
+  readonly alreadySaved: (id: string | undefined) => Effect.Effect<{ item: Item; change: ChangeResult } | undefined>
   readonly getItem: (id: string) => Effect.Effect<ItemDetail, NotFound>
   readonly getItems: (ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<Item>>
   readonly search: (input: SearchInput) => Effect.Effect<ItemPage, NotFound>
@@ -242,7 +246,15 @@ export class Library extends Context.Service<Library, {
         ? Effect.fail(new BadRequest({ message: "That note is too long." }))
         : Effect.void
 
+    const alreadySaved = Effect.fnUntraced(function*(id: string | undefined) {
+      if (id === undefined) return undefined
+      const [item] = yield* orDie(selectItems([id.toLowerCase()]))
+      return item === undefined ? undefined : { item, change: { activityId: null, summary: `Saved ${itemLabel(item)}` } }
+    }, Effect.provideService(SqlClient.SqlClient, sql))
+
     const saveLink = Effect.fn("Library.saveLink")(function*(caller: Caller, input: SaveLinkInput) {
+      const already = yield* alreadySaved(input.id)
+      if (already !== undefined) return { ...already, merged: false }
       const normalized = normalizeUrl(input.url)
       if (normalized === undefined) return yield* new BadRequest({ message: "That doesn't look like a web address." })
       yield* checkText(input)
@@ -254,7 +266,7 @@ export class Library extends Context.Service<Library, {
       const title = input.title?.trim() ?? ""
       const { result, change: changeResult } = yield* change(caller, existing === undefined ? "save" : "merge", (recorder) =>
         Effect.gen(function*() {
-          const id = existing?.id ?? newId()
+          const id = existing?.id ?? input.id?.toLowerCase() ?? newId()
           if (existing === undefined) {
             yield* recorder.insertItem({
               id,
@@ -305,6 +317,8 @@ export class Library extends Context.Service<Library, {
     })
 
     const saveNote = Effect.fn("Library.saveNote")(function*(caller: Caller, input: SaveNoteInput) {
+      const already = yield* alreadySaved(input.id)
+      if (already !== undefined) return already
       if (input.note.trim() === "" && (input.title ?? "").trim() === "") {
         return yield* new BadRequest({ message: "A note needs some text." })
       }
@@ -312,7 +326,7 @@ export class Library extends Context.Service<Library, {
       const folderId = yield* resolveFolder(input.folderId)
       const { result, change: changeResult } = yield* change(caller, "save", (recorder) =>
         Effect.gen(function*() {
-          const id = newId()
+          const id = input.id?.toLowerCase() ?? newId()
           const title = input.title?.trim() || firstLine(input.note)
           yield* recorder.insertItem({
             id,
@@ -676,6 +690,7 @@ export class Library extends Context.Service<Library, {
       saveLink: p(saveLink),
       findLink: p(findLink),
       saveNote: p(saveNote),
+      alreadySaved,
       getItem: p(getItem),
       getItems: p((ids: ReadonlyArray<string>) => orDie(selectItems(ids))),
       search: p(search),

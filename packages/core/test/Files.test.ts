@@ -60,6 +60,17 @@ describe("files", () => {
         expect(yield* stored(item.file!.id)).toEqual(pdf)
       }))
 
+    it.effect("saves a file once, however often an app sends it, and keeps one copy", () =>
+      Effect.gen(function*() {
+        const photo = { id: "01a2c7df-7b33-7483-bade-b5b51117c0a9", file: png, name: "photo.png" }
+        const { item } = yield* save(person, photo)
+        expect(item.id).toBe(photo.id)
+        const again = yield* add(png)
+        expect((yield* (yield* Files).save(person, { ...photo, file: again })).item).toEqual(item)
+        expect(yield* Effect.flip((yield* FileStorage).get(again.key))).toMatchObject({ _tag: "StorageError" })
+        expect(yield* Effect.flip(save(person, { ...photo, id: "photo" }))).toMatchObject({ _tag: "BadRequest" })
+      }))
+
     it.effect("saves a file with a percent sign in its name", () =>
       Effect.gen(function*() {
         const { item } = yield* save(person, { file: png, name: "50% off.png" })

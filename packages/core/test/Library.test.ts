@@ -42,6 +42,20 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect((yield* library.search({ query: "tag:many" })).total).toBe(0)
     }))
 
+  it.effect("saves something once, however often an app sends it", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const note = { id: "01A2C7DF-7B33-7483-BADE-B5B51117C0A9", note: "Written on a train" }
+      const first = yield* library.saveNote(alice, note)
+      expect(first.item.id).toBe(note.id.toLowerCase())
+      expect((yield* library.saveNote(alice, note)).item).toEqual(first.item)
+      const link = { id: "01a2c7df-7b33-7483-bade-b5b51117c0aa", url: "https://example.com/train" }
+      const saved = yield* library.saveLink(alice, link)
+      expect(yield* library.saveLink(alice, link)).toMatchObject({ item: { id: link.id, savedAt: saved.item.savedAt }, merged: false })
+      expect((yield* library.search({ query: "" })).total).toBe(2)
+      expect((yield* library.listActivity({})).entries).toHaveLength(2)
+    }))
+
   it.effect("rewrites an item's search entry only when its words change", () =>
     Effect.gen(function*() {
       const library = yield* Library

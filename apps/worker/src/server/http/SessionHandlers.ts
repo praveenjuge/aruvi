@@ -1,4 +1,5 @@
 import { Api } from "@aruvi/api/Api"
+import { API_VERSION } from "@aruvi/api/Limits"
 import { Email } from "@aruvi/core/account/Email"
 import { Registration } from "@aruvi/core/account/Registration"
 import { Effect } from "effect"
@@ -20,6 +21,7 @@ export const SessionHandlers = HttpApiBuilder.group(
         const who = yield* ask
         const emailState = yield* email.state
         return {
+          api: API_VERSION,
           user: who?.user ?? null,
           registration: yield* registration.state,
           email: emailState,

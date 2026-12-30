@@ -19,7 +19,7 @@ export const UserSettingsData = Schema.Struct({
   snapshots: Schema.Boolean,
   aiInstructions: Schema.optionalKey(Schema.String),
   aiExistingTagsOnly: Schema.optionalKey(Schema.Boolean)
-})
+}).annotate({ identifier: "UserSettingsData" })
 export type UserSettingsData = typeof UserSettingsData.Type
 
 export const UserSettingsPatch = Schema.Struct({

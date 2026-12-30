@@ -10,7 +10,7 @@ export const User = Schema.Struct({
   id: Schema.String,
   email: Schema.String,
   role: Role
-})
+}).annotate({ identifier: "User" })
 export type User = typeof User.Type
 
 export const Actor = Schema.Union([

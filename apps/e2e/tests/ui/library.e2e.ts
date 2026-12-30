@@ -2,7 +2,6 @@ import type { Browser } from "@e2e-dev/web"
 import type { Screen } from "e2e"
 import { describe, expect, signedIn, test, web } from "../../support/test.ts"
 
-/** Opens the command palette and types into it. */
 const palette = async (browser: Browser, screen: Screen, text: string) => {
   // The shortcut works once the app has drawn its sidebar, not when the page has merely loaded.
   await expect(screen.getByRole("button", { name: "Search", exact: true })).toBeVisible()
@@ -12,7 +11,6 @@ const palette = async (browser: Browser, screen: Screen, text: string) => {
   await input.fill(text)
 }
 
-/** Takes focus off any field, so the library's one-key shortcuts work. */
 const focusLibrary = (browser: Browser) => browser.locator("main").click({ position: { x: 5, y: 5 } })
 
 const titles = (browser: Browser) => browser.locator(".item h3")
@@ -47,7 +45,6 @@ describe("the library", () => {
     await editor.fill("Take the **coracle** at Hogenakkal")
     await editor.press("ControlOrMeta+Enter")
     await expect(browser.locator(".toast").filter({ hasText: "Edited the note" })).toBeVisible()
-    // Once it's saved, the note reads as a page.
     await expect(editor).toHaveCount(0)
     await expect(browser.locator(".note-page strong")).toHaveText("coracle")
 
@@ -70,7 +67,6 @@ describe("the library", () => {
     await search.fill("tag:nothing")
     await expect(screen.getByText("No matches")).toBeVisible()
 
-    // The sidebar lists the tag, and its link filters by it.
     await screen.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "trips" }).click()
     await expect(titles(browser)).toHaveText(["Waterfall trip"])
   })
@@ -82,7 +78,6 @@ describe("the library", () => {
     await me.json("/api/v1/items/notes", { method: "POST", body: { title: "A note", note: "Text" } })
     await expect(titles(browser)).toHaveCount(2)
 
-    // The type menu sits inside the header's search field.
     const pickType = async (label: string) => {
       await screen.getByRole("combobox", { name: "Type" }).click()
       await screen.getByRole("option", { name: label, exact: true }).click()
@@ -95,7 +90,6 @@ describe("the library", () => {
     await pickType("All")
     await expect(titles(browser)).toHaveCount(2)
 
-    // The list view sticks after a reload.
     const list = screen.getByRole("group", { name: "View" }).getByRole("button", { name: "List" })
     await list.click()
     await expect(browser.locator(".item-list")).toBeVisible()
@@ -141,7 +135,6 @@ describe("the library", () => {
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Hills")
     await expect(sidebar.getByRole("link", { name: "Hills" })).toBeVisible()
 
-    // Deleting a folder moves what was in it up a level, and undo puts it back.
     await sidebar.getByRole("button", { name: "Actions for Trips" }).click()
     await screen.getByRole("menuitem", { name: "Delete folder" }).click()
     await expect(sidebar.getByRole("link", { name: "Trips" })).toHaveCount(0)
@@ -154,7 +147,6 @@ describe("the library", () => {
   test("a search is saved as a smart folder that keeps up and can be edited", web, async ({ app, screen, browser, me }) => {
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Kerning", tags: ["type"] } })
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Groceries" } })
-    // A `-` filter leaves things out, and its chip brings them back.
     await app.open("/?q=-tag:type")
     await expect(titles(browser)).toHaveText(["Groceries"])
     await screen.getByRole("button", { name: "Remove -tag type" }).click()
@@ -169,7 +161,6 @@ describe("the library", () => {
     await expect(screen.getByText("Shows tag:type")).toBeVisible()
     await expect(titles(browser)).toHaveText(["Kerning"])
 
-    // New matches show up on their own.
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Ligatures", tags: ["type"] } })
     await browser.reload()
     await expect(titles(browser)).toHaveText(["Ligatures", "Kerning"])
@@ -201,7 +192,6 @@ describe("the library", () => {
     await screen.getByRole("button", { name: "Select Stash" }).click()
     await screen.getByRole("button", { name: "Select Shelve" }).click()
     await rightClick(browser, "Shelve")
-    // A selection's menu has no Open; its actions go to every selected item.
     await expect(screen.getByRole("menuitem", { name: "Open" })).toHaveCount(0)
     await screen.getByRole("menuitem", { name: "Trash" }).click()
     await expect(titles(browser)).toHaveCount(0)
@@ -209,13 +199,11 @@ describe("the library", () => {
 
   test("links are fetched again from the right-click menu and the bulk bar, and notes are left out", web, async ({ app, screen, browser, me }) => {
     await me.json("/api/v1/items/notes", { method: "POST", body: { title: "Recipe notes", note: "Text" } })
-    // Nothing answers there, so the link keeps its address as its title.
     const link = "http://127.0.0.1:9/masala-dosa"
     await me.json("/api/v1/items/links", { method: "POST", body: { url: link } })
     await app.open("/")
     await expect(titles(browser)).toHaveCount(2)
 
-    // A note has nothing to fetch, so its menu doesn't offer it.
     await rightClick(browser, "Recipe notes")
     await expect(screen.getByRole("menuitem", { name: "Archive" })).toBeVisible()
     await expect(screen.getByRole("menuitem", { name: "Fetch again" })).toHaveCount(0)
@@ -225,7 +213,6 @@ describe("the library", () => {
     await screen.getByRole("menuitem", { name: "Fetch again" }).click()
     await expect(browser.locator(".toast").filter({ hasText: `Fetching “${link}” again` })).toBeVisible()
 
-    // A selection with a note and a link fetches just the link.
     await screen.getByRole("button", { name: "Select Recipe notes" }).click()
     await expect(screen.getByRole("toolbar", { name: "1 selected" }).getByRole("button", { name: "Fetch again" })).toHaveCount(0)
     await screen.getByRole("button", { name: `Select ${link}` }).click()
@@ -249,7 +236,6 @@ describe("the library", () => {
     await expect(titles(browser)).toHaveText(["Moss", "Fern"])
     await expect(browser.locator(".nav-count")).toHaveCount(0)
 
-    // A selected item carries the whole selection.
     await screen.getByRole("button", { name: "Select Moss" }).click()
     await screen.getByRole("button", { name: "Select Fern" }).click()
     await browser.locator(".item h3").first().dragTo(folder("Garden"))
@@ -261,7 +247,6 @@ describe("the library", () => {
     await browser.keyboard.press("ControlOrMeta+z")
     await expect(browser.locator(".nav-count")).toHaveCount(0)
 
-    // A folder dropped on another nests under it, and on the heading goes back to the top.
     await folder("Shed").dragTo(folder("Garden"))
     await expect(browser.locator(".toast").filter({ hasText: "Moved the folder “Shed” into “Garden”" })).toBeVisible()
     expect(await parentOf("Shed")).toBe("Garden")
@@ -411,7 +396,6 @@ describe("the library", () => {
   test("the activity log undoes one change and marks it undone", web, async ({ app, screen, browser, me }) => {
     await app.open("/activity")
     await expect(browser).toHaveURL(/\/settings\/activity$/)
-    // Signing in comes first, and can't be undone.
     await expect(browser.locator(".activity:first-child .activity-summary")).toContainText("Signed in from")
     await expect(browser.locator(".activity:first-child").getByRole("button", { name: "Undo" })).toHaveCount(0)
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Undo me", reason: "Testing" } })
@@ -456,7 +440,6 @@ describe("the library", () => {
     await screen.getByRole("option", { name: "Save http://127.0.0.1:9/from-palette" }).click()
     await expect(browser.locator(".toast").filter({ hasText: "Saved" })).toBeVisible()
 
-    // The same page again, with tracking, says it's already saved and opens it.
     await palette(browser, screen, "http://127.0.0.1:9/from-palette/?utm_source=feed")
     await expect(screen.getByRole("option", { name: "Save again" })).toBeVisible()
     await screen.getByRole("option", { name: /^Already saved:/ }).click()
@@ -485,7 +468,6 @@ describe("the library", () => {
     await expect(browser).toHaveURL(/\/$/)
     await app.open("/items/missing")
     await expect(screen.getByText("This item isn't in your library")).toBeVisible()
-    // The consent page only makes sense mid sign-in for an agent.
     await app.open("/consent")
     await expect(screen.getByRole("alert")).toHaveText("This page needs a sign-in request from an agent.")
   })

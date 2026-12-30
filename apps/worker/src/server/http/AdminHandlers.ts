@@ -32,7 +32,6 @@ export const AdminHandlers = HttpApiBuilder.group(
     const usage = yield* Usage
 
     const ai = yield* AiAdmin
-    /** Runs an AI change as the admin, then answers with the instance's AI as it now stands. */
     const withAi = <E>(effect: Effect.Effect<void, E>) => requireAdmin.pipe(Effect.andThen(effect), Effect.andThen(ai.instance))
 
     const config = yield* AppConfig
@@ -46,7 +45,6 @@ export const AdminHandlers = HttpApiBuilder.group(
       .handle("setLimits", ({ payload }) =>
         requireAdmin.pipe(
           Effect.andThen(settings.update(payload)),
-          // AI that waited for the next day may go on.
           Effect.tap(payload.aiLimit === undefined ? Effect.void : ai.catchUpAll),
           Effect.map(limitsOf)
         ))

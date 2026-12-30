@@ -5,7 +5,6 @@ import { folderTree } from "./Format.ts"
 import { fail, print, reason } from "./Root.ts"
 import { Aruvi } from "./Session.ts"
 
-/** A folder's id from its path, such as `work/design`, or its id. `/` is the top level, `null`. */
 const resolveFolder = Effect.fnUntraced(function*(input: string) {
   if (splitFolderPath(input).length === 0) return null
   const folders = yield* (yield* Aruvi).call((client) => client.folders.list())

@@ -36,18 +36,15 @@ const ApiRoutes = HttpApiBuilder.layer(LibraryApi).pipe(
   Layer.provide(AuthorizationLive)
 )
 
-/** What a library answers, at one address. Its shared links are the only thing there that knows the address. */
 export const LibraryRoutes = Layer.mergeAll(ApiRoutes, FilesRoute, McpRoutes, OpdsRoute, SharedRoute, ApiEtags, ExtensionCors, SecurityHeaders).pipe(
   Layer.provideMerge(Shares.layer),
   Layer.provideMerge(Visiting)
 )
 
-/** The library and everything it leans on. */
 const LibraryLive = Library.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, Ai.layer))
 )
 
-/** The library and its jobs, given an `AppConfig`. They're the same at every address, so none of them knows one. */
 export const LibraryServices = Layer.mergeAll(Workers.layer, Chores.layer.pipe(Layer.provideMerge(Importer.layer)), Exporter.layer, Storage.layer).pipe(
   Layer.provideMerge(Layer.mergeAll(Webhooks.layer, Rules.layer, Feeds.layer)),
   Layer.provideMerge(Files.layer),

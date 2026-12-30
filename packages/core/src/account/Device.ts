@@ -19,7 +19,6 @@ const systems: ReadonlyArray<readonly [RegExp, string]> = [
 const first = (list: ReadonlyArray<readonly [RegExp, string]>, userAgent: string) =>
   list.find(([pattern]) => pattern.test(userAgent))?.[1]
 
-/** A short name for the device behind a user agent, such as "Chrome on macOS". */
 export const describeDevice = (userAgent: string | null | undefined) => {
   if (userAgent == null || userAgent.trim() === "") return "Unknown device"
   const browser = first(browsers, userAgent)

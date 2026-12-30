@@ -1,7 +1,5 @@
-/* The app's tokens and primitives, so the popup looks like Aruvi. */
 @import "../../../web/src/styles.css";
 
-/* The popup's own layout. Only tokens, like the app. */
 @layer components {
   body { min-height: 0; }
 

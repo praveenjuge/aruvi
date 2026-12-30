@@ -22,7 +22,6 @@ describe("rules", () => {
     const entry = log.body.entries.find((e: { actorKind: string }) => e.actorKind === "system")
     expect(entry).toMatchObject({ clientName: "Rule “Repos”" })
 
-    // Undone, it stays undone.
     await person.json(`/api/v1/activity/${entry.id}/undo`, { method: "POST" })
     expect((await person.json(`/api/v1/rules/${made.body.id}/run`, { method: "POST" })).body).toEqual({ items: 0 })
     expect((await person.json("/api/v1/items?q=tag:repo")).body.total).toBe(0)

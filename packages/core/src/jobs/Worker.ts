@@ -29,12 +29,10 @@ const decodeLinkRows = decodeRows(Schema.Struct({
   fetch_via: Schema.NullOr(Schema.String)
 }))
 
-/** Checks an item against rules again once its text is in, since a rule may look for words in it. */
 export const recheckRules = Effect.fnUntraced(function*(itemId: string, stage: string) {
   yield* queueRules(yield* SqlClient.SqlClient, yield* Jobs)([itemId], `${stage}:${itemId}`)
 })
 
-/** Fetches a saved link and stores its clean text. Safe to run twice. */
 export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJob, attempt: number, maxAttempts: number) {
   const sql = yield* SqlClient.SqlClient
   const fetcher = yield* SafeFetch
@@ -49,7 +47,6 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   const url = item.url
   const wayback = item.fetch_via === "wayback"
 
-  // The page's HTML and the Wayback request are used once, whatever happens.
   const fail = (message: string) =>
     Clock.currentTimeMillis.pipe(
       Effect.flatMap((now) =>
@@ -61,13 +58,11 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
 
   const readFailed = Effect.mapError(() => new FetchFailed({ message: "The page couldn't be read.", retryable: false }))
 
-  // HTML the browser extension sent is read as it is, so pages behind a sign-in or a cookie banner come through.
   if (item.page_html !== null) {
     const fromHtml = yield* extractPage(item.page_html, url, { videoFetch: fetcher.videoFetch }).pipe(readFailed, Effect.result)
     if (fromHtml._tag === "Success" && (fromHtml.success.markdown !== "" || fromHtml.success.title !== "")) {
       return yield* store(job, fromHtml.success, { archiveUrl: null, live: true })
     }
-    // When it had nothing to read, the page is fetched as usual.
     yield* sql`UPDATE item_content SET page_html = NULL WHERE item_id = ${job.itemId}`
   }
 
@@ -94,7 +89,6 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
     )
   const fetchPage = Effect.gen(function*() {
     const page = yield* fetcher.get(url, { keepFile })
-    // A link to an image or a PDF becomes that kind of item, with the file saved.
     if (page.file !== undefined) {
       return { page, extracted: undefined }
     }
@@ -105,7 +99,6 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
       Effect.mapError(() => new FetchFailed({ message: "The page couldn't be read.", retryable: false }))
     ) }
   })
-  // A site Aruvi knows is read through its API; when that fails, the page is read instead.
   const fromSite = extractSite(url, fetcher.get)
   const outcome = yield* (fromSite === undefined ? fetchPage : fromSite.pipe(
     Effect.map((extracted) => ({ page: undefined, extracted })),
@@ -136,10 +129,6 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   yield* store(job, extracted, { archiveUrl: null, live: true })
 })
 
-/**
- * Stores a page's text and details, then sends the item on to rules, AI and
- * a snapshot. `live` means the page itself was read, so the link works.
- */
 const store = Effect.fnUntraced(function*(
   job: FetchLinkJob,
   extracted: Effect.Success<ReturnType<typeof extractPage>>,
@@ -171,11 +160,9 @@ const store = Effect.fnUntraced(function*(
   yield* library.itemsChanged([job.itemId])
   yield* recheckRules(job.itemId, "fetched")
   yield* queueAi(job.itemId, "link")
-  // A snapshot reads the live page, which a Wayback copy stands in for because it's gone.
   if (options.live) yield* (yield* Jobs).snapshot(job)
 })
 
-/** Reads a PDF's text so it can be searched. Images and scanned PDFs wait for AI to read them. */
 export const extractFile = Effect.fn("Worker.extractFile")(function*(job: ExtractFileJob) {
   const sql = yield* SqlClient.SqlClient
   const files = yield* Files
@@ -206,16 +193,12 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
   }).pipe(sql.withTransaction)
   yield* library.itemsChanged([job.itemId])
   yield* recheckRules(job.itemId, "extracted")
-  // A scan has no text of its own; AI reads it, then writes the summary and tags.
   yield* queueAi(job.itemId, "pdf")
 })
 
 const fetchAttempts = 3
-/** Links fetched at once, across every site. */
 const fetchWorkers = 8
-/** Links fetched at once from one site, so an import doesn't hammer it. */
 const fetchesPerHost = 2
-/** Snapshots taken at once. Each reads a page and up to a hundred and fifty images, styles and fonts. */
 const snapshotWorkers = 2
 const snapshotAttempts = 3
 const aiAttempts = 8
@@ -223,11 +206,8 @@ const webhookAttempts = 6
 /** A short pause between AI requests keeps a backfill under Cloudflare's rate limits. */
 const aiPause = "400 millis"
 
-/** The workers that take jobs from the queues. They're there only during a shift, in `jobs/Shift.ts`. */
 export class Workers extends Context.Service<Workers, {
-  /** Has every worker at work that may be. One stops by itself once the day's writing or AI is used up. */
   readonly start: Effect.Effect<void>
-  /** Sends them home. A job cut short goes back to its queue. */
   readonly stop: Effect.Effect<void>
 }>()("aruvi/Workers") {
   static readonly layer = Layer.effect(Workers, Effect.gen(function*() {
@@ -235,7 +215,6 @@ export class Workers extends Context.Service<Workers, {
     const webhooks = yield* Webhooks
     const rules = yield* Rules
 
-    // A permit count per site, dropped a minute after its last fetch.
     const sql = yield* SqlClient.SqlClient
     const hosts = yield* RcMap.make<string, Semaphore.Semaphore, never, never>({
       lookup: () => Semaphore.make(fetchesPerHost),
@@ -265,9 +244,7 @@ export class Workers extends Context.Service<Workers, {
 
     const quota = yield* WriteQuota
     const workersAi = yield* WorkersAi
-    // Once today's writing is used up, jobs stay in the queue until tomorrow.
     const roomToWrite = () => quota.left() > 0
-    // When Cloudflare's daily AI allowance runs out, only AI waits for the next day.
     const roomForAi = () => roomToWrite() && workersAi.pausedUntil() === undefined
 
     const fetchWorker = queues.fetchLink.take((job, { attempts }) =>
@@ -287,7 +264,6 @@ export class Workers extends Context.Service<Workers, {
     const aiWorker = queues.ai.take((job, { attempts }) =>
       runAiJob(job, attempts, aiAttempts).pipe(Effect.andThen(Effect.sleep(aiPause)))
     ).pipe(
-      // A failed attempt means the AI was busy; the queue retries it later with a growing delay.
       Effect.catchCause((cause) => Effect.logInfo("AI work will be retried", cause))
     )
 
@@ -303,7 +279,6 @@ export class Workers extends Context.Service<Workers, {
       Effect.catchCause((cause) => Effect.logWarning("AI backfill will be retried", cause))
     )
 
-    /** Takes one job after another for as long as there's room. */
     const taking = <R>(work: Effect.Effect<void, never, R>, room = roomToWrite) => Effect.whileLoop({ while: room, body: () => work, step: () => {} })
     const taken = {
       ai: taking(aiWorker, roomForAi),

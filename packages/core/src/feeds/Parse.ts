@@ -5,7 +5,6 @@
  */
 
 export interface FeedEntry {
-  /** What names the entry across checks: its guid or id, else its link. */
   readonly key: string
   readonly url: string
   readonly title: string
@@ -13,7 +12,6 @@ export interface FeedEntry {
 
 export interface ParsedFeed {
   readonly title: string
-  /** In the feed's order, which is newest first for nearly every feed. */
   readonly entries: ReadonlyArray<FeedEntry>
 }
 
@@ -21,7 +19,6 @@ const MAX_ENTRIES = 200
 
 const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " }
 
-/** Turns XML text, with its CDATA and character references, into plain text. */
 export const decodeText = (raw: string) =>
   raw
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, text: string) => text.replace(/&/g, "&amp;"))
@@ -39,7 +36,6 @@ const attr = (tag: string, name: string) => {
   return match === null ? undefined : decodeText(match[2] ?? match[3] ?? "")
 }
 
-/** The text of the first element with this name, such as `title` or `dc:title`. */
 const child = (block: string, name: string) => {
   const match = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "i").exec(block)
   return match === null ? undefined : decodeText(match[1]!)
@@ -67,7 +63,6 @@ const atomLink = (block: string) => {
 /** Leaves out nested blocks such as an Atom entry's `<source>`, so their titles don't stand in. */
 const withoutSource = (block: string) => block.replace(/<source\b[\s\S]*?<\/source>/gi, "")
 
-/** The feed in this text, or nothing when it isn't one. */
 export const parseFeed = (xml: string, base: string): ParsedFeed | undefined => {
   const head = xml.slice(0, 4000)
   const atom = /<feed[\s>]/i.test(head)
@@ -99,7 +94,6 @@ export const parseFeed = (xml: string, base: string): ParsedFeed | undefined => 
   return { title: title.slice(0, 200), entries }
 }
 
-/** The feed a web page points to with `<link rel="alternate">`, if any. */
 export const discoverFeed = (html: string, base: string) => {
   const head = html.slice(0, 200_000)
   for (const tag of head.match(/<link\b[^>]*>/gi) ?? []) {

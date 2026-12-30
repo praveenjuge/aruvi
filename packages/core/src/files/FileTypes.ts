@@ -42,7 +42,6 @@ export const extensionFor = (mimeType: string) =>
     "image/svg+xml": "svg"
   } as Record<string, string>)[mimeType] ?? "bin"
 
-/** A readable title from a file name or the last part of a URL. */
 export const titleFromName = (name: string) => {
   const base = decodeEscapes(name.split(/[/\\]/).pop() ?? name).replace(/\.[a-z0-9]{2,5}$/i, "")
   return base.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200)

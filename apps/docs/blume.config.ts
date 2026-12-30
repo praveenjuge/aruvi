@@ -8,7 +8,6 @@ export default defineConfig({
     root: "content"
   },
   theme: {
-    // The web app's own accent, so the docs and the app look like one product.
     accent: { light: "#2b7a3b", dark: "#5fbf72" },
     radius: "md",
     mode: "system"
@@ -31,7 +30,6 @@ export default defineConfig({
   deployment: {
     site: "https://aruvi.praveenjuge.com"
   },
-  // Where these pages were before Aruvi moved to Cloudflare.
   redirects: [
     { from: "/https", to: "/domain" },
     { from: "/configuration", to: "/admin" }

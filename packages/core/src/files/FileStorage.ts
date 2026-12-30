@@ -17,16 +17,11 @@ const zip = async (bytes: Uint8Array) =>
  * in, and opened again by `get`.
  */
 export class FileStorage extends Context.Service<FileStorage, {
-  /** Answers with the room it takes. */
   readonly put: (key: string, bytes: Uint8Array, mimeType: string) => Effect.Effect<number, StorageError>
-  /** Stores a file as it comes in, so a large one is never all in memory. When that fails, none of it is kept. */
   readonly write: <E>(key: string, stream: Stream.Stream<Uint8Array, E>, mimeType: string) => Effect.Effect<void, StorageError | E>
-  /** The file's bytes, read as the stream is consumed. Fails first if the file is missing. */
   readonly get: (key: string) => Effect.Effect<Stream.Stream<Uint8Array, StorageError>, StorageError>
   readonly remove: (key: string) => Effect.Effect<void>
-  /** Removes any number of files, a thousand to a request. */
   readonly removeAll: (keys: ReadonlyArray<string>) => Effect.Effect<void, StorageError>
-  /** The keys in a person's folder that were written before `time`, a page at a time. */
   readonly olderThan: (userId: string, time: number) => Stream.Stream<ReadonlyArray<string>, StorageError>
 }>()("aruvi/FileStorage") {
   static readonly layer = Layer.effect(

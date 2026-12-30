@@ -76,7 +76,6 @@ import Play from "vadivam/icons/play"
 
 type IconNode = typeof Search
 
-/** Every icon the app uses, all from Vadivam. */
 const icons = {
   archive: Archive,
   archiveRestore: ArchiveRestore,
@@ -156,7 +155,6 @@ const icons = {
 
 export type IconName = keyof typeof icons
 
-/** Every icon's name, for props that pick one. */
 export const iconNames = Object.keys(icons) as [IconName, ...Array<IconName>]
 
 const nodes = <M>(h: Html.H<M>, list: IconNode): Array<unknown> =>
@@ -168,10 +166,6 @@ const nodes = <M>(h: Html.H<M>, list: IconNode): Array<unknown> =>
     return children === undefined ? element : element.children(...nodes(h, children))
   })
 
-/**
- * A Vadivam icon, drawn in the current text color. Icons are decorative:
- * the control around them carries the accessible name.
- */
 export const icon = <M>(h: Html.H<M>, name: IconName, className = "icon") =>
   h.svg.class(className).attrs({
     viewBox: "0 0 24 24",

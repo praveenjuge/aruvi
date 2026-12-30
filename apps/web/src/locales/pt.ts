@@ -1,6 +1,5 @@
 import type { Translation } from "../i18n.ts"
 
-/** Portuguese. Machine-translated. */
 const pt: Translation = {
   appName: "Aruvi",
   appDescription: "Seus favoritos, notas, imagens e PDFs, compartilhados com seus agentes de IA.",

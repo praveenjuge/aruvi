@@ -17,11 +17,9 @@ import logoUrl from "../../../web/src/favicon.svg"
 
 const t = strings
 
-/** Who the extension is signed in as, without the tokens. */
 const Account = Schema.Struct({ url: Schema.String, email: Schema.String })
 type Account = typeof Account.Type
 
-/** What the popup shows. */
 const Screen = Schema.Union([
   Schema.TaggedStruct("Loading", {}),
   Schema.TaggedStruct("Connect", { address: Schema.String, error: Schema.NullOr(Schema.String) }),
@@ -79,7 +77,6 @@ const fromState = (state: ConnectionState): PopupMessage | undefined => {
   }
 }
 
-/** Reads the sign-in and the tab, and saves the tab when it can. */
 class Start extends Command.Service<Start>()("aruvi/extension/Start", { args: {}, success: PopupMessage }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const connection = yield* Connection
@@ -97,7 +94,6 @@ class Start extends Command.Service<Start>()("aruvi/extension/Start", { args: {}
   }))
 }
 
-/** Saves the tab the popup was opened on. */
 class SaveTab extends Command.Service<SaveTab>()("aruvi/extension/SaveTab", { args: {}, success: PopupMessage }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const browser = yield* WebExtension
@@ -108,7 +104,6 @@ class SaveTab extends Command.Service<SaveTab>()("aruvi/extension/SaveTab", { ar
         Effect.flatMap((tab) =>
           browser.pageHtml(tab?.id).pipe(
             Effect.flatMap((html) => savePage({ url: tab?.url ?? "", title: tab?.title, html })),
-            // The popup says how it went; the button just drops an old `!`.
             Effect.tap(() => clearBadge(tab?.id).pipe(Effect.provideService(WebExtension, browser)))
           )),
         Effect.match({
@@ -120,7 +115,6 @@ class SaveTab extends Command.Service<SaveTab>()("aruvi/extension/SaveTab", { ar
   }))
 }
 
-/** Asks the background to start the sign-in; it opens the approve tab and waits there. */
 class Connect extends Command.Service<Connect>()("aruvi/extension/Connect", { args: { address: Schema.String }, success: PopupMessage }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const browser = yield* WebExtension
@@ -167,11 +161,6 @@ class Disconnect extends Command.Service<Disconnect>()("aruvi/extension/Disconne
   }))
 }
 
-/**
- * Imports this browser's bookmarks, folders and all, as one change in Aruvi.
- * They're written as a bookmarks file and sent to the same import as a file
- * exported by hand.
- */
 class ImportBookmarks extends Command.Service<ImportBookmarks>()("aruvi/extension/ImportBookmarks", { args: {}, success: PopupMessage }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const browser = yield* WebExtension
@@ -190,7 +179,6 @@ class ImportBookmarks extends Command.Service<ImportBookmarks>()("aruvi/extensio
   }))
 }
 
-/** Takes the save back, through the activity log like every change in Aruvi. */
 class Undo extends Command.Service<Undo>()("aruvi/extension/Undo", { args: { activityId: Schema.String }, success: PopupMessage }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const aruvi = yield* Aruvi
@@ -201,7 +189,6 @@ class Undo extends Command.Service<Undo>()("aruvi/extension/Undo", { args: { act
   }))
 }
 
-/** Files, tags or notes the saved item. Each is its own change, undoable in Aruvi. */
 class UpdateItem extends Command.Service<UpdateItem>()("aruvi/extension/UpdateItem", {
   args: {
     id: Schema.String,
@@ -265,7 +252,6 @@ const PopupNoDeps = Html.component({
     screen: Screen,
     account: Schema.NullOr(Account),
     tagInput: Schema.String,
-    /** The note as typed, or `null` while it matches the saved note. */
     note: Schema.NullOr(Schema.String),
     noteSaved: Schema.Boolean
   }),
@@ -309,7 +295,6 @@ const PopupNoDeps = Html.component({
       ClickedSaveAgain: () => $.evolve({ screen: { _tag: "Saving" } }).run(SaveTab.make({})),
       PickedFolder: ({ folderId }) => update({ folderId: folderId === "" ? null : folderId }),
       UpdatedTagInput: ({ value }) =>
-        // A comma ends a tag, as in the app.
         value.endsWith(",") && cleanTags(value).length > 0
           ? $.evolve({ tagInput: "" }).pipe((next) => saved === undefined ? next : next.run(UpdateItem.make({ id: saved.item.id, addTags: cleanTags(value) })))
           : $.evolve({ tagInput: value }),
@@ -324,13 +309,11 @@ const PopupNoDeps = Html.component({
       SucceededUpdate: ({ item, sentNote }) =>
         saved === undefined ? $.model : $.evolve({
           screen: { ...saved, item },
-          // Typing went on while it saved: keep the newer draft.
           ...(sentNote !== null && $.model.note === sentNote ? { note: null, noteSaved: true } : {})
         }),
       ClickedDisconnect: () => $.run(Disconnect.make({})),
       ClickedImport: () => $.evolve({ screen: { _tag: "Importing" } }).run(ImportBookmarks.make({})),
       SucceededImport: ({ summary, activityId }) => $.evolve({ screen: { _tag: "Imported", summary, activityId, undone: false } }),
-      // The sign-in finished or ended in another part of the extension: start over.
       ChangedConnection: () => $.set({ screen: { _tag: "Loading" }, account: null, tagInput: "", note: null, noteSaved: false }).run(Start.make({}))
     })
   },

@@ -20,7 +20,6 @@ describe("addresses", () => {
     const atDomain = visitor(ownDomain)
     expect((await atDomain.send("/api/auth/sign-in/email", { email, password })).status).toBe(200)
     expect((await atDomain.json("/api/v1/items")).items).toMatchObject([{ note: "Kolam patterns" }])
-    // The first address keeps working, still signed in.
     expect((await owner.json("/api/v1/items")).total).toBe(1)
   })
 
@@ -64,7 +63,6 @@ describe("addresses", () => {
   })
 })
 
-/** People's files, without Aruvi's own backups. */
 const savedFiles = async () => (await env.FILES.list()).objects.filter(({ key }) => !key.startsWith("aruvi/"))
 
 it("counts sign-in tries by the address Cloudflare saw, whatever the client claims", async () => {

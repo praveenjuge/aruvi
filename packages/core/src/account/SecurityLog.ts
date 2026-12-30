@@ -3,10 +3,8 @@ import { SqlClient } from "effect/sql"
 import { newId } from "../Database.ts"
 import { describeDevice } from "./Device.ts"
 
-/** How often a run of wrong passwords shows in the log: once an hour is enough to notice. */
 const FAILED_SIGN_IN_QUIET = 60 * 60 * 1000
 
-/** Something about getting in to an account that its owner should see. */
 export interface SecurityNote {
   readonly actorKind: "person" | "agent" | "system"
   readonly source: "web" | "mcp"
@@ -20,9 +18,7 @@ const byPerson = (action: SecurityNote["action"], summary: string): SecurityNote
 
 export const securityNotes = {
   signedIn: (userAgent: string | null) => byPerson("sign-in", `Signed in from ${describeDevice(userAgent)}`),
-  /** A new password, chosen with the link from an email. */
   passwordChosen: (userAgent: string | null) => byPerson("reset-password", `Chose a new password with a link by email from ${describeDevice(userAgent)}`),
-  /** A new password, chosen in Settings with the old one. */
   passwordChanged: (userAgent: string | null) => byPerson("change-password", `Changed the password from ${describeDevice(userAgent)}`),
   failedSignIn: (userAgent: string | null): SecurityNote => ({
     actorKind: "system",
@@ -40,10 +36,6 @@ export const securityNotes = {
   })
 }
 
-/**
- * Writes a note from the accounts in the person's activity log, so something
- * they didn't do stands out. These entries can't be undone.
- */
 export const recordSecurityNote = Effect.fn("SecurityLog.record")(function*(note: SecurityNote) {
   const sql = yield* SqlClient.SqlClient
   const now = yield* Clock.currentTimeMillis

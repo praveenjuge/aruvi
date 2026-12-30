@@ -8,12 +8,10 @@ import { type AruviError, ConfigFileFailed, NotSignedIn, Refused, SignInRejected
 
 const Token = Schema.RedactedFromValue(Schema.String)
 
-/** What `aruvi login` saves: one instance and its tokens, kept out of logs and errors. */
 export const SignIn = Schema.Struct({
   url: Schema.String,
   accessToken: Token,
   refreshToken: Schema.NullOr(Token),
-  /** When the access token runs out, in milliseconds since the epoch. */
   expiresAt: Schema.Finite
 })
 export type SignIn = typeof SignIn.Type
@@ -38,7 +36,6 @@ export class ConfigFile extends Context.Service<ConfigFile, { readonly path: str
   )
 }
 
-/** Posts a form to one of Better Auth's OAuth endpoints. Succeeds with its answer or its OAuth error. */
 export const postForm = Effect.fnUntraced(function*<A>(
   answer: Schema.Codec<A, unknown>,
   url: string,
@@ -57,7 +54,6 @@ export const postForm = Effect.fnUntraced(function*<A>(
 export const requestTokens = (url: string, fields: Record<string, string>) =>
   postForm(TokenResponse, url, "/api/auth/oauth2/token", { client_id: CLI_CLIENT_ID, ...fields })
 
-/** Turns a token response into a sign-in to save. */
 export const toSignIn = (url: string, tokens: typeof TokenResponse.Type, previousRefresh: Redacted.Redacted<string> | null = null) =>
   Effect.map(Clock.currentTimeMillis, (now): SignIn => ({
     url,
@@ -70,13 +66,10 @@ const SignInFile = Schema.fromJsonString(SignIn)
 const decodeSignIn = Schema.decodeUnknownEffect(SignInFile)
 const encodeSignIn = Schema.encodeEffect(SignInFile)
 
-/** The saved sign-in, with access tokens refreshed as they run out. */
 export class Session extends Context.Service<Session, {
   readonly load: Effect.Effect<SignIn, NotSignedIn | ConfigFileFailed>
   readonly save: (signIn: SignIn) => Effect.Effect<void, ConfigFileFailed>
-  /** Forgets the sign-in. Succeeds with whether there was one. */
   readonly clear: Effect.Effect<boolean, ConfigFileFailed>
-  /** The instance and an access token good for at least another minute. */
   readonly current: Effect.Effect<
     { readonly url: string; readonly accessToken: Redacted.Redacted<string> },
     NotSignedIn | ConfigFileFailed | SignInRejected | Unreachable
@@ -141,9 +134,7 @@ const makeClient = (
   HttpApiClient.makeWith(Api, { httpClient })
 export type ApiClient = Effect.Success<ReturnType<typeof makeClient>>
 
-/** The typed REST client, signed in as the saved user. */
 export class Aruvi extends Context.Service<Aruvi, {
-  /** Calls the API, explaining any failure in a way the person at the terminal can act on. */
   readonly call: <A, E>(f: (client: ApiClient) => Effect.Effect<A, E>) => Effect.Effect<A, AruviError>
 }>()("aruvi/cli/Aruvi") {
   static readonly layer = Layer.effect(
@@ -159,7 +150,6 @@ export class Aruvi extends Context.Service<Aruvi, {
 
       const explain = (error: unknown): Effect.Effect<never, AruviError> =>
         Effect.flatMap(session.load, ({ url }) => {
-          // Errors from the session already say what to do.
           if (isAruviError(error)) return Effect.fail(error)
           if (Predicate.isTagged(error, "Unauthorized")) return Effect.fail(new SignInRejected({ reason: "rejected" }))
           if (Predicate.isTagged(error, "HttpClientError")) return Effect.fail(new Unreachable({ url, reason: "offline" }))

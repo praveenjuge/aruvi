@@ -24,7 +24,6 @@ const Editing = Schema.Union([
   Schema.TaggedStruct("None", {}),
   Schema.TaggedStruct("New", { parentId: Schema.NullOr(Schema.String), name: Schema.String }),
   Schema.TaggedStruct("Rename", { id: Schema.String, name: Schema.String }),
-  /** A smart folder's search. `name` holds the search text, so one form serves all three. */
   Schema.TaggedStruct("Search", { id: Schema.String, name: Schema.String })
 ])
 type Editing = typeof Editing.Type
@@ -46,7 +45,6 @@ const SidebarMessage = UiSchema.TaggedEnum({
   ClickedLink: {},
   RequestedTip: { id: Schema.NullOr(Schema.String) },
   CreatedFolder: { id: Schema.NullOr(Schema.String) },
-  /** A drag over a folder, or over the Folders heading when `target` is `null`. */
   DraggedOver: { target: Schema.NullOr(Schema.String) },
   DraggedOut: { target: Schema.NullOr(Schema.String) },
   Dropped: { target: Schema.NullOr(Schema.String), data: Schema.Record(Schema.String, Schema.String) }
@@ -118,7 +116,6 @@ export const Sidebar = Html.component({
       DraggedOver: ({ target }) => $.evolve({ dropOn: target ?? top }),
       // A leave from a folder the drag already left for another changes nothing.
       DraggedOut: ({ target }) => $.model.dropOn === (target ?? top) ? $.evolve({ dropOn: null }) : $.model,
-      // Items move into the folder; a folder moves under it. Both are changes with Undo.
       Dropped: ({ target, data }) => {
         const done = $.evolve({ dropOn: null })
         const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
@@ -143,7 +140,6 @@ export const Sidebar = Html.component({
     return NavigationLinks(h, {
       props: { orientation: "vertical" },
       view: (nav) => {
-        // A folder's count describes its link, so the link's name stays the folder's name.
         const anchor: Anchor = (href, iconName, label, current, folder) => {
           const counted = folder !== undefined && folder.itemCount > 0
           const link = h.a.class("nav-link").attr("href", href)
@@ -173,7 +169,6 @@ export const Sidebar = Html.component({
             link(AppRoute.Settings.href(), "settings", t.settings, route._tag === "Settings" || route._tag === "SettingsPage")
           ),
           h.div.class("nav-section").attrs({ role: "group", "aria-labelledby": "nav-folders" }).children(
-            // Dropping a folder on the heading moves it to the top level.
             h.div.class("nav-heading", model.dropOn === top && "drop-here")
               .dropTarget({ accepts: [DragType.folder], dropEffect: "move" })
               .on("drop", ({ data }) => SidebarMessage.Dropped({ target: null, data }))
@@ -213,10 +208,6 @@ export const Sidebar = Html.component({
   )
 )
 
-/**
- * Tags in tree order: `dev/rust` sits under `dev`, labelled `rust`. A nested
- * tag whose parent isn't a tag itself shows its whole name at the top.
- */
 const tagTree = <T extends { readonly name: string }>(tags: ReadonlyArray<T>) => {
   const names = new Set(tags.map((tag) => tag.name))
   const sorted = [...tags].sort((a, b) => {
@@ -258,7 +249,6 @@ const dialogText = (editing: Editing) => {
   }
 }
 
-/** Naming a new folder, renaming one, or editing a smart folder's search, in one small dialog. */
 const folderDialog = (h: H, editing: Editing) => {
   const text = dialogText(editing)
   const value = editing._tag === "None" ? "" : editing.name
@@ -302,17 +292,14 @@ const folderDialog = (h: H, editing: Editing) => {
   })
 }
 
-/** A sidebar link. A folder's link shows its count and drags the folder. */
 type Anchor = (href: string, iconName: IconName, label: string, current: boolean, folder?: Folder) => View.Content<SidebarMessage>
 
-/** Folders as nested rows, each with its ⋯ menu. */
 const folderItems = (h: H, folders: ReadonlyArray<Folder>, route: AppRoute, model: Model, anchor: Anchor) => {
   const currentId = route._tag === "Folder" ? route.params.id : null
   return folderOptions(folders).map(({ folder, depth }) => {
     const current = folder.id === currentId
     const row = anchor(AppRoute.Folder.href({ params: { id: folder.id } }), folder.query === null ? "folder" : "folderSearch", folder.name, current, folder)
     const li = h.li.key(folder.id).class("folder", model.dropOn === folder.id && "drop-here").style({ "--depth": String(depth) })
-    // Nothing is filed in a smart folder, so it takes no drops.
     const target = folder.query !== null ? li : li
       .dropTarget({ accepts: [DragType.items, DragType.folder], dropEffect: "move" })
       .on("drop", ({ data }) => SidebarMessage.Dropped({ target: folder.id, data }))
@@ -330,14 +317,12 @@ const folderActions = [
   { value: "delete", label: s.deleteFolder, icon: "trash" }
 ] as const
 
-/** Nothing goes inside a smart folder, so it offers its search instead of a subfolder. */
 const smartFolderActions = [
   { value: "rename", label: s.rename, icon: "pencil" },
   { value: "search", label: s.editSearch, icon: "search" },
   { value: "delete", label: s.deleteFolder, icon: "trash" }
 ] as const
 
-/** Rename, add a subfolder or edit the search, or delete, from the folder's ⋯ button or a right click on its row. */
 const folderMenu = (h: H, folder: Folder, row: View.Content<SidebarMessage>, current: boolean, open: boolean, tip: boolean) => {
   const actions = folder.query === null ? folderActions : smartFolderActions
   return Menu(h, {

@@ -17,7 +17,6 @@ export const typeIcon: Record<Item["type"], IconName> = {
 
 const typeLabel = strings.item.types
 
-/** The name to show for an item: its title, else its address, else "Untitled". */
 export const itemTitle = (item: Pick<Item, "title" | "url">) => item.title.trim() || item.url || strings.library.untitled
 
 export const siteOf = (item: Pick<Item, "siteName" | "url">) => {
@@ -25,13 +24,11 @@ export const siteOf = (item: Pick<Item, "siteName" | "url">) => {
   return item.url === null ? null : hostOf(item.url) ?? null
 }
 
-/** A note's text without a first line that only repeats its title. */
 const noteWithoutTitle = (item: Item) => {
   const [first, ...rest] = item.note.trim().split("\n")
   return first !== undefined && first.replace(/^#+\s*/, "").trim() === item.title.trim() ? rest.join("\n") : item.note
 }
 
-/** A short line under the title: the summary, else the start of the note. */
 const blurb = (item: Item) => {
   const text = item.summary ?? noteWithoutTitle(item).replace(/[#*_>`[\]]/g, "").replace(/\s+/g, " ").trim()
   return text.length > 220 ? `${text.slice(0, 217)}…` : text
@@ -46,7 +43,6 @@ const tagList = <M>(h: Html.H<M>, item: Item, limit: number) =>
       )
     )
 
-/** The site's icon, or the item type's icon when there isn't one. */
 export const favicon = <M>(h: Html.H<M>, item: Item) =>
   item.faviconUrl === null
     ? h.span.class("favicon", "favicon-fallback").children(icon(h, typeIcon[item.type]))
@@ -69,16 +65,13 @@ const status = <M>(h: Html.H<M>, item: Item) =>
     ? h.span.class("status", "status-failed").attr("title", strings.library.brokenHint).children(strings.library.broken)
     : null
 
-/** About how long a page takes to read, for links with extracted text. */
 const readingTime = <M>(h: Html.H<M>, item: Item) => {
   const minutes = item.type === "link" ? readingMinutes(item.wordCount) : null
   return minutes === null ? null : h.span.class("reading-time").children(strings.library.minutes(minutes))
 }
 
-/** A link's cover: the one chosen for it, else the page's share image. */
 export const coverOf = (item: Item) => item.coverUrl ?? item.previewImageUrl
 
-/** The item's picture: its own image, its cover, or nothing. */
 const pictureOf = (item: Item) => {
   if (item.type === "image" && item.file !== null) return { src: fileUrl(item.file.id), remote: false }
   const cover = coverOf(item)
@@ -88,12 +81,10 @@ const pictureOf = (item: Item) => {
 const picture = <M>(h: Html.H<M>, src: { src: string; remote: boolean }, alt = "") =>
   h.img.attrs({ src: src.src, alt, loading: "lazy", decoding: "async", ...(src.remote ? { referrerpolicy: "no-referrer" } : {}) })
 
-/** A small mark for items waiting in Read later. */
 const laterMark = <M>(h: Html.H<M>, item: Item) =>
   item.readLaterAt !== null && item.state === "active" &&
   h.span.class("later-mark").attrs({ title: strings.library.later, "aria-label": strings.library.later, role: "img" }).children(icon(h, "later"))
 
-/** A small mark for pinned items. */
 const pinMark = <M>(h: Html.H<M>, item: Item) =>
   item.pinnedAt !== null &&
   h.span.class("pin-mark").attrs({ title: strings.library.pinned, "aria-label": strings.library.pinned, role: "img" }).children(icon(h, "pin"))
@@ -101,7 +92,6 @@ const pinMark = <M>(h: Html.H<M>, item: Item) =>
 const titleLink = <M>(h: Html.H<M>, item: Item, className: string) =>
   h.h3.class(className).children(h.a.attr("href", AppRoute.Item.href({ params: { id: item.id } })).children(itemTitle(item)))
 
-/** A grid card: the picture (or the note, or the site's icon), then title, a line of text, and where it's from. */
 export const itemCard = <M>(h: Html.H<M>, item: Item) => {
   const site = siteOf(item)
   const image = pictureOf(item)
@@ -109,7 +99,6 @@ export const itemCard = <M>(h: Html.H<M>, item: Item) => {
   return h.article.class("card").children(
     h.div.class("card-media").children(
       image !== null
-        // A saved image says what it shows, from its AI summary; a cover is decoration.
         ? picture(h, image, item.type === "image" ? item.summary ?? "" : "")
         : item.type === "note"
         ? h.p.class("card-note").children(blurb(item))
@@ -144,7 +133,6 @@ export const itemCard = <M>(h: Html.H<M>, item: Item) => {
   )
 }
 
-/** A list row: a small picture or icon, title, where it's from and a line of text, then tags and when it was saved. */
 export const itemRow = <M>(h: Html.H<M>, item: Item) => {
   const site = siteOf(item)
   const text = blurb(item)

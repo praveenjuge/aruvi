@@ -11,7 +11,6 @@ import { Library } from "../src/library/Library.ts"
 import { fakeServer } from "./FakeServer.ts"
 import { person, TestLibrary } from "./layers.ts"
 
-/** A one-page PDF that says "Hogenakkal coracles". */
 const pdf = new TextEncoder().encode(`%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
@@ -99,7 +98,6 @@ describe("files", () => {
         const detail = yield* library.getItem(item.id)
         expect(detail).toMatchObject({ type: "pdf", title: "monsoon study", fetchStatus: "ok", file: { mimeType: "application/pdf" } })
 
-        // A second try, as after a restart, doesn't leave a file that nothing points to.
         const files = yield* Files
         const again = yield* add(pdf)
         yield* files.attachToLink(item.id, again, `${server}/papers/monsoon-study.pdf`)
@@ -120,7 +118,6 @@ describe("files", () => {
         expect(yield* stored(fileId)).toEqual(png)
         yield* library.undo(alice, change.activityId!)
         expect((yield* library.getItem(item.id)).coverUrl).toBeNull()
-        // An undone cover stays stored, so redo can bring it back.
         expect(yield* files.purgeOrphans).toBe(0)
         yield* library.redo(alice, change.activityId!)
         expect((yield* library.getItem(item.id)).coverUrl).toBe(covered.coverUrl)
@@ -157,7 +154,6 @@ describe("files", () => {
         const sweepIn = (hours: number) =>
           files.sweepStrays.pipe(Effect.provideService(Clock.Clock, Object.assign(Object.create(clock) as Clock.Clock, { currentTimeMillis: Effect.succeed(now + hours * 3_600_000) })))
         expect(yield* sweepIn(23)).toBe(0)
-        // Other tests here left some too.
         expect(yield* sweepIn(25)).toBeGreaterThan(0)
         expect((yield* Effect.flip((yield* FileStorage).get("alice/stray.png")))._tag).toBe("StorageError")
         expect(yield* stored(item.file!.id)).toEqual(png)

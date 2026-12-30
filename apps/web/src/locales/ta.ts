@@ -1,6 +1,5 @@
 import type { Translation } from "../i18n.ts"
 
-/** Tamil. Machine-translated. */
 const ta: Translation = {
   appName: "Aruvi",
   appDescription: "உங்கள் புக்மார்க்குகள், குறிப்புகள், படங்கள், PDF-கள், உங்கள் AI முகவர்களுடன் பகிரப்பட்டவை.",

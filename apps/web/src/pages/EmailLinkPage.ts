@@ -18,7 +18,6 @@ const t = strings.auth
 
 const Mode = Schema.Literals(["register", "forgot"])
 
-// Spaces around the address, as autofill and pasting leave, are trimmed before sending.
 const [isEmail] = Validation.Rule.email()
 const EmailForm = Validation.make({
   email: { required: t.emailRequired, rules: [[(value: string) => isEmail(value.trim(), {}), t.emailInvalid]] }
@@ -68,7 +67,6 @@ export const EmailLinkPage = Html.component({
     form: EmailForm.State,
     submitting: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
-    /** Where the link went. */
     sentTo: Schema.NullOr(Schema.String)
   }),
   message: EmailLinkMessage
@@ -94,7 +92,6 @@ export const EmailLinkPage = Html.component({
   view: (h, model) => {
     const { mode, registration, email } = h.props
     const registering = mode === "register"
-    // Refused, it may still work the next time. With nothing filled in, it can't.
     const sentTo = email === "ready" ? model.sentTo : null
     const closed = registering && registration === "closed"
     const { fields } = EmailForm.validate(model.form)
@@ -122,7 +119,6 @@ export const EmailLinkPage = Html.component({
           )
       })
     const title = sentTo !== null ? t.sentTitle : registering ? t.signUpTitle : t.forgot
-    // The admin's own account is part of setting up a new Aruvi.
     const first = registering && registration === "admin"
     const body: ReadonlyArray<View.Input<typeof EmailLinkMessage.Type>> = [
       emailNotice(h, email),

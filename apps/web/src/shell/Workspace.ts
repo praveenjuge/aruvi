@@ -30,7 +30,6 @@ import { modKey } from "../components/Shortcuts.ts"
 import { IconButton } from "../components/Tooltip.ts"
 import { Sidebar } from "./Sidebar.ts"
 
-// Most visits never open Settings.
 const SettingsPage = Component.lazy("SettingsPage", () => import("../pages/SettingsPage.ts").then((m) => m.SettingsPage))
 
 const isSettings = (route: AppRoute) => route._tag === "Settings" || route._tag === "SettingsPage"
@@ -75,7 +74,6 @@ const preloadSettings = () => {
 
 const go = (to: typeof BodyMessage.cases.PressedGo.Type["to"]) => BodyMessage.PressedGo({ to })
 
-/** The shortcuts that work on every page. `components/Shortcuts.ts` lists them for people. */
 const shortcutsFor = (menuOpen: boolean): Array<HtmlKeyboard.Shortcut<BodyMessage> | HtmlKeyboard.Sequence<BodyMessage>> => [
   { key: "k", mod: true, message: BodyMessage.PressedPalette(), whileTyping: true, whileModal: true },
   { key: "z", mod: true, message: BodyMessage.PressedUndo() },
@@ -93,7 +91,6 @@ const shortcutsFor = (menuOpen: boolean): Array<HtmlKeyboard.Shortcut<BodyMessag
   ...(menuOpen ? [{ key: "Escape", message: BodyMessage.ClosedMenu() }] : [])
 ]
 
-/** A link pasted anywhere outside a text field is saved. */
 const pastedLinks = Subscription.make(
   "pasted-links",
   Stream.suspend(() => Stream.fromEventListener<ClipboardEvent>(document as unknown as Parameters<typeof Stream.fromEventListener>[0], "paste")).pipe(
@@ -110,7 +107,6 @@ const pastedLinks = Subscription.make(
 
 const routeKey = (route: AppRoute) => AppRoute.printPath(route)
 
-/** The signed-in layout: sidebar, the page for the route, and the command palette. */
 const WorkspaceBody = Html.component({
   name: "WorkspaceBody",
   props: Schema.Struct({ route: AppRoute, user: UserSchema }),
@@ -127,13 +123,11 @@ const WorkspaceBody = Html.component({
 }).make({
   init: () => ({ palette: { open: false, mode: "all" as const }, menuOpen: false, loadedPages: [], selection: { route: "", ids: [] } }),
   update: ($, message) => {
-    // Pasting on a smart folder's page saves to no folder, since nothing can be filed in one.
     const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
     const folderId = filingFolder($.props.route._tag === "Folder" ? $.props.route.params.id : null, folders)
     return BodyMessage.match(message, {
       PressedPalette: () => $.evolve({ palette: { open: !$.model.palette.open, mode: "all" } }),
       PressedUndo: () => $.run(UndoLast.make()),
-      // The add page saves what's pasted on it itself, with its own folder and tags.
       Pasted: ({ text }) =>
         $.props.route._tag === "Add" ? $.model : $.run(SaveLink.make({ url: text.trim(), folderId }).pipe(Command.asNoop)),
       PastedFiles: ({ files }) =>
@@ -146,7 +140,6 @@ const WorkspaceBody = Html.component({
       ClickedMenu: () => $.evolve({ menuOpen: (open) => !open }),
       ClosedMenu: () => $.evolve({ menuOpen: false }),
       ToggledSidebar: () => $.run(SidebarOpen.set(!$.reads.sidebarOpen)),
-      // System, then light, then dark, and round again.
       PressedTheme: () => {
         const theme = AsyncResult.isSuccess($.queries.settings) ? $.queries.settings.value.theme : "system"
         const next = theme === "system" ? "light" : theme === "light" ? "dark" : "system"
@@ -178,7 +171,6 @@ const WorkspaceBody = Html.component({
     // Captured, so a sequence such as g then t runs before a page's own t.
     HtmlSubscription.keySequences(shortcutsFor(model.menuOpen), { capture: true }),
     pastedLinks,
-    // Pointing at or focusing an item's link starts loading it, so it's usually here by the click.
     Router.prefetch(AppRoute, {
       Library: none,
       Folder: none,
@@ -221,7 +213,6 @@ const WorkspaceBody = Html.component({
         h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), strings.appName),
         IconButton(h, { key: "mobile-palette", props: { label: strings.library.commandPalette, icon: "command" }, onEmit: press(BodyMessage.PressedPalette()) })
       ),
-      // The logo, then search, add and the sidebar button. Closed, only the sidebar button stays.
       h.div.class("app-brand").children(
         sidebarOpen && h.a.class("wordmark").attr("href", AppRoute.Library.href()).children(logo(h), h.span(strings.appName)),
         h.div.class("app-brand-actions").children(
@@ -246,7 +237,6 @@ const WorkspaceBody = Html.component({
       ),
       model.menuOpen && h.div.class("scrim").attr("aria-hidden", "true").on("click", BodyMessage.ClosedMenu()),
       h.main.class("main").id("main").attr("tabindex", "-1").children(page(h, route, h.props.user, h.reads.preview)),
-      // Shown by main.ts while the browser is offline.
       h.p.class("offline-note").attr("role", "status").children(strings.offline),
       CommandPalette(h, {
         props: { open: model.palette.open, mode: model.palette.mode, route, targets },
@@ -323,15 +313,10 @@ const WorkspaceMessage = UiSchema.TaggedEnum({
   RequestedSignOut: {}
 })
 
-/** Opens the newest version, on the same page. */
 class ReloadApp extends Command.Service<ReloadApp>()("aruvi/ReloadApp", {}) {
   static readonly layer = this.toLayer(Effect.succeed(() => Effect.sync(() => location.reload())))
 }
 
-/**
- * The root of the signed-in app. It owns the toasts, the change log behind
- * Undo, and the live connection to the server.
- */
 export const Workspace = Html.component({
   name: "Workspace",
   props: Schema.Struct({ route: AppRoute, user: UserSchema }),

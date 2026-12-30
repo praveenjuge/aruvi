@@ -5,16 +5,12 @@ import { accountsMigrations } from "./migrations/accounts.ts"
 import { libraryMigrations } from "./migrations/library.ts"
 import { SqliteLive } from "./Platform.ts"
 
-/** The SQLite connection, with every migration applied. */
 const databaseWith = (migrations: Parameters<typeof Migrator.fromRecord>[0]) =>
   Layer.effectDiscard(Migrator.make({})({ loader: Migrator.fromRecord(migrations) })).pipe(Layer.provideMerge(SqliteLive))
 
-/** One person's library. */
 export const LibraryDatabase = databaseWith(libraryMigrations)
-/** Everyone's accounts. */
 export const AccountsDatabase = databaseWith(accountsMigrations)
 
-/** Checks query rows against a schema. A row that doesn't match is a bug, so it dies. */
 export const decodeRows = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) => {
   const decode = Schema.decodeUnknownEffect(Schema.Array(schema))
   return (rows: ReadonlyArray<unknown>) => Effect.orDie(decode(rows))
@@ -27,5 +23,4 @@ export const decodeRows = <S extends Schema.Top & { readonly DecodingServices: n
 export const inList = (sql: SqlClient.SqlClient, column: string, values: ReadonlyArray<string>) =>
   sql`${sql(column)} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`
 
-/** Generates a sortable unique id. */
 export const newId = () => SecureRandom.uuidV7Unsafe()

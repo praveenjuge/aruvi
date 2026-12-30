@@ -1,9 +1,6 @@
-/** Where a copy's code is, as its build on Cloudflare saw it. */
 export interface CopySource {
-  /** On GitHub, as `owner/name`. */
   readonly repository: string
   readonly branch: string
-  /** Whether the workflow below was there. */
   readonly updates: boolean
 }
 
@@ -57,13 +54,11 @@ jobs:
           git push
 `
 
-/** The page for the copy's updates: where to run one now, or where to add the workflow, filled in. */
 export const updatesPage = ({ repository, branch, updates }: CopySource) =>
   updates
     ? `https://github.com/${repository}/actions/workflows/update.yml`
     : `https://github.com/${repository}/new/${encodeURIComponent(branch)}?filename=${encodeURIComponent(WORKFLOW_PATH)}&value=${encodeURIComponent(UPDATE_WORKFLOW)}`
 
-/** Reads what the deploy wrote down. Anything else means nobody knows where the code is. */
 export const parseCopySource = (text: string | undefined): CopySource | null => {
   const [, repository, branch, updates] = /^([\w.-]+\/[\w.-]+) (\S+) (on|off)$/.exec(text ?? "") ?? []
   return repository === undefined || branch === undefined ? null : { repository, branch, updates: updates === "on" }

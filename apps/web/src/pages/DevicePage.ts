@@ -26,7 +26,6 @@ const DeviceMessage = UiSchema.TaggedEnum({
   Failed: { message: Schema.String }
 })
 
-/** Codes are shown with a dash and typed in any case; the server wants them bare. */
 const normalizeCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, "")
 
 class LookUp extends Command.Service<LookUp>()("aruvi/LookUpDevice", { args: { userCode: Schema.String }, success: DeviceMessage }) {

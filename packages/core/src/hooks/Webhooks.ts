@@ -10,7 +10,6 @@ import { Jobs, type WebhookJob } from "../jobs/Jobs.ts"
 import { queueWebhooks } from "./Queue.ts"
 
 const MAX_WEBHOOKS = 10
-/** Items a delivery describes; the rest are only counted in the summary. */
 const MAX_ITEMS = 50
 
 const WebhookRow = Schema.Struct({
@@ -54,7 +53,6 @@ const toWebhook = (row: typeof WebhookRow.Type): Webhook => ({
 
 const encoder = new TextEncoder()
 
-/** `sha256=` and the HMAC-SHA256 of the body with the webhook's secret, in hex. */
 export const signBody = Effect.fnUntraced(function*(secret: string, body: string) {
   const mac = yield* Mac.Mac
   const key = yield* Mac.key(Mac.hmacSha256, encoder.encode(secret))
@@ -71,20 +69,12 @@ const checkUrl = (input: string) => {
   return undefined
 }
 
-/**
- * Addresses that hear about every change to a library: a signed JSON POST per
- * change, undo and redo, sent from the job queue so a receiver that's down
- * gets it later. A retry sends the same delivery id.
- */
 export class Webhooks extends Context.Service<Webhooks, {
   readonly list: Effect.Effect<ReadonlyArray<Webhook>>
   readonly create: (url: string) => Effect.Effect<{ webhook: Webhook; secret: string }, BadRequest>
   readonly remove: (id: string) => Effect.Effect<void, NotFound>
-  /** Sends a test delivery now and answers with how it went. */
   readonly test: (id: string) => Effect.Effect<Webhook, NotFound>
-  /** Queues a change for every webhook the person has. Cheap when they have none. */
   readonly queue: (activityId: string, event: WebhookJob["event"]) => Effect.Effect<void>
-  /** Runs one queued delivery. Fails when the receiver should be tried again. */
   readonly deliver: (job: WebhookJob, lastAttempt: boolean) => Effect.Effect<void, DeliveryFailed>
 }>()("aruvi/Webhooks") {
   static readonly layer = Layer.effect(
@@ -128,7 +118,6 @@ export class Webhooks extends Context.Service<Webhooks, {
         if (deleted.length === 0) return yield* new NotFound({ message: "That webhook doesn't exist." })
       })
 
-      /** Posts a delivery and records how it went. Answers whether it's worth trying again. */
       const send = Effect.fnUntraced(function*(webhookId: string, delivery: WebhookDelivery) {
         const [hook] = yield* sql`SELECT url, secret FROM webhooks WHERE id = ${webhookId}`.pipe(
           Effect.flatMap(decodeSecrets),

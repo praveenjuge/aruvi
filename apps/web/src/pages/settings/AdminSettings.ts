@@ -55,7 +55,6 @@ class DeleteUser extends Command.Service<DeleteUser>()("aruvi/DeleteUser", {
   }))
 }
 
-/** The version that's running, and how the next one gets here. */
 const updates = (h: Html.H<typeof AdminMessage.Type>, { version, automaticUpdates: automatic }: typeof InstanceSettings.Type) =>
   h.section.class("card-section").attr("aria-labelledby", "updates-title").children(
     h.div.class("section-intro").children(h.h2.id("updates-title").children(t.updates), h.p.class("setting-hint").children(t.runs(version))),
@@ -73,7 +72,6 @@ const updates = (h: Html.H<typeof AdminMessage.Type>, { version, automaticUpdate
     )
   )
 
-/** The settings for this whole Aruvi: updates, its AI, and the accounts on it. */
 export const AdminSettings = Html.component({
   name: "AdminSettings",
   model: Schema.Struct({

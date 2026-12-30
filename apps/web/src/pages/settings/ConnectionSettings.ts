@@ -53,7 +53,6 @@ class SetAgentAccess extends Command.Service<SetAgentAccess>()("aruvi/SetAgentAc
   }))
 }
 
-/** The agents that can use the library, and where you're signed in. */
 export const ConnectionSettings = Html.component({
   name: "ConnectionSettings",
   model: Schema.Struct({}),
@@ -100,7 +99,6 @@ export const ConnectionSettings = Html.component({
                 )
               ))
         }),
-        // The command carries the MCP address, which any other agent needs too.
         h.pre.class("code-block").children(h.code(`claude mcp add --transport http aruvi ${location.origin}/mcp`)),
         h.p.class("setting-hint").children(
           h.a.attrs({ href: "https://aruvi.praveenjuge.com/agents", target: "_blank", rel: "noopener" }).children(t.otherAgent),

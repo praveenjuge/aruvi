@@ -1,6 +1,5 @@
 import type { Translation } from "../i18n.ts"
 
-/** Japanese. Machine-translated. */
 const ja: Translation = {
   appName: "Aruvi",
   appDescription: "ブックマーク、メモ、画像、PDF を AI エージェントと共有。",

@@ -40,7 +40,6 @@ class ListWebhooks extends Query.Service<ListWebhooks>()("aruvi/ListWebhooks", {
   }))
 }
 
-/** The secret a new token or webhook shows once, or the error that stopped it. */
 const Created = Schema.Struct({ secret: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) })
 const created = Effect.match({
   onSuccess: ({ secret }: { readonly secret: string }) => ({ secret, error: null }),
@@ -123,7 +122,6 @@ class TestWebhook extends Command.Service<TestWebhook>()("aruvi/TestWebhook", { 
   }))
 }
 
-/** A secret shown once, with a button that copies it. */
 export const secretBox = <M>(h: Html.H<M>, secret: string, hint: string, copy: M) =>
   h.div.class("secret-box").attr("role", "status").children(
     h.p.class("setting-hint").children(hint),
@@ -142,7 +140,6 @@ const TokensMessage = UiSchema.TaggedEnum({
   ClickedDelete: { id: Schema.String }
 })
 
-/** Personal API tokens: make one, see when each was used, delete it. */
 export const TokensSection = Html.component({
   name: "TokensSection",
   model: Schema.Struct({ name: Schema.String, access: Access, secret: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) }),
@@ -230,7 +227,6 @@ const webhookStatus = <M>(h: Html.H<M>, hook: Webhook) =>
     ? t.webhookNotSent
     : h.span(hook.lastError ?? t.webhookAnswered(hook.lastStatus ?? 0), " · ", timeView(h, hook.lastAt))
 
-/** Webhooks: add an address, see how the last delivery went, test it, remove it. */
 export const WebhooksSection = Html.component({
   name: "WebhooksSection",
   model: Schema.Struct({ url: Schema.String, secret: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) }),

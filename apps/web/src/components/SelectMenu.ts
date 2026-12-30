@@ -12,12 +12,6 @@ const SelectMenuMessage = UiSchema.TaggedEnum({
 
 const SelectMenuEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } })
 
-/**
- * A pick-one list drawn with the kit's Select: a button that shows the
- * value and opens a menu. The caller keeps the value and stores what
- * `Picked` asks for. `quiet` draws the button without a border, for use
- * inside another control.
- */
 export const SelectMenu = Html.component({
   name: "SelectMenu",
   props: Schema.Struct({

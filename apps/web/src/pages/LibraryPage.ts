@@ -85,7 +85,6 @@ const LibraryMessage = UiSchema.TaggedEnum({
 })
 type LibraryMessage = typeof LibraryMessage.Type
 
-/** Moves focus to an item once it's drawn. */
 class FocusItem extends Command.Service<FocusItem>()("aruvi/FocusItem", { args: { id: Schema.String } }) {
   static readonly layer = this.toLayer(({ id }) =>
     Effect.promise(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))).pipe(
@@ -97,7 +96,6 @@ class FocusItem extends Command.Service<FocusItem>()("aruvi/FocusItem", { args: 
   )
 }
 
-/** Every id the list matches, in its order, for selecting all of them. A failure says so and finds none. */
 class ListItemIds extends Command.Service<ListItemIds>()("aruvi/ListItemIds", {
   args: { q: Schema.String, folder: Schema.NullOr(Schema.String), state: Schema.Literals(["active", "archived", "trashed"]), sort: Schema.NullOr(ItemSort) },
   success: Schema.Array(Schema.String)
@@ -138,11 +136,9 @@ const scopeOf = (route: LibraryRoute) =>
 
 const queryOf = (route: LibraryRoute) => route.search.q ?? ""
 
-/** The view's remembered order, or `null` for the default: newest first, and best match for words. */
 const sortOf = (route: LibraryRoute, settings: UserSettingsData | undefined): ItemSort | null =>
   settings?.sorts[scopeOf(route).viewKey] ?? null
 
-/** What the server is asked: Pinned and Read later are the library filtered, so search and filters work there too. */
 const searchOf = (route: LibraryRoute) => {
   const q = queryOf(route)
   return route._tag === "Later" ? `is:later ${q}`.trim() : route._tag === "Pinned" ? `is:pinned ${q}`.trim() : q
@@ -182,7 +178,6 @@ export const LibraryPage = Html.component({
     focused: Schema.NullOr(Schema.String),
     anchor: Schema.NullOr(Schema.String),
     scrollRequest: Schema.Finite,
-    /** The right-click menu: whether it's open and the items it acts on. */
     menuOpen: Schema.Boolean,
     menuFor: Schema.Array(Schema.String),
     shareOpen: Schema.Boolean
@@ -193,7 +188,6 @@ export const LibraryPage = Html.component({
     items: {
       query: SearchItems,
       debounce: "200 millis",
-      // Waits for the settings, so a view opens in its own order without loading twice.
       args: ({ queries, props }) => {
         if (!AsyncResult.isSuccess(queries.settings)) return undefined
         const { folder, state } = scopeOf(props.route)
@@ -210,10 +204,8 @@ export const LibraryPage = Html.component({
     const ids = items.map((item) => item.id)
     const select = (selected: ReadonlyArray<string>) =>
       $.evolve({ selected }).emit(LibraryEvents.SelectionChanged({ ids: selected }))
-    // Actions apply to the selection, or to the focused item when nothing is selected.
     const targets = $.model.selected.length > 0 ? $.model.selected : $.model.focused === null ? [] : [$.model.focused]
     const trashView = $.props.route._tag === "Trash"
-    /** Hands the card to the item page, so opening it shows the card at once, and the list it came from. */
     const preview = (id: string) => ItemPreview.set(Option.fromNullishOr(items.find((item) => item.id === id)))
     const list = () => {
       const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
@@ -223,7 +215,6 @@ export const LibraryPage = Html.component({
         items: items.map((item) => ({ id: item.id, title: itemTitle(item) }))
       }))
     }
-    /** Runs a bulk action on `ids`, clearing the selection when that's what it acted on. */
     const bulk = (action: typeof BulkAction.Type, ids: ReadonlyArray<string>, onSelection: boolean) => {
       const start = onSelection
         ? $.evolve({ menuOpen: false, selected: [] }).emit(LibraryEvents.SelectionChanged({ ids: [] }))
@@ -245,11 +236,9 @@ export const LibraryPage = Html.component({
         case "deleteForever":
           return start.run(DeleteForever.make({ ids }).pipe(Command.asNoop))
         case "refetch":
-          // The server skips notes and files, and its toast counts only the links.
           return start.run(RefetchItems.make({ ids }).pipe(Command.asNoop))
         case "move":
         case "tag":
-          // The palette acts on the selection it's given; the selection itself stays.
           return $.evolve({ menuOpen: false }).emit(LibraryEvents.SelectionChanged({ ids }), LibraryEvents.RequestedPalette({ mode: action }))
       }
     }
@@ -323,7 +312,6 @@ export const LibraryPage = Html.component({
         mode !== "all" && targets.length === 0
           ? $.model
           : $.emit(LibraryEvents.SelectionChanged({ ids: targets }), LibraryEvents.RequestedPalette({ mode })),
-      // ⌘A takes what's loaded at once; the bar then offers the rest.
       PressedSelectAll: () => ids.length === 0 ? $.model : select(ids),
       ClickedSelectAll: () => {
         const { folder, state } = scopeOf($.props.route)
@@ -335,7 +323,6 @@ export const LibraryPage = Html.component({
         )
       },
       ReceivedAllIds: ({ ids }) => ids.length === 0 ? $.model : select(ids),
-      // Items dropped on a folder have moved, so the selection that carried them is done.
       DroppedItems: () => $.model.selected.length === 0 ? $.model : select([]),
       PressedEscape: () => $.model.selected.length === 0 ? $.model : select([]),
       PressedSearch: () => $.run(FocusSearch.make()),
@@ -344,7 +331,6 @@ export const LibraryPage = Html.component({
       OpenedItemMenu: ({ triggerId }) => {
         const id = triggerId?.startsWith(menuTriggerPrefix) ? triggerId.slice(menuTriggerPrefix.length) : null
         if (id === null) return $.model
-        // Like a file manager: a selected item's menu acts on the whole selection.
         const menuFor = $.model.selected.includes(id) ? $.model.selected : [id]
         return $.evolve({ menuOpen: true, menuFor, focused: id, anchor: $.model.anchor ?? id })
       },
@@ -366,11 +352,9 @@ export const LibraryPage = Html.component({
       ClickedEmptyTrash: () => $.run(EmptyTrash.make().pipe(Command.asNoop)),
       OpenedShare: () => $.evolve({ shareOpen: true }),
       ClosedShare: () => $.evolve({ shareOpen: false }),
-      // The search becomes the smart folder's name too; it can be renamed from the sidebar.
       ClickedSaveSmartFolder: () => {
         const query = queryOf($.props.route).trim()
         if (query === "") return $.model
-        // A name no top-level folder has yet, so saving never runs into one.
         const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
         const taken = new Set(folders.filter((f) => f.parentId === null).map((f) => f.name.toLowerCase()))
         const base = query.replaceAll("/", " ").slice(0, 90)
@@ -440,7 +424,6 @@ export const LibraryPage = Html.component({
         onInitial: () => h.p.class("muted", "pad").attr("aria-busy", "true").children(strings.loading),
         onFailure: () => h.p.class("notice", "error").attr("role", "alert").children(strings.errors.generic),
         onSuccess: ({ value, waiting }) => {
-          // Results for older words: show the ones that fit what's typed now, unless none do.
           const stale = waiting && value.pages[0] !== undefined && value.pages[0].q !== searchOf(route)
           const narrowed = stale ? value.items.filter(matchesLocally(searchOf(route))) : value.items
           const items = narrowed.length === 0 && stale ? value.items : narrowed
@@ -449,7 +432,6 @@ export const LibraryPage = Html.component({
             : itemMenu(h, route, items, model, (area) => results(h, items, value.more._tag === "Available", model, mode, waiting, `${route._tag}:${q}:${sort}`, area))
         }
       }),
-      // After the list, so it sticks to the bottom of the screen while you scroll.
       model.selected.length > 0 && bulkBar(
         h,
         route,
@@ -483,11 +465,9 @@ export const LibraryPage = Html.component({
 
 type H = Html.H<LibraryMessage>
 
-/** The search a smart folder shows, when the route is one. */
 const smartFolderOf = (route: LibraryRoute, folders: ReadonlyArray<Folder>) =>
   route._tag === "Folder" ? folders.find((f) => f.id === route.params.id)?.query ?? undefined : undefined
 
-/** What the share button shares: the folder shown, or the one tag searched for. */
 const shareTargetOf = (route: LibraryRoute, folders: ReadonlyArray<Folder>) => {
   if (route._tag === "Folder") {
     const folder = folders.find((f) => f.id === route.params.id)
@@ -514,7 +494,6 @@ const titleOf = (route: LibraryRoute, folders: ReadonlyArray<{ id: string; name:
 
 const itemTypes = ["link", "note", "image", "pdf"] as const
 
-/** Whether some of `ids` may be links that can be fetched again. Items not loaded yet, from Select all, might be. */
 const hasLinks = (items: ReadonlyArray<Item>, ids: ReadonlyArray<string>) => {
   const byId = new Map(items.map((item) => [item.id, item]))
   return ids.some((id) => {
@@ -523,10 +502,6 @@ const hasLinks = (items: ReadonlyArray<Item>, ids: ReadonlyArray<string>) => {
   })
 }
 
-/**
- * The header's search: the type to show, the search text, and saving the
- * search as a smart folder once there is one.
- */
 const searchBar = (h: H, q: string, place: string, canSave: boolean) => {
   const types = parseSearch(q).types
   return h.div.class("header-search").children(
@@ -574,7 +549,6 @@ const sortMenu = (h: H, sort: ItemSort | null, searching: boolean) => {
   })
 }
 
-// Pressing the view that is already on keeps it.
 const viewToggle = (h: H, mode: "grid" | "list") =>
   IconToggle(h, {
     key: "view",
@@ -634,7 +608,6 @@ const bulkIcon: Record<typeof BulkAction.Type, IconName> = {
   refetch: "refresh"
 }
 
-/** What you can do with the selected items, floating at the bottom of the screen. */
 const bulkBar = (h: H, route: LibraryRoute, count: number, total: number, links: boolean) => {
   type Action = readonly [typeof BulkAction.Type, string, boolean]
   const actions: ReadonlyArray<Action> = route._tag === "Trash"
@@ -652,7 +625,6 @@ const bulkBar = (h: H, route: LibraryRoute, count: number, total: number, links:
       ...(links ? [["refetch", t.refetch, false] as const] : []) satisfies ReadonlyArray<Action>,
       ["trash", t.trashAction, true]
     ]
-  // Arrow keys move along the actions; Tab leaves the bar.
   return Toolbar(h, {
     props: { items: [...(count < total ? [{ value: "all" }] : []), ...actions.map(([value]) => ({ value })), { value: "clear" }] },
     view: (toolbar) =>
@@ -700,7 +672,6 @@ const emptyView = (h: H, route: LibraryRoute, q: string, smart: boolean) => {
   }
 }
 
-/** Ways in for a new library, which go away with the empty state once anything is saved. */
 const firstSteps = (h: H) =>
   h.nav.class("first-steps").attr("aria-label", t.empty.start).children(
     h.span.class("first-steps-title").children(t.empty.start),
@@ -746,7 +717,6 @@ const results = (
               tabindex: item.id === model.focused || (model.focused === null && index === 0) ? "0" : "-1",
               "data-focused": `${item.id === model.focused}`
             })
-              // A selected item carries the whole selection to a folder.
               .draggable({ [DragType.items]: encodeDraggedItems(isSelected ? model.selected : [item.id]) }, { effectAllowed: "move" })
               .on("dragend", ({ dropped }) => dropped && isSelected ? LibraryMessage.DroppedItems() : undefined)
               .on("focus", LibraryMessage.FocusedItem({ id: item.id }))
@@ -767,14 +737,12 @@ const results = (
   })
 }
 
-/** Wraps an item's content in the area a right click on it opens the menu from. */
 type MenuArea = (id: string, children: ReadonlyArray<View.Content<LibraryMessage>>) => View.Content<LibraryMessage>
 const menuTriggerPrefix = "item-menu-"
 
 type MenuModel = { readonly menuOpen: boolean; readonly menuFor: ReadonlyArray<string> }
 type MenuAction = { readonly value: string; readonly label: string; readonly icon: IconName; readonly danger?: boolean; readonly href?: string }
 
-/** What the right-click menu offers, in groups split by a line. One item gets open and its link too. */
 const menuGroups = (route: LibraryRoute, items: ReadonlyArray<Item>, ids: ReadonlyArray<string>): ReadonlyArray<ReadonlyArray<MenuAction>> => {
   const one = ids.length === 1 ? items.find((item) => item.id === ids[0]) : undefined
   const open: Array<MenuAction> = one === undefined ? [] : [
@@ -804,7 +772,6 @@ const menuGroups = (route: LibraryRoute, items: ReadonlyArray<Item>, ids: Readon
   ]
 }
 
-/** A right click on an item opens what you can do with it, or with the selection it's in. */
 const itemMenu = (h: H, route: LibraryRoute, items: ReadonlyArray<Item>, model: MenuModel, content: (area: MenuArea) => View.Content<LibraryMessage>) => {
   const groups = menuGroups(route, items, model.menuFor).filter((group) => group.length > 0)
   return ContextMenu(h, {

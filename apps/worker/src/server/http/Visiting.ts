@@ -13,7 +13,6 @@ export const InProcessCaller = Context.Reference<{ readonly user: User; readonly
   { defaultValue: () => undefined }
 )
 
-/** Who a library's visitor is, as the accounts found out before the request got here. */
 export const Visiting = Layer.succeed(Who, {
   ask: Effect.gen(function*() {
     const caller = yield* InProcessCaller

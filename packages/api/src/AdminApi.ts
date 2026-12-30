@@ -8,16 +8,13 @@ import { Authorization } from "./Authorization.ts"
 import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
 
 export const AdminSettings = Schema.Struct({
-  /** The version that's running. */
   version: Schema.String,
-  /** Whether new releases arrive by themselves, and the page on GitHub for that. Nothing unless Cloudflare built this from GitHub. */
   automaticUpdates: Schema.NullOr(Schema.Struct({ on: Schema.Boolean, url: Schema.String }))
 })
 
 export const AdminUser = Schema.Struct({
   ...User.fields,
   createdAt: Schema.Finite,
-  /** What their files take in the bucket, in bytes, as last heard. */
   filesBytes: Schema.Finite,
   /** Their part of today's AI, in Cloudflare's own unit. */
   aiToday: Schema.Finite
@@ -43,7 +40,6 @@ export class AdminApi extends HttpApiGroup.make("admin")
         tags: Schema.optional(Schema.Boolean),
         captions: Schema.optional(Schema.Boolean),
         embeddings: Schema.optional(Schema.Boolean),
-        /** Switches AI on or off as a whole. */
         enabled: Schema.optional(Schema.Boolean)
       }),
       success: InstanceAi,

@@ -3,7 +3,6 @@ import { api, describe, expect, test } from "../../support/test.ts"
 
 const protocolVersion = "2025-11-25"
 
-/** An MCP client over Streamable HTTP, with one bearer token. */
 const mcpClient = (origin: string, token: string) => {
   let sessionId: string | null = null
   let id = 0
@@ -31,7 +30,6 @@ const mcpClient = (origin: string, token: string) => {
     rpc,
     initialize: () => rpc("initialize", { protocolVersion, capabilities: {}, clientInfo: { name: "e2e", version: "1" } }),
     listTools: () => rpc("tools/list", {}),
-    /** Calls a tool and fails the test if it reports an error. */
     call: async (name: string, args: Record<string, unknown>) => {
       const { result } = await rpc("tools/call", { name, arguments: args })
       expect(result?.isError, JSON.stringify(result)).not.toBe(true)
@@ -90,13 +88,11 @@ describe("agents", () => {
     expect((await mcp.call("list_rules", {})).structuredContent.rules).toHaveLength(1)
     await mcp.call("delete_rule", { id: rule.structuredContent.id })
     expect((await mcp.call("list_feeds", {})).structuredContent).toMatchObject({ feeds: [], contentNotice: expect.any(String) })
-    // Shared links publish part of the library, so agents can't make them.
     expect(tools.map((tool: { name: string }) => tool.name).some((name: string) => name.includes("share"))).toBe(false)
 
     const folder = await mcp.call("create_folder", { name: "Agent finds", reason: "Grouping test notes" })
     expect(JSON.stringify((await mcp.call("search", { q: "CLI" })))).toContain("From the CLI")
 
-    // Many items move and get tagged in one change, which one undo puts back.
     const second = await agent.json("/api/v1/items/notes", { method: "POST", headers: bearer, body: { note: "Second note" } })
     const ids = [saved.body.item.id, second.body.item.id]
     const moved = await mcp.call("update_items", { ids, folderId: "Agent finds", addTags: ["from-agent"], reason: "Filing test notes" })
@@ -121,7 +117,6 @@ describe("agents", () => {
     expect(missing.result).toMatchObject({ isError: true })
     expect(JSON.stringify(missing.result)).toContain("That item doesn't exist.")
 
-    // Agents can't see or end the person's browser sessions.
     expect((await agent.json("/api/v1/account/sessions", { headers: bearer })).status).toBe(403)
 
     const log = await person.json("/api/v1/activity")

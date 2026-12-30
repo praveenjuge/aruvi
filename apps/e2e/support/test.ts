@@ -9,12 +9,9 @@ import { admin, adminEmail, type Person, signIn, signUp, startAruvi, uniqueEmail
 export { expect } from "e2e"
 export { describe } from "@e2e-dev/web"
 
-/** Runs a test in Chromium, on the `desktop` target. */
 export const web = { platforms: ["web"] } as const
-/** Runs a test with no browser, on the `api` target: REST, MCP and the `aruvi` command. */
 export const api = { platforms: ["none"] } as const
 
-/** The admin of each Aruvi this worker has used, made once, so no test finds an Aruvi without one by surprise. */
 const admins = new Map<string, Promise<Person>>()
 const adminOf = (origin: string) => {
   const existing = admins.get(origin)
@@ -26,15 +23,10 @@ const adminOf = (origin: string) => {
 }
 
 export const test = base.extend<{
-  /** A new member of this target's Aruvi, signed in over HTTP only. */
   person: Person
-  /** The same new member, also signed in in the browser. */
   me: Person
-  /** The admin, signed in over HTTP only. */
   admin: Person
-  /** An Aruvi of the test's own, without any account. */
   fresh: { readonly origin: string }
-  /** Makes sure the target's Aruvi has its admin, and lets anyone register. */
   ready: void
 }, {}, typeof config>({
   ready: [async ({ app }, use) => {
@@ -72,12 +64,10 @@ export const test = base.extend<{
   }
 })
 
-/** `test` with a new member signed in in the browser, for tests that only need someone there. */
 export const signedIn = test.extend({
   me: [async ({ me }, use) => use(me), { auto: true }]
 })
 
-/** Signs `who` in in the browser too. */
 export const inBrowser = (browser: Browser, who: Person) =>
   browser.setCookies(who.cookies.map((cookie) => ({ ...cookie, url: who.origin })))
 

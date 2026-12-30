@@ -24,7 +24,6 @@ const book = (body: Uint8Array, name: string) =>
  */
 export const OpdsRoute = Layer.unwrap(Effect.gen(function*() {
   const address = yield* Address
-  // Only someone the accounts let in gets here.
   const { userId } = yield* Owner
   return Layer.mergeAll(
     HttpRouter.add(

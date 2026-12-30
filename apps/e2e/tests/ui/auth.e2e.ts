@@ -24,7 +24,6 @@ describe("signing in", () => {
     await expect(screen.getByText("Use at least 10 characters")).toBeVisible()
     await screen.getByLabel("Password").fill(password)
     await screen.getByRole("button", { name: "Save password" }).click()
-    // The last step of setting up, which names the copy on GitHub, so only the admin sees it.
     await expect(browser).toHaveURL(`${fresh.origin}/setup`)
     await expect(screen.getByRole("heading", { name: "Turn on automatic updates" })).toBeVisible()
     await expect(screen.getByRole("link", { name: "Turn on updates" })).toHaveAttribute("href", /^https:\/\/github\.com\/someone\/my-links\/new\/main\?/)
@@ -47,7 +46,6 @@ describe("signing in", () => {
     await screen.getByRole("button", { name: "Sign in", exact: true }).click()
     await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
 
-    // Registration is off from the start.
     await screen.getByRole("link", { name: "Settings" }).click()
     await screen.getByRole("button", { name: "Sign out" }).click()
     await expect(screen.getByRole("link", { name: "Create an account" })).toHaveCount(0)
@@ -59,17 +57,14 @@ describe("signing in", () => {
   test("each page says so while email isn't set up, without naming an address", web, async ({ app, screen, browser }) => {
     const aruvi = await startAruvi({ EMAIL_FROM: "mail.example.com" })
     try {
-      // The owner's first page says what to add on Cloudflare, and takes nothing itself: a stranger may have come first.
       for (const path of ["/", "/signup"]) {
         await app.open(`${aruvi.origin}${path}`)
         await expect(screen.getByRole("heading", { name: "Set up your Aruvi" })).toBeVisible()
-        // Cloudflare may hide what was typed, so the page says which of the two is wrong.
         await expect(screen.getByText("Aruvi has it")).toHaveCount(1)
         await expect(screen.getByText(/This isn't an email address/)).toBeVisible()
         for (const name of ["ADMIN_EMAIL", "EMAIL_FROM"]) await expect(screen.getByRole("button", { name: `Copy ${name}` })).toBeVisible()
         await expect(screen.getByRole("link", { name: "Open Cloudflare settings" })).toHaveAttribute("href", "https://dash.cloudflare.com/?to=/:account/workers-and-pages")
         await expect(browser.locator("input")).toHaveCount(0)
-        // Nor does it say who the admin is, or where their copy of the code is.
         const page = await browser.locator("body").textContent()
         for (const secret of [adminEmail, "my-links"]) expect(page).not.toContain(secret)
       }
@@ -78,7 +73,6 @@ describe("signing in", () => {
       await screen.getByRole("button", { name: "My domain can send" }).click()
       await screen.getByRole("button", { name: "Check now" }).click()
       await expect(screen.getByText(/Looking for both addresses/)).toBeVisible()
-      // Once Cloudflare has brought them, the page goes on by itself.
       await browser.route("**/api/v1/session*", (route) => route.fulfill({ json: { user: null, registration: "admin", email: "ready", addresses: null, linkFor: null } }))
       await expect(screen.getByLabel("Email")).toBeVisible()
       await expect(screen.getByRole("heading", { name: "Create your account" })).toBeVisible()
@@ -102,7 +96,6 @@ describe("signing in", () => {
     await expect(screen.getByText("Email isn't set up yet.")).toHaveCount(0)
     await expect(screen.getByRole("link", { name: /here's how to fix it/ })).toHaveAttribute("href", "https://aruvi.praveenjuge.com/email#if-cloudflare-refuses-the-email")
     await expect(screen.getByRole("link", { name: "Open Cloudflare settings" })).toBeVisible()
-    // It can be asked for again once it's fixed.
     await expect(screen.getByLabel("Email")).toBeVisible()
   })
 })

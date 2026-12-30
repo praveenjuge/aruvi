@@ -22,7 +22,6 @@ const themes = [
   { value: "dark", icon: "moon" }
 ] as const
 
-/** Switches the app's language on this browser, which reloads the page. */
 class PickLanguage extends Command.Service<PickLanguage>()("aruvi/PickLanguage", {
   args: { code: Schema.String }
 }) {
@@ -45,7 +44,6 @@ const GeneralMessage = UiSchema.TaggedEnum({
 
 const GeneralEvents = UiSchema.TaggedEnum({ RequestedSignOut: {} })
 
-/** Who's signed in, how the app looks, and signing out. */
 export const GeneralSettings = Html.component({
   name: "GeneralSettings",
   props: Schema.Struct({ email: Schema.String }),

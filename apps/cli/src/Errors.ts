@@ -1,9 +1,6 @@
 import { Schema } from "effect"
 import { CliError } from "effect/cli"
 
-// Why a command couldn't talk to Aruvi. Each error says in one line what
-// happened and what to do; `Command.run` prints that line and exits with 1.
-
 export class NotSignedIn extends Schema.TaggedError<NotSignedIn>()("NotSignedIn", {}) {
   override get message() {
     return "You're not signed in. Run `aruvi login <url>` first."
@@ -13,7 +10,6 @@ export class NotSignedIn extends Schema.TaggedError<NotSignedIn>()("NotSignedIn"
   }
 }
 
-/** The saved sign-in couldn't be read, saved or removed. */
 export class ConfigFileFailed extends Schema.TaggedError<ConfigFileFailed>()("ConfigFileFailed", {
   path: Schema.String,
   action: Schema.Literals(["read", "save", "remove"])
@@ -33,7 +29,6 @@ export class ConfigFileFailed extends Schema.TaggedError<ConfigFileFailed>()("Co
   }
 }
 
-/** The sign-in ran out and couldn't be refreshed, or the server turned it down. */
 export class SignInRejected extends Schema.TaggedError<SignInRejected>()("SignInRejected", {
   reason: Schema.Literals(["expired", "rejected"])
 }) {
@@ -47,7 +42,6 @@ export class SignInRejected extends Schema.TaggedError<SignInRejected>()("SignIn
   }
 }
 
-/** The address didn't answer, or answered like something else. */
 export class Unreachable extends Schema.TaggedError<Unreachable>()("Unreachable", {
   url: Schema.String,
   reason: Schema.Literals(["offline", "not-aruvi", "other-version"])
@@ -67,7 +61,6 @@ export class Unreachable extends Schema.TaggedError<Unreachable>()("Unreachable"
   }
 }
 
-/** Aruvi turned down a request, and says why. */
 export class Refused extends Schema.TaggedError<Refused>()("Refused", { reason: Schema.String }) {
   override get message() {
     return this.reason

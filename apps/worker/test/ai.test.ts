@@ -3,7 +3,6 @@ import { reopenWith, setUp, visitor } from "./visitor.ts"
 
 const owner = visitor("https://aruvi.someone.workers.dev")
 
-/** Stands in for Cloudflare's AI, which tests can't reach. Each topic is one direction, so words that mean the same are close. */
 const topics: Record<string, number> = { cat: 0, kitten: 0, garden: 1, tomatoes: 1 }
 const run = vi.fn<(model: string, input: any) => Promise<Response>>()
 const answer = async (_model: string, input: any) => {
@@ -49,7 +48,6 @@ it("does nothing once the admin switches it off", async () => {
   await new Promise((resolve) => setTimeout(resolve, 500))
   expect(run).not.toHaveBeenCalled()
   expect(await (await setAi({ enabled: true })).json()).toMatchObject({ enabled: true })
-  // It catches up on what was saved meanwhile.
   await vi.waitFor(() => expect(run).toHaveBeenCalled(), { timeout: 4000 })
 })
 

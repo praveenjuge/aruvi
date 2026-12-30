@@ -1,6 +1,5 @@
 import { Context, Layer } from "effect"
 
-/** What's settled when Aruvi is deployed. Every other setting lives in the admin page. */
 export class AppConfig extends Context.Service<AppConfig, {
   readonly version: string
 }>()("aruvi/AppConfig") {

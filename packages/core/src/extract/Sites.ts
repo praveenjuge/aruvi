@@ -17,21 +17,16 @@ import { FetchFailed, type SafeFetch } from "./SafeFetch.ts"
 
 type Get = SafeFetch["Service"]["get"]
 
-/** A site's API couldn't be read, so its page is fetched instead. */
 export class SiteUnavailable extends Schema.TaggedError<SiteUnavailable>()("SiteUnavailable", {
-  /** True when the API timed out or was busy, so trying again later might work. */
   retryable: Schema.Boolean
 }) {}
 const unavailable = (cause?: unknown) => new SiteUnavailable({ retryable: cause instanceof FetchFailed && cause.retryable })
 
-/** What a site extractor found, before it becomes markdown. */
 interface Found {
   readonly title: string
   readonly siteName: string
   readonly imageUrl?: string | null | undefined
-  /** The site's icon when it isn't at `/favicon.ico`, or `null` when it has none Aruvi can load. */
   readonly faviconUrl?: string | null | undefined
-  /** The content as HTML. Relative links resolve against `base`, images against `imageBase`. */
   readonly html: string
   readonly base?: string | undefined
   readonly imageBase?: string | undefined
@@ -45,22 +40,16 @@ interface Tools {
 
 type Site = (url: URL, tools: Tools) => Effect.Effect<Found, SiteUnavailable> | undefined
 
-// ---------------------------------------------------------------------------
-// Helpers
-
 const opt = <S extends Schema.Top>(schema: S) => Schema.optionalKey(Schema.NullOr(schema))
 
-/** Escapes text for HTML. */
 const esc = (value: string | number) =>
   String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 
-/** Plain text as paragraphs, keeping its line breaks. */
 const paragraphs = (value: string) =>
   value.trim() === "" ? "" : value.trim().split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("")
 
 const markdownToHtml = (markdown: string) => marked.parse(markdown, { async: false, gfm: true })
 
-/** The text of some HTML, such as a title with entities in it. */
 const plain = (html: string) => {
   const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`)
   return ((document as unknown as Document).body.textContent ?? "").replace(/\s+/g, " ").trim()
@@ -69,7 +58,6 @@ const plain = (html: string) => {
 const count = (n: number | null | undefined, one: string, many = `${one}s`) =>
   n == null ? undefined : `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`
 
-/** An ISO date such as `2024-03-21`, from a date string or Unix seconds. */
 const day = (value: string | number | null | undefined) => {
   if (value == null || value === "") return undefined
   const input = typeof value === "number" ? value * 1000 : value
@@ -79,20 +67,17 @@ const day = (value: string | number | null | undefined) => {
 const link = (href: string | null | undefined, label: string) =>
   href == null || href === "" ? esc(label) : `<a href="${esc(href)}">${esc(label)}</a>`
 
-/** A line of facts joined by dots, skipping the missing ones. Each part is HTML. */
 const facts = (...parts: ReadonlyArray<string | undefined | null | false>) => {
   const kept = parts.filter((part): part is string => typeof part === "string" && part !== "")
   return kept.length === 0 ? "" : `<p>${kept.join(" · ")}</p>`
 }
 
-/** A short title for a post: who wrote it and its first line. */
 const postTitle = (author: string, text: string) => {
   const line = text.replace(/\s+/g, " ").trim()
   const short = line.length > 100 ? `${line.slice(0, 99).trimEnd()}…` : line
   return short === "" ? author : `${author}: ${short}`
 }
 
-/** Front matter at the top of a markdown file, such as a model card's YAML. */
 const withoutFrontMatter = (markdown: string) => markdown.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n/, "")
 
 interface Comment {
@@ -100,7 +85,6 @@ interface Comment {
   readonly date?: string | undefined
   readonly url?: string | undefined
   readonly points?: number | undefined
-  /** The comment as HTML. */
   readonly html: string
   readonly replies?: ReadonlyArray<Comment>
 }
@@ -114,16 +98,13 @@ const commentHtml = (comment: Comment): string =>
     )
   }${comment.html}${(comment.replies ?? []).map(commentHtml).join("")}</blockquote>`
 
-/** A section of comments, each a quote holding its replies. */
 const commentsHtml = (comments: ReadonlyArray<Comment>, heading = "Comments") =>
   comments.length === 0 ? "" : `<h2>${esc(heading)}</h2>${comments.map(commentHtml).join("")}`
 
-/** Top comments kept per level, so a thread stays readable. */
 const topComments = 20
 const repliesPerComment = 3
 const replyDepth = 3
 
-/** Trims a comment tree to the top comments and a few replies each. */
 const trimThread = (comments: ReadonlyArray<Comment>, depth = 0): ReadonlyArray<Comment> =>
   comments.slice(0, depth === 0 ? topComments : repliesPerComment).map((comment) => ({
     ...comment,
@@ -143,10 +124,6 @@ const markdownOptions = {
   removeSmallImages: false
 } as const
 
-/**
- * Turns HTML from an API into markdown. Scripts, styles and embeds are
- * dropped, and links and images resolve to absolute addresses first.
- */
 export const htmlToMarkdown = (html: string, base: string, imageBase = base) =>
   Effect.tryPromise(async () => {
     const { document } = parseHTML(`<!doctype html><html><head><title></title></head><body><main id="${contentId}">${html}</main></body></html>`)
@@ -178,10 +155,6 @@ export const htmlToMarkdown = (html: string, base: string, imageBase = base) =>
     return tidyMarkdown(result.content ?? "")
   }).pipe(Effect.mapError(unavailable))
 
-// ---------------------------------------------------------------------------
-// Code hosts
-
-/** GitHub paths that are pages of GitHub itself, not an owner. */
 const githubPages = new Set([
   "about", "apps", "codespaces", "collections", "contact", "customer-stories", "enterprise", "events", "explore",
   "features", "issues", "login", "marketplace", "new", "notifications", "orgs", "pricing", "pulls", "readme",
@@ -393,10 +366,6 @@ const gitlab: Site = (url, t) => {
   })
 }
 
-// ---------------------------------------------------------------------------
-// Papers
-
-/** An arXiv ID such as `1706.03762v7` or `hep-th/9901001`. */
 const arxivId = /^((?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?\/\d{7})(?:v\d+)?)$/i
 const pdfMaxBytes = 30 * 1024 * 1024
 
@@ -410,7 +379,6 @@ const arxiv = (t: Tools, id: string) =>
     const authors = [...entry.getElementsByTagName("author")].map((author) => author.getElementsByTagName("name")[0]?.textContent?.trim() ?? "")
     const categories = [...entry.getElementsByTagName("category")].map((category) => category.getAttribute("term") ?? "").filter(Boolean)
     const pdfUrl = `https://arxiv.org/pdf/${id}`
-    // The full text makes the paper searchable; the abstract is enough when it can't be read.
     const pdf = yield* t.get(pdfUrl, { accept: "application/pdf", maxBytes: pdfMaxBytes }).pipe(
       Effect.flatMap((page) => extractPdf(page.body)),
       Effect.option
@@ -433,7 +401,6 @@ const arxivSite: Site = (url, t) => {
     const id = /^\/(?:abs|html)\/(.+?)\/?$/.exec(url.pathname)?.[1]
     return id !== undefined && arxivId.test(id) ? arxiv(t, id) : undefined
   }
-  // Hugging Face's paper pages are arXiv papers.
   if (siteKey(url.hostname) === "huggingface.co") {
     const id = /^\/papers\/([\d.]+(?:v\d+)?)\/?$/.exec(url.pathname)?.[1]
     return id !== undefined && arxivId.test(id) ? arxiv(t, id) : undefined
@@ -486,7 +453,6 @@ const CrossrefWork = Schema.Struct({
   })
 })
 
-/** A DOI link, read from Crossref; arXiv's DOIs go to arXiv. */
 const doi: Site = (url, t) => {
   if (!/^(dx\.)?doi\.org$/i.test(siteKey(url.hostname))) return undefined
   const id = decodeEscapes(url.pathname.slice(1))
@@ -511,9 +477,6 @@ const doi: Site = (url, t) => {
     }
   }))
 }
-
-// ---------------------------------------------------------------------------
-// Forums and Q&A
 
 interface HnItem {
   readonly id: number
@@ -699,7 +662,6 @@ const lobsters: Site = (url, t) => {
   const id = url.hostname === "lobste.rs" ? /^\/s\/(\w+)/.exec(url.pathname)?.[1] : undefined
   if (id === undefined) return undefined
   return t.json(LobstersStory, `https://lobste.rs/s/${id}.json`).pipe(Effect.map((story) => {
-    // Comments come flat, in thread order, with their depth.
     const roots: Array<Comment & { replies: Array<Comment> }> = []
     const stack: Array<Comment & { replies: Array<Comment> }> = []
     for (const c of story.comments ?? []) {
@@ -729,7 +691,6 @@ const lobsters: Site = (url, t) => {
   }))
 }
 
-/** Stack Exchange sites by host; any `*.stackexchange.com` works too. */
 const stackSites: Record<string, string> = {
   "stackoverflow.com": "stackoverflow",
   "superuser.com": "superuser",
@@ -828,9 +789,6 @@ const devTo: Site = (url, t) => {
   })))
 }
 
-// ---------------------------------------------------------------------------
-// Social
-
 const Oembed = Schema.Struct({
   title: opt(Schema.String),
   author_name: opt(Schema.String),
@@ -849,12 +807,10 @@ const x: Site = (url, t) => {
   if (match === null) return undefined
   const post = `https://twitter.com/${match[1]}/status/${match[2]}`
   return t.json(Oembed, `https://publish.twitter.com/oembed?url=${encodeURIComponent(post)}&omit_script=1&dnt=true`).pipe(Effect.flatMap((embed) => {
-    // The embed is a quote of the post, then its author and date.
     const { document } = parseHTML(`<!doctype html><html><body>${embed.html ?? ""}</body></html>`)
     const text = (document as unknown as Document).querySelector("blockquote > p")
     if (text === null) return Effect.fail(unavailable())
     for (const anchor of text.querySelectorAll("a[href]")) {
-      // Shortened links show their real address as their text.
       if (/^https?:\/\/t\.co\//.test(anchor.getAttribute("href") ?? "") && /^(https?:\/\/|[\w-]+\.[\w.]+\/)/.test(anchor.textContent ?? "")) {
         const shown = anchor.textContent!.trim()
         anchor.setAttribute("href", /^https?:/.test(shown) ? shown : `https://${shown}`)
@@ -973,10 +929,6 @@ const mastodonBody = (status: MastodonStatus) =>
     )
   ].join("")
 
-/**
- * A post on Mastodon or another server with Mastodon's API, such as
- * `https://mastodon.social/@Gargron/1234`.
- */
 const mastodon: Site = (url, t) => {
   const id = /^\/@[\w.]+(?:@[\w.-]+)?\/(\d{6,})\/?$/.exec(url.pathname)?.[1]
   if (id === undefined) return undefined
@@ -1016,9 +968,6 @@ const mastodon: Site = (url, t) => {
     }
   })
 }
-
-// ---------------------------------------------------------------------------
-// Video and podcasts
 
 const vimeo: Site = (url, t) => {
   if (siteKey(url.hostname) !== "vimeo.com" || !/^\/(?:channels\/[\w-]+\/|groups\/[\w-]+\/videos\/)?\d+/.test(url.pathname)) return undefined
@@ -1090,9 +1039,6 @@ const applePodcasts: Site = (url, t) => {
     })
   }))
 }
-
-// ---------------------------------------------------------------------------
-// Packages, models and images
 
 const NpmPackage = Schema.Struct({
   name: Schema.String,
@@ -1282,10 +1228,6 @@ const dockerHub: Site = (url, t) => {
   }))
 }
 
-// ---------------------------------------------------------------------------
-// Reading a site
-
-/** In order: the first that claims a link reads it. */
 const sites: ReadonlyArray<Site> = [
   github, gitlab, arxivSite, preprint, doi, hackerNews, reddit, lobsters, stackExchange, devTo,
   x, bluesky, mastodon, vimeo, applePodcasts, npm, pypi, crates, huggingFace, dockerHub
@@ -1293,11 +1235,6 @@ const sites: ReadonlyArray<Site> = [
 
 const decoder = new TextDecoder()
 
-/**
- * Reads a link through its site's API when Aruvi knows the site. Gives
- * `undefined` for other links, and fails when the site's API couldn't be
- * read, so the page itself is fetched instead.
- */
 export const extractSite = (input: string, get: Get): Effect.Effect<ExtractedPage, SiteUnavailable> | undefined => {
   let url: URL
   try {

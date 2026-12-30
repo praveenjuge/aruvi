@@ -3,7 +3,6 @@ import { Effect } from "effect"
 import { FetchFailed } from "../src/extract/SafeFetch.ts"
 import { extractSite } from "../src/extract/Sites.ts"
 
-/** A one-page PDF that says "Hogenakkal coracles", standing in for a paper. */
 const pdf = new TextEncoder().encode(`%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
@@ -62,7 +61,6 @@ describe("site extractors", () => {
       expect(page.title).toBe("praveenjuge/aruvi: Self-hosted bookmarks you share with your AI agents. One binary, one SQLite file, MCP and REST built in.")
       expect(page.siteName).toBe("GitHub")
       expect(page.markdown).toContain("self-hosted bookmarking app")
-      // Relative README images resolve to the raw file, not the HTML page.
       expect(page.markdown).toContain("https://raw.githubusercontent.com/praveenjuge/aruvi/main/apps/docs/public/screenshots/")
       expect(page.faviconUrl).toBe("https://github.com/favicon.ico")
     }))
@@ -103,7 +101,6 @@ describe("site extractors", () => {
       const page = yield* read("hackernews")
       expect(page.title).toBe("Y Combinator")
       expect(page.siteName).toBe("Hacker News")
-      // sama's comment, pg's reply inside it, and dmon's reply inside that.
       expect(page.markdown).toMatch(/> \*\*sama\*\*[\s\S]*> > \*\*pg\*\*[\s\S]*> > > \*\*dmon\*\*/)
     }))
 
@@ -159,7 +156,6 @@ describe("site extractors", () => {
       expect(page.markdown).toContain("```cpp")
       expect(page.markdown).toMatch(/### Accepted answer · [\d,]+ votes · Mysticial/)
       expect(page.markdown).toContain("branch prediction")
-      // A caption in small print keeps its links as links, not as raw tags.
       expect(page.markdown).toContain("by Mecanismo, via Wikimedia Commons")
       expect(page.markdown).not.toContain("<a href")
     }))
@@ -199,7 +195,6 @@ describe("site extractors", () => {
       const model = yield* read("huggingface")
       expect(model.title).toBe("openai-community/gpt2")
       expect(model.markdown).toContain("text-generation · transformers")
-      // The model card's YAML front matter is not part of its text.
       expect(model.markdown).not.toContain("license: mit")
       const paper = yield* read("doi")
       expect(paper.title).toBe("Deep learning")
@@ -234,7 +229,6 @@ describe("site extractors", () => {
     Effect.gen(function*() {
       const missing = yield* Effect.flip(extractSite("https://github.com/oven-sh/bun/issues/1", fakeGet({}).get)!)
       expect(missing.retryable).toBe(false)
-      // A busy API is worth trying again, even when the page itself refuses Aruvi.
       const busy = () => Effect.fail(new FetchFailed({ message: "The site took too long to answer.", retryable: true }))
       const timedOut = yield* Effect.flip(extractSite("https://www.biorxiv.org/content/10.1101/2021.10.04.463034v1", busy)!)
       expect(timedOut.retryable).toBe(true)

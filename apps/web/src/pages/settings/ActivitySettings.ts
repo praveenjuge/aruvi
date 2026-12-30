@@ -21,7 +21,6 @@ const ActivityMessage = UiSchema.TaggedEnum({
 })
 type ActivityMessage = typeof ActivityMessage.Type
 
-/** Every change to the library, by you, agents or Aruvi, with Undo where it still applies. */
 export const ActivitySettings = Html.component({
   name: "ActivitySettings",
   model: Schema.Null,

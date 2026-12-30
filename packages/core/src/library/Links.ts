@@ -7,10 +7,8 @@ import { toFtsQuery } from "./Search.ts"
 
 /** `[[Title]]` or `[[Title|shown text]]`, as Obsidian and Logseq write them. */
 const WIKI_LINK = /\[\[([^[\]\n|]{1,200})(?:\|[^[\]\n]{0,200})?\]\]/g
-/** A link to an item's page, such as `/items/01a2…` or `https://aruvi.example.com/items/01a2…`. */
 const ITEM_LINK = /\/items\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g
 
-/** What a note links to: titles in `[[ ]]` and item ids in links to their pages, each once, in order. */
 export const linksIn = (note: string) => ({
   titles: [...new Set([...note.matchAll(WIKI_LINK)].map((match) => match[1]!.trim()).filter((title) => title !== ""))],
   ids: [...new Set([...note.matchAll(ITEM_LINK)].map((match) => match[1]!))]
@@ -40,10 +38,6 @@ export const makeLinks = (sql: SqlClient.SqlClient) => {
         WHERE items_fts MATCH ${`${column} : (${texts.map((text) => toFtsQuery([`"${text.replaceAll("\"", " ")}"`])).join(" OR ")})`}`
       : sql`items i WHERE 1`
 
-  /**
-   * The items a note links to. A `[[Title]]` finds the newest item with that
-   * title, ignoring case; one that matches nothing comes back with `item: null`.
-   */
   const outgoing = Effect.fnUntraced(function*(itemId: string, note: string) {
     const { titles, ids } = linksIn(note)
     const links: Array<ItemLink> = []
@@ -65,7 +59,6 @@ export const makeLinks = (sql: SqlClient.SqlClient) => {
     return links
   })
 
-  /** Items whose notes link to this one, by its title in `[[ ]]` or a link to its page. Newest first. */
   const incoming = Effect.fnUntraced(function*(item: { readonly id: string; readonly title: string }) {
     const title = item.title.trim().toLowerCase()
     const rows = yield* orDie(sql`

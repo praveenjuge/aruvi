@@ -5,7 +5,6 @@ import { expect, it } from "vitest"
 
 const web = join(import.meta.dirname, "../../../apps/web")
 
-// `pnpm dev` starts the app and this watcher together, on a build made just before.
 it("watching for changes leaves the build that's being served in place", async () => {
   const page = join(web, "dist-dev/index.html")
   if (!existsSync(page)) {

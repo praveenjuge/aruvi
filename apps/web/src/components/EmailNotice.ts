@@ -5,7 +5,6 @@ import { strings } from "../strings.ts"
 const t = strings.auth
 const guide = "https://aruvi.praveenjuge.com/email"
 
-/** What's wrong with email, and where the owner reads how to fix it. */
 const notices = {
   missing: { title: t.emailMissing, hint: t.emailMissingHint, help: t.emailMissingHelp, href: guide },
   refused: { title: t.emailRefused, hint: t.emailRefusedHint, help: t.emailRefusedHelp, href: `${guide}#if-cloudflare-refuses-the-email` }

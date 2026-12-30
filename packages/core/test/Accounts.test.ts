@@ -47,10 +47,8 @@ layer(TestAccounts, { buildPerTest: true })("accounts", (it) => {
       yield* usage.report("bob", wrote(LIBRARY_ROWS - 1000, 0, 5000))
       const carols = yield* usage.terms("carol")
       expect(carols).toMatchObject({ rowsUpTo: 1000, aiPausedUntil: 5000 })
-      // What someone wrote yesterday, or a deleted account says, doesn't count.
       yield* usage.report("nobody", wrote(9))
       expect(yield* usage.total).toMatchObject({ rows: BACKGROUND_ROWS - 1000, databaseBytes: 20, ai: [{ kind: "summary", requests: 2, tokens: 14 }], aiUnits: 4 })
-      // Leaving gives none of the day back, or someone could join again and again and use it all up.
       const sql = yield* SqlClient.SqlClient
       yield* sql`DELETE FROM user WHERE id = 'alice'`
       yield* sql`DELETE FROM user WHERE id = 'bob'`

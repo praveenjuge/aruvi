@@ -49,7 +49,6 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       const { item } = yield* library.saveNote(alice, { title: "Kaveri", note: "A river in the south.", tags: ["trips"] })
       const { item: folder } = yield* library.saveNote(alice, { title: "Other", note: "" })
       const indexed = Effect.map(sql`SELECT 1 FROM items_fts f JOIN items i ON i.seq = f.rowid WHERE i.id = ${item.id}`, (rows) => rows.length === 1)
-      // Taken out behind the library's back, so it only returns when something writes it.
       yield* sql`DELETE FROM items_fts WHERE rowid = (SELECT seq FROM items WHERE id = ${item.id})`
       const change = yield* library.updateItems(alice, [item.id, folder.id], { archived: true })
       yield* library.undo(alice, change.activityId!)
@@ -109,11 +108,9 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect((yield* library.findLink("https://www.youtu.be/abc123?t=10"))?.id).toBe(item.id)
       expect(yield* library.findLink("https://youtube.com/watch?v=other")).toBeNull()
       expect((yield* Effect.flip(library.findLink("not a link")))._tag).toBe("BadRequest")
-      // site: filters follow the same rules, so the short and mobile hosts still find it.
       for (const site of ["youtu.be", "m.youtube.com", "www.youtube.com"]) {
         expect((yield* library.search({ query: `site:${site}` })).items.map((i) => i.id)).toEqual([item.id])
       }
-      // Removing the chip, which shows youtube.com, takes the typed filter away.
       expect(removeFilter("talks site:youtu.be", "site", "youtube.com")).toBe("talks")
     }))
 
@@ -182,7 +179,6 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect(entries[0]).toMatchObject({
         actorKind: "agent", clientName: "Claude Code", reason: "Useful for the report", canUndo: true, canRedo: false, undoneAt: null
       })
-      // Undo and redo toggle the one entry, as many times as you like.
       yield* library.undo(alice, change.activityId!)
       expect((yield* library.getItem(item.id)).state).toBe("trashed")
     }))
@@ -251,15 +247,12 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       const shown = yield* library.search({ query: "", folderId: made.folder.id })
       expect(shown.items.map((item) => item.id)).toEqual([a.id])
       expect((yield* library.listFolders).find((f) => f.id === made.folder.id)?.itemCount).toBe(1)
-      // By path too, and more words narrow it.
       expect((yield* library.search({ query: "nothing-like-this", folderId: "Design reads" })).total).toBe(0)
-      // Archived items leave it, unless its search asks for them.
       yield* library.updateItem(alice, a.id, { archived: true })
       expect((yield* library.search({ query: "", folderId: made.folder.id })).total).toBe(0)
       const edited = yield* library.updateFolder(alice, made.folder.id, { query: "tag:design is:archived" })
       expect(edited.change.summary).toBe("Changed the search in the smart folder “Design reads” to “tag:design is:archived”")
       expect((yield* library.search({ query: "", folderId: made.folder.id })).items.map((item) => item.id)).toEqual([a.id])
-      // More filters narrow it and never widen it.
       expect((yield* library.search({ query: "type:note", folderId: made.folder.id })).total).toBe(0)
       expect((yield* library.search({ query: "is:active", folderId: made.folder.id })).total).toBe(0)
       yield* library.undo(alice, edited.change.activityId!)
@@ -277,7 +270,6 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       yield* library.saveLink(alice, { url: "https://gone.example.com" }).pipe(
         Effect.flatMap(({ item }) => library.updateItem(alice, item.id, { archived: true }))
       )
-      // A smart folder without `is:` shows active items, and `is:archived` can't widen it.
       expect((yield* library.search({ query: "is:archived", folderId: smart.id })).total).toBe(0)
       const plain = (yield* library.createFolder(alice, { name: "Plain" })).folder
       expect((yield* Effect.flip(library.updateFolder(alice, plain.id, { query: "tag:x" })))._tag).toBe("BadRequest")
@@ -318,12 +310,10 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       yield* library.undo(alice, read.change.activityId!)
       expect(yield* later("is:later")).toEqual([a.id, b.id].toSorted())
 
-      // Archiving takes an item out of the queue.
       yield* library.updateItem(alice, b.id, { archived: true })
       yield* library.updateItem(alice, b.id, { archived: false })
       expect(yield* later("is:later")).toEqual([a.id])
 
-      // Archived and trashed items stay out of the queue.
       yield* library.updateItem(alice, b.id, { archived: true })
       expect((yield* Effect.flip(library.updateItem(alice, b.id, { readLater: true })))._tag).toBe("BadRequest")
       expect((yield* Effect.flip(library.updateItems(alice, [b.id], { readLater: true })))._tag).toBe("BadRequest")
@@ -342,7 +332,6 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect(yield* ids("is:pinned")).toEqual([a.id, b.id].toSorted())
       expect(yield* ids("is:pinned note")).toEqual([b.id])
 
-      // Pinning again keeps the first pin's time.
       const first = (yield* library.getItem(a.id)).pinnedAt
       expect((yield* library.updateItem(alice, a.id, { pinned: true })).item.pinnedAt).toBe(first)
 
@@ -352,7 +341,6 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       yield* library.undo(alice, unpinned.change.activityId!)
       expect(yield* ids("is:pinned")).toEqual([a.id, b.id].toSorted())
 
-      // Archived items keep their pin, and smart folders can use it.
       yield* library.updateItem(alice, b.id, { archived: true })
       expect(yield* ids("is:archived is:pinned")).toEqual([b.id])
       const folder = (yield* library.createFolder(alice, { name: "Favourites", query: "is:pinned" })).folder
@@ -404,7 +392,6 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       expect((yield* library.getItem(b.id)).tags.map((t) => t.name)).toEqual(["both"])
       yield* library.undo(alice, short(change.activityId!))
       expect((yield* library.getItem(b.id)).state).toBe("trashed")
-      // A short id never reaches into someone else's library.
 
       // Two ids with the same ending can't be told apart by it.
       yield* sql`PRAGMA foreign_keys = OFF`
@@ -432,7 +419,6 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
 
       const related = yield* library.related(main)
       expect(related.map((item) => item.id)).toEqual([closer, close])
-      // A shared tag doesn't bring back an item its meaning ruled out.
       yield* library.updateItems(alice, [main, far], { addTags: ["shared"] })
       expect((yield* library.related(far)).map((item) => item.id)).toEqual([])
     }))
@@ -440,7 +426,6 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
   it.effect("leaves out what isn't close enough for Cloudflare's model, which puts everything near", () =>
     Effect.gen(function*() {
       const library = yield* Library
-      // Distances the model gives: a right answer, the farthest right ones, and an unrelated text.
       const at = (distance: number) => [1 - distance, Math.sqrt(1 - (1 - distance) ** 2), 0]
       const saved = new Map<string, string>()
       for (const distance of [0, 0.21, 0.33, 0.37, 0.45]) {
@@ -466,16 +451,13 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       yield* embed(a, [1, 0.1, 0])
       expect(yield* related).toEqual([a])
 
-      // New and changed ones count from the next look on.
       yield* embed(b, [1, 0.05, 0])
       expect(yield* related).toEqual([b, a])
       yield* embed(b, [0, 0, 1])
       expect(yield* related).toEqual([a])
-      // A change that didn't go through doesn't.
       yield* Effect.ignore(sql.withTransaction(Effect.andThen(embed(a, [0, 0, 1]), Effect.fail("no"))))
       expect(yield* related).toEqual([a])
 
-      // Behind Aruvi's back, so this shows that nothing is read again.
       yield* sql`DELETE FROM chunks WHERE item_id = ${a}`
       expect(yield* related).toEqual([a])
     }))
@@ -488,7 +470,6 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       const { item: last } = yield* library.saveNote(alice, { note: "last" })
       yield* replaceChunks({ itemId: main.id, model: "m", vectors: [[1, 0, 0]] })
       yield* replaceChunks({ itemId: last.id, model: "m", vectors: [[1, 0.8, 0]] })
-      // More than one page to read, all closer than the only active one.
       const vector = new Uint8Array(Float32Array.of(1, 0, 0).buffer)
       yield* sql`
         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500)
@@ -538,7 +519,6 @@ describe("Library search", () => {
       expect(yield* titles(`"tokens and"`)).toEqual(["Design systems"])
       expect(yield* titles("a\"b*(")).toEqual([])
 
-      // A `-` leaves out what a filter matches, and is:untagged and is:unfiled find what's missing.
       yield* library.saveLink(alice, { url: "https://github.com/effect", title: "Effect repo", tags: ["code"] })
       const sorted = (query: string) => titles(query).pipe(Effect.map((t) => t.toSorted()))
       expect(yield* sorted("-tag:design")).toEqual(["Effect repo", "Garden"])
@@ -551,17 +531,14 @@ describe("Library search", () => {
       expect(yield* sorted("is:unfiled")).toEqual(["Effect repo", "Garden"])
       expect(yield* sorted("-is:unfiled")).toEqual(["Design systems"])
       expect(yield* sorted("is:archived is:untagged")).toEqual(["Old design"])
-      // Dates and states can't be turned around, so they're words.
       expect(yield* titles("-is:archived")).toEqual([])
       expect(parseSearch("-before:2026").words).toEqual(["-before:2026"])
-      // A smart folder's `-` filters hold too, and a query can't undo them.
       const notDesign = (yield* library.createFolder(alice, { name: "Not design", query: "-tag:design" })).folder
       const inFolder = (query: string) =>
         library.search({ query, folderId: notDesign.id }).pipe(Effect.map((page) => page.items.map((i) => i.title).toSorted()))
       expect(yield* inFolder("")).toEqual(["Effect repo", "Garden"])
       expect(yield* inFolder("tag:design")).toEqual([])
       expect(yield* inFolder("is:untagged")).toEqual(["Garden"])
-      // Removing a chip takes away only its own filter.
       expect(removeFilter("-tag:code tag:code", "-tag", "code")).toBe("tag:code")
       expect(removeFilter("a -site:youtu.be site:youtube.com", "-site", "youtube.com")).toBe("a site:youtube.com")
     }).pipe(Effect.provide(TestLibrary))))
@@ -581,12 +558,9 @@ describe("Library search", () => {
         library.search({ query: "", ...input }).pipe(Effect.map((page) => page.items.map((i) => i.title)))
       expect(yield* titles({})).toEqual(["Cherry", "apple", "Banana"])
       expect(yield* titles({ sort: "oldest" })).toEqual(["Banana", "apple", "Cherry"])
-      // Case doesn't count: a byte order would put "apple" last.
       expect(yield* titles({ sort: "title" })).toEqual(["apple", "Banana", "Cherry"])
-      // By the site's address; a note without one goes last.
       expect(yield* titles({ sort: "site" })).toEqual(["Banana", "apple", "Cherry"])
       expect(yield* titles({ sort: "updated" })).toEqual(["Banana", "Cherry", "apple"])
-      // A sort beats relevance for words too, and pages follow it.
       expect(yield* titles({ query: "fruit", sort: "oldest" })).toEqual(["Banana", "apple", "Cherry"])
       expect(yield* titles({ sort: "title", offset: 1, limit: 1 })).toEqual(["Banana"])
 
@@ -622,7 +596,6 @@ describe("saving a web address", () => {
       const pathname = path.map((segment) => encodeURIComponent(segment.toWellFormed())).join("/")
       const query = (pairs: ReadonlyArray<readonly [string, string]>) =>
         pairs.length === 0 ? "" : `?${new URLSearchParams(pairs.map(([k, v]) => [k, v])).toString()}`
-      // One value per name, since the order of repeated names can matter.
       const kept = params.filter(([name], i) =>
         normalizeUrl(`https://a.b/?${name}=1`)?.key === `a.b?${name}=1` && params.findIndex(([other]) => other === name) === i
       )
@@ -631,7 +604,6 @@ describe("saving a web address", () => {
       const dirty = normalizeUrl(`HTTPS://www.${host.toUpperCase()}/${pathname}${query(noisy)}#${encodeURIComponent(fragment.toWellFormed())}`)
       expect(clean).toBeDefined()
       expect(dirty?.key).toBe(clean?.key)
-      // Normalizing again changes nothing.
       expect(normalizeUrl(dirty!.url)).toEqual(dirty)
     }
   )

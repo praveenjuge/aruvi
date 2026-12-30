@@ -34,7 +34,6 @@ const trackingParams = new Set([
 const shareTrackingHosts = /(^|\.)(youtube\.com|youtu\.be|spotify\.com)$/
 
 export interface NormalizedUrl {
-  /** The URL to store and open. */
   readonly url: string
   /** The key two saves of the same page share, so the second merges into the first. */
   readonly key: string
@@ -90,10 +89,8 @@ export const siteKey = (hostname: string) => {
   return host === "youtu.be" ? "youtube.com" : host
 }
 
-/** Whether a hostname, as `URL.hostname` gives it, is this machine. */
 export const isLoopback = (hostname: string) => hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]"
 
-/** Where a link goes: its host without `www.`, or `undefined` when it isn't a URL. */
 export const hostOf = (url: string): string | undefined => {
   try {
     return new URL(url).hostname.replace(/^www\./, "")
@@ -102,10 +99,6 @@ export const hostOf = (url: string): string | undefined => {
   }
 }
 
-/**
- * The first web address in some text, such as "Look at this https://example.com/a."
- * from a phone's share sheet. Punctuation that ends the sentence isn't part of it.
- */
 export const findUrl = (text: string): string | undefined => {
   const trimmed = text.trim()
   if (looksLikeUrl(trimmed)) return trimmed
@@ -113,7 +106,6 @@ export const findUrl = (text: string): string | undefined => {
   return match?.replace(/[.,;:!?)\]}]+$/, "")
 }
 
-/** True when the whole text is one URL, as when someone pastes a link. */
 export const looksLikeUrl = (text: string) => {
   const trimmed = text.trim()
   return /^https?:\/\/\S+$/i.test(trimmed) || /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(trimmed)
@@ -128,7 +120,6 @@ export const decodeEscapes = (text: string) => {
   }
 }
 
-/** Where a stored image or PDF is served to its owner. */
 export const fileUrl = (fileId: string) => `/api/v1/files/${encodeURIComponent(fileId)}`
 
 /** An Aruvi's address as its origin. `aruvi.example.com` means HTTPS; `localhost:4100` means plain HTTP. */

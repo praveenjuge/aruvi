@@ -1,4 +1,3 @@
-/** `join` makes an account, `reset` gives one a new password. */
 export type LinkKind = "join" | "reset"
 
 interface Words {
@@ -9,9 +8,7 @@ interface Words {
 interface Language {
   readonly join: Words
   readonly reset: Words
-  /** How long the link works. */
   readonly lasts: string
-  /** For someone who didn't ask. */
   readonly ignore: string
 }
 
@@ -60,7 +57,6 @@ const languages: Record<string, Language> = {
   }
 }
 
-/** The first language someone's browser asks for that Aruvi speaks, else English. */
 const languageOf = (acceptLanguage: string) =>
   acceptLanguage.split(",").map((tag) => tag.trim().slice(0, 2).toLowerCase()).find((code) => Object.hasOwn(languages, code)) ?? "en"
 

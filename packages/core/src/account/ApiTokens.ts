@@ -7,7 +7,6 @@ import { SqlClient } from "effect/sql"
 import { decodeRows, newId } from "../Database.ts"
 import { Libraries } from "./Libraries.ts"
 
-/** Every personal token starts with this, so a leaked one is easy to spot and route. */
 export const TOKEN_PREFIX = "aruvi_"
 const MAX_TOKENS = 50
 
@@ -31,7 +30,6 @@ const toToken = (row: typeof TokenRow.Type): ApiToken => ({
 
 const encoder = new TextEncoder()
 
-/** The token a request carries, as stored: its SHA-256 hash. */
 const hashToken = Effect.fnUntraced(function*(secret: string) {
   return yield* (yield* Digest.Digest).digestHex(Digest.sha256, encoder.encode(secret))
 })
@@ -41,16 +39,10 @@ export interface TokenOwner {
   readonly token: ApiToken
 }
 
-/**
- * Personal API tokens: long random secrets for scripts, shortcuts and
- * automations, each named and limited to reading or allowed to write.
- * Only a hash is kept, so a token shows once, when it's made.
- */
 export class ApiTokens extends Context.Service<ApiTokens, {
   readonly list: (userId: string) => Effect.Effect<ReadonlyArray<ApiToken>>
   readonly create: (userId: string, name: string, access: Access) => Effect.Effect<{ token: ApiToken; secret: string }, BadRequest>
   readonly remove: (userId: string, id: string) => Effect.Effect<void, NotFound>
-  /** The token's owner, or nothing when it isn't a live token. Notes when it was last used. */
   readonly verify: (secret: string) => Effect.Effect<TokenOwner | undefined>
 }>()("aruvi/ApiTokens") {
   static readonly layer = Layer.effect(
@@ -89,7 +81,6 @@ export class ApiTokens extends Context.Service<ApiTokens, {
         yield* libraries.hangUp(userId)
       })
 
-      // Writing the last-used time on every request would be wasteful; once a minute is plenty.
       const lastUse = new Map<string, number>()
       const verify = (secret: string) =>
         Effect.gen(function*() {

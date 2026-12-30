@@ -49,7 +49,6 @@ const decodeLinkRows = decodeRows(Schema.Struct({
   note: Schema.String
 }))
 
-/** A name that is safe on every file system, and still readable. */
 export const safeName = (text: string, fallback = "Untitled") => {
   const cleaned = text
     .toWellFormed()
@@ -65,15 +64,12 @@ export const safeName = (text: string, fallback = "Untitled") => {
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(cleaned) || cleaned === "" ? fallback : cleaned
 }
 
-/** YAML that any Markdown tool reads: every string quoted, so nothing is misread. */
 const yamlString = (value: string) => JSON.stringify(value)
 const yamlList = (values: ReadonlyArray<string>) => `[${values.map(yamlString).join(", ")}]`
 const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms))
 
-/** How Markdown files carry an item's details: YAML frontmatter, or Logseq's `key:: value` lines. */
 export type MarkdownStyle = "yaml" | "logseq"
 
-/** A property value on one line, for Logseq. */
 const flat = (value: string) => value.replace(/\s+/g, " ").trim()
 
 const logseqProperties = (row: ExportRow, folder: string | null) => {
@@ -115,7 +111,6 @@ const frontmatter = (row: ExportRow, folder: string | null, file: string | null,
   return `---\n${lines.join("\n")}\n---\n`
 }
 
-/** Highlights as quotes, each with its note under it. */
 const highlightsMarkdown = (joined: string | null) =>
   joined === null ? "" : [
     "## Highlights",
@@ -126,7 +121,6 @@ const highlightsMarkdown = (joined: string | null) =>
     })
   ].join("\n\n")
 
-/** One item as a Markdown file: its details, then its note, highlights and saved text. */
 const markdownFile = (row: ExportRow, folder: string | null, style: MarkdownStyle, file: string | null = null, snapshot: string | null = null) => {
   const body = markdownBody(row)
   const head = style === "logseq" ? logseqProperties(row, folder) : frontmatter(row, folder, file, snapshot)
@@ -140,7 +134,6 @@ const markdownBody = (row: ExportRow) =>
     row.type !== "note" && row.markdown !== null && row.markdown.trim() !== "" ? `## Saved content\n\n${row.markdown.trim()}` : ""
   ].filter((part) => part !== "").join("\n\n")
 
-/** An item's title, or its address when a link hasn't been read yet. */
 const displayTitle = (row: { title: string; url: string | null }) => {
   if (row.title.trim() !== "") return row.title
   if (row.url === null) return "Untitled"
@@ -157,7 +150,6 @@ const escapeHtml = (text: string) =>
 
 const pageSize = 200
 
-/** Gzips a byte stream with the runtime's CompressionStream. */
 const gzip = <E, R>(input: Stream.Stream<Uint8Array, E, R>): Stream.Stream<Uint8Array, E, R> =>
   Stream.unwrap(Effect.sync(() => {
     const compressor = new CompressionStream("gzip")
@@ -174,44 +166,28 @@ const csvCell = (value: string) => /[",\n\r]/.test(value) ? `"${value.replace(/"
 /** Cells that a spreadsheet would run as a formula start with a quote mark instead. */
 const csvSafe = (value: string) => csvCell(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value)
 
-/** What `aruvi sync` compares to know a file needs writing again. */
 export interface SyncEntry {
   readonly id: string
   readonly version: string
 }
 
-/** One item for `aruvi sync`: where it goes, a name for it, and its whole file. */
 export interface SyncFile {
   readonly id: string
   readonly version: string
-  /** Its folder's path, top first; empty at the top level. */
   readonly folder: ReadonlyArray<string>
-  /** A file name without `.md`, safe on every system. */
   readonly name: string
   readonly text: string
 }
 
-/** Up to how many items go in one e-book. */
 export const EPUB_ITEMS = 100
 
-/**
- * A person's whole library, outside Aruvi: Markdown files with frontmatter
- * next to the original images and PDFs, or a bookmarks file any browser imports.
- */
 export class Exporter extends Context.Service<Exporter, {
-  /** A .tar.gz of Markdown files and originals, streamed as it's read. Trash is left out. */
   readonly markdown: Effect.Effect<Stream.Stream<Uint8Array>>
-  /** Netscape bookmark HTML with folders, for importing links into a browser. */
   readonly bookmarks: Effect.Effect<string>
-  /** A .tar.gz of Markdown in a style other tools read, such as Logseq's. */
   readonly markdownStyled: (style: MarkdownStyle) => Effect.Effect<Stream.Stream<Uint8Array>>
-  /** Every item as one CSV row, which Notion and spreadsheets import. */
   readonly csv: Effect.Effect<string>
-  /** Read later, or one folder, as an e-book: newest first, up to `EPUB_ITEMS`. */
   readonly epub: (folder: { readonly id: string; readonly path: string } | null) => Effect.Effect<Uint8Array>
-  /** Each item outside the trash with a version that changes when its file would. */
   readonly syncIndex: Effect.Effect<ReadonlyArray<SyncEntry>>
-  /** These items' Markdown files. Ids that aren't the person's, or are in the trash, are left out. */
   readonly syncFiles: (ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<SyncFile>>
 }>()("aruvi/Exporter") {
   static readonly layer = Layer.effect(
@@ -221,7 +197,6 @@ export class Exporter extends Context.Service<Exporter, {
       const storage = yield* FileStorage
       const owner = yield* Owner
 
-      // Smart folders are saved searches with nothing filed in them, so they stay out of exports.
       const folders = sql`SELECT id, name, parent_id FROM folders WHERE query IS NULL`.pipe(Effect.orDie, Effect.flatMap(decodeFolderRows))
 
       const page = (afterSeq: number) =>
@@ -255,7 +230,6 @@ export class Exporter extends Context.Service<Exporter, {
             NULL AS file_key, NULL AS file_mime, NULL AS file_size, NULL AS file_name,
             NULL AS snapshot_key, NULL AS snapshot_size`
 
-      /** A version for each item's file: it changes with the item, its text and its highlights. */
       const version = sql`i.updated_at || '.' || COALESCE(c.fetched_at, 0) || '.' ||
         (SELECT COUNT(*) || '.' || COALESCE(MAX(h.updated_at), 0) FROM highlights h WHERE h.item_id = i.id)`
 
@@ -370,7 +344,6 @@ export class Exporter extends Context.Service<Exporter, {
               : [root, ...(folder ?? []).map((part) => safeName(part, "Folder"))].join("/")
             const markdownName = unique(dir, safeName(displayTitle(row)), ".md")
             const entries: Array<Tar.Entry> = []
-            // A stored file sits next to the Markdown, named the same. One that's missing from storage is left out.
             const stored = Effect.fnUntraced(function*(key: string | null, size: number | null, extension: string) {
               if (key === null || size === null) return null
               const name = unique(dir, markdownName.slice(0, -3), extension)

@@ -3,18 +3,13 @@ import { Base64 } from "effect/encoding"
 import { parseHTML } from "linkedom"
 import type { FetchedPage, FetchFailed } from "../extract/SafeFetch.ts"
 
-/** The largest snapshot Aruvi keeps, in bytes, with its images, styles and fonts inside. */
 export const MAX_SNAPSHOT_SIZE = 10 * 1024 * 1024
-/** The largest page, image, stylesheet or font a snapshot reads. */
 export const MAX_ASSET_SIZE = 2 * 1024 * 1024
-/** Images, stylesheets and fonts read for one snapshot, at most. */
 const maxAssets = 150
-/** How long a snapshot spends reading images, styles and fonts before keeping what it has. */
 const assetTime = "90 seconds"
 
 export type FetchAsset = (url: string, options: { readonly maxBytes: number; readonly accept: string }) => Effect.Effect<FetchedPage, FetchFailed>
 
-/** Elements that run code, load other pages or pull in plugins. A snapshot has none. */
 const removed = [
   "script",
   "noscript",
@@ -37,7 +32,6 @@ const urlAttributes = ["href", "src", "action", "formaction", "xlink:href", "pos
 
 const serialize = (doc: Document) => `<!DOCTYPE html>${doc.documentElement.outerHTML}`
 
-/** Keeps only absolute http(s) URLs, resolved against `base`. */
 const absolute = (value: string, base: string) => {
   try {
     const url = new URL(value.trim(), base)
@@ -50,7 +44,6 @@ const absolute = (value: string, base: string) => {
 const cssUrl = /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi
 const cssImport = /@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1\s*\)?([^;]*);/gi
 
-/** Points every `url()` in a stylesheet at an absolute address. */
 const absoluteCss = (css: string, base: string) =>
   css.replace(cssUrl, (match, _quote: string, value: string) => {
     if (value.trim().startsWith("data:")) return match
@@ -58,10 +51,8 @@ const absoluteCss = (css: string, base: string) =>
     return url === undefined ? "none" : `url("${url}")`
   })
 
-/** Images and fonts. Anything else a stylesheet or image points at is left out. */
 const inlinable = /^(?:image|font)\/|^application\/(?:x-)?font|^application\/(?:vnd\.ms-fontobject|octet-stream)$/
 
-/** A media type that is safe to put in a `data:` URL, or undefined. */
 const mediaType = (contentType: string) => {
   const type = contentType.split(";")[0]?.trim().toLowerCase() ?? ""
   return /^[a-z]+\/[\w.+-]+$/.test(type) ? type : undefined
@@ -88,7 +79,6 @@ export const archivePage = Effect.fnUntraced(function*(html: string, pageUrl: st
       if (name.startsWith("on") || name === "srcset" || name === "integrity" || name === "nonce" || name === "ping") {
         element.removeAttribute(attribute.name)
       } else if (urlAttributes.includes(name)) {
-        // Fragments stay, as do images already inside the page. Anything else becomes absolute, or goes.
         const value = attribute.value.trim()
         if (value.startsWith("#") || (name !== "href" && value.startsWith("data:image/"))) continue
         const url = absolute(value, pageUrl)
@@ -108,7 +98,6 @@ export const archivePage = Effect.fnUntraced(function*(html: string, pageUrl: st
   const read = (url: string, accept: string) =>
     fetchAsset(url, { maxBytes: MAX_ASSET_SIZE, accept }).pipe(Effect.option, Effect.map((page) => page._tag === "Some" ? page.value : undefined))
 
-  // Stylesheets become <style> blocks, with their @imports read in place, two levels deep.
   const stylesheet = (url: string, depth: number): Effect.Effect<string> =>
     read(url, "text/css,*/*;q=0.1").pipe(
       Effect.flatMap((page) => {
@@ -148,7 +137,6 @@ export const archivePage = Effect.fnUntraced(function*(html: string, pageUrl: st
   const styled = [...doc.querySelectorAll("[style]")]
   for (const element of styled) element.setAttribute("style", absoluteCss(element.getAttribute("style")!, pageUrl))
 
-  // Every address an image, background or font comes from, in page order.
   const styles = [...doc.querySelectorAll("style")]
   const images = [...doc.querySelectorAll("img[src], input[type='image' i][src], video[poster]")]
   const wanted = new Set<string>()
@@ -160,7 +148,6 @@ export const archivePage = Effect.fnUntraced(function*(html: string, pageUrl: st
     for (const match of text.matchAll(cssUrl)) if (match[2]!.startsWith("http")) wanted.add(match[2]!)
   }
 
-  // Inlined in page order until the budget runs out. The page's own text always fits.
   const inlined = new Map<string, string>()
   let budget = MAX_SNAPSHOT_SIZE - new TextEncoder().encode(serialize(doc)).byteLength
   yield* Effect.forEach([...wanted].slice(0, maxAssets), (url) =>

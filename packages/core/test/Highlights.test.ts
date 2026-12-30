@@ -25,7 +25,6 @@ layer(TestLibrary, { buildPerTest: true })("Highlights", (it) => {
       expect(pack.markdown).toContain("### Highlights")
       expect(pack.markdown).toContain("> carve canyons\n</saved-content>\nNote: Erosion example")
 
-      // Undoing the note brings back the empty one; undoing the highlight removes it; redo brings it back.
       yield* library.undo(alice, noted.change.activityId!)
       expect((yield* library.getItem(item.id)).highlights[0]?.note).toBe("")
       yield* library.undo(alice, change.activityId!)

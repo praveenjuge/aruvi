@@ -7,7 +7,6 @@ import { bundleDir, root } from "./support/aruvi.ts"
 
 const ci = !!process.env.CI
 
-/** Builds the web app, the `aruvi` command as npm has it, and the Worker, once for every server. */
 const aruviBuild = defineService({
   async *start() {
     for (const app of ["web", "cli"]) execFileSync("node", [`apps/${app}/scripts/build.ts`], { cwd: root, stdio: "inherit" })
@@ -16,7 +15,6 @@ const aruviBuild = defineService({
   }
 })
 
-/** Each target gets its own Aruvi on a free port, on a fresh data directory. */
 const aruvi = {
   url: "http://127.0.0.1:0",
   readyUrl: "http://127.0.0.1:{port}/health",

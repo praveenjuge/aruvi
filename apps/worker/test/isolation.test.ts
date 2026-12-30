@@ -54,7 +54,6 @@ describe("two people here", () => {
     expect((await bob.fetch(`/api/v1/me/shares/${share.id}`, { method: "DELETE" })).status).toBe(404)
     expect((await bob.json("/api/v1/me/shares"))).toEqual([])
     expect((await stranger.fetch(new URL(share.url).pathname)).status).toBe(200)
-    // Bob's id in front of Alice's link is no link.
     expect((await stranger.fetch(new URL(share.url).pathname.replace(ids.alice, ids.bob))).status).toBe(404)
   })
 
@@ -78,7 +77,6 @@ describe("being the admin", () => {
     for (const path of ["settings", "hosting", "limits", "users", "ai"]) expect((await asToken(`/api/v1/admin/${path}`)).status).toBe(403)
     expect((await asToken("/api/v1/admin/limits", "PATCH")).status).toBe(403)
     expect((await asToken(`/api/v1/admin/users/${ids.bob}`, "DELETE")).status).toBe(403)
-    // Nor can one manage what else is signed in.
     expect((await asToken("/api/v1/account/agents")).status).toBe(403)
     expect((await asToken("/api/v1/account/agents/aruvi-cli", "DELETE")).status).toBe(403)
   })
@@ -156,7 +154,6 @@ it("a library with nothing left to do sleeps for good, and takes no part in the 
   const library = env.LIBRARIES.getByName(ids.bob)
   await runDurableObjectAlarm(library)
   await runInDurableObject(library, async (_, state) => {
-    // As it is once the day's backup is made.
     await state.storage.delete("changed-at")
   })
   await runDurableObjectAlarm(library)

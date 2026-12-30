@@ -10,7 +10,6 @@ import * as NodePath from "node:path"
 
 const root = NodePath.resolve(import.meta.dirname, "../../..")
 const svg = NodeFs.readFileSync(NodePath.join(root, "apps/web/src/favicon.svg"), "utf8")
-// The docs serve the same logo as their logo and favicon.
 for (const copy of ["apps/docs/public/logo.svg", "apps/docs/public/favicon.svg"]) NodeFs.writeFileSync(NodePath.join(root, copy), svg)
 // A full-bleed square for platforms that round the corners themselves.
 const square = svg.replace(/rx="8"/, 'rx="0"')
@@ -34,7 +33,6 @@ const renders: Array<{ out: string; width: number; height: number; html: string 
   { out: "apps/web/src/icons/icon-512.png", width: 512, height: 512, html: svg },
   { out: "apps/web/src/icons/icon-maskable-512.png", width: 512, height: 512, html: square },
   { out: "apps/docs/public/apple-touch-icon.png", width: 180, height: 180, html: square },
-  // The browser extension's toolbar and store icons.
   ...[16, 32, 48, 128].map((size) => ({ out: `apps/extension/icons/icon-${size}.png`, width: size, height: size, html: svg })),
   {
     out: "apps/docs/public/social-preview.png",

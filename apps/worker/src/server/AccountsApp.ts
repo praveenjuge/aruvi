@@ -31,21 +31,17 @@ const ApiRoutes = HttpApiBuilder.layer(AccountsApi).pipe(
   Layer.provide(AuthorizationLive)
 )
 
-/** Describes the whole API, a library's part too. */
 const OpenApiRoute = HttpRouter.add("GET", "/api/v1/openapi.json", Effect.sync(() => HttpServerResponse.jsonUnsafe(OpenApi.fromApi(Api))))
 
-/** Sign-in and links, which belong to the one `Address` someone uses Aruvi at. */
 export const AddressServices = Layer.mergeAll(ConnectedAgents.layer, Sessions.layer, SignedIn.layer).pipe(
   Layer.provideMerge(AgentTokens.layer),
   Layer.provideMerge(Auth.layer)
 )
 
-/** What the accounts answer, at one address. */
 export const AccountsRoutes = Layer.mergeAll(ApiRoutes, OpenApiRoute, AuthRoutes, EventsRoute, HealthRoute, VisitRoute, ApiEtags, ExtensionCors, SecurityHeaders).pipe(
   Layer.provideMerge(AddressServices)
 )
 
-/** The accounts and what the admin set, given an `AppConfig`. They're the same at every address. */
 export const AccountsServices = Layer.mergeAll(AiAdmin.layer, ApiTokens.layer, Email.layer, Registration.layer).pipe(
   Layer.provideMerge(Usage.layer),
   Layer.provideMerge(InstanceSettings.layer),

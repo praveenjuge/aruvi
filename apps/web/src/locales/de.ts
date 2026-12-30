@@ -1,6 +1,5 @@
 import type { Translation } from "../i18n.ts"
 
-/** German. Machine-translated. */
 const de: Translation = {
   appName: "Aruvi",
   appDescription: "Deine Lesezeichen, Notizen, Bilder und PDFs, geteilt mit deinen KI-Agenten.",

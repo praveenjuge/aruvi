@@ -5,9 +5,7 @@ import { sniffFile } from "../files/FileTypes.ts"
 
 export class FetchFailed extends Schema.TaggedError<FetchFailed>()("FetchFailed", {
   message: Schema.String,
-  /** True when trying again later might work, such as a timeout or a 503. */
   retryable: Schema.Boolean,
-  /** True when the page or its site seems to be gone: a 404 or 410, or a name that doesn't resolve. */
   gone: Schema.optional(Schema.Boolean)
 }) {}
 
@@ -16,7 +14,6 @@ export interface FetchedPage {
   readonly status: number
   readonly contentType: string
   readonly body: Uint8Array
-  /** An image or PDF that `keepFile` kept. `body` is then empty. */
   readonly file?: NewFile
 }
 
@@ -24,11 +21,9 @@ export interface FetchOptions {
   readonly maxBytes?: number
   readonly accept?: string
   readonly statusOnly?: boolean
-  /** Keeps an image or PDF as it comes in, so a large one never sits in memory. */
   readonly keepFile?: (stream: Stream.Stream<Uint8Array, FetchFailed>) => Effect.Effect<NewFile, FetchFailed>
 }
 
-/** YouTube's own hosts, over https: the only places `videoFetch` goes. */
 export const isVideoApi = (url: URL) =>
   url.protocol === "https:" && (url.hostname === "youtube.com" || url.hostname.endsWith(".youtube.com"))
 const videoMaxBytes = 5 * 1024 * 1024
@@ -55,10 +50,6 @@ const checkProtocol = (url: URL) =>
  */
 export class SafeFetch extends Context.Service<SafeFetch, {
   readonly get: (url: string, options?: FetchOptions) => Effect.Effect<FetchedPage, FetchFailed>
-  /**
-   * Sends JSON to an address, for webhooks.
-   * Redirects aren't followed. Answers with the response's status.
-   */
   readonly postJson: (url: string, body: string, headers: Record<string, string>) => Effect.Effect<number, FetchFailed>
   /**
    * A `fetch` that reaches only YouTube, for reading a video's captions.
@@ -77,7 +68,6 @@ export class SafeFetch extends Context.Service<SafeFetch, {
       const tooLarge = new FetchFailed({ message: "That page is too large to save.", retryable: false })
       const stopped = new FetchFailed({ message: "The page stopped loading.", retryable: true })
 
-      /** Reads a page into memory, or hands an image or PDF to `keepFile`. Its first bytes say which it is. */
       const readPageOrFile = <E>(stream: Stream.Stream<Uint8Array, E>, declared: number, maxBytes: number, keepFile: NonNullable<FetchOptions["keepFile"]>) =>
         Effect.gen(function*() {
           const [start, rest] = yield* Stream.peel(Stream.mapError(stream, () => stopped), firstBytes)
@@ -139,7 +129,6 @@ export class SafeFetch extends Context.Service<SafeFetch, {
           }
           const declared = Number(response.headers["content-length"] ?? "0")
           const fetched = { url: url.toString(), status: response.status, contentType: response.headers["content-type"] ?? "" }
-          // A page that says it's HTML is one, whatever it starts with.
           if (options?.keepFile !== undefined && !/html/i.test(fetched.contentType)) {
             return { ...fetched, ...(yield* readPageOrFile(response.stream, declared, maxBytes, options.keepFile)) }
           }
@@ -165,7 +154,6 @@ export class SafeFetch extends Context.Service<SafeFetch, {
             })
           )
         )
-        // The body isn't needed; read a little so the connection can be reused.
         yield* readBody(response.stream, 64 * 1024).pipe(Effect.ignore)
         return response.status
       })

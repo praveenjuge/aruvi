@@ -7,8 +7,6 @@ import { Context } from "effect"
  * left is kept for the things people do themselves.
  */
 export class WriteQuota extends Context.Service<WriteQuota, {
-  /** Rows that background work may still write today. */
   readonly left: () => number
-  /** When the count starts again. */
   readonly resetsAt: () => number
 }>()("aruvi/WriteQuota") {}

@@ -2,13 +2,11 @@ import { Effect } from "effect"
 import { Toaster } from "effect/ui/kit"
 import { strings } from "../strings.ts"
 
-/** The toast that offers a reload once a newer Aruvi is on the server. */
 export const UPDATE_TOAST = "app-update"
 
 /** For a tab that's never left: an idle one keeps its connection through an update, so nothing else tells it. */
 const LOOK_EVERY = "5 minutes"
 
-/** The files a page starts the app with. Their names change with anything in the app. */
 const startFiles = (page: Document) =>
   [...page.querySelectorAll('script[type="module"][src^="/assets/"], link[rel="stylesheet"][href^="/assets/"]')]
     .map((element) => element.getAttribute("src") ?? element.getAttribute("href"))

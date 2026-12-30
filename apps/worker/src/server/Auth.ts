@@ -24,7 +24,6 @@ class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
   cause: Schema.Defect()
 }) {}
 
-/** A link from an email works for an hour, in milliseconds. */
 const LINK_LASTS = 60 * 60 * 1000
 
 interface MakeAuthOptions {
@@ -32,27 +31,17 @@ interface MakeAuthOptions {
   readonly agents: AgentUrls
   readonly secret: string
   readonly sql: SqlClient.SqlClient
-  /** Whether Aruvi can send emails at all. */
   readonly emailWorks: () => Promise<boolean>
-  /** Whether just anyone may ask for an account. The admin's own email is a matter of its own. */
   readonly registering: () => Promise<boolean>
   /** Emails someone a link that makes their account, or a new password when they have one. Nothing for an email that can't have one. */
   readonly offerAccount: (email: string, headers: Headers | undefined) => Promise<void>
-  /** The same, only when it's the admin's email and it has no account yet. */
   readonly offerAdminAccount: (email: string, headers: Headers | undefined) => Promise<void>
-  /** Emails the link for a new password. */
   readonly sendReset: (email: string, token: string, headers: Headers | undefined) => Promise<void>
-  /** Makes the account a link is for. False when the link doesn't work, or its email can't have an account any more. */
   readonly join: (token: string, password: string) => Promise<boolean>
-  /** Turns off a person's other links once one is used, and notes it in their activity log. */
   readonly passwordChosen: (user: { readonly id: string; readonly email: string }, userAgent: string | null) => Promise<void>
-  /** Turns off a person's links once they've changed their password, and notes it in their activity log. */
   readonly passwordChanged: (userId: string, userAgent: string | null) => Promise<void>
-  /** Erases a person's library before they delete their account. */
   readonly leave: (userId: string) => Promise<void>
-  /** Closes a person's open tabs' connections, once one of their sessions is over. */
   readonly sessionEnded: (userId: string) => Promise<void>
-  /** Notes a sign-in, or a wrong password, in the person's activity log. */
   readonly signedIn: (userId: string, userAgent: string | null) => Promise<void>
   readonly failedSignIn: (email: string, userAgent: string | null) => Promise<void>
 }
@@ -80,7 +69,6 @@ const openPaths = new Set([
 ])
 const isOpen = (path: string) => /^(?:\/api\/auth)?\/\.well-known\//.test(path) || (path.startsWith("/api/auth/") && openPaths.has(path.slice("/api/auth".length)))
 
-/** What Better Auth does with work that mustn't hold up an answer. */
 const inBackground = (work: Promise<unknown>) => void work.catch((error: unknown) => console.error("Work after a sign-in request broke.", error))
 
 /**
@@ -146,7 +134,6 @@ const makeAuth = (options: MakeAuthOptions) => {
     trustedOrigins: [url.origin],
     emailAndPassword: {
       enabled: true,
-      // Accounts are made by opening a link in an email instead.
       disableSignUp: true,
       requireEmailVerification: true,
       minPasswordLength: 10,
@@ -165,7 +152,6 @@ const makeAuth = (options: MakeAuthOptions) => {
       // The library goes first, so a deleted account never leaves data behind.
       deleteUser: { enabled: true, beforeDelete: (user) => options.leave(user.id) }
     },
-    // Two weeks, renewed each day the person uses Aruvi, so only an unused session runs out.
     session: {
       expiresIn: 60 * 60 * 24 * 14,
       updateAge: 60 * 60 * 24
@@ -198,7 +184,6 @@ const makeAuth = (options: MakeAuthOptions) => {
       backgroundTasks: { handler: inBackground }
     },
     plugins: [registration(options), ...agentPlugins(options.agents)],
-    // Runs after the session is gone, however it ended: signing out, a new password or a deleted account.
     databaseHooks: { session: { delete: { after: ({ userId }) => options.sessionEnded(userId) } } },
     // These hooks run outside Better Auth's own transactions, so they can use
     // the shared connection. Database hooks may run inside them.
@@ -208,10 +193,8 @@ const makeAuth = (options: MakeAuthOptions) => {
         if (ctx.path === "/delete-user" && stringIn(ctx.body, "password") === "") throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Invalid password" })
         if (ctx.path !== "/request-password-reset") return
         await needEmail(options)
-        // The admin's may be a new one that has no account yet.
         inBackground(options.offerAdminAccount(stringIn(ctx.body, "email").toLowerCase(), ctx.headers))
       }),
-      // Every sign-in shows in the activity log.
       after: createAuthMiddleware(async (ctx) => {
         const created = ctx.context.newSession
         if (created != null && ctx.path === "/sign-in/email") {
@@ -233,11 +216,6 @@ const makeAuth = (options: MakeAuthOptions) => {
 
 export type BetterAuth = ReturnType<typeof makeAuth>
 
-/**
- * Creates the built-in public clients that the CLI, scripts and the browser
- * extension use with the device flow, linked to both the MCP and REST
- * resources. Safe to run on every start.
- */
 const seedBuiltInClients = async (auth: BetterAuth, { mcpResource, apiResource }: AgentUrls) => {
   const { adapter } = await auth.$context
   const now = new Date()
@@ -282,7 +260,6 @@ const seedBuiltInClients = async (auth: BetterAuth, { mcpResource, apiResource }
 }
 
 export interface SessionUser {
-  /** The browser session this cookie belongs to. */
   readonly sessionId: string
   readonly id: string
   readonly email: string
@@ -291,12 +268,9 @@ export interface SessionUser {
 
 export class Auth extends Context.Service<Auth, {
   readonly auth: BetterAuth
-  /** Deletes an account and its library, for an admin removing someone. */
   readonly deleteAccount: (userId: string) => Effect.Effect<void>
-  /** Whose password a link's token chooses, while it works, and whether that makes their account. */
   readonly linkFor: (token: string) => Effect.Effect<{ readonly email: string; readonly joining: boolean } | undefined>
   readonly handler: (request: Request) => Effect.Effect<Response>
-  /** Resolves the signed-in user from session cookies, if any. */
   readonly sessionUser: (headers: Headers) => Effect.Effect<SessionUser | undefined>
 }>()("aruvi/Auth") {
   static readonly layer = Layer.effect(
@@ -322,7 +296,6 @@ export class Auth extends Context.Service<Auth, {
         yield* Effect.promise(() => db.createVerificationValue({ identifier: `${identifier}:${token}`, value, expiresAt: new Date(Date.now() + LINK_LASTS) }))
         return token
       })
-      // Links are found by whose they are.
       const forgetLinks = (userId: string, address: string) =>
         sql`DELETE FROM verification WHERE value IN (${userId}, ${address})`.pipe(Effect.asVoid, Effect.orDie)
 
@@ -359,7 +332,6 @@ export class Auth extends Context.Service<Auth, {
         if (address === undefined || (yield* findUser(address)) !== undefined) return false
         const { internalAdapter: db, password: hasher } = yield* Effect.promise(() => auth.$context)
         const hash = yield* Effect.promise(() => hasher.hash(password))
-        // This link, and any other that was sent there.
         yield* forgetLinks("", address)
         const isAdmin = address === registration.adminEmail
         const admin = yield* registration.admin
@@ -381,7 +353,6 @@ export class Auth extends Context.Service<Auth, {
         return true
       })
 
-      /** Someone who already has an account becomes the admin once the owner puts their email on Cloudflare and they open a link there. */
       const promote = (user: { readonly id: string; readonly email: string }) =>
         user.email !== registration.adminEmail
           ? Effect.void

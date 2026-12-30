@@ -8,7 +8,6 @@ const root = join(import.meta.dirname, "../../..")
 const migrations = "packages/core/src/migrations"
 const read = (name: string) => readFileSync(join(root, migrations, `${name}.ts`), "utf8")
 
-/** What a migration does, without its comments and spacing: every statement between backticks in its `const`. */
 const statements = (file: string, name: string) => {
   const body = new RegExp(`^(?:export )?const ${name} = [^]*?^[}\\]]`, "m").exec(read(file))![0]
   return Array.from(body.matchAll(/`([^`]*)`/g), ([, sql]) => sql!.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim()).join(";\n")
@@ -42,7 +41,6 @@ describe("migrations", () => {
   it("something reads every column", () => {
     const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "packages/core/src/*.ts", "apps/worker/src/*.ts", `:!${migrations}`], { cwd: root, encoding: "utf8" })
     const source = files.trim().split("\n").map((file) => readFileSync(join(root, file), "utf8")).join("\n")
-      // What only writes a column: lists to insert, objects to insert or update from, and `SET`.
       .replace(/INSERT (?:OR \w+ )?INTO \w+ \([^)]*\)/g, "")
       .replace(/^\s*\w+: .*,?$/gm, (line) => /Schema|sql/.test(line) ? line : line.replace(/^\s*\w+:/, ""))
       .replace(/(\bSET\b|,)\s*\w+ = (?=\$\{|NULL|excluded)/g, "$1 ")

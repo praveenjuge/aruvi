@@ -3,22 +3,12 @@ import type { Html } from "effect/ui/html"
 import { strings } from "../strings.ts"
 import { icon } from "./Icons.ts"
 
-/**
- * The bar at the top of every signed-in page: where you are, how to go back
- * up, and the page's own controls on the right. The workspace draws the logo
- * and sidebar button beside it, so together they read as one header.
- */
 export const appBar = <M>(h: Html.H<M>, options: {
-  /** Left out when the page itself starts with its heading. */
   readonly title?: string | undefined
-  /** Pages above this one, outermost first, each a link back. */
   readonly crumbs?: ReadonlyArray<{ readonly href: string; readonly label: string }> | undefined
-  /** One link back, shown instead of a trail when there's no title. */
   readonly back?: { readonly href: string; readonly label: string } | undefined
   readonly titleId?: string | undefined
-  /** A search field that fills the bar. The title is then only for screen readers. */
   readonly search?: View.Content<M> | undefined
-  /** The page's own controls, shown on the right. */
   readonly actions?: ReadonlyArray<View.Content<M> | false | null | undefined> | undefined
 }) => {
   const crumbs = options.crumbs ?? []

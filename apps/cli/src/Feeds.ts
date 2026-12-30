@@ -11,7 +11,6 @@ const feedLines = (feeds: ReadonlyArray<Feed>) =>
     `${shortId(feed.id)}  ${feed.title}  ${feed.url}  (${feed.saved} saved${feed.lastError === null ? "" : `, last check failed: ${feed.lastError}`})`
   ).join("\n")
 
-/** A feed by its id or the last 8 characters of it, as `aruvi feeds` shows them. */
 const findFeed = Effect.fnUntraced(function*(ref: string) {
   const feeds = yield* (yield* Aruvi).call((client) => client.feeds.list())
   const found = feeds.filter((feed) => feed.id === ref || feed.id.endsWith(ref.toLowerCase()))

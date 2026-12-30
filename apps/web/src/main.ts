@@ -10,7 +10,6 @@ import { AppRoute } from "./routes.ts"
 await loadLanguage()
 const { App } = await import("./App.ts")
 
-/** The Effect UI inspector, connected to the MCP server that `pnpm dev` starts for agents. */
 const DevTools = import.meta.env.DEV
   // oxlint-disable-next-line effecttsgo/experimental-api-usage -- development builds only
   ? (await import("@effect/ui-devtools/DevTools")).layer({ server: "http://127.0.0.1:4774" })

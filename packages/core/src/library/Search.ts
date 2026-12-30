@@ -8,26 +8,20 @@ import { decodeItemRows, hydrateItems, itemColumnsSql, itemJoinsSql } from "./Ro
 
 export interface SearchInput {
   readonly query: string
-  /** Show only items filed directly in this folder. */
   readonly folderId?: string | null | undefined
-  /** The folders each `folder:` filter names. Items in them or their subfolders match. */
   readonly folderRoots?: ReadonlyArray<ReadonlyArray<string>> | undefined
-  /** The folders each `-folder:` filter names. Items in them or their subfolders are left out. */
   readonly notFolderRoots?: ReadonlyArray<ReadonlyArray<string>> | undefined
   /**
    * A smart folder's saved search. Its words and filters hold as well as the
    * query's, so a query narrows it and never widens it.
    */
   readonly scope?: string | undefined
-  /** Which items to look at when the query has no `is:` filter. Defaults to active. */
   readonly state?: "active" | "archived" | "trashed" | undefined
-  /** The list's order. Without one, words rank the best matches first and browsing lists newest first. */
   readonly sort?: ItemSort | undefined
   readonly offset?: number | undefined
   readonly limit?: number | undefined
 }
 
-/** Ranked keyword matches for the hybrid search to merge with vector matches. */
 export interface KeywordHit {
   readonly id: string
   readonly rank: number
@@ -40,7 +34,6 @@ export interface KeywordHit {
  */
 const matchJoin = "items_fts CROSS JOIN items i ON i.seq = items_fts.rowid"
 
-/** Each word matches as a prefix; quoted phrases match exactly. Safe for FTS5 syntax. */
 export const toFtsQuery = (words: ReadonlyArray<string>) =>
   words
     .map((word) => {
@@ -53,11 +46,9 @@ export const toFtsQuery = (words: ReadonlyArray<string>) =>
     .filter((term): term is string => term !== undefined)
     .join(" ")
 
-/** The words to match: a smart folder's and the query's, all of them. */
 export const searchWords = (filters: SearchFilters, input: SearchInput) =>
   input.scope === undefined ? filters.words : [...parseSearch(input.scope).words, ...filters.words]
 
-/** SQL conditions for every filter except the words. */
 export const filterConditions = (
   sql: SqlClient.SqlClient,
   filters: SearchFilters,
@@ -65,7 +56,6 @@ export const filterConditions = (
 ): Array<Statement.Fragment> => {
   const scope = input.scope === undefined ? undefined : parseSearch(input.scope)
   const conditions: Array<Statement.Fragment> = []
-  // A smart folder shows active items unless its search says otherwise, and a query can't change that.
   const scopeState = scope === undefined ? undefined : scope.state ?? "active"
   conditions.push(sql`i.state = ${scopeState ?? filters.state ?? input.state ?? "active"}`)
   if (scopeState !== undefined && filters.state !== undefined && scopeState !== filters.state) conditions.push(sql`0`)
@@ -86,7 +76,6 @@ export const filterConditions = (
   return conditions
 }
 
-/** Date conditions and what one set of filters asks for and leaves out. */
 const itemFilters = (sql: SqlClient.SqlClient, filters: SearchFilters): Array<Statement.Fragment> => [
   ...matchConditions(sql, filters),
   ...matchConditions(sql, filters.not).map((condition) => sql`NOT ${condition}`),
@@ -94,7 +83,6 @@ const itemFilters = (sql: SqlClient.SqlClient, filters: SearchFilters): Array<St
   ...(filters.after === undefined ? [] : [sql`i.saved_at >= ${filters.after}`])
 ]
 
-/** One condition per filter an item has to match: read later, pinned, untagged, unfiled, type, tag and site. */
 const matchConditions = (sql: SqlClient.SqlClient, filters: Matches): Array<Statement.Fragment> => {
   const conditions: Array<Statement.Fragment> = []
   if (filters.later) conditions.push(sql`(i.read_later_at IS NOT NULL)`)
@@ -105,7 +93,6 @@ const matchConditions = (sql: SqlClient.SqlClient, filters: Matches): Array<Stat
   if (filters.untagged) conditions.push(sql`NOT EXISTS (SELECT 1 FROM item_tags it WHERE it.item_id = i.id)`)
   if (filters.unfiled) conditions.push(sql`(i.folder_id IS NULL)`)
   if (filters.types.length > 0) conditions.push(sql`(${inList(sql, "i.type", filters.types)})`)
-  // A tag finds the tags nested in it too: `tag:dev` finds `dev/rust`.
   for (const tag of filters.tags) {
     conditions.push(sql`EXISTS (
       SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id
@@ -125,7 +112,6 @@ const matchConditions = (sql: SqlClient.SqlClient, filters: Matches): Array<Stat
   return conditions
 }
 
-/** Keyword matches in rank order, at most `limit`. */
 export const keywordHits = Effect.fnUntraced(function*(
   filters: SearchFilters,
   input: SearchInput,
@@ -143,21 +129,15 @@ export const keywordHits = Effect.fnUntraced(function*(
   return rows.map((row, rank) => ({ id: row.id, rank }))
 })
 
-/** A query's embedding, for matching items by meaning. */
 export interface QueryVector {
   readonly model: string
   readonly vector: ReadonlyArray<number>
 }
 
-/** How many matches of each kind the hybrid ranking looks at. */
 const hybridDepth = 200
 /** Reciprocal rank fusion constant: higher flattens the difference between ranks. */
 const rrfK = 60
 
-/**
- * Merges keyword and meaning matches with reciprocal rank fusion, so an item
- * either kind ranks well comes first, and one both rank well comes before both.
- */
 const hybridIds = Effect.fnUntraced(function*(
   filters: ReturnType<typeof parseSearch>,
   input: SearchInput,
@@ -178,7 +158,6 @@ const hybridIds = Effect.fnUntraced(function*(
   return [...scores].sort((a, b) => b[1] - a[1]).map(([id]) => id)
 })
 
-/** How each sort orders items. Untitled items and notes without a site go last. */
 const orderSql: Record<ItemSort, string> = {
   newest: "i.saved_at DESC, i.seq DESC",
   oldest: "i.saved_at ASC, i.seq ASC",
@@ -187,13 +166,6 @@ const orderSql: Record<ItemSort, string> = {
   updated: "i.updated_at DESC, i.seq DESC"
 }
 
-/**
- * The ids of a list in its order, `limit` from `offset`, and how many match
- * in all. Browsing (no words) lists items newest first. With words, items
- * are ranked by keyword relevance, with title and tags counting most, merged
- * with matches by meaning when the library has embeddings. A `sort` puts the
- * same matches in its order instead.
- */
 const orderedIds = Effect.fnUntraced(function*(
   input: SearchInput,
   semantic: QueryVector | undefined,
@@ -234,7 +206,6 @@ const orderedIds = Effect.fnUntraced(function*(
   return { ids, total: knownTotal ?? (yield* countItems(input)) }
 })
 
-/** A page of a list or search, in the order `orderedIds` describes. `knownTotal` is how many match, when an earlier page counted them. */
 export const searchItems = Effect.fnUntraced(function*(input: SearchInput, semantic?: QueryVector, knownTotal?: number) {
   const sql = yield* SqlClient.SqlClient
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200)
@@ -253,11 +224,9 @@ export const searchItems = Effect.fnUntraced(function*(input: SearchInput, seman
   } satisfies ItemPage
 })
 
-/** The ids of everything a search matches, in its order, up to `max`. */
 export const searchIds = (input: SearchInput, max: number, semantic?: QueryVector) =>
   orderedIds(input, semantic, 0, max).pipe(Effect.map(({ ids }) => ids))
 
-/** How many items a search matches by keywords and filters, for a smart folder's count. */
 export const countItems = Effect.fnUntraced(function*(input: SearchInput) {
   const sql = yield* SqlClient.SqlClient
   const filters = parseSearch(input.query)
@@ -272,7 +241,6 @@ export const countItems = Effect.fnUntraced(function*(input: SearchInput) {
   return row?.n ?? 0
 })
 
-/** Which of these items a search matches by keywords and filters. Order isn't kept. */
 export const matchingIds = Effect.fnUntraced(function*(input: SearchInput, ids: ReadonlyArray<string>) {
   if (ids.length === 0) return [] as Array<string>
   const sql = yield* SqlClient.SqlClient

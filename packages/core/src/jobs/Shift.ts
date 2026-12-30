@@ -5,12 +5,9 @@ import { WriteQuota } from "../WriteQuota.ts"
 import { Chores } from "./Chores.ts"
 import { Workers } from "./Worker.ts"
 
-/** How long one shift works before it hands over to a new one. */
 const SHIFT = 20_000
-/** Between looks at whether the queue is empty. The workers themselves are told of new jobs at once. */
 const LOOK = "250 millis"
 
-/** When the next job can run: in the past while jobs wait or are being worked on, and never with an empty queue. */
 const nextJob = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
   // The queue keeps its times as UTC text, to the millisecond.
@@ -26,7 +23,6 @@ const nextJob = Effect.gen(function*() {
   return quota.left() > 0 ? at : Math.max(at, quota.resetsAt())
 })
 
-/** When there's next something to do, with a job or a chore, or `Infinity`. */
 export const nextWork = Effect.gen(function*() {
   const chores = yield* Chores
   return Math.max(yield* Clock.currentTimeMillis, Math.min(yield* nextJob, yield* chores.nextDue))
@@ -62,7 +58,6 @@ export const workShift = (spent: () => boolean) =>
         return false
       }))
     )
-    // Chores leave jobs behind, such as a feed's new links.
     yield* queueEmpties
     return choresDone ? yield* nextWork : yield* Clock.currentTimeMillis
   })

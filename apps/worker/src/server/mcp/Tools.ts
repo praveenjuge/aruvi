@@ -16,7 +16,6 @@ import {
 import { HttpApiClient, OpenApi } from "effect/http-api"
 import { InProcessCaller } from "../http/Visiting.ts"
 
-/** What a tool returns when it can't do what was asked. The agent sees the message. */
 class ToolError extends Schema.TaggedError<ToolError>()("ToolError", { message: Schema.String }) {}
 
 /**
@@ -101,7 +100,6 @@ const endpointOf = (spec: Spec) => {
   return { parts, success: success!, description: Context.getOrUndefined(endpoint.annotations, OpenApi.Description) ?? "" }
 }
 
-/** A generated tool. Its schemas come from the API, which needs no services to decode or encode. */
 type ApiTool = Tool.Tool<string, {
   readonly parameters: Schema.Struct<Schema.Struct.Fields> & Schema.Codec<any, any>
   readonly success: Schema.Codec<any, any>
@@ -137,7 +135,6 @@ const tools = Object.entries(exposed).map(([name, spec]) => makeTool(name, spec)
 
 export const AruviToolkit = Toolkit.make(...tools)
 
-/** Sorts a tool's input into the endpoint's path, query and body. */
 const split = (spec: Spec, input: Record<string, unknown>) => {
   const { parts } = endpointOf(spec)
   const pick = (fields: Schema.Struct.Fields) =>
@@ -149,7 +146,6 @@ const split = (spec: Spec, input: Record<string, unknown>) => {
   return request
 }
 
-/** What an API call fails with: one of the API's own errors, or a client or schema error. */
 interface ApiFailure {
   readonly _tag: string
   readonly message: string
@@ -157,7 +153,6 @@ interface ApiFailure {
 
 const apiErrors = new Set(["BadRequest", "NotFound", "Conflict", "Forbidden", "Unauthorized"])
 
-/** The API's own errors are written for people, so the agent sees them as they are. */
 const toToolError = (error: ApiFailure) =>
   apiErrors.has(error._tag)
     ? Effect.succeed(new ToolError({ message: error.message }))

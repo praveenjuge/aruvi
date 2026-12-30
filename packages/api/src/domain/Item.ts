@@ -14,7 +14,6 @@ export type ItemState = typeof ItemState.Type
 export const ItemSort = Schema.Literals(["newest", "oldest", "title", "site", "updated"])
 export type ItemSort = typeof ItemSort.Type
 
-/** The most items one change can act on, and the most ids a search hands back to act on. */
 export const MAX_IDS = 10000
 
 export const ItemSource = Schema.Literals(["web", "rest", "mcp"])
@@ -23,7 +22,6 @@ export type ItemSource = typeof ItemSource.Type
 export const FetchStatus = Schema.Literals(["pending", "ok", "failed", "skipped"])
 export type FetchStatus = typeof FetchStatus.Type
 
-/** Who added a tag to an item. Tags by AI show in their own section. */
 export const TagOrigin = Schema.Literals(["person", "ai"])
 export type TagOrigin = typeof TagOrigin.Type
 
@@ -45,7 +43,6 @@ export const Item = Schema.Struct({
   title: Schema.String,
   summary: Schema.NullOr(Schema.String),
   note: Schema.String,
-  /** The page's own share image, as fetched. */
   previewImageUrl: Schema.NullOr(Schema.String),
   /** A cover chosen for a link, shown instead of `previewImageUrl`: a web address, or an uploaded image under `/api/v1/files/`. */
   coverUrl: Schema.NullOr(Schema.String),
@@ -53,11 +50,8 @@ export const Item = Schema.Struct({
   siteName: Schema.NullOr(Schema.String),
   state: ItemState,
   trashedAt: Schema.NullOr(Schema.Finite),
-  /** When it went into the read later queue, or `null` when it isn't there. */
   readLaterAt: Schema.NullOr(Schema.Finite),
-  /** When it was pinned, or `null` when it isn't. */
   pinnedAt: Schema.NullOr(Schema.Finite),
-  /** When a reminder brings it back to Read later, or `null` when there's none. */
   remindAt: Schema.NullOr(Schema.Finite),
   folderId: Schema.NullOr(Schema.String),
   source: ItemSource,
@@ -74,7 +68,6 @@ export const Item = Schema.Struct({
 })
 export type Item = typeof Item.Type
 
-/** Minutes to read a page of this many words, at about 230 words a minute. */
 export const readingMinutes = (wordCount: number | null): number | null =>
   wordCount === null || wordCount <= 0 ? null : Math.max(1, Math.round(wordCount / 230))
 
@@ -85,8 +78,6 @@ export const readingMinutes = (wordCount: number | null): number | null =>
 export const ItemSnapshot = Schema.Struct({ fileId: Schema.String, size: Schema.Finite, savedAt: Schema.Finite })
 export type ItemSnapshot = typeof ItemSnapshot.Type
 
-/** One item with its extracted text, for the reader view and agents. */
-/** A passage someone marked while reading, with their note on it. */
 export const Highlight = Schema.Struct({
   id: Schema.String,
   itemId: Schema.String,
@@ -99,7 +90,6 @@ export const Highlight = Schema.Struct({
 })
 export type Highlight = typeof Highlight.Type
 
-/** Another item, as a link to it shows it. */
 export const LinkedItem = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
@@ -108,29 +98,22 @@ export const LinkedItem = Schema.Struct({
 })
 export type LinkedItem = typeof LinkedItem.Type
 
-/** A link in a note: `[[Title]]` or a link to an item's page, and the item it found, if any. */
 export const ItemLink = Schema.Struct({ label: Schema.String, item: Schema.NullOr(LinkedItem) })
 export type ItemLink = typeof ItemLink.Type
 
 export const ItemDetail = Schema.Struct({
   ...Item.fields,
-  /** Passages marked in the page's text, in reading order as they were made. */
   highlights: Schema.Array(Highlight),
-  /** The item's folder as a path such as `work/design`, or `null` at the top level. */
   folderPath: Schema.NullOr(Schema.String),
   content: Schema.NullOr(Schema.String),
-  /** A saved copy of a link's page, or `null` when there is none. */
   snapshot: Schema.NullOr(ItemSnapshot),
   /** The Wayback Machine copy the text was read from, or `null` when it came from the page itself. */
   archiveUrl: Schema.NullOr(Schema.String),
-  /** What the note links to, with `[[Title]]` or a link to an item's page. */
   links: Schema.Array(ItemLink),
-  /** Items whose notes link here. */
   backlinks: Schema.Array(LinkedItem)
 })
 export type ItemDetail = typeof ItemDetail.Type
 
-/** A highlight with the item it's from, for lists across the library. */
 export const HighlightWithItem = Schema.Struct({
   ...Highlight.fields,
   item: Schema.Struct({ title: Schema.String, url: Schema.NullOr(Schema.String), type: ItemType })
@@ -161,14 +144,12 @@ export const Folder = Schema.Struct({
 })
 export type Folder = typeof Folder.Type
 
-/** What a folder path needs from a folder. */
 export interface FolderNode {
   readonly id: string
   readonly name: string
   readonly parentId: string | null
 }
 
-/** Each folder's names from the top level down, such as `["work", "design"]`. */
 export const folderPaths = (folders: ReadonlyArray<FolderNode>): ReadonlyMap<string, ReadonlyArray<string>> => {
   const byId = new Map(folders.map((folder) => [folder.id, folder]))
   const paths = new Map<string, ReadonlyArray<string>>()
@@ -185,7 +166,6 @@ export const folderPaths = (folders: ReadonlyArray<FolderNode>): ReadonlyMap<str
   return paths
 }
 
-/** Splits a folder path such as `work/design` into its names. */
 export const splitFolderPath = (path: string) => path.split("/").map((name) => name.trim()).filter((name) => name !== "")
 
 /**
@@ -203,18 +183,13 @@ export const findFolderByPath = (folders: ReadonlyArray<FolderNode>, path: strin
 
 export const TagSummary = Schema.Struct({
   name: Schema.String,
-  /** Items where a person added this tag. */
   personCount: Schema.Finite,
-  /** Items where AI added this tag. */
   aiCount: Schema.Finite
 })
 export type TagSummary = typeof TagSummary.Type
 
-/** Tags worth tidying: ones that look alike, and ones on a single item. */
 export const TagCleanup = Schema.Struct({
-  /** Groups of tags that look like the same tag, the most used first. */
   similar: Schema.Array(Schema.Array(TagSummary)),
-  /** Tags on just one item, outside any group above. */
   rare: Schema.Array(TagSummary)
 })
 export type TagCleanup = typeof TagCleanup.Type
@@ -237,14 +212,12 @@ export const ActivityEntry = Schema.Struct({
 })
 export type ActivityEntry = typeof ActivityEntry.Type
 
-/** What a change did, and the activity entry that can undo it. */
 export const ChangeResult = Schema.Struct({
   activityId: Schema.NullOr(Schema.String),
   summary: Schema.String
 })
 export type ChangeResult = typeof ChangeResult.Type
 
-/** A change pushed to every open tab and agent stream of the library's owner. */
 export const LibraryEvent = Schema.Struct({
   kind: Schema.Literals(["items", "folders", "tags"]),
   ids: Schema.Array(Schema.String)

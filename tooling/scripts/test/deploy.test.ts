@@ -40,7 +40,6 @@ describe("the release a copy moves to", () => {
   })
 })
 
-/** A copy on its own code, and a newer release for it to fetch. */
 const copyAndRelease = () => {
   const dir = mkdtempSync(join(tmpdir(), "aruvi-test-"))
   const copy = join(dir, "copy")
@@ -49,7 +48,6 @@ const copyAndRelease = () => {
   mkdirSync(source)
   writeFileSync(join(copy, "package.json"), JSON.stringify({ version: "0.2.0" }))
   writeFileSync(join(source, "package.json"), JSON.stringify({ version: "0.3.0", packageManager: "pnpm@12.1.0+sha512.abc" }))
-  // Each test has a release of its own, so none finds what another left.
   writeFileSync(join(source, "id"), dir)
   execFileSync("tar", ["-czf", join(dir, SOURCE), "-C", dir, "aruvi"])
   const archive = new Uint8Array(readFileSync(join(dir, SOURCE)))
@@ -60,7 +58,6 @@ const copyAndRelease = () => {
     get: async () => archive,
     run: (command: ReadonlyArray<string>, cwd: string, env?: Record<string, string>) => {
       commands.push({ command: command.join(" "), version: JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")).version, env })
-      // The web build leaves its page behind, which is how a deploy knows it ran.
       if (/ build$|build\.ts$/.test(command.join(" "))) {
         mkdirSync(join(cwd, "apps/web/dist"), { recursive: true })
         writeFileSync(join(cwd, "apps/web/dist/index.html"), "")
@@ -128,7 +125,6 @@ describe("a deploy", () => {
 })
 
 describe("a copy's updates", () => {
-  /** What the deploy tells the app about the copy's repository. */
   const told = async (copy: string, branch: string | undefined) => {
     const commands: Array<ReadonlyArray<string>> = []
     if (branch === undefined) delete process.env["WORKERS_CI_BRANCH"]
@@ -173,7 +169,6 @@ describe("a copy's updates", () => {
     expect(parseCopySource("not a repository")).toBeNull()
   })
 
-  /** A copy on GitHub, the workflow in it, and a newer release whose scripts have changed. */
   const copyOnGitHub = () => {
     const dir = mkdtempSync(join(tmpdir(), "aruvi-test-"))
     const [copy, source, github] = ["copy", "aruvi", "github.git"].map((name) => join(dir, name)) as [string, string, string]
@@ -182,13 +177,11 @@ describe("a copy's updates", () => {
       for (const file of ["update.ts", "releases.ts", "deploy.ts"]) writeFileSync(join(place, "tooling/scripts", file), readFileSync(join(root, "tooling/scripts", file)))
       writeFileSync(join(place, "package.json"), JSON.stringify({ type: "module", version: place === copy ? "0.2.0" : "0.3.0" }))
     }
-    // Each test has a release of its own, so none finds what another left.
     appendFileSync(join(source, "tooling/scripts/releases.ts"), `\n// Fixed in 0.3.0 ${dir}\n`)
     writeFileSync(join(source, "tooling/scripts/helper.ts"), "export {}\n")
     execFileSync("tar", ["-czf", join(dir, SOURCE), "-C", dir, "aruvi"])
     const sha256 = createHash("sha256").update(readFileSync(join(dir, SOURCE))).digest("hex")
     const newer = release("0.3.0", 0)
-    // GitHub, as its busy machines see it.
     writeFileSync(join(dir, "github.js"), `import { readFileSync } from "node:fs"
       globalThis.fetch = async (url, init) => String(url).endsWith("/v0.3.0/${SOURCE}") ? new Response(readFileSync(${JSON.stringify(join(dir, SOURCE))}))
         : init?.headers.authorization === "Bearer a-token"
@@ -200,7 +193,6 @@ describe("a copy's updates", () => {
     git("add", "--all")
     git("-c", "user.name=Someone", "-c", "user.email=someone@example.com", "commit", "-qm", "A copy")
     git("push", "-qu", "origin", "main")
-    // The environment the workflow's job gives its steps.
     const token = /    env:\n      (\w+): \$\{\{ github\.token \}\}\n    steps:/.exec(UPDATE_WORKFLOW)?.[1] ?? "NONE"
     const env = { PATH: process.env["PATH"], HOME: dir, [token]: "a-token" }
     const run = () => {
@@ -217,7 +209,6 @@ describe("a copy's updates", () => {
     expect(JSON.parse(onGitHub("aruvi-release.json"))).toEqual({ version: "0.3.0", sha256 })
     expect(onGitHub("tooling/scripts/releases.ts")).toContain("Fixed in 0.3.0")
     expect(onGitHub("tooling/scripts/helper.ts")).toBe("export {}\n")
-    // The copy's own version stays, which is how it knows to fetch the release.
     expect(JSON.parse(onGitHub("package.json")).version).toBe("0.2.0")
     run()
     expect(commits()).toEqual(["Update Aruvi to 0.3.0", "A copy"])
@@ -264,7 +255,6 @@ describe("our own workflows", () => {
     const jobs = readFileSync(join(folder, file), "utf8").split(/^jobs:\n/m)[1]!.split(/^(?=  [\w-]+:$)/m).filter((job) => /^  [\w-]+:/.test(job))
     expect(jobs.length).toBeGreaterThan(0)
     for (const job of jobs) {
-      // A job that needs a skipped one is skipped too.
       if (!/^    needs: /m.test(job)) expect(job).toContain("if: github.repository == 'praveenjuge/aruvi'")
     }
   })

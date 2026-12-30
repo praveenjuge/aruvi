@@ -16,10 +16,6 @@ const ShareMessage = UiSchema.TaggedEnum({ Saved: { id: Schema.NullOr(Schema.Str
 
 const Status = Schema.Literals(["saving", "failed", "empty"])
 
-/**
- * What the share sheet sent: a link when there's one in the address or the
- * text, otherwise the text as a note.
- */
 const sharedContent = (search: { url?: string | undefined; text?: string | undefined; title?: string | undefined }) => {
   const url = findUrl(search.url ?? "") ?? findUrl(search.text ?? "")
   if (url !== undefined) return { _tag: "Link" as const, url }
@@ -28,10 +24,6 @@ const sharedContent = (search: { url?: string | undefined; text?: string | undef
   return title === "" && note === "" ? { _tag: "Empty" as const } : { _tag: "Note" as const, title, note }
 }
 
-/**
- * Saves what another app shared through the installed web app, then opens it.
- * The change gets the usual toast with Undo.
- */
 export const SharePage = Html.component({
   name: "SharePage",
   props: Schema.Struct({

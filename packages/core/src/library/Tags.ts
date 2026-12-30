@@ -10,17 +10,12 @@ import { reindexItems } from "./SearchIndex.ts"
 const decodeTagCounts = decodeRows(Schema.Struct({ name: Schema.String, person_count: Schema.Finite, ai_count: Schema.Finite }))
 const decodeTaggedItems = decodeRows(Schema.Struct({ item_id: Schema.String, added_by: TagOrigin }))
 
-/**
- * Tags are lowercase, trimmed and at most 50 characters. A `/` nests one
- * tag in another, as in `dev/rust`, without spaces or empty parts around it.
- */
 export const cleanTag = (tag: string) =>
   tag.trim().toLowerCase().replace(/\s+/g, " ").split("/").map((part) => part.trim()).filter((part) => part !== "").join("/").slice(0, 50)
     .replace(/\/+$/, "")
 export const cleanTags = (tags: ReadonlyArray<string> | undefined) =>
   [...new Set((tags ?? []).map(cleanTag).filter((tag) => tag !== ""))]
 
-/** What two tags that mean the same thing share: no spaces or dashes, and no plural ending. */
 const tagKey = (name: string) => {
   const flat = name.replace(/[^\p{L}\p{N}+#]/gu, "")
   if (flat.length > 4 && flat.endsWith("ies")) return `${flat.slice(0, -3)}y`
@@ -28,7 +23,6 @@ const tagKey = (name: string) => {
   return flat
 }
 
-/** Whether two long words are one typo apart: a letter added, dropped, changed or swapped. */
 const oneTypoApart = (a: string, b: string) => {
   if (a.length < 6 || b.length < 6 || Math.abs(a.length - b.length) > 1 || a === b) return false
   let i = 0
@@ -42,7 +36,6 @@ const oneTypoApart = (a: string, b: string) => {
 
 const uses = (tag: TagSummary) => tag.personCount + tag.aiCount
 
-/** Groups tags that look like one tag, and finds the ones on a single item. */
 export const findTagCleanup = (tags: ReadonlyArray<TagSummary>): TagCleanup => {
   const keys = tags.map((tag) => tagKey(tag.name))
   const parent = tags.map((_, i) => i)
@@ -70,10 +63,6 @@ export const findTagCleanup = (tags: ReadonlyArray<TagSummary>): TagCleanup => {
   }
 }
 
-/**
- * A library's tags. A person's own tags and the ones AI added are kept apart,
- * and every change shows in the activity log and can be undone.
- */
 export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRunner) => {
   const listTags = orDie(sql`
     SELECT t.name,
@@ -104,7 +93,6 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
     return result
   })
 
-  /** Moves every tag in `from` onto `into`, as one change. Renaming is merging one tag. */
   const mergeTags = Effect.fn("Library.mergeTags")(function*(caller: Caller, from: ReadonlyArray<string>, into: string) {
     const target = cleanTag(into)
     if (target === "") return yield* new BadRequest({ message: "A tag needs a name." })
@@ -113,7 +101,6 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
       if (from.length > 0) yield* taggedItems(cleanTag(from[0]!))
       return { activityId: null, summary: "Nothing changed" }
     }
-    // Renaming one tag takes its nested tags along: `dev` to `code` makes `dev/rust` into `code/rust`.
     const nested = sources.length === 1 && !target.startsWith(`${sources[0]}/`)
       ? (yield* listTags).map((tag) => tag.name).filter((name) => name.startsWith(`${sources[0]}/`))
       : []
@@ -122,7 +109,6 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
       ...nested.map((name) => ({ name, into: cleanTag(`${target}${name.slice(sources[0]!.length)}`) }))
     ]
     const moving = yield* Effect.forEach(pairs, (pair) => Effect.map(taggedItems(pair.name), (rows) => ({ ...pair, rows })))
-    // Merging into a tag an item already has: it stays the person's own if any one was.
     const origins = new Map<string, Map<string, "person" | "ai">>()
     for (const into of new Set(pairs.map((pair) => pair.into))) {
       const existing = yield* orDie(sql`
@@ -153,7 +139,6 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
     return result
   })
 
-  /** Takes tags off every item, as one change. */
   const deleteTags = Effect.fn("Library.deleteTags")(function*(caller: Caller, names: ReadonlyArray<string>) {
     const tags = cleanTags(names)
     const found = yield* Effect.forEach(tags, (name) => Effect.map(taggedItems(name), (rows) => ({ name, rows })))
@@ -175,7 +160,6 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
     return findTagCleanup(yield* listTags)
   }).pipe(Effect.withSpan("Library.tagCleanup"))
 
-  /** Adds tags by AI to an item, outside the activity log: they're marked as AI's and the person can drop them. */
   const addAiTags = Effect.fn("Library.addAiTags")(function*(itemId: string, names: ReadonlyArray<string>) {
     yield* Effect.gen(function*() {
       const recorder = yield* makeRecorder

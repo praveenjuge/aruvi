@@ -24,7 +24,6 @@ layer(TestLibrary, { buildPerTest: true })("Rules", (it) => {
 
       const { item: repo } = yield* library.saveLink(alice, { url: "https://github.com/Effect-TS/effect" })
       const { item: other } = yield* library.saveLink(alice, { url: "https://example.com/post" })
-      // Saving queues a check of the new items; the job runs it.
       const queues = yield* JobQueues
       const job = yield* queues.rules.take((job: RulesJob) => Effect.succeed(job)).pipe(Effect.timeout("2 seconds"))
       expect(job.itemIds).toEqual([repo.id])
@@ -39,7 +38,6 @@ layer(TestLibrary, { buildPerTest: true })("Rules", (it) => {
       const { entries } = yield* library.listActivity({})
       expect(entries[0]).toMatchObject({ actorKind: "system", clientName: "Rule “GitHub”" })
 
-      // Undone, it stays undone: the rule doesn't act on the same item again.
       yield* library.undo(alice, entries[0]!.id)
       yield* rules.apply([repo.id])
       expect((yield* library.getItem(repo.id)).tags).toEqual([])

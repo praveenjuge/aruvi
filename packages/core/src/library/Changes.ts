@@ -6,23 +6,18 @@ import type { Actor } from "@aruvi/api/domain/User"
 import type { LibraryEvents } from "./Events.ts"
 import { reindexItems } from "./SearchIndex.ts"
 
-/** Who is changing the library, for whom, and why. */
 export interface Caller {
   readonly actor: Actor
-  /** The reason an agent gave. Shown in the activity log. */
   readonly reason?: string | undefined
 }
 
-/** Quotes a name for a change summary, cut short when it's long. */
 export const quote = (text: string) => `“${text.length > 60 ? `${text.slice(0, 57)}…` : text}”`
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 export const itemLabel = (item: { title: string; url: string | null }) => quote(item.title || item.url || "Untitled")
 
-/** A failed query is a bug, not something a caller can handle, so it dies. */
 export const orDie = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.catchTag(effect as Effect.Effect<A, E | { readonly _tag: "SqlError" }, R>, "SqlError", (error) => Effect.die(error)) as Effect.Effect<A, Exclude<E, { readonly _tag: "SqlError" }>, R>
 
-/** Item columns a change may write. */
 export const ItemColumns = [
   "type",
   "url",
@@ -81,7 +76,6 @@ export const UndoPlan = Schema.Struct({
   tags: Schema.Array(Schema.Struct({ itemId: Schema.String, name: Schema.String, origin: Schema.NullOr(TagOrigin) })),
   folders: Schema.Array(Schema.Struct({ id: Schema.String, row: Schema.NullOr(FolderRow) })),
   created: Schema.Array(Schema.String),
-  /** Highlights as they were: `null` when the change made it. */
   highlights: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String, row: Schema.NullOr(HighlightRow) })))
 })
 export type UndoPlan = typeof UndoPlan.Type
@@ -99,14 +93,9 @@ export interface NewItem {
   readonly note: string
   readonly folderId: string | null
   readonly source: "web" | "rest" | "mcp"
-  /** Its save time, for imports that keep when a link was first saved. Left out, it goes to the top of the library. */
   readonly savedAt?: number | undefined
 }
 
-/**
- * Applies changes to the library and remembers what each touched
- * looked like before, so the whole set can be undone later.
- */
 export const makeRecorder = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
   const now = yield* Clock.currentTimeMillis
@@ -117,7 +106,6 @@ export const makeRecorder = Effect.gen(function*() {
   const created = new Set<string>()
   const highlights = new Map<string, HighlightRow | null>()
   const highlightItems = new Set<string>()
-  /** Items whose words changed. */
   const reworded = new Set<string>()
   const changedFolders = new Set<string>()
   let tagsChanged = false
@@ -142,7 +130,6 @@ export const makeRecorder = Effect.gen(function*() {
     yield* sql`UPDATE items SET ${sql.update({ ...fields, updated_at: now })} WHERE id = ${id}`
   })
 
-  /** A save time later than any in this library, so the newest save is always first. */
   const nextSavedAt = Effect.fnUntraced(function*() {
     const [row] = yield* sql<{ latest: number | null }>`SELECT MAX(saved_at) AS latest FROM items`
     return Math.max(now, (row?.latest ?? 0) + 1)
@@ -182,7 +169,6 @@ export const makeRecorder = Effect.gen(function*() {
     return row!.id
   })
 
-  /** Sets who added a tag to an item, or removes the link with `null`. */
   const setTag = Effect.fnUntraced(function*(itemId: string, name: string, origin: TagOrigin | null) {
     const [current] = yield* sql<{ added_by: TagOrigin }>`
       SELECT it.added_by FROM item_tags it JOIN tags t ON t.id = it.tag_id
@@ -193,7 +179,6 @@ export const makeRecorder = Effect.gen(function*() {
     const key = `${itemId}\u0000${name}`
     if (!tags.has(key)) tags.set(key, { itemId, name, origin: previous })
     tagsChanged = true
-    // Who added a tag isn't in the index, only which tags there are.
     if (previous === null || origin === null) reworded.add(itemId)
     const id = yield* tagId(name)
     if (origin === null) {
@@ -240,7 +225,6 @@ export const makeRecorder = Effect.gen(function*() {
     yield* sql`UPDATE folders SET ${sql.update({ ...fields, updated_at: now })} WHERE id = ${id}`
   })
 
-  /** Puts a folder row back as it was, creating it again if it was deleted. */
   const restoreFolder = Effect.fnUntraced(function*(row: FolderRow) {
     yield* rememberFolder(row.id)
     yield* sql`
@@ -251,7 +235,6 @@ export const makeRecorder = Effect.gen(function*() {
     `
   })
 
-  /** Deletes an empty folder. Callers move its items and subfolders first. */
   const deleteFolder = Effect.fnUntraced(function*(id: string) {
     yield* rememberFolder(id)
     yield* sql`DELETE FROM folders WHERE id = ${id}`
@@ -270,7 +253,6 @@ export const makeRecorder = Effect.gen(function*() {
     highlights.set(id, yield* highlightRow(id))
   })
 
-  /** Puts a highlight as it's given, making it when it's missing; `null` deletes it. */
   const setHighlight = Effect.fnUntraced(function*(id: string, itemId: string, row: HighlightRow | null) {
     yield* rememberHighlight(id, itemId)
     if (row === null) {
@@ -305,9 +287,7 @@ export const makeRecorder = Effect.gen(function*() {
     deleteFolder,
     setHighlight,
     plan,
-    /** Ids of items whose fields, tags or highlights changed, for live updates. */
     changedItems: () => [...new Set([...items.keys(), ...created, ...highlightItems])],
-    /** Ids of items the search index has to be rewritten for. */
     rewordedItems: () => [...reworded],
     changedFolders: () => [...changedFolders],
     tagsChanged: () => tagsChanged
@@ -316,7 +296,6 @@ export const makeRecorder = Effect.gen(function*() {
 
 export type Recorder = Effect.Success<typeof makeRecorder>
 
-/** Applies an undo plan through a recorder, which then holds the plan to redo it. */
 export const applyPlan = Effect.fnUntraced(function*(recorder: Recorder, plan: UndoPlan) {
   const sql = yield* SqlClient.SqlClient
   // Folders first, parents before children, so items can point at them again.
@@ -340,7 +319,6 @@ export const applyPlan = Effect.fnUntraced(function*(recorder: Recorder, plan: U
     yield* recorder.updateItem(id, { state: "trashed", trashed_at: recorder.now })
   }
   for (const { id, row } of plan.highlights ?? []) {
-    // A highlight the change made goes; one it changed or deleted comes back, unless its item is gone for good.
     const [current] = yield* sql<{ item_id: string }>`SELECT item_id FROM highlights WHERE id = ${id}`
     const itemId = row?.item_id ?? current?.item_id
     if (itemId === undefined) continue
@@ -371,15 +349,9 @@ const actorColumns = (actor: Actor) =>
     ? { actor_kind: "system", client_id: null, client_name: actor.name, source: actor.source }
     : { actor_kind: "agent", client_id: actor.clientId, client_name: actor.clientName, source: actor.source }
 
-/**
- * The one way the library changes: `change` runs a body in one transaction,
- * records it in the activity log with its undo plan, re-indexes what it
- * reworded and tells open tabs.
- */
 export const makeChangeRunner = (
   sql: SqlClient.SqlClient,
   events: LibraryEvents["Service"],
-  /** Runs after a logged change commits, such as to tell webhooks, with the items it created. */
   afterLog: (
     activityId: string,
     event: "change" | "undo" | "redo",
@@ -392,7 +364,6 @@ export const makeChangeRunner = (
       if (items.length > 0) yield* events.publish({ kind: "items", ids: items })
       if (recorder.changedFolders().length > 0) {
         yield* events.publish({ kind: "folders", ids: recorder.changedFolders() })
-        // A smart folder's search may have changed, so lists of items refresh too.
         if (items.length === 0) yield* events.publish({ kind: "items", ids: [] })
       }
       if (recorder.tagsChanged()) yield* events.publish({ kind: "tags", ids: [] })

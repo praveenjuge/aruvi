@@ -1,15 +1,8 @@
 import { Option, Schema } from "effect"
 import { decodeText, type FeedEntry, type ParsedFeed } from "./Parse.ts"
 
-/**
- * Other places people save things, followed like feeds: GitHub stars and
- * Hacker News favourites. Each is read from a public page or API, so it needs
- * no sign-in. What they answer is untrusted, like any feed.
- */
 export interface PullIn {
-  /** The address the feed is kept under, the same however it was typed. */
   readonly url: string
-  /** What's fetched to read it. */
   readonly fetchUrl: string
   readonly accept: string
   readonly parse: (text: string) => ParsedFeed | undefined
@@ -27,7 +20,6 @@ const githubUser = /^[a-z\d](?:[a-z\d-]{0,38})$/i
 
 const githubStars = (user: string): PullIn => ({
   url: `https://github.com/${user}?tab=stars`,
-  // Newest stars first; a hundred covers far more than anyone stars in an hour.
   fetchUrl: `https://api.github.com/users/${user}/starred?per_page=100`,
   accept: "application/vnd.github+json",
   parse: (text) =>
@@ -72,7 +64,6 @@ const hnFavourites = (user: string): PullIn => ({
   }
 })
 
-/** The pull-in an address stands for, such as `github.com/ada?tab=stars`, or nothing when it's an ordinary site or feed. */
 export const pullInFor = (address: string): PullIn | undefined => {
   let url: URL
   try {
@@ -83,7 +74,6 @@ export const pullInFor = (address: string): PullIn | undefined => {
   const host = url.hostname.replace(/^www\./, "").toLowerCase()
   const parts = url.pathname.split("/").filter((part) => part !== "")
   if (host === "github.com") {
-    // github.com/stars/ada, or github.com/ada?tab=stars
     const user = parts[0] === "stars" && parts.length === 2 ? parts[1] : parts.length === 1 && url.searchParams.get("tab") === "stars" ? parts[0] : undefined
     return user !== undefined && githubUser.test(user) ? githubStars(user) : undefined
   }

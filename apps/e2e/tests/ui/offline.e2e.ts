@@ -1,13 +1,10 @@
 import { describe, expect, signedIn, web } from "../../support/test.ts"
 
-/** The URLs the service worker has kept for offline reading. */
 const keptUrls = () =>
   caches.open("aruvi-api-1").then((cache) => cache.keys()).then((keys) => keys.map((request) => new URL(request.url).pathname))
 
-/** Whether the page the service worker has kept to open offline is the app. */
 const keepsTheApp = () => caches.match("/", { cacheName: "aruvi-shell-1" }).then((page) => page?.text()).then((html) => html?.includes("manifest.webmanifest") ?? false)
 
-/** What the browser keeps to open the app with. */
 const keptAssets = () =>
   caches.open("aruvi-shell-1").then((cache) => cache.keys()).then((keys) => keys.map((request) => new URL(request.url).pathname).filter((path) => path.startsWith("/assets/")))
 
@@ -18,7 +15,6 @@ describe("a new version", () => {
     await app.open("/later")
     await expect(screen.getByRole("heading", { level: 1, name: "Read later" })).toBeVisible()
 
-    // The same version, and someone else's page, say nothing.
     const looked = () => browser.evaluate(() => performance.getEntriesByType("resource").filter(({ name }) => new URL(name).pathname === "/").length)
     await comeBack()
     await expect.poll(looked).toBe(1)
@@ -45,7 +41,6 @@ describe("a new version", () => {
     await expect(screen.getByRole("heading", { level: 1, name: "Read later" })).toBeVisible()
   })
 
-  // Its connection outlives an update, and nobody comes back to it.
   signedIn("reaches a tab that's only left open, within minutes", web, async ({ app, browser, screen }) => {
     await browser.clock.install()
     await app.open("/later")
@@ -64,7 +59,6 @@ describe("offline reading", () => {
     }
     await opened()
     await browser.evaluate(() => navigator.serviceWorker.ready.then(() => true))
-    // The session comes with the page and is asked for once, and Settings waits until it's opened.
     const asked = await browser.evaluate(() => performance.getEntriesByType("resource").map(({ name }) => new URL(name).pathname))
     expect(asked.filter((path) => path === "/api/v1/session")).toHaveLength(1)
     expect(asked.filter((path) => path.includes("SettingsPage"))).toEqual([])
@@ -78,7 +72,6 @@ describe("offline reading", () => {
       return true
     })
     await opened()
-    // Only the App of now is left.
     await expect.poll(async () => (await browser.evaluate(keptAssets)).filter((path) => path.startsWith("/assets/App-")).map((path) => path.includes("older"))).toEqual([false])
   })
 

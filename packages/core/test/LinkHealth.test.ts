@@ -21,7 +21,6 @@ layer(TestLibrary, { buildPerTest: true })("Page HTML from the browser", (it) =>
   it.effect("is read instead of fetching the page, also when the page is saved again", () =>
     Effect.gen(function*() {
       const library = yield* Library
-      // Nothing answers at this address, so the text can only come from the HTML.
       const url = "https://members.invalid/story"
       const { item } = yield* library.saveLink(alice, { url, html: page("Signed-in readers see the whole of it.") })
       yield* fetchLink({ itemId: item.id }, 1, 3)
@@ -61,7 +60,6 @@ layer(TestLibrary, { buildPerTest: true })("Page HTML from the browser", (it) =>
       const none = yield* Effect.flip(waybackCopy(get, "https://never.example/", at).pipe(Effect.provideService(WaybackHosts, hosts)))
       expect(none.message).toBe("The Wayback Machine has no copy of this page.")
 
-      // Through the fetch job: the copy's text is stored with where it came from, and no snapshot of a gone page.
       const library = yield* Library
       const { item } = yield* library.saveLink(alice, { url: "https://gone.example/a" })
       yield* library.refetchItems(alice, [item.id], "wayback")
@@ -99,13 +97,11 @@ layer(TestLibraryOnTestClock, { buildPerTest: true })("Link health", (it) => {
       yield* fetchLink({ itemId: item.id }, 1, 3)
       yield* fetchLink({ itemId: other.id }, 1, 3)
 
-      // New links wait a month for their first check.
       expect((yield* checkLinks()).checked).toBe(0)
       yield* TestClock.adjust(31 * day)
       expect(yield* checkLinks()).toEqual({ checked: 2, broken: 0 })
       expect((yield* checkLinks()).checked).toBe(0)
 
-      // A first miss looks again a day later; a second marks it broken.
       yield* TestClock.adjust(31 * day)
       yield* Ref.set(status, 404)
       expect(yield* checkLinks()).toEqual({ checked: 2, broken: 0 })
@@ -117,7 +113,6 @@ layer(TestLibraryOnTestClock, { buildPerTest: true })("Link health", (it) => {
       expect((yield* library.search({ query: "is:broken" })).items.map((i) => i.id)).toEqual([other.id, item.id])
       expect((yield* library.search({ query: "-is:broken" })).total).toBe(0)
 
-      // A site that's only down doesn't count either way.
       yield* TestClock.adjust(31 * day)
       yield* Ref.set(status, 503)
       yield* checkLinks()

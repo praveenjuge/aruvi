@@ -13,7 +13,6 @@ describe("tokens, agent access and webhooks", () => {
     expect((await person.json("/api/v1/account/agents")).body).toEqual([expect.objectContaining({ clientId: "aruvi-cli", access: "read" })])
     expect((await agent.json("/api/v1/items/notes", { method: "POST", headers: bearer, body: { note: "After" } })).status).toBe(403)
     expect((await agent.json("/api/v1/items", { headers: bearer })).body.total).toBe(1)
-    // An agent can't give itself write access back.
     expect((await agent.json("/api/v1/account/agents/aruvi-cli", { method: "PATCH", headers: bearer, body: { access: "write" } })).status).toBe(403)
     expect((await person.json("/api/v1/account/agents/aruvi-cli", { method: "PATCH", body: { access: "write" } })).status).toBe(204)
     expect((await agent.json("/api/v1/items/notes", { method: "POST", headers: bearer, body: { note: "Again" } })).status).toBe(200)

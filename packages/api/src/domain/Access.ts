@@ -1,10 +1,8 @@
 import { Schema } from "effect"
 
-/** What a token or an agent may do: read the library, or read and change it. */
 export const Access = Schema.Literals(["read", "write"])
 export type Access = typeof Access.Type
 
-/** A personal API token, for scripts, shortcuts and automations. Its secret shows once. */
 export const ApiToken = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -20,13 +18,11 @@ export const NewApiToken = Schema.Struct({
   secret: Schema.String
 })
 
-/** An address that gets each change to the library as a signed POST. */
 export const Webhook = Schema.Struct({
   id: Schema.String,
   url: Schema.String,
   createdAt: Schema.Finite,
   lastAt: Schema.NullOr(Schema.Finite),
-  /** The HTTP status of the last delivery, or `null` when it never reached the address. */
   lastStatus: Schema.NullOr(Schema.Finite),
   lastError: Schema.NullOr(Schema.String)
 })
@@ -38,7 +34,6 @@ export const NewWebhook = Schema.Struct({
   secret: Schema.String
 })
 
-/** What a webhook receives, as JSON. */
 export const WebhookDelivery = Schema.Struct({
   /** The activity entry's id. A retry sends the same id. */
   id: Schema.String,

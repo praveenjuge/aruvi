@@ -1,9 +1,3 @@
-/**
- * Takes the README screenshots from the real app: starts Aruvi on a fresh
- * data directory, fills a small library, and saves WebP images to apps/docs/public/screenshots.
- *
- *   pnpm --dir apps/docs screenshots
- */
 import * as NodePath from "node:path"
 import { out, withSampleLibrary } from "./library.ts"
 

@@ -15,7 +15,6 @@ import { AccountsServices, AddressServices } from "../src/server/AccountsApp.ts"
 import { Auth } from "../src/server/Auth.ts"
 import { effectSqliteDialect } from "../src/server/AuthDatabase.ts"
 
-/** Runs a test with a new Durable Object's own storage. Nothing asks the object for a page, so it stays empty. */
 const inNewObject = (test: (cloudflare: Layer.Layer<DurableStorage | FilesBucket | EmailSetup | Libraries | Hosting>) => Promise<void>) => () =>
   runInDurableObject(env.ACCOUNTS.get(env.ACCOUNTS.newUniqueId()), (_, state) =>
     test(Layer.mergeAll(

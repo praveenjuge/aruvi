@@ -24,7 +24,6 @@ const Claims = Schema.Struct({ azp: Schema.String, scope: Schema.optional(Schema
 
 const algorithms = ["EdDSA", "ES256", "ES384", "PS256", "RS256"] as const
 
-/** The table Better Auth's OAuth provider keeps its clients in. */
 const clientTable = "oauthClient"
 
 const decodeTokenUsers = decodeRows(Schema.Struct({
@@ -37,19 +36,11 @@ const decodeTokenUsers = decodeRows(Schema.Struct({
   client_name: Schema.NullOr(Schema.String)
 }))
 
-/**
- * Checks OAuth access tokens from agents against Better Auth's signing keys,
- * and says which person and which agent a request comes from.
- */
 export class AgentTokens extends Context.Service<AgentTokens, {
-  /** The `WWW-Authenticate` value that points a client at the sign-in flow. */
   readonly challenge: (error?: string) => string
   readonly authenticate: (authorization: string | undefined) => Effect.Effect<AgentIdentity, TokenRejected>
-  /** Stops a client's tokens for a user at once, and records when. */
   readonly revoke: (userId: string, clientId: string) => Effect.Effect<void>
-  /** Limits an agent to reading, or lets it change things again. Takes effect on its next request. */
   readonly setAccess: (userId: string, clientId: string, access: "read" | "write") => Effect.Effect<void>
-  /** A user by id, for tokens that carry only the id. */
   readonly user: (userId: string) => Effect.Effect<User | undefined>
 }>()("aruvi/AgentTokens") {
   static readonly layer = Layer.effect(
@@ -116,7 +107,6 @@ export class AgentTokens extends Context.Service<AgentTokens, {
               INSERT INTO agent_access (user_id, client_id, last_used_at) VALUES (${userId}, ${clientId}, ${now})
               ON CONFLICT (user_id, client_id) DO UPDATE SET last_used_at = excluded.last_used_at
             `.pipe(Effect.orDie)
-            // Its first use since it was connected, or reconnected after a disconnect.
             if (row.last_used_at === null || (row.revoked_at !== null && row.last_used_at <= row.revoked_at)) {
               yield* libraries.note(userId, securityNotes.agentConnected(clientId, row.client_name ?? clientId))
             }

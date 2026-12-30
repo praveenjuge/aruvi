@@ -6,7 +6,6 @@ import { WebExtension } from "./WebExtension.ts"
 
 const Token = Schema.RedactedFromValue(Schema.String)
 
-/** The tab the person was on when they chose Connect, saved once they approve. */
 export const ReturnTab = Schema.Struct({
   id: Schema.Finite,
   windowId: Schema.NullOr(Schema.Finite),
@@ -15,20 +14,16 @@ export const ReturnTab = Schema.Struct({
 })
 export type ReturnTab = typeof ReturnTab.Type
 
-/** Where the extension stands with an Aruvi, kept in the browser's extension storage. */
 export const ConnectionState = Schema.Union([
   Schema.TaggedStruct("Disconnected", {
     lastUrl: Schema.NullOr(Schema.String),
-    /** Why the last connect ended without a sign-in, to show in the popup. */
     notice: Schema.optional(Schema.String)
   }),
   Schema.TaggedStruct("Connecting", {
     url: Schema.String,
     userCode: Schema.String,
     deviceCode: Token,
-    /** Seconds between asks, as the server wants. */
     interval: Schema.Finite,
-    /** When the code runs out, in milliseconds since the epoch. */
     expiresAt: Schema.Finite,
     approveTabId: Schema.NullOr(Schema.Finite),
     returnTab: Schema.NullOr(ReturnTab)
@@ -47,10 +42,8 @@ export type Connecting = Extract<ConnectionState, { _tag: "Connecting" }>
 
 const disconnected: ConnectionState = { _tag: "Disconnected", lastUrl: null }
 
-/** The extension can't reach Aruvi or isn't signed in. `message` is for the person. */
 export class ConnectionError extends Schema.TaggedError<ConnectionError>()("ConnectionError", {
   message: Schema.String,
-  /** True when the person has to connect again. */
   signedOut: Schema.Boolean
 }) {}
 
@@ -77,23 +70,14 @@ const key = "connection"
 const encode = Schema.encodeEffect(ConnectionState)
 const decode = Schema.decodeUnknownEffect(ConnectionState)
 
-/**
- * The sign-in to one Aruvi: the device flow that starts it, the tokens it
- * gives, and refreshing them as they run out.
- */
 export class Connection extends Context.Service<Connection, {
   readonly state: Effect.Effect<ConnectionState>
   readonly changes: Stream.Stream<ConnectionState>
   readonly set: (state: ConnectionState) => Effect.Effect<void>
-  /** Asks Aruvi for a device code, for the person to approve in a tab. */
   readonly requestCode: (url: string) => Effect.Effect<typeof DeviceCode.Type, ConnectionError>
-  /** Asks once whether the code was approved: tokens, or the OAuth error such as `authorization_pending`. */
   readonly exchange: (url: string, deviceCode: Redacted.Redacted<string>) => Effect.Effect<TokenResponse | typeof OAuthError.Type, ConnectionError>
-  /** Turns approved tokens into a saved sign-in, looking up whose they are. */
   readonly complete: (url: string, tokens: TokenResponse) => Effect.Effect<Connected, ConnectionError>
-  /** The Aruvi and an access token good for at least another minute. */
   readonly current: Effect.Effect<{ readonly url: string; readonly accessToken: Redacted.Redacted<string> }, ConnectionError>
-  /** Forgets the sign-in, revoking it on the server when it can. */
   readonly disconnect: Effect.Effect<void>
 }>()("aruvi/extension/Connection") {
   static readonly layer = Layer.effect(
@@ -186,7 +170,6 @@ export class Connection extends Context.Service<Connection, {
         const now = yield* state
         const lastUrl = now._tag === "Disconnected" ? now.lastUrl : now.url
         if (now._tag === "Connected" && now.refreshToken !== null) {
-          // Revoke the refresh token so a copy of the extension's storage can't sign in again. Best effort.
           yield* http.execute(
             HttpClientRequest.post(`${now.url}/api/auth/oauth2/revoke`).pipe(HttpClientRequest.bodyUrlParams({
               token: Redacted.value(now.refreshToken),

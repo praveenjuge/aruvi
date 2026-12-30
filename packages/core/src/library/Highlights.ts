@@ -39,20 +39,14 @@ const toHighlight = (row: { id: string; item_id: string; quote: string; prefix: 
   createdAt: row.created_at
 })
 
-/** A passage cut short for a change summary. */
 const excerpt = (text: string) => quote(text.replace(/\s+/g, " ").trim())
 
 export interface NewHighlight {
   readonly quote: string
-  /** A little of the text just before it, so the same words elsewhere on the page aren't marked instead. */
   readonly prefix?: string | undefined
   readonly note?: string | undefined
 }
 
-/**
- * Highlights: passages marked in an item's text, each with a note. Every
- * change goes through the activity log and can be undone.
- */
 export const makeHighlights = (
   sql: SqlClient.SqlClient,
   runner: ChangeRunner,
@@ -123,7 +117,6 @@ export const makeHighlights = (
     return changeResult satisfies ChangeResult
   })
 
-  /** Highlights across the library, newest first, with their items. Trashed items are left out. */
   const list = Effect.fn("Library.listHighlights")(function*(
     input: { itemId?: string | undefined; offset?: number | undefined; limit?: number | undefined; random?: boolean | undefined }
   ) {

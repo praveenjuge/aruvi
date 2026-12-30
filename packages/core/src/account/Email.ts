@@ -9,16 +9,12 @@ export interface Mail {
   readonly text: string
 }
 
-/** What the owner added in Cloudflare's dashboard, and how Cloudflare sends an email. The Worker provides it. */
 export class EmailSetup extends Context.Service<EmailSetup, {
-  /** Whose account is the admin's. */
   readonly adminEmail: string
-  /** The address Aruvi's emails come from. */
   readonly from: string
   readonly send: (mail: Mail) => Promise<unknown>
 }>()("aruvi/EmailSetup") {}
 
-/** An address the way people paste it: with spaces or quotes around it, or a name in front. */
 export const plainEmail = (value: string) => {
   const unquoted = value.trim().replace(/^(["'])(.*)\1$/, "$2")
   return (/^[^<>]*<([^<>]*)>$/.exec(unquoted)?.[1] ?? unquoted).trim()
@@ -48,14 +44,10 @@ export class EmailNotSent extends Schema.TaggedError<EmailNotSent>()("EmailNotSe
   reason: Schema.Literals(["setup", "tooMany", "failed"])
 }) {}
 
-/** Cloudflare turned an email down, with the code it gave. */
 class NotTaken extends Data.TaggedError("NotTaken")<{ readonly code: string }> {}
 
-/** Aruvi's emails. Nobody gets in without one, so it also knows whether they work. */
 export class Email extends Context.Service<Email, {
-  /** `missing` until the owner filled in both addresses properly, `refused` once Cloudflare turned an email down, until one goes out. */
   readonly state: Effect.Effect<"ready" | "missing" | "refused">
-  /** How each of the two addresses looks, without what it says. */
   readonly addresses: { readonly admin: "ready" | "missing" | "invalid"; readonly from: "ready" | "missing" | "invalid" }
   readonly send: (mail: Omit<Mail, "from">) => Effect.Effect<void, EmailNotSent>
 }>()("aruvi/Email") {
@@ -68,7 +60,6 @@ export class Email extends Context.Service<Email, {
       const missing = addresses.admin !== "ready" || addresses.from !== "ready"
       const sent = new Map<string, ReadonlyArray<number>>()
 
-      /** Remembered, since Aruvi sleeps between visits. */
       const setRefused = Effect.fnUntraced(function*(refused: boolean) {
         if ((yield* settings.get).emailRefused !== refused) yield* settings.update({ emailRefused: refused })
       })

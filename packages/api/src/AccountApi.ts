@@ -4,34 +4,27 @@ import { Access, ApiToken, NewApiToken } from "./domain/Access.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
 
-/** An agent the person signed in with OAuth. */
 export const ConnectedAgent = Schema.Struct({
   clientId: Schema.String,
   name: Schema.String,
-  /** The site that vouches for the agent: a Client ID Metadata Document's host, or Aruvi itself. */
   host: Schema.NullOr(Schema.String),
   icon: Schema.NullOr(Schema.String),
   connectedAt: Schema.NullOr(Schema.Finite),
   lastUsedAt: Schema.NullOr(Schema.Finite),
-  /** `read` when the person limited the agent to reading. */
   access: Access
 })
 export type ConnectedAgent = typeof ConnectedAgent.Type
 
-/** A browser or app signed in to the account. */
 export const ActiveSession = Schema.Struct({
   id: Schema.String,
-  /** Such as "Chrome on macOS". */
   device: Schema.String,
   ipAddress: Schema.NullOr(Schema.String),
   signedInAt: Schema.Finite,
   lastActiveAt: Schema.Finite,
-  /** The session making this request. */
   current: Schema.Boolean
 })
 export type ActiveSession = typeof ActiveSession.Type
 
-/** How a person and their agents get in: tokens, agents and sessions. */
 export class AccountApi extends HttpApiGroup.make("account")
   .add(
     // Tokens and agents are for the person: an agent can't see or disconnect the others, or widen its own access.

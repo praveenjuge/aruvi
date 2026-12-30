@@ -85,7 +85,6 @@ const library = Effect.gen(function*() {
   `
   yield* sql`CREATE INDEX item_content_link_checked ON item_content(link_checked_at) WHERE link_checked_at IS NOT NULL`
 
-  // An item's original image or PDF, or a snapshot: a self-contained HTML copy of a link's page.
   yield* sql`
     CREATE TABLE files (
       id TEXT PRIMARY KEY,
@@ -194,7 +193,6 @@ const library = Effect.gen(function*() {
     )
   `
 
-  // Addresses that get every change to the library as a signed POST.
   yield* sql`
     CREATE TABLE webhooks (
       id TEXT PRIMARY KEY,
@@ -207,7 +205,6 @@ const library = Effect.gen(function*() {
     )
   `
 
-  // Rules: a saved search and what to do to new items that match it, once each.
   yield* sql`
     CREATE TABLE rules (
       id TEXT PRIMARY KEY,
@@ -219,7 +216,6 @@ const library = Effect.gen(function*() {
       updated_at INTEGER NOT NULL
     )
   `
-  // Which items each rule has acted on, so it acts once even when it's checked again after a fetch.
   yield* sql`
     CREATE TABLE rule_runs (
       rule_id TEXT NOT NULL REFERENCES rules(id) ON DELETE CASCADE,
@@ -229,7 +225,6 @@ const library = Effect.gen(function*() {
     )
   `
 
-  // Passages marked in a saved page, each with an optional note.
   yield* sql`
     CREATE TABLE highlights (
       id TEXT PRIMARY KEY,
@@ -244,7 +239,6 @@ const library = Effect.gen(function*() {
   yield* sql`CREATE INDEX highlights_item ON highlights(item_id, created_at)`
   yield* sql`CREATE INDEX highlights_created ON highlights(created_at)`
 
-  // Feeds the person follows, whose new entries are saved as links.
   yield* sql`
     CREATE TABLE feeds (
       id TEXT PRIMARY KEY,
@@ -280,7 +274,6 @@ const library = Effect.gen(function*() {
   `
   yield* sql`CREATE INDEX shares_target ON shares(kind, target)`
 
-  // What's left of an import too large for one day's writing. Each part is some of its links, as JSON.
   yield* sql`
     CREATE TABLE import_parts (
       seq INTEGER PRIMARY KEY,

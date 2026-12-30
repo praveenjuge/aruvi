@@ -65,7 +65,6 @@ it("once someone's room for files is used up, links and notes still save, and fi
   expect(await savedFiles()).toHaveLength(1)
   expect(await guest.json("/api/v1/me/storage")).toMatchObject({ room: { used: 60_000, limit: 100_000 } })
 
-  // Side by side, each would fit by itself.
   const statuses = await Promise.all(Array.from({ length: 4 }, () => upload(guest, 30_000).then(({ status }) => status)))
   expect(statuses.filter((status) => status === 200)).toHaveLength(1)
   expect(await savedFiles()).toHaveLength(2)
@@ -80,7 +79,6 @@ it("once someone's room for files is used up, links and notes still save, and fi
   expect(await savedFiles()).toHaveLength(3)
   expect((await guest.send("/api/v1/items/notes", { note: "Still saves" })).status).toBe(200)
 
-  // The owner sees it, and has room of their own.
   expect((await owner.json("/api/v1/admin/users")).find(({ id }: { id: string }) => id === guestId)).toMatchObject({ filesBytes: 100_000 })
   expect((await upload(owner, 60_000)).status).toBe(200)
   await setLimits(owner, { filesLimit: null })
@@ -90,7 +88,6 @@ it("once someone's room for files is used up, links and notes still save, and fi
 
 it("AI rests for the day once someone used their part of it, and for nobody else", async () => {
   await reopenWith(guestId, { AI: { run } as unknown as Ai })
-  // One summary here takes about 109.
   await setLimits(owner, { aiLimit: 200 })
   for (let n = 0; n < 5; n++) await guest.send("/api/v1/items/notes", { note: `Note ${n}, which is long enough to be worth a summary of its own.` })
   await runDurableObjectAlarm(env.LIBRARIES.getByName(guestId))
@@ -100,7 +97,6 @@ it("AI rests for the day once someone used their part of it, and for nobody else
   const before = await summarized()
   expect(before).toBeGreaterThanOrEqual(2)
   expect(before).toBeLessThan(5)
-  // It's not the allowance everyone shares that ran out.
   expect(await owner.json("/api/v1/admin/ai")).toMatchObject({ pausedUntil: null })
 
   await setLimits(owner, { aiLimit: null })

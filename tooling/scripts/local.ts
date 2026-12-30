@@ -8,15 +8,11 @@ export const localPassword = "a-local-password"
 
 export interface LocalOptions {
   readonly port: number | string
-  /** Where its database and files go. */
   readonly dataDir: string
-  /** The web build to serve, when it isn't the released one in `apps/web/dist`. */
   readonly webDir?: string
   readonly source?: string
   readonly adminEmail?: string
-  /** Where emails come from. Empty shows Aruvi as it is before the owner has set email up. */
   readonly emailFrom?: string
-  /** A Worker that `bundleWorker` made, for starting many of them without bundling each time. */
   readonly bundle?: string
 }
 
@@ -42,10 +38,6 @@ export const bundleWorker = (root: string, dir: string) => {
   return file
 }
 
-/**
- * How to run Aruvi on this machine: the Worker in Cloudflare's own runtime,
- * with no account and nothing leaving the machine. Gives what `spawn` takes.
- */
 export const localAruvi = (root: string, { port, dataDir, webDir, source, bundle, adminEmail = localAdminEmail, emailFrom = "aruvi@aruvi.test" }: LocalOptions) => {
   const args = [
     wranglerIn(root), "dev", ...(bundle === undefined ? [] : [bundle, "--no-bundle"]), "--config", "wrangler.jsonc", "--local",
@@ -79,7 +71,6 @@ export const emailedLink = async (origin: string, email: string, since = 0) => {
   throw new Error(`Aruvi sent no email to ${email}.`)
 }
 
-/** Makes an account on an Aruvi on this machine the way a person would: through the link in the email. */
 export const createAccount = async (origin: string, email: string, password: string, headers: Record<string, string> = {}) => {
   const post = async (path: string, body: unknown) => {
     const response = await fetch(`${origin}/api/auth${path}`, { method: "POST", headers: { "content-type": "application/json", origin, ...headers }, body: JSON.stringify(body) })

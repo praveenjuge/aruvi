@@ -11,23 +11,14 @@ import { ListFolders } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 import { icon } from "./Icons.ts"
 
-/**
- * What a drag carries: items, as a JSON list of ids, or a folder's id. The
- * sidebar's folders take both.
- */
 export const DragType = { items: "application/x-aruvi-items", folder: "application/x-aruvi-folder" } as const
 
 export const encodeDraggedItems = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)))
 export const decodeDraggedItems = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)))
 
-/** Where something saved from a folder's page goes: that folder, or no folder when it's a smart one. */
 export const filingFolder = (folderId: string | null, folders: ReadonlyArray<Folder>) =>
   folders.some((folder) => folder.id === folderId && folder.query !== null) ? null : folderId
 
-/**
- * Folders in tree order with their depth, for indented pickers. Pickers that
- * file things pass `filing`, which leaves out smart folders: nothing goes in them.
- */
 export const folderOptions = (folders: ReadonlyArray<Folder>, options: { readonly filing?: boolean } = {}) => {
   const shown = options.filing === true ? folders.filter((folder) => folder.query === null) : folders
   const children = Map.groupBy(shown, (folder) => folder.parentId ?? "")
@@ -44,7 +35,6 @@ export const folderOptions = (folders: ReadonlyArray<Folder>, options: { readonl
 
 /** The picker's value for "no folder", since the kit reads an empty string as nothing picked. */
 const none = "none"
-/** The value of the option that makes a folder with the name typed. */
 const make = "make"
 
 const PickerMessage = UiSchema.TaggedEnum({
@@ -57,17 +47,11 @@ const PickerMessage = UiSchema.TaggedEnum({
 
 const PickerEvents = UiSchema.TaggedEnum({ Picked: { folderId: Schema.NullOr(Schema.String) } })
 
-/**
- * Picks the folder something is filed in, or makes one with the name typed.
- * It lists the folders itself and leaves out smart ones; the caller keeps the
- * value and stores what `Picked` asks for.
- */
 export const FolderPicker = Html.component({
   name: "FolderPicker",
   props: Schema.Struct({
     value: Schema.NullOr(Schema.String),
     label: Schema.String,
-    /** What the button says without a folder. */
     empty: Schema.optional(Schema.String)
   }),
   model: Schema.Struct({ open: Schema.Boolean, text: Schema.String }),
@@ -94,7 +78,6 @@ export const FolderPicker = Html.component({
       { value: none, label: strings.item.noFolder, depth: 0 },
       ...folders.map(({ folder, depth }) => ({ value: folder.id, label: folder.name, depth }))
     ]
-    // A folder that isn't listed yet, while the folders load, shows as no folder.
     const value = h.props.value !== null && all.some((item) => item.value === h.props.value) ? h.props.value : none
     const typed = model.text.trim()
     const needle = typed.toLowerCase()

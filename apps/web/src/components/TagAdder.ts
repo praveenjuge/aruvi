@@ -24,13 +24,8 @@ const TagAdderMessage = UiSchema.TaggedEnum({
 
 const TagAdderEvents = UiSchema.TaggedEnum({ Added: { names: Schema.Array(Schema.String) } })
 
-/** Tags typed with commas between them, as they're kept. */
 const namesIn = (text: string) => text.split(",").map((name) => name.trim().toLowerCase()).filter((name) => name !== "")
 
-/**
- * A + that turns into a field for a tag, with the tags already in the library
- * under it. Enter adds what's typed as it is; the arrows reach the list.
- */
 export const TagAdder = Html.component({
   name: "TagAdder",
   props: Schema.Struct({ taken: Schema.Array(Schema.String) }),
@@ -50,7 +45,6 @@ export const TagAdder = Html.component({
       const names = namesIn($.model.text)
       return names.length === 0 ? $.model : $.evolve({ text: "", open: false }).emit(TagAdderEvents.Added({ names }))
     },
-    // Text that wasn't added stays, so leaving the field loses nothing.
     Left: ($) => $.model.text.trim() === "" ? $.evolve({ adding: false, open: false, text: "" }) : $.model
   },
   view: (h, model) => {

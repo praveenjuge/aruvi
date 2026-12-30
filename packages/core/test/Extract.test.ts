@@ -94,7 +94,6 @@ describe("fetching links", () => {
         expect(moved.item).toMatchObject({ url: `${server}/moved`, fetchStatus: "pending", siteName: null, previewImageUrl: null })
         yield* fetchLink({ itemId: item.id }, 1, 3)
         expect((yield* library.getItem(item.id)).content).toContain("Athirappilly")
-        // The address now finds this item, and nothing else can take it.
         expect((yield* library.findLink(`${server}/moved`))?.id).toBe(item.id)
         const { item: other } = yield* library.saveLink(alice, { url: `${server}/other` })
         const taken = yield* Effect.flip(library.updateItem(alice, other.id, { url: `${server}/moved/` }))
@@ -163,7 +162,6 @@ const captions = `<?xml version="1.0" encoding="utf-8" ?><transcript>
   <text start="3" dur="2">The pump hides under the basin &amp; stays quiet.</text>
 </transcript>`
 
-/** Answers the way YouTube's player API and caption files do, and records each call. */
 const fakeYoutube = () => {
   const calls: Array<string> = []
   const fetch = (async (input: string | URL | Request) => {

@@ -9,11 +9,8 @@ import { ApiClient, Keys } from "./ApiClient.ts"
 
 const pageSize = 60
 
-/** The library, newest first or in the view's order, or matches for a search, a page at a time. */
 export class SearchItems extends Query.InfiniteService<SearchItems>()("aruvi/SearchItems", {
   args: { q: Schema.String, folder: Schema.NullOr(Schema.String), state: ItemState, sort: Schema.NullOr(ItemSort) },
-  // Each page says which search it answers, so the library can tell a page
-  // for older words from one for what's typed now.
   page: Schema.Struct({ ...ItemPage.fields, q: Schema.String }),
   items: (page) => page.items,
   key: (item) => item.id,
@@ -54,7 +51,6 @@ export class GetItem extends Query.Service<GetItem>()("aruvi/GetItem", {
   }))
 }
 
-/** A few items about the same thing as one item. */
 export class RelatedItems extends Query.Service<RelatedItems>()("aruvi/RelatedItems", {
   args: { id: Schema.String },
   success: Schema.Array(Item),
@@ -89,7 +85,6 @@ export class ListTags extends Query.Service<ListTags>()("aruvi/ListTags", {
   }))
 }
 
-/** Tags that look alike and tags on one item, for tidying. */
 export class GetTagCleanup extends Query.Service<GetTagCleanup>()("aruvi/GetTagCleanup", {
   success: TagCleanup,
   staleTime: "5 minutes",
@@ -127,7 +122,6 @@ export class GetSettings extends Query.Service<GetSettings>()("aruvi/GetSettings
   }))
 }
 
-/** The first few matches for the command palette. */
 export class QuickSearch extends Query.Service<QuickSearch>()("aruvi/QuickSearch", {
   args: { q: Schema.String },
   success: ItemPage,
@@ -140,7 +134,6 @@ export class QuickSearch extends Query.Service<QuickSearch>()("aruvi/QuickSearch
   }))
 }
 
-/** The item already saved at a web address, or `null`, so a save can say so first. */
 export class FindLink extends Query.Service<FindLink>()("aruvi/FindLink", {
   args: { url: Schema.String },
   success: Schema.NullOr(Item),
@@ -168,7 +161,6 @@ export class ListAgents extends Query.Service<ListAgents>()("aruvi/ListAgents", 
   }))
 }
 
-/** How much room the library takes. Saving or deleting changes it. */
 export class GetStorage extends Query.Service<GetStorage>()("aruvi/GetStorage", {
   success: StorageUsage,
   staleTime: "1 minute",

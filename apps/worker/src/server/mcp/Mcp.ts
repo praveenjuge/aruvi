@@ -25,7 +25,6 @@ const McpAuth = HttpRouter.middleware<{ provides: CurrentUser }>()(
   })
 )
 
-/** The MCP endpoint at `/mcp`, for agents such as Claude Code and Codex. */
 export const McpRoutes = Layer.unwrap(Effect.gen(function*() {
   const config = yield* AppConfig
   const address = yield* Address

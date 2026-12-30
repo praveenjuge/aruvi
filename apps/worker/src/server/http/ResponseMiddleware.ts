@@ -2,7 +2,6 @@ import { Address } from "@aruvi/core/Address"
 import { Effect } from "effect"
 import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 
-/** A 53-bit hash of the body, quick enough to run on every response. */
 const hash = (bytes: Uint8Array) => {
   let h1 = 0xdeadbeef
   let h2 = 0x41c6ce57
@@ -42,11 +41,6 @@ export const ApiEtags = HttpRouter.middleware(
   { global: true }
 )
 
-/**
- * Headers every response carries unless its route set its own, such as the
- * stricter policy on uploaded files. Over HTTPS, browsers are also told to
- * never use plain HTTP for this site again.
- */
 export const SecurityHeaders = HttpRouter.middleware(
   Effect.gen(function*() {
     const address = yield* Address
@@ -67,10 +61,8 @@ export const SecurityHeaders = HttpRouter.middleware(
   { global: true }
 )
 
-/** Browser extensions call Aruvi from their own origin, with a token and never a cookie. */
 const extensionOrigin = /^(chrome-extension|moz-extension):\/\/[a-z0-9-]+$/i
 
-/** What the browser extension calls: signing in through the device flow, and the REST API. */
 const extensionPaths = ["/api/v1/", "/api/auth/device/code", "/api/auth/oauth2/token", "/api/auth/oauth2/revoke"]
 
 const extensionCors = HttpMiddleware.cors({

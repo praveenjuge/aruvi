@@ -26,10 +26,8 @@ layer(TestLibrary, { buildPerTest: true })("Links and nested tags", (it) => {
       ])
       expect((yield* library.getItem(kaveri.id)).backlinks.map((item) => item.id)).toEqual([trip.id])
       expect((yield* library.getItem(delta.id)).backlinks.map((item) => item.id)).toEqual([trip.id])
-      // A trashed note stops linking.
       yield* library.trashItems(alice, [trip.id])
       expect((yield* library.getItem(kaveri.id)).backlinks).toEqual([])
-      // The search index doesn't hold every title, and these link all the same.
       const { item: wave } = yield* library.saveNote(alice, { title: "🌊", note: "" })
       const { item: c } = yield* library.saveNote(alice, { title: "C++ (\"notes\")", note: "" })
       const { item: tamil } = yield* library.saveNote(alice, { title: "காவிரி ஆறு", note: "" })

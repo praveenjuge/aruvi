@@ -16,7 +16,6 @@ export interface Pinned {
   readonly sha256: string
 }
 
-/** The parts of GitHub's answer that are read. */
 export interface GitHubRelease {
   readonly tag_name: string
   readonly draft: boolean
@@ -27,7 +26,6 @@ export interface GitHubRelease {
 
 const parse = (version: string) => /^v?(\d+)\.(\d+)\.(\d+)$/.exec(version)?.slice(1).map(Number)
 
-/** `1.2.10` is newer than `1.2.9`. Anything that isn't a plain version never is. */
 export const isNewer = (one: string, other: string) => {
   const a = parse(one)
   const b = parse(other)
@@ -39,7 +37,6 @@ export const isNewer = (one: string, other: string) => {
 /** `fix(security): …` commits are listed like this in a release's notes. */
 const isSecurityFix = (release: GitHubRelease) => /\*\*security:\*\*/i.test(release.body ?? "")
 
-/** The newest release to move to: out for three days, or right away for a security fix or when asked by hand. */
 export const nextRelease = (releases: ReadonlyArray<GitHubRelease>, current: string, now: number, right: "away" | "after the wait"): Pinned | undefined => {
   let next: Pinned | undefined
   for (const release of releases) {

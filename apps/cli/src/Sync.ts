@@ -4,7 +4,6 @@ import { Argument, Command, Flag } from "effect/cli"
 import { fail, print } from "./Root.ts"
 import { Aruvi } from "./Session.ts"
 
-/** What the folder holds, by item id: the file written for it and the version it was written at. */
 const SyncState = Schema.Struct({
   files: Schema.Record(Schema.String, Schema.Struct({ path: Schema.String, version: Schema.String }))
 })
@@ -45,7 +44,6 @@ const syncOnce = Effect.fnUntraced(function*(root: string) {
     const full = inside(relative)
     if (full === undefined) return
     yield* fs.remove(full).pipe(Effect.ignore)
-    // Folders emptied by a move or delete go too, up to the sync folder.
     let dir = path.dirname(full)
     while (dir.startsWith(path.resolve(root) + path.sep)) {
       const left = yield* fs.readDirectory(dir).pipe(Effect.orElseSucceed(() => ["?"]))
@@ -116,7 +114,6 @@ export const sync = Command.make(
     yield* Console.error(`Syncing to ${root} every ${every} ${every === 1 ? "minute" : "minutes"}. Press Ctrl+C to stop.`)
     yield* syncOnce(root).pipe(
       Effect.flatMap((result) => print(result, describe)),
-      // A sync that fails, say while offline, is tried again next time.
       Effect.catch((error) => Console.error(String(error))),
       Effect.repeat(Schedule.spaced(`${every} minutes`))
     )

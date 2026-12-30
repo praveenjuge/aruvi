@@ -4,7 +4,6 @@ import type { Mail } from "@aruvi/core/account/Email"
 import { vi } from "vitest"
 import type { Env } from "../src/index.ts"
 
-/** Everyone's password in the tests. */
 export const password = "a-password-for-tests"
 
 /** Someone at one of the library's addresses, keeping the cookies they're given. */
@@ -30,11 +29,9 @@ export const visitor = (origin: string, ip = "203.0.113.7") => {
 
 export const accounts = () => env.ACCOUNTS.getByName("accounts")
 
-/** Every email Aruvi sent, which would have gone through Cloudflare. */
 export const inbox: Array<Mail> = []
 const EMAIL = { send: async (mail: Mail) => void inbox.push(mail) } as unknown as SendEmail
 
-/** Opens the accounts again with something else filled in on Cloudflare, or an email service that answers differently. */
 export const accountsWith = async (standIns: Partial<Env>) => {
   await abortAllDurableObjects()
   await runInDurableObject(accounts(), (object) => {
@@ -42,7 +39,6 @@ export const accountsWith = async (standIns: Partial<Env>) => {
   })
 }
 
-/** Takes the next email to someone out of the inbox, once it's there. */
 export const mailTo = (email: string) =>
   vi.waitFor(() => {
     const at = inbox.findIndex(({ to }) => to === email)
@@ -63,7 +59,6 @@ export const signUp = async (who: ReturnType<typeof visitor>, email: string) => 
   return (await response.json<{ user: { id: string } }>()).user.id
 }
 
-/** Makes the first account, which is the admin's. */
 export const setUp = async (owner: ReturnType<typeof visitor>, email = "owner@example.com") => {
   await accountsWith({ ADMIN_EMAIL: email })
   return signUp(owner, email)
@@ -72,7 +67,6 @@ export const setUp = async (owner: ReturnType<typeof visitor>, email = "owner@ex
 export const setLimits = (admin: ReturnType<typeof visitor>, limits: Record<string, unknown>) =>
   admin.fetch("/api/v1/admin/limits", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(limits) })
 
-/** Someone else registers, while the admin has that on for a moment. */
 export const join = async (admin: ReturnType<typeof visitor>, guest: ReturnType<typeof visitor>, email: string) => {
   const { signup } = await admin.json("/api/v1/admin/limits")
   await setLimits(admin, { signup: "open" })
@@ -81,7 +75,6 @@ export const join = async (admin: ReturnType<typeof visitor>, guest: ReturnType<
   return id
 }
 
-/** Opens a library again with stand-ins for some of what Cloudflare gives it. */
 export const reopenWith = async (userId: string, standIns: Partial<Env>) => {
   await abortAllDurableObjects()
   await runInDurableObject(env.LIBRARIES.getByName(userId), (library) => {

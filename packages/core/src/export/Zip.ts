@@ -35,7 +35,6 @@ const dosTime = (at: Date) => {
   }
 }
 
-/** The entries, in order, as one ZIP file. Names are UTF-8. */
 export const zip = (entries: ReadonlyArray<ZipEntry>, at: Date): Uint8Array => {
   const encoder = new TextEncoder()
   const { time, date } = dosTime(at)

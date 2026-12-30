@@ -33,7 +33,6 @@ const ShareMessage = UiSchema.TaggedEnum({
 
 const ShareEvents = UiSchema.TaggedEnum({ Closed: {} })
 
-/** When a link stops working, in words. */
 export const expiryText = (share: Share) => share.expiresAt === null ? t.forever : t.untilDate(exactTime(share.expiresAt))
 
 /**
@@ -44,7 +43,6 @@ export const expiryText = (share: Share) => share.expiresAt === null ? t.forever
 export const ShareDialog = Html.component({
   name: "ShareDialog",
   props: Schema.Struct({ kind: ShareKind, target: Schema.String, label: Schema.String, open: Schema.Boolean }),
-  /** `stopping` is the link whose Stop button was pressed once and now asks to be pressed again. */
   model: Schema.Struct({ days: Schema.String, stopping: Schema.NullOr(Schema.String) }),
   message: ShareMessage,
   events: ShareEvents,

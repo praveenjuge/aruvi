@@ -43,7 +43,6 @@ describe("browser extension", () => {
     const firefox = "moz-extension://4b1d2c3e-1111-2222-3333-444455556666"
     expect((await preflight("/api/auth/oauth2/token", firefox)).allows("origin")).toBe(firefox)
     expect((await preflight("/api/v1/items/links", "https://example.com")).allows("origin")).toBeNull()
-    // Signing in with a password stays for Aruvi's own pages.
     expect((await preflight("/api/auth/sign-in/email", extensionOrigin)).allows("origin")).toBeNull()
   })
 })

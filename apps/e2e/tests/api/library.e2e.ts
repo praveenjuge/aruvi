@@ -8,11 +8,9 @@ describe("library API", () => {
     expect(saved.body.item).toMatchObject({ type: "link", note: "crispy", tags: [{ name: "food", addedBy: "person" }] })
     const id = saved.body.item.id
 
-    // The same address, written another way, merges into the saved item.
     const again = await me.json("/api/v1/items/links", { method: "POST", body: { url: "127.0.0.1:9/recipes/dosa/" } })
     expect(again.body).toMatchObject({ merged: true, item: { id } })
 
-    // Checking first finds it too, and an unsaved address finds nothing.
     const find = async (url: string) => (await me.json(`/api/v1/items/links?${new URLSearchParams({ url })}`)).body
     expect((await find("http://127.0.0.1:9/recipes/dosa?utm_source=feed")).item).toMatchObject({ id })
     expect((await find("http://127.0.0.1:9/recipes/idli")).item).toBeNull()

@@ -71,7 +71,6 @@ const sessionRow = (h: Html.H<typeof SessionsMessage.Type>, session: ActiveSessi
         .disabled(busy).on("click", SessionsMessage.ClickedSignOut({ id: session.id })).children(t.signOut)
   )
 
-/** The browsers signed in to the account, each with a way to sign it out. */
 export const SessionsSection = Html.component({
   name: "SessionsSection",
   model: Schema.Null,

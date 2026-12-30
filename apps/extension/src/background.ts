@@ -45,7 +45,6 @@ const menus = [
 const toPage = (tab: Tab | ReturnTab | undefined, url: string | undefined): PageToSave | undefined =>
   url === undefined ? undefined : { url, title: tab?.url === url ? tab.title : undefined }
 
-/** Saves what the person right-clicked. Without a sign-in, it opens the popup to connect. */
 const saveFromMenu = Effect.fnUntraced(function*(info: ContextMenuInfo, tab: Tab | undefined) {
   const browser = yield* WebExtension
   const connection = yield* Connection
@@ -62,7 +61,6 @@ const saveFromMenu = Effect.fnUntraced(function*(info: ContextMenuInfo, tab: Tab
     ? saveSelection(info.selectionText, { url: pageUrl, title: tab?.title })
     : savePage(
       info.menuItemId === "link" && info.linkUrl !== undefined
-        // The link's text is rarely a good title; Aruvi reads the page's own.
         ? { url: info.linkUrl }
         : info.menuItemId === "image" && info.srcUrl !== undefined
         ? { url: info.srcUrl }
@@ -72,11 +70,6 @@ const saveFromMenu = Effect.fnUntraced(function*(info: ContextMenuInfo, tab: Tab
   yield* showResult(tab?.id, result._tag === "Failure" ? result.failure : undefined)
 })
 
-/**
- * Asks Aruvi every few seconds whether the person approved, for as long as
- * this sign-in is the one waiting. Approved, it closes the approve tab and
- * saves the page they were on.
- */
 const poll = Effect.fnUntraced(function*(pending: Connecting) {
   const browser = yield* WebExtension
   const connection = yield* Connection
@@ -189,7 +182,6 @@ const program = Effect.gen(function*() {
   const state = yield* connection.state
   if (state._tag === "Connecting") yield* startPolling(state)
 
-  // Closing the approve tab before choosing Connect cancels the sign-in.
   yield* browser.tabs.removed.pipe(
     Stream.runForEach((tabId) =>
       Effect.flatMap(connection.state, (state) =>

@@ -34,11 +34,6 @@ const pick = <A>(list: ReadonlyArray<A>, n: number) => list[n % list.length]!
 const sentence = (seed: number, length: number) =>
   Array.from({ length }, (_, i) => pick(words, seed * 7 + i * 13 + (seed % 5) * i)).join(" ")
 
-/**
- * A plain article for each link, so the worker has real pages to fetch and
- * read. Each takes 100 ms, about what a real site does, and the links are
- * split across two host names so fetches from different sites can overlap.
- */
 const PagesServer = HttpRouter.add(
   "GET",
   "/page/:n",
@@ -65,7 +60,6 @@ const stats = (samples: ReadonlyArray<number>): Stats => {
   return { median: Math.round(at(0.5) * 10) / 10, p95: Math.round(at(0.95) * 10) / 10 }
 }
 
-/** Runs `effect` `n` times one after another and returns the milliseconds each took. */
 const timed = <A, E, R>(n: number, effect: Effect.Effect<A, E, R>) =>
   Effect.forEach(Array.from({ length: n }), () =>
     Effect.gen(function*() {
@@ -81,7 +75,6 @@ const run = (command: ReadonlyArray<string>, cwd: string) =>
     Effect.flatMap((code) => code === 0 ? Effect.void : Effect.die(new Error(`${command.join(" ")} exited with ${code}`)))
   )
 
-/** Aruvi on a fresh data directory, stopped when the scope closes. */
 const startAruvi = (root: string) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
@@ -104,7 +97,6 @@ const startAruvi = (root: string) =>
     )
   })
 
-/** An HTTP client that keeps the session cookie and sends the origin header auth wants. */
 const signedInClient = Effect.gen(function*() {
   const base = yield* HttpClient.HttpClient
   let cookie = ""
@@ -134,7 +126,6 @@ const signedInClient = Effect.gen(function*() {
   return { client, cookie: () => cookie, json }
 })
 
-/** Fills the library: folders, notes with tags, and links to the local page server. */
 const seed = (api: Effect.Success<typeof signedInClient>) =>
   Effect.gen(function*() {
     const folderIds: Array<string> = []
@@ -155,7 +146,6 @@ const seed = (api: Effect.Success<typeof signedInClient>) =>
     form.append("file", new Blob([bookmarks], { type: "text/html" }), "bookmarks.html")
     const start = performance.now()
     yield* api.client.execute(HttpClientRequest.post("/api/v1/items/import").pipe(HttpClientRequest.bodyFormData(form)))
-    // The worker fetches each link in the background; wait until none is pending.
     const statuses = Effect.gen(function*() {
       const counts: Record<string, number> = {}
       for (let offset = 0; offset < links; offset += 200) {
@@ -197,7 +187,6 @@ const apiBench = (api: Effect.Success<typeof signedInClient>) =>
     return results
   })
 
-/** Bytes over the wire for one page load, read from Chrome's network events. */
 const watchBytes = (cdp: CDPSession) => {
   const total = { transferred: 0, decoded: 0, requests: 0 }
   cdp.on("Network.loadingFinished", (event) => {

@@ -69,20 +69,17 @@ layer(TestLibrary, { buildPerTest: true })("Feeds", (it) => {
       const { entries } = yield* library.listActivity({})
       expect(entries[0]).toMatchObject({ actorKind: "system", clientName: "Feed “Tom & Co”", summary: "Saved 3 links from “Tom & Co”" })
 
-      // Nothing new: nothing saved. Older entries skipped at first don't come back.
       expect((yield* feeds.check(feed.id)).saved).toBe(0)
       yield* Ref.set(posts, [7, 6, 5, 4, 3, 2, 1])
       const second = yield* feeds.check(feed.id)
       expect(second.saved).toBe(2)
       expect(second.feed.saved).toBe(5)
 
-      // Undone, the saves stay gone.
       const [latest] = (yield* library.listActivity({})).entries
       yield* library.undo(alice, latest!.id)
       expect((yield* feeds.check(feed.id)).saved).toBe(0)
       expect((yield* library.search({ query: "" })).total).toBe(3)
 
-      // A feed that breaks keeps its error; another person can't see it.
       yield* Ref.set(posts, [])
       yield* feeds.remove(feed.id)
       expect(yield* feeds.list).toEqual([])
@@ -125,7 +122,6 @@ layer(TestLibrary, { buildPerTest: true })("Shares", (it) => {
 
       expect(yield* shares.list({ kind: "item", target: item.id })).toHaveLength(1)
 
-      // A trashed item and a deleted link stop working.
       yield* library.trashItems(alice, [item.id])
       expect((yield* Effect.flip(shares.view(token)))._tag).toBe("NotFound")
       yield* library.restoreItems(alice, [item.id])

@@ -9,7 +9,6 @@ import { ChangeLog } from "./ChangeLog.ts"
 const t = strings.shareLinks
 const f = strings.feeds
 
-/** Shared links that work, every one or those for one item, folder or tag. */
 export class ListShares extends Query.Service<ListShares>()("aruvi/ListShares", {
   args: { kind: Schema.NullOr(ShareKind), target: Schema.NullOr(Schema.String) },
   success: Schema.Array(Share),
@@ -22,7 +21,6 @@ export class ListShares extends Query.Service<ListShares>()("aruvi/ListShares", 
   }))
 }
 
-/** Makes a shared link and copies it. */
 export class CreateShare extends Command.Service<CreateShare>()("aruvi/CreateShare", {
   args: { kind: ShareKind, target: Schema.String, days: Schema.NullOr(Schema.Finite) }
 }) {
@@ -45,7 +43,6 @@ export class CreateShare extends Command.Service<CreateShare>()("aruvi/CreateSha
   }))
 }
 
-/** Turns a shared link off for good. */
 export class DeleteShare extends Command.Service<DeleteShare>()("aruvi/DeleteShare", { args: { id: Schema.String } }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
@@ -71,7 +68,6 @@ export class ListFeeds extends Query.Service<ListFeeds>()("aruvi/ListFeeds", {
   }))
 }
 
-/** Follows a feed. Fails with the message to show, or succeeds with `null`. */
 export class FollowFeed extends Command.Service<FollowFeed>()("aruvi/FollowFeed", {
   args: { url: Schema.String, folder: Schema.NullOr(Schema.String), readLater: Schema.Boolean },
   success: Schema.NullOr(Schema.String)

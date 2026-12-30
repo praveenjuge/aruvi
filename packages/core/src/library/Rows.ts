@@ -6,7 +6,6 @@ import { FetchStatus, type Item, ItemSource, ItemState, type ItemTag, ItemType, 
 const NullableString = Schema.NullOr(Schema.String)
 const NullableNumber = Schema.NullOr(Schema.Finite)
 
-/** An item as `itemColumnsSql` selects it. */
 export const ItemRow = Schema.Struct({
   id: Schema.String,
   type: ItemType,
@@ -43,7 +42,6 @@ export const decodeItemRows = decodeRows(ItemRow)
 
 const decodeTagRows = decodeRows(Schema.Struct({ item_id: Schema.String, name: Schema.String, added_by: TagOrigin }))
 
-/** The columns `toItem` reads. Use as `SELECT ${itemColumns} FROM items i ...`. */
 export const itemColumnsSql = `
   i.id, i.type, i.url, i.title, i.summary, i.note, i.preview_image_url, i.cover_url, i.favicon_url, i.site_name,
   i.state, i.trashed_at, i.read_later_at, i.pinned_at, i.remind_at, i.folder_id, i.source, i.created_at, i.updated_at, i.saved_at,
@@ -87,7 +85,6 @@ const toItem = (row: ItemRow, tags: ReadonlyArray<ItemTag>): Item => ({
     : { id: row.file_id, mimeType: row.file_mime!, size: row.file_size!, name: row.file_name }
 })
 
-/** Loads tags for a set of item rows and builds `Item`s in the same order. */
 export const hydrateItems = Effect.fnUntraced(function*(rows: ReadonlyArray<ItemRow>) {
   if (rows.length === 0) return []
   const sql = yield* SqlClient.SqlClient

@@ -33,11 +33,6 @@ const decodeAgentRows = decodeRows(Schema.Struct({
 
 const toMs = (value: string | number | null) => value === null ? null : DateTime.toEpochMillis(DateTime.makeUnsafe(value))
 
-/**
- * The agents a person signed in, from Better Auth's consents and refresh
- * tokens and Aruvi's record of use. Disconnecting deletes every grant the
- * agent holds and stops its live access tokens at once.
- */
 export class ConnectedAgents extends Context.Service<ConnectedAgents, {
   readonly list: (userId: string) => Effect.Effect<ReadonlyArray<ConnectedAgent>>
   readonly disconnect: (userId: string, clientId: string) => Effect.Effect<boolean>

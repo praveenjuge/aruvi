@@ -14,7 +14,6 @@ const make = async () => {
   await runInDurableObject(library(), (_, state) => backUp(state.storage, env.FILES, folder()))
 }
 const copies = async () => (await env.FILES.list({ prefix: folder() })).objects
-/** Everything in the database, but not how it's laid out. */
 const everything = () =>
   runInDurableObject(library(), (_, state) => {
     const { sql } = state.storage
@@ -36,7 +35,6 @@ beforeAll(async () => {
   id = (await (await owner.send("/api/v1/items/notes", { note: "The monsoon came late — “ஜூன்” 🌧️", tags: ["weather"] })).json() as any).item.id
   await runInDurableObject(library(), (_, state) => {
     state.storage.sql.exec("INSERT INTO chunks (item_id, model, embedding) SELECT id, 'm', ? FROM items", new Uint8Array([0, 1, 254, 255]).buffer)
-    // More than one batch to read, and one part to upload.
     const noise = () => crypto.getRandomValues(new Uint8Array(48_000)).reduce((text, byte) => text + String.fromCharCode(0x4e00 + byte), "")
     for (let i = 0; i < 130; i++) state.storage.sql.exec("INSERT INTO activity (id, action, summary, source, actor_kind, created_at) VALUES (?, 'save', ?, 'web', 'person', ?)", `big-${i}`, noise(), i)
   })
@@ -75,14 +73,12 @@ it("leaves out rows whose owner went while the copy was made", async () => {
   await loseDatabase()
   await owner.json(`/api/v1/items/${id}`)
   expect(await runInDurableObject(library(), (_, state) => state.storage.sql.exec("SELECT item_id FROM chunks").toArray())).toEqual([{ item_id: id }])
-  // From here on it's as strict as ever.
   await expect(runInDurableObject(library(), (_, state) => void state.storage.sql.exec("INSERT INTO chunks (item_id, model, embedding) VALUES ('gone', 'm', x'00')"))).rejects.toThrow("FOREIGN KEY")
 }, 30_000)
 
 it("lets go of a copy that can't be read back, and keeps the older ones", async () => {
   for (const { key } of await copies()) await env.FILES.delete(key)
   for (let day = 10; day < 20; day++) await env.FILES.put(`${folder()}2020-01-${day}.jsonl.gz`, "old")
-  /** Loses the end of what's written. */
   const broken = new Proxy(env.FILES, {
     get: (files, name) => {
       if (name === "createMultipartUpload") {
@@ -105,14 +101,12 @@ it("makes one a day by itself, and keeps the newest seven", async () => {
   for (const { key } of await copies()) await env.FILES.delete(key)
   for (let day = 10; day < 20; day++) await env.FILES.put(`${folder()}2020-01-${day}.jsonl.gz`, "old")
   await abortAllDurableObjects()
-  // Yesterday's changes are due for a copy.
   await runInDurableObject(library(), (_, state) => state.storage.put("changed-at", Date.now() - 25 * 60 * 60_000))
   await runInDurableObject(accounts(), (_, state) => state.storage.put("changed-at", Date.now() - 25 * 60 * 60_000))
   await owner.json("/api/v1/items")
   await owner.send("/api/v1/items/notes", { note: "Has the alarm set" })
   await runDurableObjectAlarm(library())
   await runDurableObjectAlarm(accounts())
-  // What's more than a year old is let go of after a copy with it is made.
   expect(await runInDurableObject(library(), (_, state) => state.storage.sql.exec("SELECT COUNT(*) AS n FROM activity WHERE id LIKE 'big-%'").one())).toEqual({ n: 0 })
   expect((await owner.json("/api/v1/activity")).entries.length).toBeGreaterThan(0)
   expect((await owner.json("/api/v1/admin/hosting")).backedUpAt).toBeGreaterThan(Date.now() - 60_000)

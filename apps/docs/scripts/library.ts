@@ -1,4 +1,3 @@
-/** A real Aruvi with a small library in it, for the README's pictures and its recording. */
 import { type Browser, chromium, type Page } from "@playwright/test"
 import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"
@@ -16,7 +15,6 @@ export interface Sample {
   readonly origin: string
 }
 
-/** Builds the web app, starts Aruvi on a fresh data directory, fills its library, and cleans up after `use`. */
 export const withSampleLibrary = async (
   { port, width, height, scale }: { readonly port: number; readonly width: number; readonly height: number; readonly scale: number },
   use: (sample: Sample) => Promise<void>
@@ -37,7 +35,6 @@ export const withSampleLibrary = async (
 
   let browser: Browser | undefined
   try {
-    // CHROMIUM_PATH is for machines that come with another Chromium than Playwright's.
     const executablePath = process.env.CHROMIUM_PATH
     browser = await chromium.launch(executablePath === undefined ? {} : { executablePath })
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale })
@@ -81,7 +78,6 @@ export const withSampleLibrary = async (
       folderId: reading
     })
 
-    // Let pages be fetched and read.
     await page.waitForTimeout(12_000)
     await use({ browser, page, origin })
   } finally {

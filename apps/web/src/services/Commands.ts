@@ -76,7 +76,6 @@ export class UpdateItems extends Command.Service<UpdateItems>()("aruvi/UpdateIte
   }))
 }
 
-/** Highlights a passage. Gives the new highlight's id, or `null` when it failed. */
 export class AddHighlight extends Command.Service<AddHighlight>()("aruvi/AddHighlight", {
   args: { itemId: Schema.String, quote: Schema.String, prefix: Schema.String },
   success: Schema.NullOr(Schema.String)
@@ -138,9 +137,7 @@ export class RestoreItems extends Command.Service<RestoreItems>()("aruvi/Restore
   }))
 }
 
-/** Fetches links again. The toast says so; the item shows its new text once the fetch lands. */
 export class RefetchItems extends Command.Service<RefetchItems>()("aruvi/RefetchItems", {
-  /** `wayback` reads the Wayback Machine's copy instead of the page. */
   args: { ids: Ids, from: Schema.optional(Schema.Literals(["page", "wayback"])) },
   success: Schema.Boolean
 }) {
@@ -152,7 +149,6 @@ export class RefetchItems extends Command.Service<RefetchItems>()("aruvi/Refetch
   }))
 }
 
-/** Uploads an image as a link's cover, with the usual toast and Undo. */
 export class UploadCover extends Command.Service<UploadCover>()("aruvi/UploadCover", {
   args: { id: Schema.String, file: Schema.instanceOf(File) },
   success: Schema.Boolean
@@ -193,7 +189,6 @@ export class EmptyTrash extends Command.Service<EmptyTrash>()("aruvi/EmptyTrash"
 }
 
 export class CreateFolder extends Command.Service<CreateFolder>()("aruvi/CreateFolder", {
-  /** With a `query`, it's a smart folder. */
   args: { name: Schema.String, parentId: Schema.NullOr(Schema.String), query: Schema.optionalKey(Schema.String) },
   success: Schema.NullOr(Schema.String)
 }) {
@@ -240,7 +235,6 @@ export class DeleteFolder extends Command.Service<DeleteFolder>()("aruvi/DeleteF
   }))
 }
 
-/** Merges tags into one, or renames one when there's a single tag. */
 export class MergeTags extends Command.Service<MergeTags>()("aruvi/MergeTags", {
   args: { tags: Ids, into: Schema.String },
   success: Schema.Boolean
@@ -290,10 +284,6 @@ export class UndoLast extends Command.Service<UndoLast>()("aruvi/UndoLast", {}) 
   }))
 }
 
-/**
- * Uploads images and PDFs one after another, each as its own change, and
- * succeeds with the ids of the items it saved.
- */
 export class UploadFiles extends Command.Service<UploadFiles>()("aruvi/UploadFiles", {
   args: { files: Schema.Array(Schema.instanceOf(File)), folderId: Schema.NullOr(Schema.String), tags: Tags },
   success: Ids
@@ -306,7 +296,6 @@ export class UploadFiles extends Command.Service<UploadFiles>()("aruvi/UploadFil
       form.append("file", file, file.name)
       if (folderId !== null) form.append("folderId", folderId)
       if (tags.length > 0) form.append("tags", tags.join(","))
-      // The server's own message explains a refused file; anything else gets a plain one.
       return api.items.upload({ payload: form }).pipe(
         Effect.mapError((error) =>
           error._tag === "BadRequest" || error._tag === "NotFound" ? error : new BadRequest({ message: strings.upload.failed(file.name) })
@@ -320,7 +309,6 @@ export class UploadFiles extends Command.Service<UploadFiles>()("aruvi/UploadFil
   }))
 }
 
-/** Imports a bookmarks file or CSV as one change, with the usual toast and Undo. */
 export class ImportFile extends Command.Service<ImportFile>()("aruvi/ImportFile", {
   args: { file: Schema.instanceOf(File) },
   success: Schema.Boolean
@@ -338,7 +326,6 @@ export class ImportFile extends Command.Service<ImportFile>()("aruvi/ImportFile"
   }))
 }
 
-/** Applies a theme to the page at once and remembers it for the next load. */
 export const applyTheme = (theme: "system" | "light" | "dark") => {
   const root = globalThis.document?.documentElement
   if (root === undefined) return
@@ -367,7 +354,6 @@ export class UpdateSettings extends Command.Service<UpdateSettings>()("aruvi/Upd
   }))
 }
 
-/** Shows an error in a toast, such as a file that was refused. */
 export class Notify extends Command.Service<Notify>()("aruvi/Notify", { args: { message: Schema.String } }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const changes = yield* ChangeLog
@@ -375,7 +361,6 @@ export class Notify extends Command.Service<Notify>()("aruvi/Notify", { args: { 
   }))
 }
 
-/** Copies text to the clipboard and says so in a toast. */
 export class CopyText extends Command.Service<CopyText>()("aruvi/CopyText", {
   args: { text: Schema.String, done: Schema.String }
 }) {

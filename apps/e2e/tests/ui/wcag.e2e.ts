@@ -5,7 +5,6 @@ import { describe, expect, test, web } from "../../support/test.ts"
 
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8")
 
-/** Checks the page against WCAG 2.2 A and AA with axe, once nothing is mid-fade. */
 const check = async (browser: Browser, label: string) => {
   await expect.poll(() => browser.evaluate(() => document.getAnimations().every((animation) => animation.playState !== "running"))).toBe(true)
   const problems = await browser.evaluate(async () => {

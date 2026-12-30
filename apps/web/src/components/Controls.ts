@@ -3,17 +3,8 @@ import type { Html } from "effect/ui/html"
 import { AlertDialog, Field, fieldValidationProps, Input, Switch, ToggleGroup } from "effect/ui/kit"
 import { icon, type IconName } from "./Icons.ts"
 
-/**
- * The kit's unstyled parts, drawn once in Aruvi's markup and classes. Pages
- * use these instead of styling a kit part each time.
- */
-
 type Content<M> = View.Content<M> | string | false | null | undefined
 
-/**
- * A labelled input with its error under it. `check` is the field's result
- * from a `Validation`; without one the field is never invalid.
- */
 export const textField = <M>(h: Html.H<M>, options: {
   readonly key: string
   readonly label: string
@@ -56,7 +47,6 @@ export const textField = <M>(h: Html.H<M>, options: {
   })
 }
 
-/** A setting that is on or off, with its label beside it. */
 export const settingSwitch = <M>(h: Html.H<M>, options: {
   readonly label: string
   readonly hint?: string | undefined
@@ -77,10 +67,6 @@ export const settingSwitch = <M>(h: Html.H<M>, options: {
       )
   })
 
-/**
- * A row of options where at most one is on: view modes, filters, note tabs.
- * Pressing the option that is on asks for `null`.
- */
 export const segmented = <M, V extends string>(h: Html.H<M>, options: {
   readonly key: string
   readonly label: string
@@ -92,7 +78,6 @@ export const segmented = <M, V extends string>(h: Html.H<M>, options: {
   ToggleGroup(h, {
     key: options.key,
     props: { value: options.value === null ? [] : [options.value], items: options.options.map(({ value }) => ({ value })) },
-    // Every item's value comes from `options`, so the group only ever asks for one of them.
     onEmit: ({ value: [picked] }) => options.onPick((picked ?? null) as V | null),
     view: (group) =>
       group.root(h.div.class("segmented", options.className).attr("aria-label", options.label)).children(

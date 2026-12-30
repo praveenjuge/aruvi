@@ -16,21 +16,16 @@ import { logBreak, openHome, type Site, startServices } from "./Home.ts"
 import { LibraryRoutes, LibraryServices } from "./server/LibraryApp.ts"
 
 export interface LibraryOptions {
-  /** Whose library this is. */
   readonly owner: string
   readonly storage: DurableObjectStorage
   readonly files: R2Bucket
   readonly ai: AiBinding
-  /** Reports to the accounts, and hears what the library may do. Nothing when its owner's account is gone. */
   readonly checkIn: (report: Report) => Promise<Terms | null>
-  /** Tells the owner's open tabs about changes. */
   readonly ringTabs: (message: string) => Promise<void>
 }
 
-/** Turns changes into the message an open tab gets: a JSON list, so a burst of changes is one message. */
 const encodeEvents = Schema.encodeSync(Schema.fromJsonString(Schema.Array(LibraryEvent)))
 
-/** Opens one person's library in a Durable Object's storage and an R2 bucket. */
 export const startLibrary = async ({ owner, storage, files, ai, checkIn, ringTabs }: LibraryOptions) => {
   let terms = unknownTerms
   const home = await openHome({
@@ -52,9 +47,7 @@ export const startLibrary = async ({ owner, storage, files, ai, checkIn, ringTab
   ))
   const run = Effect.runPromiseWith(services)
   void run(Context.get(services, LibraryEvents).all.pipe(
-    // A burst, such as an import's pages coming in, rings once a second.
     Stream.groupedWithin(500, "1 second"),
-    // A missed ring only means a view that's refreshed later.
     Stream.runForEach((changes) => Effect.ignore(Effect.tryPromise(() => ringTabs(encodeEvents(changes)))))
   ))
   const report = async () =>
@@ -64,7 +57,6 @@ export const startLibrary = async ({ owner, storage, files, ai, checkIn, ringTab
     await wakeBy(await run(nextWork))
     await meter.save()
   }
-  // One that came back from a backup has reminders and feeds waiting.
   await wakeBy(await run(nextWork))
   return {
     siteAt: (origin: string): Site =>
@@ -76,12 +68,10 @@ export const startLibrary = async ({ owner, storage, files, ai, checkIn, ringTab
     newTurn: allowance.refill,
     agree: (latest: Terms) => void (terms = latest),
     finishLater,
-    /** Works through the jobs for a while, then sets the alarm for the next time there's something to do, if ever. */
     work: async () => {
       const latest = await report()
       if (latest === null) return
       terms = latest
-      // Something may have asked for an earlier one meanwhile.
       await wakeBy(await run(workShift(allowance.isSpent)))
       await meter.save()
       await report()
@@ -98,7 +88,6 @@ export const startLibrary = async ({ owner, storage, files, ai, checkIn, ringTab
   }
 }
 
-/** Erases everything a person kept: their files, their backups and their database. */
 export const eraseLibrary = async (owner: string, storage: DurableObjectStorage, files: R2Bucket) => {
   for (const prefix of [`${owner}/`, libraryBackups(owner)]) {
     while (true) {

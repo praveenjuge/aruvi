@@ -1,10 +1,8 @@
 import { Context, Layer } from "effect"
 
-/** Where agents reach Aruvi. */
 export interface AgentUrls {
   /** The MCP endpoint, which is also the OAuth resource agents ask for. */
   readonly mcpResource: string
-  /** The REST API, a second OAuth resource the same tokens work for. */
   readonly apiResource: string
 }
 
@@ -20,7 +18,6 @@ const agentUrls = (publicUrl: string): AgentUrls => ({
  * and its jobs never do.
  */
 export class Address extends Context.Service<Address, {
-  /** The public URL as people and agents reach it, without a trailing slash. */
   readonly publicUrl: string
   readonly agents: AgentUrls
 }>()("aruvi/Address") {

@@ -6,15 +6,9 @@ import { InstanceSettings } from "./InstanceSettings.ts"
 
 const DAY = 86_400_000
 
-/**
- * What each library uses, as it last said. Everyone here shares one Cloudflare
- * account, so this is also where each library's part of the day is worked out.
- */
 export class Usage extends Context.Service<Usage, {
   readonly report: (userId: string, report: Report) => Effect.Effect<void>
-  /** What a library may do now. */
   readonly terms: (userId: string) => Effect.Effect<Terms>
-  /** What each person's library takes, by their id. */
   readonly each: Effect.Effect<ReadonlyMap<string, { readonly filesBytes: number; readonly databaseBytes: number; readonly aiUnits: number }>>
   /** Every library's last report, added up. The day's writing and AI include people who left today. */
   readonly total: Effect.Effect<Report>
@@ -29,7 +23,6 @@ export class Usage extends Context.Service<Usage, {
 
       const report = Effect.fn("Usage.report")(function*(userId: string, { day, rows, ...rest }: Report) {
         yield* sql`DELETE FROM library_usage WHERE day < ${yield* today} AND user_id NOT IN (SELECT id FROM user)`.pipe(Effect.orDie)
-        // Nothing to keep for someone whose account just went.
         yield* sql`
           INSERT INTO library_usage (user_id, day, rows, ai_paused_until, data)
           SELECT id, ${day}, ${rows}, ${rest.aiPausedUntil}, ${JSON.stringify(rest)} FROM user WHERE id = ${userId}

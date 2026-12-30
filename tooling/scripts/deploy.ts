@@ -32,10 +32,8 @@ const download = async (version: string) => {
   return new Uint8Array(await response.arrayBuffer())
 }
 
-/** Where the build leaves a release for the deploy that follows it. */
 const releaseDir = ({ version, sha256 }: Pinned) => join(tmpdir(), `aruvi-${version}-${sha256.slice(0, 12)}`)
 
-/** Fetches the release a copy is on, checks that it's the one that was picked, and unpacks it. */
 export const fetchRelease = async (pinned: Pinned, get = download) => {
   const archive = await get(pinned.version)
   if (createHash("sha256").update(archive).digest("hex") !== pinned.sha256) {
@@ -99,7 +97,6 @@ interface Options {
   readonly get?: typeof download
 }
 
-/** The release a copy has moved to, or nothing when its own code is the newest. */
 const pinnedRelease = async (root: string, { copy }: Options) => {
   // A release that was handed a copy is the one to deploy, so it never looks further.
   if (copy !== undefined || !existsSync(join(root, PINNED))) return undefined
@@ -108,7 +105,6 @@ const pinnedRelease = async (root: string, { copy }: Options) => {
   return isNewer(pinned.version, own.version) ? pinned : undefined
 }
 
-/** Runs one of a release's own scripts with the package manager it asks for. */
 const inRelease = async (release: string, args: ReadonlyArray<string>, exec: Run, env?: Record<string, string>) => {
   const { packageManager } = await readJson<{ readonly packageManager: string }>(join(release, "package.json"))
   exec(["npx", "--yes", packageManager.split("+")[0]!, ...args], release, env)

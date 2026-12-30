@@ -107,7 +107,6 @@ const writePreloads = (outdir: string) =>
     const files = yield* fs.readDirectory(path.join(outdir, "assets"))
     const app = files.find((name) => /^App-.*\.js$/.test(name))
     if (app === undefined) return yield* new BundleError({ message: "There's no App chunk to preload.", cause: files })
-    // The app, and what it can't start without, found from its static imports.
     const needed = new Set([app])
     for (const name of needed) {
       for (const [, imported] of (yield* read(name)).matchAll(/(?:from|import)\s*"\.\/([\w.-]+\.js)"/g)) needed.add(imported!)
@@ -167,7 +166,6 @@ const writeApiReference = (outdir: string) =>
     yield* fs.writeFileString(path.join(outdir, "api/v1/docs.html"), html)
   })
 
-/** Bundles the app from `index.html` and everything it links to, then the service worker. */
 const bundle = (outdir: string, dev: boolean) =>
   Effect.gen(function*() {
     const path = yield* Path.Path
@@ -193,7 +191,6 @@ const bundle = (outdir: string, dev: boolean) =>
         sourcemap: true,
         // Every browser that runs the app preloads modules by itself.
         modulePreload: { polyfill: false },
-        // The app is one download on purpose; pages few people open are split off with `Component.lazy`.
         chunkSizeWarningLimit: 2000
       }
     })
@@ -226,7 +223,6 @@ const web = Command.make(
     const path = yield* Path.Path
     const outdir = path.join(root, dev ? "dist-dev" : "dist")
     if (!watch) return yield* build(outdir, dev)
-    // While watching, a failed build is reported and the next change tries again.
     const rebuild = build(outdir, dev).pipe(Effect.catchCause((cause) => Console.error(cause)))
     yield* Console.log("web: watching for changes")
     yield* fs.watch(path.join(root, "src"), { recursive: true }).pipe(

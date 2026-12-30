@@ -28,7 +28,6 @@ const blank = PasswordForm.init({ current: empty, next: empty })
 const PasswordMessage = UiSchema.TaggedEnum({
   ClickedChange: {},
   ClickedCancel: {},
-  // Passwords travel redacted, so the message log never shows them.
   UpdatedCurrent: { value: Secret },
   UpdatedNext: { value: Secret },
   Submitted: {},
@@ -47,7 +46,6 @@ class ChangePassword extends Command.Service<ChangePassword>()("aruvi/ChangePass
     const changes = yield* ChangeLog
     return (input) =>
       auth.changePassword(input).pipe(
-        // The other devices just went from the list further down.
         Effect.tap(() => reactivity.invalidate(["sessions"])),
         Effect.tap(() => changes.notify(t.passwordChanged)),
         Effect.match({
@@ -58,7 +56,6 @@ class ChangePassword extends Command.Service<ChangePassword>()("aruvi/ChangePass
   }))
 }
 
-/** Chooses a new password, for someone who knows the one they have. */
 export const PasswordSection = Html.component({
   name: "PasswordSection",
   model: Schema.Struct({ open: Schema.Boolean, form: PasswordForm.State, saving: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
@@ -67,7 +64,6 @@ export const PasswordSection = Html.component({
   init: () => ({ open: false, form: blank, saving: false, error: null }),
   update: {
     ClickedChange: ($) => $.evolve({ open: true }),
-    // Closing lets go of the passwords, so they aren't kept for next time.
     ClickedCancel: ($) => $.model.saving ? $.model : { open: false, form: blank, saving: false, error: null },
     UpdatedCurrent: ($, { value }) => $.evolve({ form: PasswordForm.change("current", value) }),
     UpdatedNext: ($, { value }) => $.evolve({ form: PasswordForm.change("next", value) }),

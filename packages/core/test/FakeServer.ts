@@ -12,10 +12,6 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
 
 let port = 50_000
 
-/**
- * A web server for one test that answers every request with `handler`. Gives its
- * base URL, such as `http://127.0.0.1:50001`, and stops with the scope.
- */
 export const fakeServer = <E>(handler: Effect.Effect<HttpServerResponse.HttpServerResponse, E, HttpServerRequest.HttpServerRequest>) =>
   Effect.acquireRelease(
     Effect.sync(() => {

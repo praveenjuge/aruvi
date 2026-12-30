@@ -8,21 +8,14 @@ import { strings } from "./strings.ts"
 const makeClient = (httpClient: HttpClient.HttpClient.With<HttpClientError.HttpClientError | ConnectionError>) => HttpApiClient.makeWith(Api, { httpClient })
 export type ApiClient = Effect.Success<ReturnType<typeof makeClient>>
 
-/** What a page needs to be saved. */
 export interface PageToSave {
   readonly url: string
   readonly title?: string | undefined
-  /** The page as the browser shows it, so Aruvi reads what the person sees. */
   readonly html?: string | undefined
 }
 
-/** Only web pages can be saved; the browser's own pages and files can't. */
 export const isSaveable = (url: string | undefined): url is string => url !== undefined && /^https?:\/\//i.test(url)
 
-/**
- * Aruvi's typed REST client, signed in with the extension's token. Every
- * failure comes out as one `ConnectionError` with words for the person.
- */
 export class Aruvi extends Context.Service<Aruvi, {
   readonly call: <A, E>(f: (client: ApiClient) => Effect.Effect<A, E>) => Effect.Effect<A, ConnectionError>
 }>()("aruvi/extension/Aruvi") {
@@ -39,7 +32,6 @@ export class Aruvi extends Context.Service<Aruvi, {
 
       const explain = (error: unknown): Effect.Effect<never, ConnectionError> => {
         if (error instanceof ConnectionError) return Effect.fail(error)
-        // The server turned the token down: the person disconnected the extension in Aruvi.
         if (Predicate.isTagged(error, "Unauthorized")) {
           return Effect.flatMap(connection.state, (state) =>
             connection.set({ _tag: "Disconnected", lastUrl: state._tag === "Disconnected" ? state.lastUrl : state.url })).pipe(

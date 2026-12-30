@@ -6,7 +6,6 @@ import { Cause, Effect, Layer, Logger, Scope } from "effect"
 import { version } from "../../../package.json"
 import { backUp, loadBackup } from "./Backup.ts"
 
-/** Aruvi as reached at one address. */
 export interface Site {
   readonly handler: (request: Request) => Promise<Response>
   readonly dispose: () => Promise<void>
@@ -14,13 +13,10 @@ export interface Site {
 
 const DAY = 86_400_000
 
-/** What the accounts and each library have in common: a Durable Object's database, its backups, its alarm, and what it wrote today. */
 export const openHome = async (options: {
   readonly storage: DurableObjectStorage
   readonly files: R2Bucket
-  /** Where this one's backups are. */
   readonly backups: string
-  /** How many more rows background work may write today, after this many. */
   readonly rowsLeft: (written: number, day: number) => number
 }) => {
   const { files } = options
@@ -38,9 +34,7 @@ export const openHome = async (options: {
     storage,
     meter,
     backups,
-    /** Whether the database was lost and came back from a backup. */
     restored,
-    /** Sets the alarm for `time`, unless it goes off before that already. */
     wakeBy: async (time: number) => {
       if (time === Number.POSITIVE_INFINITY) return
       const alarm = await storage.getAlarm()

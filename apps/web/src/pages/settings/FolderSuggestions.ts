@@ -9,7 +9,6 @@ import { strings } from "../../strings.ts"
 
 const t = strings.suggestFolders
 
-/** Asks AI for folders. Fails with the message to show. */
 class AskForFolders extends Command.Service<AskForFolders>()("aruvi/AskForFolders", {
   success: Schema.Union([Schema.Array(FolderSuggestion), Schema.String])
 }) {
@@ -23,7 +22,6 @@ class AskForFolders extends Command.Service<AskForFolders>()("aruvi/AskForFolder
   }))
 }
 
-/** Makes the folder with its items, as one change with an Undo toast. */
 class MakeFolder extends Command.Service<MakeFolder>()("aruvi/MakeFolder", {
   args: { name: Schema.String, folderId: Schema.NullOr(Schema.String), itemIds: Schema.Array(Schema.String) },
   success: Schema.Boolean
@@ -46,10 +44,6 @@ const Message = UiSchema.TaggedEnum({
   Made: { name: Schema.String, ok: Schema.Boolean }
 })
 
-/**
- * AI groups the person's unfiled items into a few folders. Nothing changes
- * until they make one, which files its items with an Undo toast.
- */
 export const FolderSuggestions = Html.component({
   name: "FolderSuggestions",
   model: Schema.Struct({

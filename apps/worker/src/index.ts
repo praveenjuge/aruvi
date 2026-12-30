@@ -20,30 +20,24 @@ export interface Env {
   readonly FILES: R2Bucket
   readonly AI: AiBinding
   readonly EMAIL: SendEmail
-  /** What the owner adds in Cloudflare's dashboard: their own email, and the address Aruvi's emails come from. */
   readonly ADMIN_EMAIL?: string
   readonly EMAIL_FROM?: string
   /** Written by `tooling/scripts/deploy.ts`: the repository, its branch, and whether updates are on. */
   readonly ARUVI_SOURCE?: string
 }
 
-/** The one object with everyone's accounts. Libraries are named after their owner's id. */
 const ACCOUNTS = "accounts"
 
 /** A Worker with a wildcard route could be asked for at any number of addresses. Only the latest few stay loaded. */
 const MAX_SITES = 8
 
-/** After a shift that broke, the next one waits this long, and twice as long each time it breaks again. */
 const RETRY = 5 * 60_000
 const LONGEST_RETRY = 6 * 60 * 60_000
 const BROKEN_SHIFTS = "broken-shifts"
 
 interface Home {
-  /** The app at one address. Each address gets its own sign-in and links. */
   readonly siteAt: (origin: string) => Site
-  /** Sets the alarm for what a request left to do. */
   readonly finishLater: () => Promise<void>
-  /** Does what the alarm went off for. */
   readonly work: () => Promise<void>
 }
 
@@ -101,7 +95,6 @@ abstract class AruviObject<H extends Home> extends DurableObject<Env> {
   }
 }
 
-/** Everyone's accounts: who is asking, and what the admin set. It never sees what's in a library. */
 export class Accounts extends AruviObject<Awaited<ReturnType<typeof startAccounts>>> {
   protected override async start() {
     const { startAccounts } = await import("./Accounts.ts")
@@ -130,7 +123,6 @@ export class Accounts extends AruviObject<Awaited<ReturnType<typeof startAccount
 
 const OWNER = "owner"
 
-/** One person's library, in a database of its own that nobody else's requests ever reach. */
 export class Library extends AruviObject<Awaited<ReturnType<typeof startLibrary>>> {
   #erased = false
 
@@ -162,24 +154,20 @@ export class Library extends AruviObject<Awaited<ReturnType<typeof startLibrary>
   }
 
   protected override async work() {
-    // One that was just erased has nothing to do.
     if (await this.ctx.storage.get(OWNER) === undefined) return
     const home = await this.open()
     home.newTurn()
     await home.work()
   }
 
-  /** Shows something about the account in the activity log. */
   async note(note: SecurityNote) {
     await (await this.open()).note(note)
   }
 
-  /** Looks for work it can do now, such as AI work that's missing. */
   async catchUp() {
     await (await this.open()).catchUp()
   }
 
-  /** Stops everything at once, without an answer. */
   stop() {
     this.ctx.abort("The library is being erased.")
   }

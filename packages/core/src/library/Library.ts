@@ -39,7 +39,6 @@ const MAX_TITLE = 500
 
 export interface SaveLinkInput {
   readonly url: string
-  /** The page as the browser has it, read instead of fetching it. */
   readonly html?: string | undefined
   readonly title?: string | undefined
   readonly note?: string | undefined
@@ -64,20 +63,15 @@ export interface BulkPatch {
   readonly addTags?: ReadonlyArray<string> | undefined
   readonly removeTags?: ReadonlyArray<string> | undefined
   readonly archived?: boolean | undefined
-  /** Puts items in the read later queue, or takes them out once read. Archiving takes them out too. */
   readonly readLater?: boolean | undefined
-  /** Pins items, or unpins them. An item keeps its pin when it's archived. */
   readonly pinned?: boolean | undefined
-  /** When a reminder brings the items back to Read later, in ms, or `null` to clear it. */
   readonly remindAt?: number | null | undefined
 }
 
 export interface ItemPatch extends BulkPatch {
   readonly title?: string | undefined
   readonly note?: string | undefined
-  /** A link's new address. The page is fetched again. */
   readonly url?: string | undefined
-  /** A link's cover, as a web address; `null` goes back to the page's own image. */
   readonly coverUrl?: string | null | undefined
 }
 
@@ -86,20 +80,15 @@ export class Library extends Context.Service<Library, {
     { item: Item; merged: boolean; change: ChangeResult },
     BadRequest | NotFound
   >
-  /** The item already saved at this address, in any state, or `null`. */
   readonly findLink: (url: string) => Effect.Effect<Item | null, BadRequest>
   readonly saveNote: (caller: Caller, input: SaveNoteInput) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
   readonly getItem: (id: string) => Effect.Effect<ItemDetail, NotFound>
   readonly getItems: (ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<Item>>
   readonly search: (input: SearchInput) => Effect.Effect<ItemPage, NotFound>
-  /** The ids of every item a search matches, in its order, up to `MAX_IDS`, to act on them all. */
   readonly searchIds: (input: SearchInput) => Effect.Effect<ReadonlyArray<string>, NotFound>
-  /** Which of these items a search matches by its words and filters, without meaning. */
   readonly matching: (query: string, ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, NotFound>
-  /** Up to `limit` active items about the same thing as this one, closest first. */
   readonly related: (id: string, limit?: number) => Effect.Effect<ReadonlyArray<Item>, NotFound>
   readonly updateItem: (caller: Caller, id: string, patch: ItemPatch) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound | Conflict>
-  /** Fetches links again, to retry a failed fetch or pick up a page that changed. */
   readonly refetchItems: (caller: Caller, ids: ReadonlyArray<string>, from?: "page" | "wayback") => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly updateItems: (caller: Caller, ids: ReadonlyArray<string>, patch: BulkPatch) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly trashItems: (caller: Caller, ids: ReadonlyArray<string>) => Effect.Effect<ChangeResult, BadRequest | NotFound>
@@ -107,16 +96,11 @@ export class Library extends Context.Service<Library, {
   readonly deleteForever: (caller: Caller, ids: ReadonlyArray<string>) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly emptyTrash: (caller: Caller) => Effect.Effect<ChangeResult>
   readonly purgeExpiredTrash: Effect.Effect<number>
-  /** When the next item has been in the trash long enough, if there's one. */
   readonly nextTrashExpiry: Effect.Effect<number | null>
-  /** Brings items whose reminder is due back to Read later. Run by the worker; safe to run twice. */
   readonly resurfaceDue: Effect.Effect<number>
-  /** A few old items at random, to keep or let go, and how many are left to go through. */
   readonly shuffle: (limit?: number) => Effect.Effect<{ items: ReadonlyArray<Item>; left: number }>
-  /** Marks items as kept in Shuffle, so they don't come up again for three months. */
   readonly keepItems: (ids: ReadonlyArray<string>) => Effect.Effect<void, BadRequest | NotFound>
   readonly listFolders: Effect.Effect<ReadonlyArray<Folder>>
-  /** Any folder, smart ones too, by id or path. An empty path or `/` is the top level, `null`; `undefined` stays as it is. */
   readonly findFolder: (ref: string | null | undefined) => Effect.Effect<Folder | null | undefined, NotFound>
   /**
    * Turns a folder id or a path such as `work/design` into the id of a folder
@@ -124,44 +108,27 @@ export class Library extends Context.Service<Library, {
    * An empty path or `/` is the top level, `null`; `undefined` stays as it is.
    */
   readonly resolveFolder: (ref: string | null | undefined) => Effect.Effect<string | null | undefined, BadRequest | NotFound>
-  /**
-   * Makes a folder. A name such as `work/design` makes the missing parents too.
-   * With a `query` it's a smart folder, which shows every item that search matches.
-   */
   readonly createFolder: (caller: Caller, input: { name: string; parentId?: string | null | undefined; query?: string | undefined; itemIds?: ReadonlyArray<string> | undefined }) => Effect.Effect<{ folder: Folder; change: ChangeResult }, BadRequest | NotFound | Conflict>
-  /** Renames or moves a folder, or changes a smart folder's search. */
   readonly updateFolder: (caller: Caller, id: string, input: { name?: string | undefined; parentId?: string | null | undefined; query?: string | undefined }) => Effect.Effect<{ folder: Folder; change: ChangeResult }, BadRequest | NotFound | Conflict>
   readonly deleteFolder: (caller: Caller, id: string) => Effect.Effect<ChangeResult, NotFound>
   readonly listTags: Effect.Effect<ReadonlyArray<TagSummary>>
   readonly promoteTag: (caller: Caller, name: string) => Effect.Effect<ChangeResult, NotFound>
-  /** Tags that look alike, and tags on a single item. */
   readonly tagCleanup: Effect.Effect<TagCleanup>
-  /** Moves tags onto one, as one change. Merging a single tag renames it. */
   readonly mergeTags: (caller: Caller, from: ReadonlyArray<string>, into: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
-  /** Takes tags off every item, as one change. */
   readonly deleteTags: (caller: Caller, names: ReadonlyArray<string>) => Effect.Effect<ChangeResult, NotFound>
-  /** Adds tags by AI to an item. Used by the enrichment job. */
   readonly addAiTags: (itemId: string, tags: ReadonlyArray<string>) => Effect.Effect<void>
   readonly listActivity: (input: { offset?: number | undefined; limit?: number | undefined }) => Effect.Effect<{ entries: ReadonlyArray<ActivityEntry>; nextOffset: number | null }>
   readonly undo: (caller: Caller, activityId: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly redo: (caller: Caller, activityId: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
-  /**
-   * Runs a change through the activity log with its undo plan, for services
-   * built on the library such as file uploads.
-   */
   readonly runChange: <A, E>(
     caller: Caller,
     action: string,
     body: (recorder: Recorder) => Effect.Effect<{ result: A; summary: string }, E, SqlClient.SqlClient>
   ) => Effect.Effect<{ result: A; change: ChangeResult }, Exclude<E, { readonly _tag: "SqlError" }>>
-  /** Marks a passage in an item's text. */
   readonly addHighlight: (caller: Caller, itemId: string, input: NewHighlight) => Effect.Effect<{ highlight: Highlight; change: ChangeResult }, BadRequest | NotFound>
-  /** Changes a highlight's note; an empty note clears it. */
   readonly updateHighlight: (caller: Caller, id: string, input: { note: string }) => Effect.Effect<{ highlight: Highlight; change: ChangeResult }, BadRequest | NotFound>
   readonly deleteHighlight: (caller: Caller, id: string) => Effect.Effect<ChangeResult, NotFound>
-  /** Highlights across the library, or one item's, newest first. */
   readonly listHighlights: (input: { itemId?: string | undefined; offset?: number | undefined; limit?: number | undefined; random?: boolean | undefined }) => Effect.Effect<HighlightPage, NotFound>
-  /** Re-indexes items and tells open tabs, after a background job changed them. */
   readonly itemsChanged: (ids: ReadonlyArray<string>) => Effect.Effect<void>
 }>()("aruvi/Library") {
   static readonly layer = Layer.effect(Library, Effect.gen(function*() {
@@ -176,9 +143,7 @@ export class Library extends Context.Service<Library, {
         Effect.provideService(Jobs, jobs)
       )
 
-    // Recent query embeddings, so typing and paging don't ask AI again.
     const queryVectors = new Map<string, ReadonlyArray<number>>()
-    /** The query's embedding when the library has embeddings, else nothing. Never fails. */
     const embedQuery = (query: string): Effect.Effect<QueryVector | undefined> =>
       Effect.gen(function*() {
         const words = parseSearch(query).words
@@ -233,7 +198,6 @@ export class Library extends Context.Service<Library, {
       for (const tag of removeTags) yield* recorder.setTag(itemId, tag, null)
     })
 
-    /** Makes the changes one item and many share, with any `fields` only a single item can change. */
     const applyPatch = Effect.fnUntraced(function*(recorder: Recorder, item: Item, patch: BulkPatch, folderId: string | null | undefined, fields: ItemFields = {}) {
       yield* recorder.updateItem(item.id, {
         ...fields,
@@ -252,7 +216,6 @@ export class Library extends Context.Service<Library, {
         Effect.flatMap(([item]) => item === undefined ? Effect.fail(new NotFound({ message: "That item doesn't exist." })) : Effect.succeed(item))
       )
 
-    /** Marks links as waiting and queues their fetch. The fetch replaces their text and the page's details. */
     const queueFetch = Effect.fnUntraced(function*(ids: ReadonlyArray<string>, via: "wayback" | null = null) {
       if (ids.length === 0) return
       yield* orDie(sql`
@@ -263,7 +226,6 @@ export class Library extends Context.Service<Library, {
       yield* events.publish({ kind: "items", ids })
     })
 
-    /** A reminder is for a real time in the next ten years. */
     const checkRemind = (patch: BulkPatch) =>
       patch.remindAt === undefined || patch.remindAt === null
         ? Effect.void
@@ -305,7 +267,6 @@ export class Library extends Context.Service<Library, {
               source: itemSource(caller.actor)
             })
           } else {
-            // Saving a page again moves it to the top and keeps both notes.
             const fields: { -readonly [K in keyof ItemFields]: ItemFields[K] } = {
               saved_at: yield* recorder.nextSavedAt(),
               state: "active",
@@ -324,7 +285,6 @@ export class Library extends Context.Service<Library, {
           }
         }))
       if (input.html !== undefined && input.html.trim() !== "") {
-        // The browser's copy is read in place of a fetch, also for a page saved again.
         yield* orDie(sql`
           UPDATE item_content SET page_html = ${input.html}, fetch_status = 'pending', fetch_error = NULL, fetch_via = NULL
           WHERE item_id = ${result.id}
@@ -426,7 +386,6 @@ export class Library extends Context.Service<Library, {
           const fields: { -readonly [K in keyof ItemFields]: ItemFields[K] } = {}
           if (patch.title !== undefined) fields.title = patch.title.trim()
           if (patch.note !== undefined) fields.note = patch.note
-          // A new address clears what came from the old page; the fetch fills it in again.
           if (moved !== undefined) Object.assign(fields, { url: moved.url, url_key: moved.key, preview_image_url: null, favicon_url: null, site_name: null })
           if (patch.coverUrl !== undefined) fields.cover_url = coverUrl ?? null
           yield* applyPatch(recorder, item, patch, folderId, fields)
@@ -502,7 +461,6 @@ export class Library extends Context.Service<Library, {
     const inBatches = <E, R>(ids: ReadonlyArray<string>, run: (ids: ReadonlyArray<string>) => Effect.Effect<unknown, E, R>) =>
       Effect.forEach(Array.from({ length: Math.ceil(ids.length / MAX_BULK) }, (_, n) => ids.slice(n * MAX_BULK, (n + 1) * MAX_BULK)), run, { discard: true })
 
-    /** Deletes items and their content for good. Files are removed by the purge job. */
     const deleteRows = (ids: ReadonlyArray<string>) =>
       Effect.gen(function*() {
         if (ids.length === 0) return
@@ -559,11 +517,6 @@ export class Library extends Context.Service<Library, {
       return rows.length
     })
 
-    /**
-     * Brings items whose reminder is due back to the top of Read later, out of
-     * the archive if need be, as one change that can be undone.
-     * Items in the trash keep their reminder until they're restored.
-     */
     const resurfaceDue = Effect.gen(function*() {
       const now = yield* Clock.currentTimeMillis
       const rows = yield* orDie(sql<{ id: string }>`
@@ -582,11 +535,6 @@ export class Library extends Context.Service<Library, {
       return rows.length
     })
 
-    /**
-     * A few old items picked at random, to keep or let go: active, saved more
-     * than two weeks ago, not pinned or waiting in Read later, and not kept in
-     * the last three months.
-     */
     const shuffle = Effect.fn("Library.shuffle")(function*(limit = 1) {
       const now = yield* Clock.currentTimeMillis
       const day = 24 * 60 * 60 * 1000
@@ -604,7 +552,6 @@ export class Library extends Context.Service<Library, {
       return { items: yield* orDie(selectItems(rows.map((row) => row.id))), left: left?.n ?? 0 }
     })
 
-    /** Marks items as kept in Shuffle, so they rest for three months. Not a change to the library, so it isn't logged. */
     const keepItems = Effect.fn("Library.keepItems")(function*(ids: ReadonlyArray<string>) {
       const items = yield* requireItems(ids)
       const now = yield* Clock.currentTimeMillis
@@ -651,7 +598,6 @@ export class Library extends Context.Service<Library, {
       }
     })
 
-    /** Undo and redo flip one activity entry back and forth; neither adds an entry of its own. */
     const flipChange = (undone: boolean) =>
       Effect.fn(undone ? "Library.undo" : "Library.redo")(function*(caller: Caller, shortOrFullId: string) {
         const activityId = yield* fullId("activity", shortOrFullId)
@@ -664,17 +610,12 @@ export class Library extends Context.Service<Library, {
         if (!undone && row.undone_at === null) return yield* new BadRequest({ message: "That change isn't undone." })
         const plan = yield* Schema.decodeEffect(Schema.fromJsonString(UndoPlan))(row.undo).pipe(Effect.orDie)
         yield* runner.flip(activityId, plan, undone)
-        // An address that changed back needs its page again.
         yield* queueFetch(plan.items.filter((entry) => "url_key" in entry.fields).map((entry) => entry.id))
         return { activityId: null, summary: `${undone ? "Undid" : "Redid"}: ${row.summary}` }
       })
     const undo = flipChange(true)
     const redo = flipChange(false)
 
-    /**
-     * A search as `searchItems` runs it: a smart folder runs its own search,
-     * and any words or filters given narrow it.
-     */
     const prepareSearch = Effect.fnUntraced(function*(input: SearchInput) {
       const folder = yield* findFolder(input.folderId)
       const smart = folder?.query ?? undefined
@@ -691,7 +632,6 @@ export class Library extends Context.Service<Library, {
       return { input: { ...input, scope: smart, folderId, ...roots }, semantic }
     })
 
-    /** How many items the latest search matched, so its next pages needn't count again. */
     let last: { readonly key: string; readonly version: number; readonly total: number } | undefined
 
     const search = Effect.fn("Library.search")(function*(input: SearchInput) {
@@ -726,7 +666,6 @@ export class Library extends Context.Service<Library, {
     const itemsChanged = (ids: ReadonlyArray<string>) =>
       reindexItems(ids).pipe(Effect.andThen(events.publish({ kind: "items", ids })), orDie)
 
-    // Helpers read the SQL client from context, so provide the one captured here.
     const provided = Effect.provideService(SqlClient.SqlClient, sql)
     const p = <Args extends ReadonlyArray<any>, A, E>(
       f: (...args: Args) => Effect.Effect<A, E, SqlClient.SqlClient>
@@ -784,11 +723,6 @@ const firstLine = (text: string) => {
   return line.length > 80 ? `${line.slice(0, 77)}…` : line || "Untitled note"
 }
 
-/**
- * The queue fields a patch sets. Only active items join the queue, or archived
- * ones the same patch brings back. An item keeps its place when it's added
- * again, and leaves the queue when it's archived.
- */
 const readLaterFields = (item: Item, patch: BulkPatch, now: number): ItemFields => {
   const active = item.state === "active" ? patch.archived !== true : item.state === "archived" && patch.archived === false
   if (patch.readLater === true && active) return { read_later_at: item.readLaterAt ?? now }
@@ -796,11 +730,9 @@ const readLaterFields = (item: Item, patch: BulkPatch, now: number): ItemFields 
   return {}
 }
 
-/** The pin fields a patch sets. Pinning again keeps the first pin's time. */
 const pinFields = (item: Item, patch: BulkPatch, now: number): ItemFields =>
   patch.pinned === true ? { pinned_at: item.pinnedAt ?? now } : patch.pinned === false ? { pinned_at: null } : {}
 
-/** The reminder fields a patch sets. */
 const remindFields = (patch: BulkPatch): ItemFields =>
   patch.remindAt === undefined ? {} : { remind_at: patch.remindAt === null ? null : Math.round(patch.remindAt) }
 

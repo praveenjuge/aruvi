@@ -1,4 +1,3 @@
-/** Every word the extension shows. Short, plain and warm, like the app. */
 export const strings = {
   appName: "Aruvi",
   description: "Save the page you're on to your Aruvi.",

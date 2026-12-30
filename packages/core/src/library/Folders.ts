@@ -21,7 +21,6 @@ const cleanFolderName = (name: string) => name.trim().replace(/\s+/g, " ").slice
 const MAX_QUERY = 500
 const MAX_FILED = 1000
 
-/** A smart folder's search, or the reason it can't be one. */
 const cleanQuery = (query: string) => {
   const cleaned = query.trim().replace(/\s+/g, " ")
   if (cleaned === "") return Effect.fail(new BadRequest({ message: "A smart folder needs a search." }))
@@ -31,9 +30,7 @@ const cleanQuery = (query: string) => {
 
 const kindOf = (folder: { query: string | null }) => folder.query === null ? "folder" : "smart folder"
 
-/** Each `folder:` filter as the folders it names: a folder whose path ends with it, such as `design` or `work/design`. */
 export const folderFilterRoots = (folders: ReadonlyArray<Folder>, filters: ReadonlyArray<string>) => {
-  // Smart folders hold no items, so `folder:` only looks at real ones.
   const paths = [...folderPaths(folders.filter((folder) => folder.query === null))].map(([id, names]) => [id, names.map((name) => name.toLowerCase())] as const)
   return filters.map((filter) => {
     const wanted = splitFolderPath(filter.toLowerCase())
@@ -43,25 +40,17 @@ export const folderFilterRoots = (folders: ReadonlyArray<Folder>, filters: Reado
   })
 }
 
-/** What a smart folder searches for, narrowed by more words or filters. */
 export const smartSearch = (folders: ReadonlyArray<Folder>, query: string) => {
   const filters = parseSearch(query)
   return { query, ...folderRootsOf(folders, filters.folders, filters.not.folders) }
 }
 
-/** The folders that `folder:` and `-folder:` filters name, for a search. */
 export const folderRootsOf = (folders: ReadonlyArray<Folder>, wanted: ReadonlyArray<string>, unwanted: ReadonlyArray<string>) => ({
   folderRoots: wanted.length === 0 ? undefined : folderFilterRoots(folders, wanted),
   notFolderRoots: unwanted.length === 0 ? undefined : folderFilterRoots(folders, unwanted)
 })
 
-/**
- * A library's nested folders, and smart folders: saved searches that sit
- * beside them and always show what matches. Every change goes through the
- * change runner, so it shows in the activity log and can be undone.
- */
 export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["change"]) => {
-  /** Every folder, without counting what smart folders match. */
   const folderRows = Effect.gen(function*() {
     const rows = yield* orDie(sql`
       SELECT f.id, f.name, f.parent_id, f.query, f.created_at,
@@ -86,7 +75,6 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
         : orDie(countItems(smartSearch(folders, folder.query))).pipe(Effect.map((itemCount) => ({ ...folder, itemCount }))))
   }).pipe(Effect.withSpan("Library.listFolders"))
 
-  /** Any folder, smart ones too, by id or path. An empty path or `/` is the top level, `null`. */
   const findFolder = Effect.fnUntraced(function*(ref: string | null | undefined) {
     if (ref === undefined || ref === null) return ref
     if (splitFolderPath(ref).length === 0) return null
@@ -97,7 +85,6 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
     return found
   })
 
-  /** A folder to put things in. Smart folders fill themselves, so they don't count. */
   const resolveFolder = Effect.fnUntraced(function*(ref: string | null | undefined) {
     const folder = yield* findFolder(ref)
     if (folder === null || folder === undefined) return folder
@@ -107,7 +94,6 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
     return folder.id
   })
 
-  /** A folder's name as a change summary says it. */
   const folderName = (id: string | null | undefined) =>
     id === null || id === undefined
       ? Effect.succeed("no folder")
@@ -139,7 +125,6 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
       name: string
       parentId?: string | null | undefined
       query?: string | undefined
-      /** Items to file in the new folder, in the same change. */
       itemIds?: ReadonlyArray<string> | undefined
     }
   ) {
@@ -157,7 +142,6 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
     const last = names.pop()
     if (last === undefined) return yield* new BadRequest({ message: "A folder needs a name." })
     const folders = yield* folderRows
-    // Parents that already exist are used as they are; the rest are made with the folder, in one change.
     let parentId = (yield* resolveFolder(input.parentId)) ?? null
     const missing: Array<string> = []
     for (const name of names) {
@@ -234,7 +218,6 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
     const folder = yield* getFolder(id)
     const { change: result } = yield* change(caller, "delete-folder", (recorder) =>
       Effect.gen(function*() {
-        // Its items and subfolders move up one level, so nothing is lost.
         const items = yield* sql<{ id: string }>`SELECT id FROM items WHERE folder_id = ${id}`
         for (const item of items) yield* recorder.updateItem(item.id, { folder_id: folder.parentId })
         const children = yield* sql<{ id: string }>`SELECT id FROM folders WHERE parent_id = ${id}`

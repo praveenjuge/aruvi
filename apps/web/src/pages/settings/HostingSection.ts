@@ -41,7 +41,6 @@ const HostingMessage = UiSchema.TaggedEnum({
   ToggledPaid: { on: Schema.Boolean }
 })
 
-/** What this Aruvi uses of its Cloudflare account. */
 export const HostingSection = Html.component({
   name: "HostingSection",
   model: Schema.Struct({}),

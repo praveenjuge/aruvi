@@ -2,7 +2,6 @@ import { Marked } from "marked"
 import { Effect } from "effect"
 import { zip } from "./Zip.ts"
 
-/** One saved page or note, as a chapter. Its text is untrusted. */
 export interface EpubChapter {
   readonly id: string
   readonly title: string
@@ -14,7 +13,6 @@ export interface EpubChapter {
 }
 
 export interface EpubBook {
-  /** A stable id, so a reader knows a new download is the same book. */
   readonly id: string
   readonly title: string
   readonly chapters: ReadonlyArray<EpubChapter>
@@ -87,10 +85,6 @@ pre { white-space: pre-wrap; font-size: 0.85em; }
 .image { font-style: italic; }
 `
 
-/**
- * An EPUB 3 book, with the EPUB 2 table of contents older readers use.
- * Each saved item is one chapter, in the order given.
- */
 export const epub = (book: EpubBook): Effect.Effect<Uint8Array> => {
   const modified = book.at.toISOString().replace(/\.\d+Z$/, "Z")
   const files = book.chapters.map((chapter, n) => ({ chapter, file: `c${String(n + 1).padStart(4, "0")}.xhtml` }))

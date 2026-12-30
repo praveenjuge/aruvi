@@ -7,19 +7,16 @@ import * as NodePath from "node:path"
 import { adminEmail, openRegistration, type Person, png, signUp, untar, upload } from "../../support/aruvi.ts"
 import { api, describe, expect, test } from "../../support/test.ts"
 
-/** Fills a library with folders, notes, a link, a trashed note and an image. */
 const fill = async (me: Person) => {
   const note = (body: Record<string, unknown>) => me.json("/api/v1/items/notes", { method: "POST", body })
   const { body: { folder: parent } } = await me.json("/api/v1/folders", { method: "POST", body: { name: "Recipes" } })
   const { body: { folder: child } } = await me.json("/api/v1/folders", { method: "POST", body: { name: "South Indian", parentId: parent.id } })
   await note({ note: "# Dosa batter\n\nSoak rice and urad dal overnight.", tags: ["food"], folderId: child.id })
-  // Two items with the same title in one folder get different file names.
   await note({ title: "Tray", note: "A second try: “more” fenugreek." })
   await me.json("/api/v1/items/links", {
     method: "POST",
     body: { url: "http://127.0.0.1:9/dosa?x=1&y=2", note: "A <good> one", tags: ["food", "web"], folderId: parent.id }
   })
-  // Names outside ASCII go in a PAX record.
   await note({ title: "அருவி பற்றி", note: "நீர்வீழ்ச்சி" })
   const { body: { item: trashed } } = await note({ note: "Gone soon" })
   await me.json("/api/v1/items/trash", { method: "POST", body: { ids: [trashed.id] } })
@@ -123,7 +120,6 @@ describe("export", () => {
     expect((await me.fetch(`/api/v1/export/epub?folder=${smart.id}`)).status).toBe(404)
     expect((await me.fetch("/api/v1/export/epub?folder=Recipes/South%20Indian")).status).toBe(200)
 
-    // E-reader apps sign in with a personal token as the password.
     const origin = app.baseUrl!
     const asked = await fetch(`${origin}/opds`)
     expect(asked.status).toBe(401)
@@ -164,7 +160,6 @@ describe("export", () => {
   })
 })
 
-/** A site with one page that tries to run a script, and its image, until `close`. */
 const site = async () => {
   const server = createServer((request, response) => {
     if (request.url === "/kolam.png") return response.writeHead(200, { "content-type": "image/png" }).end(png)

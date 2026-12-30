@@ -25,16 +25,13 @@ const PasswordForm = Validation.make({
   }
 })
 
-/** The admin's own account is part of setting up a new Aruvi. */
 const isFirst = ({ linkFor, registration }: Pick<SessionInfo, "linkFor" | "registration">) => linkFor?.joining === true && registration === "admin"
 
 const PasswordMessage = UiSchema.TaggedEnum({
   // Passwords travel redacted, so the message log never shows them.
   UpdatedPassword: { value: Secret },
   Submitted: {},
-  /** They're signed in, and their library is opening. */
   Entering: {},
-  /** The password is theirs, but signing in with it didn't work right away. */
   Saved: {},
   Failed: { message: Schema.String }
 })
@@ -66,10 +63,6 @@ class ChoosePassword extends Command.Service<ChoosePassword>()("aruvi/ChoosePass
   }))
 }
 
-/**
- * Where a link from an email leads: someone chooses their password, their first
- * or a new one, and is in.
- */
 export const PasswordPage = Html.component({
   name: "PasswordPage",
   props: Schema.Struct({ token: Schema.String, linkFor: SessionInfo.fields.linkFor, registration: SessionInfo.fields.registration }),
@@ -133,7 +126,6 @@ export const PasswordPage = Html.component({
         model.saved
           ? h.p.class("notice").attr("role", "status").children(t.passwordSaved)
           : choosing ? form() : h.p.class("notice").children(t.linkUsed),
-        // Which of the two the link was for is gone with it.
         !choosing && !model.saved && link(AppRoute.Password.href({ search: {} }), t.forgot),
         !choosing && !model.saved && registration !== "closed" && link(AppRoute.SignUp.href(), t.signUpInstead),
         link(AppRoute.SignIn.href(), model.saved ? t.signIn : t.signInInstead)

@@ -29,7 +29,6 @@ describe("images and PDFs", () => {
     await app.open(`/items/${item.id}`)
     await expect(browser.locator(".item-hero")).toHaveAttribute("src", logo)
 
-    // There's no such page, so its fetch fails and can be tried again.
     await screen.getByRole("button", { name: "Try again" }).click()
     await expect(browser.locator(".toast").filter({ hasText: `Fetching “${app.baseUrl}/api/v1/kaveri” again` })).toBeVisible()
 

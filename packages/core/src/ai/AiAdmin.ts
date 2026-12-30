@@ -5,13 +5,9 @@ import { InstanceSettings } from "../account/InstanceSettings.ts"
 import { Libraries } from "../account/Libraries.ts"
 import { Usage } from "../account/Usage.ts"
 
-/** Switching AI and its jobs on and off. The admin does this once for everyone. */
 export class AiAdmin extends Context.Service<AiAdmin, {
-  /** Whether AI is on, what it used in the last 30 days, and how much is waiting. */
   readonly instance: Effect.Effect<InstanceAi>
-  /** Switches AI as a whole or its jobs. Switching anything on catches every library up. */
   readonly update: (patch: { readonly enabled?: boolean | undefined } & { readonly [K in keyof AiJobs]?: boolean | undefined }) => Effect.Effect<void>
-  /** Has every library look for work it can do now, such as AI work for what was saved while AI was off. */
   readonly catchUpAll: Effect.Effect<void>
 }>()("aruvi/AiAdmin") {
   static readonly layer = Layer.effect(
@@ -22,7 +18,6 @@ export class AiAdmin extends Context.Service<AiAdmin, {
       const libraries = yield* Libraries
       const sql = yield* SqlClient.SqlClient
 
-      // Someone who was added but hasn't joined has no library yet.
       const catchUpAll = sql<{ id: string }>`SELECT DISTINCT userId AS id FROM account`.pipe(
         Effect.orDie,
         Effect.flatMap(Effect.forEach(({ id }) => libraries.catchUp(id), { concurrency: 10, discard: true }))

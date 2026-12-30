@@ -3,7 +3,6 @@ import { Console, Effect, FileSystem, Path, Schema, Stream } from "effect"
 import { Command, Flag } from "effect/cli"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { build as viteBuild, type InlineConfig } from "vite"
-// The extension shares the app's version, which Release Please keeps in the root package.json.
 import packageJson from "../../../package.json" with { type: "json" }
 import { strings } from "../src/strings.ts"
 
@@ -39,9 +38,7 @@ const manifest = (target: Target) => ({
   },
   // `activeTab` lets the popup read the tab it was opened on, and nothing else.
   permissions: ["activeTab", "contextMenus", "scripting", "storage"],
-  // Asked for only when someone imports their bookmarks.
   optional_permissions: ["bookmarks"],
-  // No key by default: people pick their own in the browser's shortcut settings.
   commands: { _execute_action: { description: strings.menu.page } },
   background: target === "chromium" ? { service_worker: "background.js" } : { scripts: ["background.js"] },
   ...(target === "firefox"
@@ -99,7 +96,6 @@ const build = (options: { dev: boolean; zip: boolean }) =>
     yield* fs.remove(dist, { recursive: true, force: true })
     const shared = path.join(dist, "shared")
     yield* bundle(shared, options.dev, { root: path.join(root, "src/popup"), build: { rolldownOptions: { input: path.join(root, "src/popup/popup.html") } } })
-    // One plain script, which both browsers can run as their background.
     yield* bundle(shared, options.dev, { build: { lib: { entry: path.join(root, "src/background.ts"), name: "aruvi", formats: ["iife"], fileName: () => "background.js" } } })
     for (const target of targets) {
       const outdir = path.join(dist, target)

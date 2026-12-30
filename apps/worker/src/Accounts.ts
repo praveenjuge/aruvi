@@ -17,15 +17,12 @@ import { AccountsRoutes, AccountsServices } from "./server/AccountsApp.ts"
 export interface AccountsOptions {
   readonly storage: DurableObjectStorage
   readonly files: R2Bucket
-  /** What the owner added in Cloudflare's dashboard as they typed it, and Cloudflare's way to send an email. */
   readonly email: EmailSetup["Service"]
-  /** Where this copy's code is, as the deploy wrote it down. */
   readonly source: string | undefined
   readonly libraryOf: (userId: string) => Pick<DurableObjectStub<Library>, "note" | "catchUp" | "stop" | "erase">
   readonly tabsOf: (userId: string) => Pick<DurableObjectStub<Tabs>, "hangUp">
 }
 
-/** Asks libraries for things that may fail without anyone's sign-in failing with them. */
 const librariesFrom = ({ libraryOf, tabsOf }: Pick<AccountsOptions, "libraryOf" | "tabsOf">): Libraries["Service"] => {
   const ask = (what: string, asked: () => Promise<unknown>) =>
     Effect.tryPromise(asked).pipe(Effect.catchCause((cause) => Effect.logError(what, cause)), Effect.asVoid)
@@ -41,7 +38,6 @@ const librariesFrom = ({ libraryOf, tabsOf }: Pick<AccountsOptions, "libraryOf" 
   }
 }
 
-/** Opens everyone's accounts. */
 export const startAccounts = async ({ storage, files, email, source, libraryOf, tabsOf }: AccountsOptions) => {
   const home = await openHome({ storage, files, backups: ACCOUNTS_BACKUPS, rowsLeft: () => Number.POSITIVE_INFINITY })
   const services = await startServices(AccountsServices.pipe(
@@ -75,7 +71,6 @@ export const startAccounts = async ({ storage, files, email, source, libraryOf, 
       await home.wakeBy(home.backups.due())
       await home.meter.save()
     },
-    /** Takes a library's report, and answers with what it may do. Nothing when nobody has that library any more. */
     checkIn: (userId: string, report: Report) =>
       run(Effect.gen(function*() {
         const sql = yield* SqlClient.SqlClient

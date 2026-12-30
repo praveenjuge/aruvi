@@ -3,7 +3,6 @@ import { type SharedLink, type SharedView, Shares } from "@aruvi/core/shares/Sha
 import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
 
-/** Text for HTML and XML, with nothing in it read as markup. */
 const escape = (text: string) =>
   text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char]!)
 
@@ -108,10 +107,6 @@ export const notFoundPage = HttpServerResponse.text(
   { status: 404, contentType: "text/html; charset=utf-8", headers: pageHeaders }
 )
 
-/**
- * Shared links: `/s/:token` shows one item, a folder or a tag to anyone who
- * has the link, and `/s/:token/feed.xml` is a folder's or tag's RSS feed.
- */
 export const SharedRoute = Layer.unwrap(Effect.gen(function*() {
   const address = yield* Address
   return Layer.mergeAll(

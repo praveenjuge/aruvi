@@ -6,7 +6,6 @@ import type { Report } from "../Terms.ts"
 
 const decodeUsage = decodeRows(Schema.Struct({ day: Schema.String, kind: Schema.String, requests: Schema.Finite, tokens: Schema.Finite }))
 
-/** What this library uses, for the accounts to add up. */
 export const makeReport = Effect.fn("Report.make")(function*(counted: Pick<Report, "day" | "rows" | "databaseBytes">) {
   const sql = yield* SqlClient.SqlClient
   const now = yield* DateTime.now

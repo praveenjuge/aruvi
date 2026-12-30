@@ -1,6 +1,5 @@
 @layer reset, tokens, base, components, utilities;
 
-/* A modern reset: predictable boxes, inherited fonts, no surprise margins. */
 @layer reset {
   *, *::before, *::after { box-sizing: border-box; }
   * { margin: 0; padding: 0; }
@@ -42,7 +41,6 @@
     --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
-    /* 13px is the app's size, like a desktop app; reading views set their own. */
     --text-xs: 0.6875rem;
     --text-sm: 0.8125rem;
     --text-md: 0.8125rem;
@@ -68,7 +66,6 @@
     --bar-height: 2.75rem;
     --brand-closed: 3.5rem;
 
-    /* Icons take their size from the control around them. */
     --icon: 0.875rem;
 
     /*
@@ -89,7 +86,6 @@
     --accent-soft: light-dark(#ecf6ee, #13261a);
     --danger: light-dark(#c42b1c, #f38b7f);
     --danger-soft: light-dark(#fdecea, #3a1714);
-    /* Toasts are inverted for contrast: dark on light pages, light on dark ones. */
     --inverse-bg: light-dark(#0a0a0a, #ededed);
     --inverse-text: light-dark(#ffffff, #0a0a0a);
     --overlay: light-dark(rgb(20 20 18 / 0.4), rgb(0 0 0 / 0.6));
@@ -109,7 +105,6 @@
   a { color: var(--accent); text-underline-offset: 0.2em; }
   code, kbd, pre { font-family: var(--font-mono); font-size: 0.9em; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  /* Native feel: controls show the arrow, and app chrome isn't selectable. Links in content keep the hand. */
   label, summary, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="switch"] { cursor: default; }
   .button, .icon-button, .tab, .segmented, .menu, .switch-row, .nav-link, .sidebar, .mobile-bar, .settings-nav,
   .toolbar, .bulk-bar, .composer-bar, .dialog-actions, .palette-group-label, .nav-heading, .empty-icon, kbd {
@@ -125,7 +120,6 @@
   }
 }
 
-/* Primitives: buttons, fields, notices. Layout lives in app.css. */
 @layer components {
   .button {
     display: inline-flex;
@@ -192,7 +186,6 @@
   .field-error { font-size: var(--text-xs); color: var(--danger); }
   .textarea { min-height: 8rem; resize: vertical; font-family: var(--font-mono); font-size: var(--text-sm); }
 
-  /* One pill for tags and filters, with an optional small button inside. */
   .tag {
     display: inline-flex;
     align-items: center;
@@ -216,7 +209,6 @@
     &:hover { background: var(--bg-hover); color: var(--text); }
   }
 
-  /* A row of options where one is on: view modes, filters, note tabs. */
   .segmented {
     display: inline-flex;
     padding: 2px;
@@ -238,7 +230,6 @@
     &:hover { color: var(--text); }
   }
 
-  /* A kit Switch: a track with a thumb that slides across when it's on. */
   .switch {
     position: relative;
     flex: none;
@@ -263,7 +254,6 @@
     &[data-checked] { translate: 0.875rem 0; }
   }
 
-  /* A kit AlertDialog: a small card over a dimmed page. */
   .dialog-root { display: contents; }
   .dialog-backdrop {
     position: fixed;
@@ -289,7 +279,6 @@
   }
   .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
 
-  /* A kit Menu: the browser's popover box is reset, and the popup is styled. */
   .menu-positioner { margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; z-index: 40; }
   .menu {
     display: grid;
@@ -309,7 +298,6 @@
     text-decoration: none;
     align-items: center;
     gap: var(--space-2);
-    /* `--depth` indents a folder under its parent in a picker. */
     padding: var(--space-1) var(--space-3) var(--space-1) calc(var(--space-3) + var(--depth, 0) * 0.875rem);
     min-height: var(--control-height-sm);
     border-radius: var(--radius-sm);
@@ -323,7 +311,6 @@
   .menu-sep { height: 1px; margin: var(--space-1) calc(var(--space-1) * -1); background: var(--border); }
   .menu-check { margin-inline-start: auto; color: var(--accent); & .icon { color: inherit; } }
 
-  /* A kit Select: a button showing the value, with a chevron. `quiet` drops the border inside another control. */
   .select-menu { display: grid; gap: var(--space-1); }
   .field .select-label, .select-label { font-size: var(--text-md); font-weight: 500; }
   .select-trigger {
@@ -345,7 +332,6 @@
   }
   .select-chevron { display: inline-flex; color: var(--text-muted); }
 
-  /* Tooltips: a small inverted pill with the shortcut as keycaps. The browser's popover box is reset. */
   .tooltip-root { display: contents; }
   .tooltip-positioner { margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; z-index: 60; pointer-events: none; }
   .tooltip {

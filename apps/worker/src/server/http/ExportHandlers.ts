@@ -12,7 +12,6 @@ const download = (name: string, extension: string) =>
     "cache-control": "no-store"
   }))
 
-/** Downloads of a whole library: Markdown with originals, or a browser bookmarks file. */
 export const ExportHandlers = HttpApiBuilder.group(Api, "export", Effect.fn(function*(handlers) {
   const exporter = yield* Exporter
   const library = yield* Library

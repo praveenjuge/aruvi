@@ -55,7 +55,6 @@ const FeedsMessage = UiSchema.TaggedEnum({
   ConfirmedStop: { id: Schema.String }
 })
 
-/** Feeds the person follows, and the links they've shared. */
 export const FeedsSettings = Html.component({
   name: "FeedsSettings",
   model: Schema.Struct({

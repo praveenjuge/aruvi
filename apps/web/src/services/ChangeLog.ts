@@ -5,7 +5,6 @@ import { Toaster } from "effect/ui/kit"
 import { strings } from "../strings.ts"
 import { ApiClient, Keys } from "./ApiClient.ts"
 
-/** The message of an API error, or a plain fallback. */
 const errorMessage = (error: unknown) =>
   Predicate.isObject(error) && "message" in error && typeof error.message === "string" &&
     "_tag" in error && ["BadRequest", "NotFound", "Conflict", "Forbidden"].includes(String(error._tag))
@@ -14,12 +13,7 @@ const errorMessage = (error: unknown) =>
 
 export const undoToastPrefix = "change:"
 
-/**
- * Runs changes to the library, shows what each did in a toast with an Undo
- * button, refreshes what it touched, and remembers it for Cmd+Z.
- */
 export class ChangeLog extends Context.Service<ChangeLog, {
-  /** Runs a change. Fails are shown as a toast; the result is `undefined` then. */
   readonly run: <A, E>(
     effect: Effect.Effect<A, E>,
     options: { readonly keys: ReadonlyArray<string>; readonly change: (a: A) => ChangeResult | undefined; readonly quiet?: boolean }

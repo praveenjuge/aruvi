@@ -5,7 +5,6 @@ import { Auth } from "../Auth.ts"
 /** The header Better Auth reads the client address from. Set here only. */
 export const clientIpHeader = "x-aruvi-client-ip"
 
-/** Hands `/api/auth/*` to Better Auth as a standard Fetch request. */
 const toBetterAuth = Effect.gen(function*() {
   const auth = yield* Auth
   const request = yield* HttpServerRequest.HttpServerRequest
@@ -20,7 +19,6 @@ const toBetterAuth = Effect.gen(function*() {
   return HttpServerResponse.fromWeb(response)
 })
 
-/** Better Auth's routes, and the OAuth discovery documents it serves at the root. */
 export const AuthRoutes = Layer.mergeAll(
   HttpRouter.add("*", "/api/auth/*", toBetterAuth),
   HttpRouter.add("*", "/.well-known/*", toBetterAuth)

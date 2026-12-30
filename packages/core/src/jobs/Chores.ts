@@ -16,9 +16,7 @@ import { WriteQuota } from "../WriteQuota.ts"
  * a long sleep is safe.
  */
 export class Chores extends Context.Service<Chores, {
-  /** Runs the chores whose time has come, one after another. A second caller waits, then finds nothing left to do. */
   readonly runDue: Effect.Effect<void>
-  /** When something next needs doing, or `Infinity`, so a library nobody uses can sleep for good. */
   readonly nextDue: Effect.Effect<number>
 }>()("aruvi/Chores") {
   static readonly layer = Layer.effect(
@@ -33,7 +31,6 @@ export class Chores extends Context.Service<Chores, {
       const backups = yield* Backups
       const services = yield* Effect.context<SqlClient.SqlClient | SafeFetch | Library>()
 
-      /** A kind of work, when it's next due (or nothing while it isn't), and the least time between two rounds of it. */
       const chore = <E, R>(name: string, options: { readonly every: Duration.Input; readonly due: Effect.Effect<number | null> }, run: Effect.Effect<unknown, E, R>) => ({
         every: Duration.toMillis(options.every),
         due: options.due,
@@ -48,12 +45,10 @@ export class Chores extends Context.Service<Chores, {
           every: "1 second",
           due: sql<{ due: number | null }>`SELECT MIN(remind_at) AS due FROM items WHERE remind_at IS NOT NULL AND state != 'trashed'`.pipe(Effect.map(first), Effect.orDie)
         }, library.resurfaceDue),
-        // An import too large for one day carries on once there's room to write again.
         chore("Carrying on with an import", {
           every: "1 minute",
           due: Effect.map(importer.rowsWaiting, (rows) => rows === null ? null : quota.left() >= rows ? 0 : quota.resetsAt())
         }, importer.continueImports),
-        // Each feed is checked about once an hour. That writes, so it leaves off once today's writing is used up.
         chore("Checking feeds", {
           every: "15 minutes",
           due: Effect.map(feeds.nextDue, (due) => due === null || quota.left() > 0 ? due : Math.max(due, quota.resetsAt()))

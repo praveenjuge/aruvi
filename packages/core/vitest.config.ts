@@ -8,20 +8,16 @@ import { fileURLToPath } from "node:url"
 const require = createRequire(import.meta.url)
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
-/** Turndown picks its browser build here, which needs a `document`. Its module build asks for a parser, and gets Aruvi's. */
 const turndown = require.resolve("turndown/lib/turndown.es.js")
 const domino = here("./src/extract/MarkdownParser.ts")
 
 const markdownParser = {
-  // Vite keeps the bundle until a plugin's name changes, so the name follows the parser's code.
   name: `aruvi-markdown-parser-${createHash("sha256").update(readFileSync(domino)).digest("hex").slice(0, 8)}`,
   resolveId: (id: string) => id === "turndown" ? turndown : id === "@mixmark-io/domino" ? domino : null
 }
 
-/** Bundles Defuddle with that parser before a test loads it. Other packages reach it through `@aruvi/core`. */
 export const markdownOptimizer = (defuddle: string) => ({ ssr: { enabled: true, include: [defuddle], rolldownOptions: { plugins: [markdownParser] } } })
 
-/** The core tests, inside Cloudflare's own runtime with a Durable Object's SQLite. */
 export default defineConfig({
   root: here("."),
   plugins: [

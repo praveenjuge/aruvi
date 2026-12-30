@@ -5,7 +5,6 @@ const words = "The river rises in the hills and runs east to the sea, past dams,
 
 type Saved = { item: { id: string } }
 
-/** What reaches past the right edge of the window. */
 const cutOff = (browser: Browser) =>
   browser.evaluate(() =>
     [...document.querySelectorAll("#main *, .sheet *")]
@@ -29,7 +28,6 @@ describe("the page for one item", () => {
     const hide = screen.getByRole("button", { name: "Hide details" })
     await hide.click()
     await expect(details).toHaveCount(0)
-    // The button stays under the same finger, and keeps the keyboard's place.
     await expect(screen.getByRole("button", { name: "Show details" })).toBeFocused()
 
     await app.open(`/items/${ids[1]}`)
@@ -61,7 +59,6 @@ describe("the page for one item", () => {
     await editor.press("ControlOrMeta+Enter")
     await expect(details).toHaveCount(0)
     await expect.poll(async () => (await me.json<{ note: string }>(`/api/v1/items/${item.id}`)).body.note).toBe("Ask about the dams")
-    // A dot says there's something of yours in there.
     await expect(browser.locator(".details-dot")).toBeVisible()
   })
 
@@ -78,7 +75,6 @@ describe("the page for one item", () => {
     await screen.getByRole("link", { name: "Gamma" }).click()
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Gamma")
 
-    // Beta isn't in the list, so the next one is Alpha.
     await browser.locator(".item-end").getByRole("link", { name: /Alpha/ }).click()
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Alpha")
     await browser.locator(".app-bar-back").click()
@@ -124,7 +120,6 @@ describe("the page for one item", () => {
   })
 
   test("everything fits a phone, with the details in a sheet", web, async ({ app, screen, browser, me }) => {
-    // There's no such page, so it can't be read.
     const { body: { item } } = await me.json<Saved>("/api/v1/items/links", { method: "POST", body: { url: `${app.baseUrl}/api/v1/nothing-here` } })
     await browser.setViewport({ width: 390, height: 844 })
     await app.open(`/items/${item.id}`)
@@ -138,7 +133,6 @@ describe("the page for one item", () => {
     await expect.poll(() => cutOff(browser)).toEqual([])
     await sheet.getByRole("button", { name: "More" }).click()
     await screen.getByRole("menuitem", { name: "Rename" }).click()
-    // The sheet makes way for the title's field.
     await expect(sheet).toHaveCount(0)
     await expect(browser.locator("#item-title")).toBeFocused()
   })

@@ -1,21 +1,15 @@
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Command, Mount } from "effect/ui"
 
-/** A highlight as the reader finds it on the page: its words, and a little of the text before them. */
 export const Mark = Schema.Struct({ id: Schema.String, quote: Schema.String, prefix: Schema.String })
 export type Mark = typeof Mark.Type
 
-/** What the reader reports: text the person selected, where to show the button for it, or that it's gone. */
 export type ReaderEvent =
   | { readonly _tag: "Selected"; readonly quote: string; readonly prefix: string; readonly top: number; readonly left: number }
   | { readonly _tag: "Cleared" }
 
 const HIGHLIGHT_NAME = "aruvi-highlight"
 
-/**
- * The page's text with the whitespace taken out, and where each character
- * came from, so a passage is found however the browser spaced the copy.
- */
 const flatten = (root: HTMLElement) => {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const nodes: Array<Text> = []
@@ -38,7 +32,6 @@ const flatten = (root: HTMLElement) => {
 
 const squash = (text: string) => text.replace(/\s+/g, "")
 
-/** Where a highlight is on the page, after its prefix when that still matches. */
 const locate = (flat: ReturnType<typeof flatten>, mark: Mark): Range | undefined => {
   const key = squash(mark.quote)
   if (key === "") return undefined
@@ -106,7 +99,6 @@ export const ReaderMarks = Mount.makeStream(
       const onPointerDown = (event: PointerEvent) => {
         pressingPop = event.target instanceof Element && event.target.closest(".highlight-pop") !== null
       }
-      // The page re-renders under the paint when its text changes, so it's painted again.
       const observer = new MutationObserver(() => paint(node, current))
       yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -126,7 +118,6 @@ export const ReaderMarks = Mount.makeStream(
       )
       yield* Stream.runForEach(changes, ({ marks }) =>
         Effect.sync(() => {
-          // A new highlight replaces the selection it was made from.
           if (marks.length > current.length) document.getSelection()?.removeAllRanges()
           pressingPop = false
           current = marks
@@ -135,7 +126,6 @@ export const ReaderMarks = Mount.makeStream(
     }))
 )
 
-/** Reports a click on text that opens its editor: not one that follows a link or ends a selection. */
 export const EditOnClick = Mount.makeStream("EditOnClick", {}, (node: HTMLElement) =>
   Stream.callback<void>(Effect.fnUntraced(function*(queue) {
     const onClick = (event: MouseEvent) => {
@@ -178,10 +168,6 @@ let speaking = 0
 
 export const canSpeak = () => typeof globalThis.speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined"
 
-/**
- * Reads text aloud with the browser's own voice, piece by piece, and ends
- * when it's done or stopped. Leaving the page stops it.
- */
 export class Speak extends Command.Service<Speak>()("aruvi/Speak", {
   args: { pieces: Schema.Array(Schema.String), lang: Schema.String }
 }) {
@@ -213,7 +199,6 @@ export class Speak extends Command.Service<Speak>()("aruvi/Speak", {
   ))
 }
 
-/** Stops reading aloud; the `Speak` that was running then ends. */
 export class StopSpeaking extends Command.Service<StopSpeaking>()("aruvi/StopSpeaking", {}) {
   static readonly layer = this.toLayer(Effect.succeed(() =>
     Effect.sync(() => {

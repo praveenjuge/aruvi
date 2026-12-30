@@ -29,7 +29,6 @@ import { WriteQuota } from "../src/WriteQuota.ts"
 
 type Cloudflare = DurableStorage | FilesBucket | WorkersAi | WriteQuota | LibraryTerms
 
-/** What each test is given by `cloudflare/vitest.ts`, unless it brings its own, such as an AI that answers. */
 const CloudflareLive = Layer.effectContext(Effect.context<Cloudflare>()) as unknown as Layer.Layer<Cloudflare>
 
 const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Webhooks.layer, Rules.layer, Feeds.layer, Shares.layer.pipe(Layer.provide(Address.layerOf("http://localhost:4100")))).pipe(
@@ -42,7 +41,6 @@ const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Web
   Layer.provideMerge(CloudflareLive)
 )
 
-/** An in-memory library with real SQL, queues and events. */
 export const TestLibrary = library(JobQueueLive)
 
 /**
@@ -51,7 +49,6 @@ export const TestLibrary = library(JobQueueLive)
  */
 export const TestLibraryOnTestClock = library(PersistedQueue.layer.pipe(Layer.provide(PersistedQueue.layerStoreMemory)))
 
-/** The accounts, whose own database has written nothing. */
 export const TestAccounts = Layer.mergeAll(ApiTokens.layer, Usage.layer).pipe(
   Layer.provideMerge(InstanceSettings.layer),
   Layer.provideMerge(AccountsDatabase),

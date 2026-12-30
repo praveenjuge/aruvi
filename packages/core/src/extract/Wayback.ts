@@ -12,12 +12,10 @@ const Available = Schema.Struct({
 })
 const decodeAvailable = Schema.decodeUnknownOption(Schema.fromJsonString(Available))
 
-/** Where the Wayback Machine answers. Tests point it at a local server. */
 export const WaybackHosts = Context.Reference<{ readonly api: string; readonly web: string }>("aruvi/WaybackHosts", {
   defaultValue: () => ({ api: "https://archive.org", web: "https://web.archive.org" })
 })
 
-/** A time as the Wayback Machine writes it: `yyyymmddhhmmss` in UTC. */
 export const waybackTimestamp = (at: number) => new Date(at).toISOString().replace(/[^\d]/g, "").slice(0, 14)
 
 const unreachable = (error: FetchFailed) =>

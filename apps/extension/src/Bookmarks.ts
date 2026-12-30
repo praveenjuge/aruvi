@@ -1,4 +1,3 @@
-/** A node of the browser's bookmarks tree, as `bookmarks.getTree` gives it. */
 export interface BookmarkNode {
   readonly title: string
   readonly url?: string
@@ -9,11 +8,6 @@ export interface BookmarkNode {
 const escape = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 
-/**
- * Writes the browser's bookmarks as a bookmarks file, the format browsers
- * export, so Aruvi's import reads them like any other. Folders come along;
- * the tree's nameless root is left out.
- */
 export const bookmarksFile = (roots: ReadonlyArray<BookmarkNode>): { readonly html: string; readonly links: number } => {
   let links = 0
   const lines: Array<string> = []
@@ -26,7 +20,6 @@ export const bookmarksFile = (roots: ReadonlyArray<BookmarkNode>): { readonly ht
         const added = node.dateAdded === undefined ? "" : ` ADD_DATE="${Math.floor(node.dateAdded / 1000)}"`
         lines.push(`${pad}<DT><A HREF="${escape(node.url)}"${added}>${escape(node.title)}</A>`)
       } else if (node.children !== undefined) {
-        // The tree's root has no title; its children are the bookmarks bar and the other top folders.
         if (node.title === "") {
           walk(node.children, depth)
           continue

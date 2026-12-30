@@ -11,7 +11,6 @@ type Browser = ReturnType<typeof browser>
 const ownerEmail = "owner@example.com"
 const owner = browser()
 
-/** The whole answer, to compare what two people see. */
 const answer = async (response: Promise<Response>) => {
   const { status, headers, text } = await response.then(async (r) => ({ status: r.status, headers: Object.fromEntries(r.headers), text: await r.text() }))
   return { status, headers, text }
@@ -32,14 +31,12 @@ const noMail = async () => {
 const later = (minutes: number) => vi.spyOn(Date, "now").mockReturnValue(Date.now() + minutes * 60_000)
 
 describe("before the admin has an account", () => {
-  // The first request loads the whole app.
   beforeAll(async () => { await session() })
 
   it("nobody can get an email while the addresses aren't filled in, and the pages say so", async () => {
     const cases = [
       [{ ADMIN_EMAIL: "", EMAIL_FROM: "" }, { admin: "missing", from: "missing" }],
       [{ ADMIN_EMAIL: ownerEmail, EMAIL_FROM: "" }, { admin: "ready", from: "missing" }],
-      // Cloudflare hides what's in a secret, so the page has to say which one is wrong.
       [{ ADMIN_EMAIL: ownerEmail, EMAIL_FROM: "example.com" }, { admin: "ready", from: "invalid" }],
       [{ ADMIN_EMAIL: "owner@example", EMAIL_FROM: "aruvi@mail.example.com" }, { admin: "invalid", from: "ready" }]
     ] as const
@@ -73,7 +70,6 @@ describe("before the admin has an account", () => {
     expect((await session()).email).toBe("ready")
     expect((await register(ownerEmail)).status).toBe(200)
     await vi.waitFor(async () => expect((await session()).email).toBe("refused"))
-    // Bad luck with one email doesn't mean there's something to set up.
     code = undefined
     await register(ownerEmail)
     await vi.waitFor(async () => expect((await session()).email).toBe("ready"))
@@ -88,7 +84,6 @@ describe("before the admin has an account", () => {
     const id = await signUp(owner, ownerEmail)
     expect((await owner.json("/api/v1/session")).user).toEqual({ id, email: ownerEmail, role: "admin" })
     expect((await session()).registration).toBe("closed")
-    // The first library loads the rest of the app.
   }, 30_000)
 })
 
@@ -108,7 +103,6 @@ describe("creating an account", () => {
     expect((await browser().send("/api/auth/sign-up/email", { email, password, name: "Sam" })).status).toBe(404)
     for (const path of ["/api/auth/send-verification-email", "/api/auth/verify-email"]) expect((await browser().send(path, { email })).status).toBe(404)
 
-    // Someone else types Sam's email first, with whatever they like next to it.
     expect((await register(email, browser(), { password: "a stranger's password", newPassword: "a stranger's password", callbackURL: "/", role: "admin" })).status).toBe(200)
     const strangers = tokenOf(await mailTo(email))
     expect(await can(email, "a stranger's password")).toBe(false)
@@ -118,12 +112,10 @@ describe("creating an account", () => {
     const token = tokenOf(await mailTo(email))
     expect((await session(token)).linkFor).toEqual({ email, joining: true })
     expect(await joinWith(token, "short")).toBe(400)
-    // Opened twice at once, it still works once.
     expect((await Promise.all([joinWith(token, "sams-password-1"), joinWith(token, "sams-password-2")])).toSorted((a, b) => a - b)).toEqual([200, 400])
     expect(await listed(email)).toMatchObject({ role: "member" })
     expect((await Promise.all(["sams-password-1", "sams-password-2"].map((secret) => can(email, secret)))).filter(Boolean)).toHaveLength(1)
 
-    // Nothing the stranger set off works any more.
     expect((await session(strangers)).linkFor).toBeNull()
     expect(await joinWith(strangers, "a stranger's password")).toBe(400)
     expect(await can(email, "a stranger's password")).toBe(false)
@@ -271,7 +263,6 @@ describe("the admin", () => {
     expect(before.role).toBe("admin")
     expect(await can(ownerEmail)).toBe(true)
 
-    // Registration is off, so this is the way in. It says as little as ever.
     expect(await answer(forgot(next))).toEqual(await answer(forgot("nobody@example.com")))
     const token = tokenOf(await mailTo(next))
     expect((await owner.fetch("/api/v1/items")).status).toBe(200)

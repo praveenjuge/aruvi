@@ -9,12 +9,9 @@ const titles = [t.domainTitle, t.addressesTitle, strings.auth.signUpTitle, t.upd
 
 export type SetupStep = 1 | 2 | 3 | 4
 
-/** A new Aruvi's setup, from its first page to the admin's library: every step, with the current one open. */
 export const setupSteps = <M>(h: Html.H<M>, { current, title, onPick, after }: {
   readonly current: SetupStep
-  /** Stands in for the step's own title while it asks for something else. */
   readonly title?: string
-  /** Goes to a step that can be opened from the current one. */
   readonly onPick?: (step: 1 | 2) => M
   readonly after?: View.Input<M>
 }, ...body: ReadonlyArray<View.Input<M>>) =>

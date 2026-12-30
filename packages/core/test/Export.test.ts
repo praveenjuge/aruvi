@@ -10,7 +10,6 @@ const alice = person
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 
-/** Each entry of a zip file, by path. */
 const unzip = (bytes: Uint8Array) =>
   Stream.make(bytes).pipe(
     // oxlint-disable-next-line effecttsgo/experimental-api-usage -- reading back what Epub.ts writes
@@ -43,7 +42,6 @@ layer(TestLibrary.pipe(Layer.provideMerge(Exporter.layer.pipe(Layer.provide(Test
       yield* library.addHighlight(alice, item.id, { quote: "spreads out" })
 
       const book = yield* exporter.epub(null)
-      // The type is the first entry, stored, so readers know the file by its first bytes.
       expect(text(book.slice(30, 58))).toBe("mimetypeapplication/epub+zip")
       const files = yield* unzip(book)
       expect([...files.keys()]).toEqual(expect.arrayContaining(["mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/nav.xhtml", "OEBPS/toc.ncx"]))

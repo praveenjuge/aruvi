@@ -18,7 +18,6 @@ import { chunkText, replaceChunks } from "./Vectors.ts"
 
 const encoder = new TextEncoder()
 
-/** The hex SHA-256 of a text, for telling whether content changed. */
 const sha256 = Effect.fnUntraced(function*(text: string) {
   return yield* (yield* Digest.Digest).digestHex(Digest.sha256, encoder.encode(text))
 })
@@ -42,10 +41,8 @@ const decodeContentRows = decodeRows(ContentRow)
 /** Part of each content hash, from when other companies' AI was a choice. Changing it makes every library's AI work run again. */
 const PROVIDER = "workers-ai"
 
-/** The text a summary and tags are written from: a note's own text, else the item's content. */
 const enrichSource = (row: ContentRow) => (row.type === "note" ? row.note : row.markdown ?? "").trim()
 
-/** Everything search should find an item by, for its embeddings. */
 const embedSource = (row: ContentRow) =>
   [row.title, row.summary ?? "", row.note, row.markdown ?? ""].map((part) => part.trim()).filter((part) => part !== "").join("\n\n")
 
@@ -108,12 +105,10 @@ const enrich = Effect.fnUntraced(function*(running: AiJobs, job: AiJob, row: Con
   }).pipe(sql.withTransaction)
   if (result.tags.length > 0) {
     yield* library.addAiTags(job.itemId, result.tags)
-    // A rule may look for a tag AI just added.
     yield* queueRules(sql, yield* Jobs)([job.itemId], `tagged:${job.itemId}`)
   }
   yield* (yield* Ai).recordUsage("summary", result.tokens)
   yield* library.itemsChanged([job.itemId])
-  // The summary is part of what search embeds.
   yield* (yield* Jobs).ai({ ...job, kind: "embed" })
 })
 
@@ -123,7 +118,6 @@ const embed = Effect.fnUntraced(function*(running: AiJobs, job: AiJob, row: Cont
   if (text === "") return
   const hash = yield* sha256(`${PROVIDER}|${EMBEDDING_MODEL}|${DIMENSIONS}|${text}`)
   if (row.embedded_hash === hash) return
-  // Later passages carry the title too, so each one says what it's part of.
   const passages = chunkText(text).map((passage, index) => index === 0 || row.title === "" ? passage : `${row.title}\n\n${passage}`)
   const vectors = yield* (yield* Ai).embed(passages)
   const sql = yield* SqlClient.SqlClient
@@ -132,7 +126,6 @@ const embed = Effect.fnUntraced(function*(running: AiJobs, job: AiJob, row: Cont
     yield* sql`UPDATE item_content SET embedded_hash = ${hash} WHERE item_id = ${job.itemId}`
   }).pipe(sql.withTransaction)
   yield* (yield* Ai).recordUsage("embedding", estimateTokens(passages.join("")))
-  // Open item pages refresh their related items.
   yield* (yield* Library).itemsChanged([job.itemId])
 })
 
@@ -157,7 +150,6 @@ export const runAiJob = Effect.fn("AiWork.run")(function*(job: AiJob, attempt: n
   )
 })
 
-/** Queues AI work for a whole library. Items that are already done are skipped by their hashes. */
 export const runBackfill = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
   const jobs = yield* Jobs

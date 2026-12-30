@@ -1,7 +1,6 @@
 import type { Html } from "effect/ui/html"
 import { keycaps, shortcutGroups } from "../../components/Shortcuts.ts"
 
-/** Every keyboard shortcut, grouped by where it works. */
 export const KeyboardSettings = <M>(h: Html.H<M>) =>
   h.div.class("shortcut-groups").children(
     shortcutGroups.map((group, index) =>

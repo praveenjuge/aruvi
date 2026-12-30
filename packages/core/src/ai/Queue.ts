@@ -3,10 +3,6 @@ import type { AiJob } from "../jobs/Jobs.ts"
 import { Jobs } from "../jobs/Jobs.ts"
 import { LibraryTerms } from "../Terms.ts"
 
-/**
- * Queues the AI work an item needs after its content changed: a caption for
- * an image, else a summary, tags and embeddings. Does nothing while AI is off.
- */
 export const queueAi = Effect.fn("AiWork.queue")(function*(itemId: string, type: string, kinds?: ReadonlyArray<AiJob["kind"]>) {
   const running = (yield* LibraryTerms).current().ai
   if (running === null) return

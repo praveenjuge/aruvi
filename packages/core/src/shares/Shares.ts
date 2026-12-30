@@ -13,7 +13,6 @@ import { orDie } from "../library/Changes.ts"
 import { Library } from "../library/Library.ts"
 
 const MAX_SHARES = 500
-/** Items a folder or tag page and its feed show, newest first. */
 const MAX_ITEMS = 100
 const DAY = 24 * 60 * 60 * 1000
 
@@ -29,7 +28,6 @@ const ShareRow = Schema.Struct({
 type ShareRow = typeof ShareRow.Type
 const decodeShareRows = decodeRows(ShareRow)
 
-/** One link on a shared page. Only what the page shows leaves the library. */
 export interface SharedLink {
   readonly title: string
   readonly url: string | null
@@ -37,7 +35,6 @@ export interface SharedLink {
   readonly savedAt: number
 }
 
-/** What a shared link shows to someone who isn't signed in. */
 export type SharedView =
   | {
     readonly _tag: "Item"
@@ -53,7 +50,6 @@ export type SharedView =
     readonly kind: "folder" | "tag"
     readonly title: string
     readonly items: ReadonlyArray<SharedLink>
-    /** When the newest item was saved, for the feed. */
     readonly updatedAt: number
   }
 
@@ -73,11 +69,9 @@ const linkOf = (item: Item): SharedLink => ({
  * never leave.
  */
 export class Shares extends Context.Service<Shares, {
-  /** Links that work, or those for one item, folder or tag. */
   readonly list: (filter?: { kind: ShareKind; target: string }) => Effect.Effect<ReadonlyArray<Share>>
   readonly create: (input: ShareInput) => Effect.Effect<Share, BadRequest | NotFound>
   readonly remove: (id: string) => Effect.Effect<void, NotFound>
-  /** What a link shows, for anyone. A link that was deleted, ran out, or points at something gone isn't found. */
   readonly view: (token: string) => Effect.Effect<SharedView, NotFound>
 }>()("aruvi/Shares") {
   static readonly layer = Layer.effect(
@@ -89,7 +83,6 @@ export class Shares extends Context.Service<Shares, {
       const address = yield* Address
       const owner = yield* Owner
 
-      /** What a link is for, in words, or `undefined` when that's gone. */
       const labelOf = Effect.fnUntraced(function*(kind: ShareKind, target: string) {
         if (kind === "tag") return target
         if (kind === "folder") {
@@ -130,7 +123,6 @@ export class Shares extends Context.Service<Shares, {
           SELECT COUNT(*) AS n FROM shares WHERE (expires_at IS NULL OR expires_at > ${now})
         `)
         if ((count?.n ?? 0) >= MAX_SHARES) return yield* new BadRequest({ message: `You can have up to ${MAX_SHARES} shared links.` })
-        // A folder is shared by its id and a tag by its name, as the person sees it.
         let target = input.target.trim()
         if (input.kind === "folder") {
           const folder = yield* library.findFolder(target)
@@ -147,7 +139,6 @@ export class Shares extends Context.Service<Shares, {
         }
         const row: ShareRow = {
           id: newId(),
-          // The person's id comes first, so a link says which library to ask.
           token: shareToken(owner.userId, Base64Url.encode(yield* random.randomBytes(18))),
           kind: input.kind,
           target,
@@ -171,7 +162,6 @@ export class Shares extends Context.Service<Shares, {
         const now = yield* Clock.currentTimeMillis
         const [row] = yield* sql`SELECT * FROM shares WHERE token = ${token}`.pipe(Effect.flatMap(decodeShareRows), Effect.orDie)
         if (row === undefined || (row.expires_at !== null && row.expires_at <= now)) return yield* gone
-        // Opening it is noted at most once a minute, so the person sees it's in use.
         if (row.viewed_at === null || now - row.viewed_at > 60_000) {
           yield* orDie(sql`UPDATE shares SET viewed_at = ${now} WHERE id = ${row.id}`)
         }

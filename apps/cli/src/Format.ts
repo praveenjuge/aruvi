@@ -2,7 +2,6 @@ import { type ActivityEntry, type Folder, type Item, type ItemDetail, readingMin
 import { hostOf } from "@aruvi/api/urls"
 import { DateTime } from "effect"
 
-/** The last 8 characters of an id. Commands take these in place of full ids. */
 export const shortId = (id: string) => id.slice(-8)
 
 const day = (millis: number) => DateTime.formatIsoDate(DateTime.makeUnsafe(millis))
@@ -13,7 +12,6 @@ const where = (item: Item) => item.url === null ? item.type : hostOf(item.url) ?
 
 const hashtags = (item: Item) => item.tags.map((tag) => `#${tag.name}`).join(" ")
 
-/** One line per item: short id, title, site or type, tags. */
 export const itemLines = (items: ReadonlyArray<Item>) =>
   items.map((item) => [shortId(item.id), fit(item.title || item.url || "Untitled", 50), fit(where(item), 24), hashtags(item)].join("  ").trimEnd())
     .join("\n")

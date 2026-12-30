@@ -38,14 +38,11 @@ export {}
 
 const SHELL = "aruvi-shell-1"
 const API = "aruvi-api-1"
-/** Saved API answers kept at most; the oldest go first. */
 const API_ENTRIES = 400
-/** Read later items fetched ahead, newest first. */
 const KEEP_LATER = 60
 const LATER_KEY = "/offline/read-later"
 const USER_KEY = "/offline/user"
 
-/** API reads worth keeping for offline: the library, one item, folders, tags, settings and the session. */
 const keepable = /^\/api\/v1\/(items(\/[^/]+)?|folders|tags|highlights|session|me\/settings)$/
 
 const origin = scope.location.origin
@@ -70,7 +67,6 @@ const trim = async (cache: Cache) => {
 
 const assetsIn = (html: string): ReadonlyArray<string> => html.match(/\/assets\/[\w.-]+/g) ?? []
 
-/** Keeps the page, and after an update lets go of the files only the old version used. */
 const keepPage = async (response: Response) => {
   const shell = await caches.open(SHELL)
   const before = assetsIn(await (await shell.match("/"))?.text() ?? "")
@@ -83,7 +79,6 @@ const keepPage = async (response: Response) => {
   }
 }
 
-/** The page is always asked for first; offline, the last copy opens the app. */
 const page = async (request: Request) => {
   try {
     const response = await fetch(request)
@@ -143,10 +138,6 @@ scope.addEventListener("fetch", (event) => {
   if (keepable.test(url.pathname)) return event.respondWith(api(request, url))
 })
 
-/**
- * Fetches Read later and each item in it, so they open offline. Answers kept
- * for someone else are dropped first.
- */
 const keepReadLater = async () => {
   const session = await fetch(`${origin}/api/v1/session`, { credentials: "same-origin" })
   const user = session.ok ? ((await session.json()) as { user: { id: string } | null }).user : null

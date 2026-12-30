@@ -37,10 +37,6 @@ const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
   target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable)
 
-/**
- * Images and PDFs pasted anywhere on the page, the text box included, and a
- * link pasted outside a field. Both get the page's folder and tags.
- */
 const pasted = Subscription.make(
   "add-pasted",
   Stream.suspend(() => Stream.fromEventListener<ClipboardEvent>(document as unknown as Parameters<typeof Stream.fromEventListener>[0], "paste")).pipe(
@@ -55,10 +51,6 @@ const pasted = Subscription.make(
   )
 )
 
-/**
- * What the text box holds: links when every line is one, otherwise a note.
- * A note's title comes from its first line on the server.
- */
 const parseText = (text: string) => {
   const lines = text.split("\n").map((line) => line.trim()).filter((line) => line !== "")
   if (lines.length === 0) return { _tag: "Empty" as const }
@@ -68,7 +60,6 @@ const parseText = (text: string) => {
 
 const parseTags = (text: string) => [...new Set(text.split(",").map((tag) => tag.trim()).filter((tag) => tag !== ""))]
 
-/** An item saved from this page, kept fresh while AI and fetching fill it in. */
 const SavedRow = Html.component({
   name: "SavedRow",
   props: Schema.Struct({ id: Schema.String }),
@@ -78,7 +69,6 @@ const SavedRow = Html.component({
 }).make({
   init: () => null,
   update: {},
-  // An item that can't be read, such as one undone since, drops out of the list.
   view: (h) =>
     AsyncResult.match(h.queries.item, {
       onInitial: () => h.li.class("item").attr("aria-busy", "true"),
@@ -87,26 +77,16 @@ const SavedRow = Html.component({
     })
 }).pipe(Component.provide(GetItem.layer.pipe(Layer.provide(ApiClient.layer))))
 
-/**
- * One place to save anything: paste links or write a note, and drop, paste
- * or choose images and PDFs. Files save as soon as they arrive; everything
- * lands in the folder and with the tags picked here.
- */
 export const AddPage = Html.component({
   name: "AddPage",
   model: Schema.Struct({
     text: Schema.String,
     folderId: Schema.NullOr(Schema.String),
     tags: Schema.String,
-    /** Saves still running for the text box. */
     pending: Schema.Finite,
-    /** Whether one of them failed, so the text stays for another try. */
     failed: Schema.Boolean,
-    /** The text those saves came from. Edits made since then are kept. */
     submitted: Schema.String,
-    /** Batches of files still uploading. */
     uploading: Schema.Finite,
-    /** Items saved here, newest first. */
     saved: Schema.Array(Schema.String)
   }),
   message: AddMessage

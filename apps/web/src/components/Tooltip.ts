@@ -4,11 +4,6 @@ import { Html } from "effect/ui/html"
 import { Button, ToggleGroup, Tooltip } from "effect/ui/kit"
 import { icon, type IconName, iconNames } from "./Icons.ts"
 
-/**
- * A label for an icon-only control, shown on hover and keyboard focus, with
- * its shortcut as keycaps. The trigger keeps its own `aria-label`; the
- * shortcut also goes in `aria-keyshortcuts`.
- */
 export const tooltipContent = <M>(h: Html.H<M>, label: string, keys: ReadonlyArray<string> = []) => [
   h.span(label),
   keys.length > 0 && h.span.class("tooltip-keys").attr("aria-hidden", "true").children(
@@ -16,7 +11,6 @@ export const tooltipContent = <M>(h: Html.H<M>, label: string, keys: ReadonlyArr
   )
 ]
 
-/** One timing for every tooltip. The workspace's TooltipProvider shows the next one at once. */
 export const tooltipProps = { delay: 500, sideOffset: 6 } as const
 
 const IconButtonMessage = UiSchema.TaggedEnum({
@@ -26,17 +20,12 @@ const IconButtonMessage = UiSchema.TaggedEnum({
 
 const IconButtonEvents = UiSchema.TaggedEnum({ Pressed: {} })
 
-/**
- * A button that is only an icon, named by `label` and showing it, with its
- * shortcut, in a tooltip. The caller maps `Pressed` to its own message.
- */
 export const IconButton = Html.component({
   name: "IconButton",
   props: Schema.Struct({
     label: Schema.String,
     icon: Schema.Literals(iconNames),
     keys: Schema.optional(Schema.Array(Schema.String)),
-    /** The `aria-keyshortcuts` value, when the shown keys aren't already in its form. */
     ariaKeys: Schema.optional(Schema.String),
     small: Schema.optional(Schema.Boolean),
     className: Schema.optional(Schema.String),
@@ -90,10 +79,6 @@ const IconToggleMessage = UiSchema.TaggedEnum({
 
 const IconToggleEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } })
 
-/**
- * A row of icon buttons where one is on, such as grid or list. Each shows
- * its label in a tooltip. Pressing the one that's on keeps it.
- */
 export const IconToggle = Html.component({
   name: "IconToggle",
   props: Schema.Struct({

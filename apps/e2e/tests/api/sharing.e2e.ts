@@ -41,7 +41,6 @@ describe("feeds and shared links", () => {
     expect((await person.json("/api/v1/me/shares")).body).toHaveLength(3)
     expect((await person.json(`/api/v1/me/shares?kind=item&target=${saved.body.item.id}`)).body).toHaveLength(1)
 
-    // Another person can't share what isn't theirs, and an API token can't share at all.
     const token = await person.json("/api/v1/account/tokens", { method: "POST", body: { name: "Script", access: "write" } })
     const script = await visitor(origin).json("/api/v1/me/shares", {
       method: "POST",

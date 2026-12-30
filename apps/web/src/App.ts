@@ -15,7 +15,6 @@ import { strings } from "./strings.ts"
 
 const AppNavigation = Router.navigable(AppRoute)
 
-// Pages most visits never show load from chunks of their own.
 const AuthPage = Component.lazy("AuthPage", () => import("./pages/AuthPage.ts").then((m) => m.AuthPage))
 const EmailLinkPage = Component.lazy("EmailLinkPage", () => import("./pages/EmailLinkPage.ts").then((m) => m.EmailLinkPage))
 const SetupPage = Component.lazy("SetupPage", () => import("./pages/SetupPage.ts").then((m) => m.SetupPage))
@@ -52,14 +51,11 @@ const linkOf = (route: AppRoute) => route._tag === "Password" ? route.search.tok
 
 const isAuthRoute = (route: AppRoute) => route._tag === "SignIn" || route._tag === "SignUp"
 
-/** Until the admin has an account, that's what a visitor is there for, unless they ask to sign in. */
 const isRegistering = (route: AppRoute, { registration }: SessionInfo) =>
   route._tag === "SignUp" || (registration === "admin" && route._tag !== "SignIn")
 
-/** A new Aruvi can't email its admin until the owner has said on Cloudflare who that is. */
 const needsSetup = ({ registration, email }: SessionInfo) => registration === "admin" && email === "missing"
 
-/** The page loaded on demand that the route shows, once the session says who's here. */
 const lazyPageOf = (route: AppRoute, session: AsyncResult.AsyncResult<SessionInfo, unknown>) =>
   !AsyncResult.isSuccess(session)
     ? undefined
@@ -88,7 +84,6 @@ export const App = Html.component({
   message: AppMessage,
   queries: { session: { query: GetSession, args: ({ model }) => ({ link: model.link }) } }
 }).make({
-  // A link's token stays for the whole visit.
   init: ($) => ({
     route: $.props.route,
     loadedPages: [],

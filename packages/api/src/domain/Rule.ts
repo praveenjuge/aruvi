@@ -2,10 +2,8 @@ import { Schema } from "effect"
 
 const tagName = Schema.String.check(Schema.isMaxLength(50))
 
-/** What a rule does to an item it matches. Each part left out does nothing. */
 export const RuleActions = Schema.Struct({
   addTags: Schema.optional(Schema.Array(tagName).check(Schema.isMaxLength(20))),
-  /** A folder id or path such as `work/design`. */
   folder: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
   pin: Schema.optional(Schema.Boolean),
   readLater: Schema.optional(Schema.Boolean),
@@ -23,7 +21,6 @@ export const Rule = Schema.Struct({
   query: Schema.String,
   actions: RuleActions,
   enabled: Schema.Boolean,
-  /** Items the rule has acted on. */
   runs: Schema.Finite,
   createdAt: Schema.Finite
 })
@@ -37,7 +34,6 @@ export const RuleInput = Schema.Struct({
 })
 export type RuleInput = typeof RuleInput.Type
 
-/** A change to a rule. Parts left out stay as they are. */
 export const RulePatch = Schema.Struct({
   name: Schema.optional(RuleInput.fields.name),
   query: Schema.optional(RuleInput.fields.query),
@@ -46,7 +42,6 @@ export const RulePatch = Schema.Struct({
 })
 export type RulePatch = typeof RulePatch.Type
 
-/** What running a rule on the library did. */
 export const RuleRun = Schema.Struct({
   /** Items it acted on now. Items it acted on before are skipped. */
   items: Schema.Finite

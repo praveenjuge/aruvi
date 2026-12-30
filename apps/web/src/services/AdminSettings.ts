@@ -3,7 +3,6 @@ import { Effect } from "effect"
 import { Query } from "effect/ui"
 import { ApiClient } from "./ApiClient.ts"
 
-/** The version that's running, and whether updates install by themselves. */
 export class GetAdminSettings extends Query.Service<GetAdminSettings>()("aruvi/GetAdminSettings", {
   success: AdminSettings,
   staleTime: "1 minute",

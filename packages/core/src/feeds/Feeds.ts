@@ -13,13 +13,9 @@ import { discoverFeed, type FeedEntry, parseFeed, type ParsedFeed } from "./Pars
 import { pullInFor } from "./PullIns.ts"
 
 const MAX_FEEDS = 200
-/** Entries saved from a feed when it's added; older ones are only marked as seen. */
 const FIRST_SAVE = 3
-/** Entries saved in one check, newest first. A feed that posts more in an hour skips the rest. */
 const MAX_SAVE = 50
-/** Stars or favourites saved in one go: as many as one page of them holds. */
 const PULL_IN_SAVE = 100
-/** How long a feed waits between checks. */
 export const CHECK_EVERY = 60 * 60 * 1000
 const accept = "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.5, */*;q=0.1"
 
@@ -48,29 +44,17 @@ const toFeed = (row: typeof FeedRow.Type): Feed => ({
   createdAt: row.created_at
 })
 
-/** Aruvi saving for the person, as the feed, so the activity log says where a link came from. */
 const asFeed = (title: string): Caller => ({
   actor: { _tag: "System", name: `Feed ${quote(title)}`, source: "feeds" }
 })
 
-/**
- * Feeds a person follows. Every hour Aruvi checks each one and saves its new
- * entries as links, filed where the person chose, as one change in the
- * activity log that can be undone. Each entry is saved once, so one that's
- * deleted or undone doesn't come back.
- */
 export class Feeds extends Context.Service<Feeds, {
   readonly list: Effect.Effect<ReadonlyArray<Feed>>
-  /** Follows a feed, or the feed a site links to, and saves its latest few entries. */
   readonly add: (input: FeedInput) => Effect.Effect<FeedCheck, BadRequest | NotFound | Conflict>
   readonly update: (id: string, patch: FeedPatch) => Effect.Effect<Feed, BadRequest | NotFound>
-  /** Stops following a feed. Links saved from it stay. */
   readonly remove: (id: string) => Effect.Effect<void, NotFound>
-  /** Checks a feed now. A failed check is kept on the feed, not returned as an error. */
   readonly check: (id: string) => Effect.Effect<FeedCheck, NotFound>
-  /** Checks every feed that's due, one at a time. Run by the worker; safe to run twice. */
   readonly checkDue: Effect.Effect<number>
-  /** When the next feed is due, if there's one. */
   readonly nextDue: Effect.Effect<number | null>
 }>()("aruvi/Feeds") {
   static readonly layer = Layer.effect(
@@ -104,7 +88,6 @@ export class Feeds extends Context.Service<Feeds, {
           Effect.mapError((error) => new BadRequest({ message: error.message }))
         )
 
-      /** Reads a feed. With `discover`, a web page is searched for the feed it links to. */
       const read = Effect.fnUntraced(function*(url: string, discover: boolean) {
         const pullIn = pullInFor(url)
         if (pullIn !== undefined) {
@@ -128,11 +111,6 @@ export class Feeds extends Context.Service<Feeds, {
         return { url: linked.url, feed: parsed }
       })
 
-      /**
-       * Saves the entries not seen before as one change, and marks every entry
-       * as seen. Links already in the library are left alone. Safe to run twice:
-       * an entry's link is saved only when it isn't in the library yet.
-       */
       const saveNew = Effect.fnUntraced(function*(feed: Feed, parsed: ParsedFeed, limit: number) {
         const seen = new Set<string>()
         for (let n = 0; n < parsed.entries.length; n += 400) {
@@ -149,7 +127,6 @@ export class Feeds extends Context.Service<Feeds, {
           Effect.gen(function*() {
             const made: Array<{ id: string; entry: FeedEntry }> = []
             const keys = new Set<string>()
-            // Oldest first, so the newest entry ends up at the top of the library.
             for (const entry of wanted.toReversed()) {
               const normalized = normalizeUrl(entry.url)
               if (normalized === undefined || keys.has(normalized.key)) continue
@@ -180,7 +157,6 @@ export class Feeds extends Context.Service<Feeds, {
             }
           })).pipe(Effect.map(({ result }) => result))
         const savedKeys = new Set(saved.map(({ entry }) => entry.key))
-        // Entries saved count toward the feed; the rest are only remembered.
         for (let n = 0; n < fresh.length; n += 200) {
           const entries = fresh.slice(n, n + 200).map((entry) => ({ key: entry.key, saved: savedKeys.has(entry.key) ? 1 : 0 }))
           yield* orDie(sql`
@@ -232,7 +208,6 @@ export class Feeds extends Context.Service<Feeds, {
         }`)
         const feed = yield* one(id)
         busy.add(id)
-        // A feed starts with its latest few posts; stars and favourites come in whole, as far as one page goes.
         const first = pullInFor(url) === undefined ? FIRST_SAVE : PULL_IN_SAVE
         const saved = yield* saveNew(feed, parsed, first).pipe(Effect.ensuring(Effect.sync(() => busy.delete(id))))
         return { feed: yield* one(id), saved }

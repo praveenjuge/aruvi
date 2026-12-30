@@ -13,7 +13,6 @@ export const ItemPreview = UiAtom.share(
   { name: "ItemPreview", schema: Schema.Option(Item) }
 )
 
-/** The list an item was opened from: where it is, its name, and its items in order. */
 export const ItemList = Schema.Struct({
   href: Schema.String,
   label: Schema.String,
@@ -21,7 +20,6 @@ export const ItemList = Schema.Struct({
 })
 export type ItemList = typeof ItemList.Type
 
-/** Lets an item's page lead back to that list, and on to the next item in it. */
 export const OpenedFrom = UiAtom.share(
   Atom.make<Option.Option<ItemList>>(Option.none()).pipe(Atom.keepAlive),
   { name: "OpenedFrom", schema: Schema.Option(ItemList) }

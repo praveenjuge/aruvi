@@ -16,7 +16,6 @@ import { FileStorage, type StorageError } from "./FileStorage.ts"
 import { MAX_FILE_SIZE } from "@aruvi/api/Limits"
 import { extensionFor, type FileKind, sniffFile, titleFromName } from "./FileTypes.ts"
 
-/** An image or PDF that's in storage, but that nothing in the library points to yet. */
 export interface NewFile {
   readonly id: string
   readonly key: string
@@ -34,7 +33,6 @@ export interface SaveFileInput {
 }
 
 export interface StoredFile {
-  /** Where it is in storage. */
   readonly key: string
   readonly mimeType: string
   readonly name: string | null
@@ -47,7 +45,6 @@ const unsupported = new BadRequest({ message: "Aruvi saves images and PDFs. That
 const full = new BadRequest({ message: "Your room for files is used up, though links and notes still save. To make room, delete some items and empty the trash." })
 const notImage = new BadRequest({ message: "A cover has to be an image." })
 
-/** Enough of a file to tell what it is. */
 export const firstBytes = Sink.fold(
   () => new Uint8Array(),
   (read) => read.byteLength < 1024,
@@ -62,32 +59,20 @@ const decodeFileRows = decodeRows(Schema.Struct({
 }))
 const decodeOrphanRows = decodeRows(Schema.Struct({ id: Schema.String, storage_key: Schema.String }))
 
-/** Images and PDFs: uploads, links that turn out to be files, snapshots of pages, and serving them back. */
 export class Files extends Context.Service<Files, {
   /**
    * Puts an image or PDF in storage as it comes in. Give it to one of the
    * next three, which remove it again if they fail.
    */
   readonly add: <E>(stream: Stream.Stream<Uint8Array, E>) => Effect.Effect<NewFile, BadRequest | StorageError | E>
-  /** What the files take, and the room the admin gives each person for them, if there's a limit. */
   readonly room: Effect.Effect<{ readonly used: number; readonly limit: number | null }>
-  /** Removes a file that nothing came to point to. */
   readonly discard: (file: NewFile) => Effect.Effect<void>
   readonly save: (caller: Caller, input: SaveFileInput) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
-  /** Uploads an image as a link's cover. The link keeps the file, so undo can switch back to it. */
   readonly setCover: (caller: Caller, itemId: string, file: NewFile, name: string) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
-  /** Turns a saved link into an image or PDF item when its URL serves one. */
   readonly attachToLink: (itemId: string, file: NewFile, url: string) => Effect.Effect<void, BadRequest>
-  /**
-   * Keeps a snapshot of a link's page, replacing any earlier one. The old
-   * file goes with the next purge. False when the item is gone or not a link,
-   * or there's no room left.
-   */
   readonly saveSnapshot: (itemId: string, html: Uint8Array) => Effect.Effect<boolean>
   readonly find: (fileId: string) => Effect.Effect<StoredFile, NotFound>
-  /** An item's file for text extraction and AI, with its bytes still to be read. */
   readonly ofItem: (itemId: string) => Effect.Effect<{ readonly mimeType: string; readonly size: number; readonly bytes: Effect.Effect<Uint8Array> } | undefined>
-  /** Removes stored files whose items were deleted. */
   readonly purgeOrphans: Effect.Effect<number>
   /**
    * Removes files in the person's folder that nothing in the library knows, such as
@@ -213,7 +198,6 @@ export class Files extends Context.Service<Files, {
               updated_at = ${now}
             WHERE id = ${itemId}
           `
-          // Only links are checked for being broken.
           yield* sql`UPDATE item_content SET link_checked_at = NULL WHERE item_id = ${itemId}`
           const rows = yield* sql`INSERT INTO files ${
             sql.insert({
@@ -229,7 +213,6 @@ export class Files extends Context.Service<Files, {
           yield* checkRoom
           return rows
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die))
-        // The link had its file already, from an earlier try.
         if (kept.length === 0) yield* discard({ id, key, kind, size })
         yield* jobs.extractFile({ itemId })
       }, (effect, _itemId, file) => Effect.onError(effect, () => discard(file)))
@@ -293,7 +276,6 @@ export class Files extends Context.Service<Files, {
         return {
           mimeType: row.mime_type,
           size: row.size,
-          // By now the item says the file is there, so not finding it is a fault.
           bytes: storage.get(row.storage_key).pipe(Effect.flatMap(read), orDie)
         }
       })

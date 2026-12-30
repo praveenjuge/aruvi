@@ -37,12 +37,10 @@ export const LiveUpdates = Layer.effectDiscard(Effect.gen(function*() {
           retryIn = FIRST_RETRY
           if (opened) {
             reactivity.invalidateUnsafe([Keys.items, Keys.folders, Keys.tags, Keys.activity])
-            // The server may have restarted into a newer version.
             lookForUpdate(look)
           }
           opened = true
         })
-        // A malformed message, or the answer to a ping, changes nothing.
         connection.addEventListener("message", ({ data }) =>
           Option.map(decodeChanges(data), (changes) => {
             for (const change of changes) reactivity.invalidateUnsafe([change.kind, Keys.activity, ...change.ids.map((id) => `item:${id}`)])

@@ -2,10 +2,6 @@ import { Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 import type { Jobs, WebhookJob } from "../jobs/Jobs.ts"
 
-/**
- * Queues a logged change for each of a person's webhooks. It runs after the
- * change commits; a person with no webhooks costs one indexed lookup.
- */
 export const queueWebhooks = (sql: SqlClient.SqlClient, jobs: Jobs["Service"]) =>
 (activityId: string, event: WebhookJob["event"]) =>
   sql<{ id: string }>`SELECT id FROM webhooks`.pipe(

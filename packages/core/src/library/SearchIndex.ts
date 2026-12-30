@@ -13,7 +13,6 @@ const decodeIndexRows = decodeRows(Schema.Struct({
   highlights: Schema.NullOr(Schema.String)
 }))
 
-/** Rewrites the keyword index rows of these items from their current data. */
 export const reindexItems = Effect.fnUntraced(function*(ids: ReadonlyArray<string>) {
   if (ids.length === 0) return
   const sql = yield* SqlClient.SqlClient
@@ -33,7 +32,6 @@ export const reindexItems = Effect.fnUntraced(function*(ids: ReadonlyArray<strin
   }
 })
 
-/** Removes index rows for items that are about to be deleted. */
 export const unindexItems = Effect.fnUntraced(function*(ids: ReadonlyArray<string>) {
   if (ids.length === 0) return
   const sql = yield* SqlClient.SqlClient

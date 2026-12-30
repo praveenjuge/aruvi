@@ -6,7 +6,6 @@ import { Files } from "../files/Files.ts"
 
 const decodeUsage = decodeRows(Schema.Struct({ count: Schema.Finite, bytes: Schema.Finite }))
 
-/** Reads how much room a person's library takes, for the Storage section in settings. */
 export class Storage extends Context.Service<Storage, {
   readonly usage: Effect.Effect<StorageUsage>
 }>()("aruvi/Storage") {
@@ -34,7 +33,6 @@ export class Storage extends Context.Service<Storage, {
             ), 0) AS bytes
             FROM items
           `.pipe(Effect.flatMap(one)),
-          // Files whose items are gone wait for cleanup, so they aren't counted.
           files("original"),
           files("snapshot"),
           sql`

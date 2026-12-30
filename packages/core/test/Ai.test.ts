@@ -10,16 +10,13 @@ import { Library } from "../src/library/Library.ts"
 import { UserSettings } from "../src/UserSettings.ts"
 import { person, TestLibraryOnTestClock } from "./layers.ts"
 
-/** Stands in for Cloudflare's AI. Each test says what it answers, given everything it was sent. */
 let answer: (body: string) => Response = () => Response.json({}, { status: 500 })
 const FakeAi = Layer.succeed(WorkersAi, makeWorkersAi({
   run: async (_model, input) => "messages" in input
     ? answer(JSON.stringify(input))
-    // Every text points the same way, since nothing here searches by meaning.
     : Response.json({ object: "list", model: "fake", data: (input.input as Array<string>).map((_, index) => ({ object: "embedding", index, embedding: [1, 0] })), usage: { prompt_tokens: 1, total_tokens: 1 } })
 }))
 
-/** A chat answer, in the format Cloudflare gives it. */
 const reply = (content: unknown) =>
   Response.json({
     id: "chatcmpl-1",
@@ -58,14 +55,12 @@ layer(Layer.effectDiscard(Effect.flatMap(Workers, ({ start }) => start)).pipe(La
       const { item } = yield* library.saveNote(alice, { note: "Water the tomatoes in the morning, before the sun is high." })
 
       yield* advanceUntil("the retry", Effect.sync(() => arrivals.length === 2))
-      // The queue waits at least 15 seconds before the first retry.
       const [limited, retried] = arrivals as [number, number]
       expect(retried - limited).toBeGreaterThanOrEqual(15_000)
       expect(retried - limited).toBeLessThan(20_000)
       yield* advanceUntil("the summary", library.getItem(item.id).pipe(Effect.map((detail) => detail.summary !== null)))
       expect((yield* library.getItem(item.id)).summary).toBe("How to water tomatoes.")
 
-      // Running the same work again finds matching content hashes and asks nothing.
       yield* (yield* Jobs).backfill
       for (let step = 0; step < 30; step++) {
         yield* TestClock.adjust("1 second")
@@ -106,14 +101,12 @@ layer(Layer.effectDiscard(Effect.flatMap(Workers, ({ start }) => start)).pipe(La
         })
       }
       const library = yield* Library
-      // While AI is off there's nothing to ask.
       const refused = yield* Effect.flip(suggestFolders(library)).pipe(Effect.provideService(LibraryTerms, { current: () => unknownTerms }))
       expect(refused.message).toContain("need AI")
       const notes = ["Garden compost", "Pruning roses", "Tomato seedlings", "Rasam recipe", "Dosa batter", "Sambar powder"]
       const ids: Array<string> = []
       for (const title of notes) ids.push((yield* library.saveNote(alice, { title, note: title })).item.id)
       const suggestions = yield* suggestFolders(library).pipe(TestClock.withLive)
-      // Newest first: 1 is Sambar powder.
       expect(suggestions).toEqual([
         { name: "Cooking food", folderId: null, itemIds: [ids[5], ids[4], ids[3]], titles: ["Sambar powder", "Dosa batter", "Rasam recipe"] },
         { name: "Gardening", folderId: null, itemIds: [ids[2], ids[1], ids[0]], titles: ["Tomato seedlings", "Pruning roses", "Garden compost"] }
@@ -126,7 +119,6 @@ layer(Layer.effectDiscard(Effect.flatMap(Workers, ({ start }) => start)).pipe(La
       expect((yield* library.listFolders).find((f) => f.id === folder.id)).toBeUndefined()
       expect((yield* library.search({ query: "is:unfiled" })).total).toBe(6)
       expect((yield* Effect.flip(library.createFolder(alice, { name: "Mine", itemIds: [ids[0]!, "not-an-item"] })))._tag).toBe("NotFound")
-      // A suggestion that names one of the person's folders points at it, so the items move there.
       const { folder: mine } = yield* library.createFolder(alice, { name: "gardening" })
       expect((yield* suggestFolders(library).pipe(TestClock.withLive))[1]?.folderId).toBe(mine.id)
     }))

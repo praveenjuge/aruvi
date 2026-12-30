@@ -14,7 +14,6 @@ const FOLDER = "aruvi/backups/"
 export const ACCOUNTS_BACKUPS = `${FOLDER}accounts/`
 export const libraryBackups = (userId: string) => `${FOLDER}libraries/${userId}/`
 const KEEP = 7
-/** Text read before it's passed on, so a large library never fills the memory. */
 const BATCH = 1024 * 1024
 
 type Value = string | number | null | ArrayBuffer
@@ -24,10 +23,8 @@ interface Table {
   readonly columns: ReadonlyArray<string>
 }
 interface Header {
-  /** Without it every browser and agent would have to sign in again. */
   readonly secret: string | undefined
   readonly tables: ReadonlyArray<Table>
-  /** Made after the rows are in. */
   readonly indexes: ReadonlyArray<string>
 }
 type Line = readonly [table: number, ...row: ReadonlyArray<string | number | null | { readonly base64: string }>]
@@ -87,7 +84,6 @@ const list = async (files: R2Bucket, folder: string) => (await files.list({ pref
 const backups = async (files: R2Bucket, folder: string) => (await list(files, folder)).map(({ key }) => key)
 export const backedUpAt = async (files: R2Bucket, folder: string) => (await list(files, folder))[0]?.uploaded.getTime() ?? null
 
-/** Reads a copy back from the bucket, to the end. */
 const sizeOf = async (files: R2Bucket, key: string) => {
   const copy = await files.get(key)
   let size = 0
@@ -96,7 +92,6 @@ const sizeOf = async (files: R2Bucket, key: string) => {
   return size
 }
 
-/** Makes today's copy, unless there's one, and lets go of all but the newest few. */
 export const backUp = async (storage: DurableObjectStorage, files: R2Bucket, folder: string) => {
   const today = `${folder}${new Date().toISOString().slice(0, 10)}.jsonl.gz`
   if ((await backups(files, folder))[0] === today) return
@@ -132,7 +127,6 @@ const checkReferences = async (storage: DurableObjectStorage, on: boolean) => {
   storage.sql.exec(`PRAGMA foreign_keys = ${on ? "ON" : "OFF"}`)
 }
 
-/** Fills a database that has nothing in it from the bucket's latest copy, if there is one. Says whether it did. */
 export const loadBackup = async (storage: DurableObjectStorage, files: R2Bucket, folder: string) => {
   const { sql } = storage
   const isLoading = await storage.get(LOADING) === true
@@ -140,7 +134,6 @@ export const loadBackup = async (storage: DurableObjectStorage, files: R2Bucket,
   const [latest] = await backups(files, folder)
   const copy = latest === undefined ? null : await files.get(latest)
   if (copy === null) return false
-  // One that stopped halfway starts over.
   if (isLoading) await storage.deleteAll()
   await storage.put(LOADING, true)
 

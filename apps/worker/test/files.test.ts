@@ -6,7 +6,6 @@ import { reopenWith, setUp, visitor } from "./visitor.ts"
 const MB = 1024 * 1024
 const owner = visitor("https://aruvi.someone.workers.dev")
 
-/** The most that was handed to the bucket in one piece. A Worker has 128 MB for everything. */
 let largestPiece = 0
 let parts = 0
 const noticing = (size: unknown) => {
@@ -36,14 +35,12 @@ beforeAll(async () => {
   await reopenWith(ownerId, { FILES: watched })
 })
 
-/** A picture of this size: right at the start, and different throughout. */
 const picture = (size: number) => {
   const bytes = new Uint8Array(size)
   for (let i = 0; i < size; i++) bytes[i] = (i * 31 + (i >> 12)) & 0xff
   bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
   return bytes
 }
-/** What people keep there. The daily backup may turn up at any time. */
 const count = async () => (await env.FILES.list()).objects.filter(({ key }) => !key.startsWith("aruvi/")).length
 const upload = (bytes: Uint8Array<ArrayBuffer>) => {
   const form = new FormData()
@@ -62,14 +59,12 @@ it.each([1000, 5 * MB, 50 * MB])("keeps a file of %d bytes as it was, holding on
   expect(response.status).toBe(200)
   const { item } = await response.json() as any
   expect(largestPiece).toBeLessThanOrEqual(5 * MB)
-  // It went to the bucket as it came in.
   expect(parts).toBe(Math.floor(size / (5 * MB)))
 
   const file = await owner.fetch(`/api/v1/files/${item.file.id}`)
   expect(file.headers.get("content-type")).toBe("image/png")
   expect(file.headers.get("content-length")).toBe(`${size}`)
   expect(await digest(file.body!)).toBe(await digest(bytes))
-  // It went straight to its place, as the kind of file it is.
   expect(await count()).toBe(before + 1)
   const stored = (await env.FILES.list({ include: ["httpMetadata"] })).objects.find((object) => object.key.includes(item.file.id))
   expect(stored?.httpMetadata?.contentType).toBe("image/png")
@@ -81,7 +76,6 @@ it("sends a part of a file, and nothing when the browser has it already", async 
   const get = (headers: Record<string, string>) => owner.fetch(`/api/v1/files/${item.file.id}`, { headers })
   const whole = await get({})
   expect(Object.fromEntries(whole.headers)).toMatchObject({ "accept-ranges": "bytes", "x-content-type-options": "nosniff" })
-  // Where it's kept stays inside.
   expect([...whole.headers].flat().join()).not.toContain("x-aruvi-file")
 
   const part = await get({ range: "bytes=1000-1999" })
@@ -95,7 +89,6 @@ it("sends a part of a file, and nothing when the browser has it already", async 
 
   const known = await get({ "if-none-match": whole.headers.get("etag")! })
   expect(known.status).toBe(304)
-  // Someone who isn't signed in gets nothing, whatever they claim.
   const stranger = visitor("https://aruvi.someone.workers.dev")
   const [kept] = (await env.FILES.list()).objects.filter((object) => object.key.includes(item.file.id))
   expect((await stranger.fetch(`/api/v1/files/${item.file.id}`, { headers: { "x-aruvi-file": kept!.key } })).status).toBe(401)
@@ -111,7 +104,6 @@ it("keeps snapshots zipped, and sends them as they are to a browser that can unz
     await exec("INSERT INTO files (id, item_id, storage_key, mime_type, size, created_at) VALUES (?, ?, ?, 'text/html', ?, 1)", name, item.id, `${user.id}/${name}`, html.length)
   }
   await keep("new.html.gz", new Blob([html]).stream().pipeThrough(new CompressionStream("gzip")))
-  // As they were kept before.
   await keep("old.html", html)
   for (const [name, encoding] of [["new.html.gz", "gzip"], ["new.html.gz", "identity"], ["old.html", "gzip"]] as const) {
     const answer = await owner.fetch(`/api/v1/files/${name}`, { headers: { "accept-encoding": encoding } })
@@ -128,7 +120,6 @@ it("refuses a large file that isn't a picture or a PDF, and one that's too large
   const tooLarge = await upload(picture(50 * MB + 1))
   expect(tooLarge.status).toBe(400)
   expect(await tooLarge.text()).toContain("at most 50 MB")
-  // Nor is one kept when the upload has something else wrong with it.
   const lost = new FormData()
   lost.set("file", new File([picture(2000)], "falls.png"))
   lost.set("folderId", "no-such-folder")
@@ -150,7 +141,6 @@ it("says so when a file is gone from the bucket", async () => {
 const exec = (sql: string, ...values: Array<unknown>) =>
   runInDurableObject(env.LIBRARIES.getByName(ownerId), (_, state) => state.storage.sql.exec(sql, ...values).toArray())
 
-/** A PDF of one page of text and a picture that makes it this large. */
 const paper = (size: number) => {
   const text = "BT /F1 12 Tf 50 700 Td (The Kaveri runs low in summer) Tj ET"
   const objects = [
@@ -202,7 +192,6 @@ it("removes old files that nothing in the library knows, and nobody else's", asy
   await env.FILES.put(`${user.id}/stray.png`, "stray")
   await env.FILES.put("holidays/beach.png", "not ours")
   const keys = async () => (await env.FILES.list()).objects.map(({ key }) => key)
-  /** Runs a backup, and the clean-up that follows it, as if it were this much later. */
   const later = async (ahead: number) => {
     await owner.send("/api/v1/items/notes", { note: "A change, so there's something to copy" })
     const real = Date.now

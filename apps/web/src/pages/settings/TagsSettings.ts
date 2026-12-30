@@ -29,10 +29,6 @@ const Renaming = Schema.NullOr(Schema.Struct({ from: Schema.String, name: Schema
 
 const uses = (tag: TagSummary) => tag.personCount + tag.aiCount
 
-/**
- * Every tag, with the ones worth tidying on top: tags that look alike, to
- * merge, and tags on one item, to drop. Each change has an Undo toast.
- */
 export const TagsSettings = Html.component({
   name: "TagsSettings",
   model: Schema.Struct({ renaming: Renaming }),

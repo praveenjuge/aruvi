@@ -18,7 +18,6 @@ import { strings } from "../strings.ts"
 
 const t = strings.shuffle
 
-/** One old item at random. `round` asks for another. */
 class ShuffleItem extends Query.Service<ShuffleItem>()("aruvi/ShuffleItem", {
   args: { round: Schema.Finite },
   success: Schema.Struct({ items: Schema.Array(Item), left: Schema.Finite }),
@@ -30,7 +29,6 @@ class ShuffleItem extends Query.Service<ShuffleItem>()("aruvi/ShuffleItem", {
   }))
 }
 
-/** One highlight at random. `round` asks for another. */
 class ShuffleHighlight extends Query.Service<ShuffleHighlight>()("aruvi/ShuffleHighlight", {
   args: { round: Schema.Finite },
   success: HighlightPage,
@@ -63,10 +61,6 @@ const ShuffleMessage = UiSchema.TaggedEnum({
   Next: {}
 })
 
-/**
- * Shuffle: old saves, one at a time, to keep or let go, and highlights to
- * look back on. Each choice moves on to the next; all but Keep can be undone.
- */
 export const ShufflePage = Html.component({
   name: "ShufflePage",
   model: Schema.Struct({ mode: Mode, round: Schema.Finite }),

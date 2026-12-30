@@ -12,7 +12,6 @@ const root = join(import.meta.dirname, "../..")
 const port = process.env.PORT ?? "4100"
 const webBuild = ["apps/web/scripts/build.ts", "--dev"]
 
-// Aruvi needs a web build to serve before it starts.
 const first = spawnSync("node", webBuild, { cwd: root, stdio: "inherit" })
 if (first.status !== 0) process.exit(first.status ?? 1)
 

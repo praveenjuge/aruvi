@@ -2,10 +2,6 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { icon, type IconName } from "./Icons.ts"
 
-/**
- * What a list or page shows when there's nothing in it: a quiet icon, a
- * short title and, when it helps, one line on what to do next.
- */
 export const emptyState = <M>(h: Html.H<M>, options: {
   readonly icon: IconName
   readonly title: string

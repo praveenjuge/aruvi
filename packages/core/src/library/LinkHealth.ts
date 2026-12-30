@@ -5,11 +5,8 @@ import { SafeFetch } from "../extract/SafeFetch.ts"
 import { Library } from "./Library.ts"
 
 const DAY = 24 * 60 * 60 * 1000
-/** How long a link goes between checks. */
 export const LINK_CHECK_DAYS = 30
-/** Links checked in one round, one at a time. Two rounds an hour still reach 14,000 links a month. */
 const PER_ROUND = 10
-/** Checks in a row that find the page gone before the link counts as broken. */
 const FAILURES_TO_BREAK = 2
 
 const decodeDue = decodeRows(Schema.Struct({
@@ -19,7 +16,6 @@ const decodeDue = decodeRows(Schema.Struct({
   broken_at: Schema.NullOr(Schema.Finite)
 }))
 
-/** When the next link is due a check, if there's one. */
 export const nextLinkCheck = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
   const [row] = yield* sql<{ checked: number }>`

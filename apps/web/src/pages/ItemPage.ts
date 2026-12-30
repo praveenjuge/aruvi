@@ -35,12 +35,10 @@ import { DetailsOpen } from "../services/Layout.ts"
 import { GetItem, RelatedItems } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
-/** An image's AI caption, the first paragraph of its text, describes it best; else its summary or title. */
 const altText = (item: ItemDetail) => item.content?.split("\n\n")[0]?.trim() || item.summary || item.title
 
 const t = strings.item
 
-/** Where the details fit beside the page. Narrower, they slide over it; on a phone, up from the bottom. */
 const WIDE = "(min-width: 1024px)"
 const PHONE = "(max-width: 640px)"
 
@@ -68,7 +66,6 @@ const ItemMessage = UiSchema.TaggedEnum({
   ClickedRemoveTag: { name: Schema.String },
   ClickedKeepTag: { name: Schema.String },
   ChangedFolder: { folderId: Schema.NullOr(Schema.String) },
-  /** Days from now, or `none` to clear it; `current` keeps the one set. */
   PickedReminder: { value: Schema.String },
   ClickedArchive: { archived: Schema.Boolean },
   ClickedReadLater: { readLater: Schema.Boolean },
@@ -81,7 +78,6 @@ const ItemMessage = UiSchema.TaggedEnum({
   ClosedCover: {},
   OpenedShare: {},
   ClosedShare: {},
-  /** An image's address, or `null` for the page's own. */
   PickedCover: { url: Schema.NullOr(Schema.String) },
   PickedCoverFile: { files: Schema.Array(Schema.instanceOf(File)) },
   RejectedCoverFile: {},
@@ -104,36 +100,26 @@ type ItemMessage = typeof ItemMessage.Type
 
 const ItemModel = Schema.Struct({
   title: Schema.NullOr(Schema.String),
-  /** A link's address while its title is being edited. */
   url: Schema.NullOr(Schema.String),
   coverOpen: Schema.Boolean,
   shareOpen: Schema.Boolean,
   wide: Schema.Boolean,
   phone: Schema.Boolean,
-  /** The details over the page, on a screen without room beside it. Each item starts without them. */
   sheetOpen: Schema.Boolean,
   menuOpen: Schema.Boolean,
-  /** The note as typed, kept while it isn't saved, and whether its editor shows. */
   note: Schema.NullOr(Schema.String),
   editingNote: Schema.Boolean,
-  /** Text selected in the reader, and where its button goes. */
   selection: Schema.NullOr(Schema.Struct({ quote: Schema.String, prefix: Schema.String, top: Schema.Finite, left: Schema.Finite })),
-  /** The highlight whose note is being written. */
   highlightNote: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
   listening: Schema.Boolean
 })
 type Model = typeof ItemModel.Type
 
-/**
- * Whether the details show. Writing a note there brings them out for as long
- * as it takes, without changing what the person chose.
- */
 const detailsShown = (model: Model, chosen: boolean, type: Item["type"] | undefined) =>
   (model.wide ? chosen : model.sheetOpen) || model.highlightNote !== null || (model.editingNote && type !== undefined && type !== "note")
 
 export const ItemPage = Html.component({
   name: "ItemPage",
-  // `preview` is the library card it was opened from, shown while the item loads.
   props: Schema.Struct({ id: Schema.String, edit: Schema.Boolean, preview: Schema.optionalKey(Schema.Option(Item)) }),
   model: ItemModel,
   message: ItemMessage,
@@ -183,7 +169,6 @@ export const ItemPage = Html.component({
   update: ($, incoming) => {
     // A press counts from the moment its button shows, which can be before the rest of the item arrives.
     const item = itemOf($.queries.item, $.props)
-    // An action picked from ⋯ is the message it stands for. The links among them open by themselves.
     const message = incoming._tag === "PickedAction" && item !== undefined
       ? moreActions(item, $.model).find((action) => action.value === incoming.value)?.message
       : incoming
@@ -214,11 +199,9 @@ export const ItemPage = Html.component({
       OpenedMenu: () => $.evolve({ menuOpen: true }),
       ClosedMenu: () => $.evolve({ menuOpen: false }),
       PickedAction: () => $.model,
-      // The title is on the page, so the details make way for it when they cover it.
       ClickedRename: () => $.evolve({ sheetOpen: false, title: item.title, url: item.type === "link" ? item.url : null }),
       UpdatedTitle: ({ value }) => $.evolve({ title: value }),
       UpdatedUrl: ({ value }) => $.evolve({ url: value }),
-      // The form stays open until the change lands, so a refused address can be fixed.
       SubmittedTitle: () => {
         const title = $.model.title !== null && $.model.title.trim() !== item.title ? { title: $.model.title } : {}
         const url = $.model.url !== null && $.model.url.trim() !== "" && $.model.url.trim() !== item.url ? { url: $.model.url.trim() } : {}
@@ -243,7 +226,6 @@ export const ItemPage = Html.component({
       AddedTags: ({ names }) => $.run(save({ addTags: names })),
       ClickedRemoveTag: ({ name }) =>
         $.run(save({ removeTags: [name] })),
-      // Adding an AI tag as your own turns it into one of your tags.
       ClickedKeepTag: ({ name }) => $.run(save({ addTags: [name] })),
       ChangedFolder: ({ folderId }) => $.run(save({ folderId })),
       PickedReminder: ({ value }) =>
@@ -377,7 +359,6 @@ export const ItemPage = Html.component({
 
 type H = Html.H<ItemMessage>
 
-/** The item, or what the library's card knew of it until the rest arrives. */
 const itemOf = <E>(result: AsyncResult.AsyncResult<ItemDetail, E>, props: { readonly id: string; readonly preview?: Option.Option<Item> }): ItemDetail | undefined => {
   if (AsyncResult.isSuccess(result)) return result.value
   const card = AsyncResult.isInitial(result) ? Option.getOrUndefined(props.preview ?? Option.none()) : undefined
@@ -386,7 +367,6 @@ const itemOf = <E>(result: AsyncResult.AsyncResult<ItemDetail, E>, props: { read
     : undefined
 }
 
-/** The item after this one in the list it was opened from. */
 const nextIn = (list: ItemList | undefined, id: string) => list?.items[list.items.findIndex((item) => item.id === id) + 1]
 
 const itemView = (h: H, item: ItemDetail, model: Model, loading: boolean, next: ItemList["items"][number] | undefined) => {
@@ -408,7 +388,6 @@ const itemView = (h: H, item: ItemDetail, model: Model, loading: boolean, next: 
       h.div.class("skeleton").attr("aria-hidden", "true").children([0, 1, 2, 3, 4, 5, 6].map((n) => h.span.key(String(n)))),
       h.p.class("muted").attr("role", "status").children(t.fetching)
     ),
-    // Without text to read, its picture says what it is.
     !loading && item.type === "link" && text === null && item.fetchStatus !== "pending" && coverOf(item) !== null &&
       h.img.class("item-hero").attrs({ src: coverOf(item)!, alt: "", decoding: "async", loading: "lazy", referrerpolicy: "no-referrer" }),
     text !== null && readerView(h, item, text, model),
@@ -416,7 +395,6 @@ const itemView = (h: H, item: ItemDetail, model: Model, loading: boolean, next: 
   )
 }
 
-/** What's wrong with the page, or where its text is from, in one line with what can be done about it. */
 const notice = (h: H, item: ItemDetail) => {
   const row = (text: string, ...buttons: ReadonlyArray<View.Content<ItemMessage>>) =>
     h.div.class("notice", "notice-row").attr("role", "status").children(h.p(text), h.div.class("notice-actions").children(...buttons))
@@ -447,7 +425,6 @@ const notice = (h: H, item: ItemDetail) => {
   return null
 }
 
-/** What usually comes after reading: file it away or keep it for later, and go on to the next one. */
 const endOfPage = (h: H, item: ItemDetail, next: ItemList["items"][number] | undefined) =>
   h.footer.class("item-end").children(
     Button(h, { element: h.button.key("archive").class("button"), onPress: ItemMessage.ClickedArchive({ archived: item.state === "active" }) })
@@ -463,10 +440,6 @@ const endOfPage = (h: H, item: ItemDetail, next: ItemList["items"][number] | und
     )
   )
 
-/**
- * The page's text. Selecting some shows a button to highlight it; the
- * highlights are painted over the text without changing it.
- */
 const readerView = (h: H, item: ItemDetail, content: string, model: Model) =>
   h.div.class("reader-frame").children(
     h.section.class("reader").attr("aria-label", t.reader).onMount(
@@ -483,7 +456,6 @@ const readerView = (h: H, item: ItemDetail, content: string, model: Model) =>
       )
   )
 
-/** Passages marked in the page, each with its note. Hidden when there are none. */
 const highlightsSection = (h: H, item: ItemDetail, model: Model) =>
   item.highlights.length > 0 && h.section.class("detail-section").attr("aria-labelledby", "highlights-heading").children(
     h.h2.id("highlights-heading").children(t.highlights),
@@ -520,7 +492,6 @@ const highlightsSection = (h: H, item: ItemDetail, model: Model) =>
 const small = (h: H, key: string, label: string, name: IconName, message: ItemMessage) =>
   IconButton(h, { key, props: { label, icon: name, small: true }, onEmit: { Pressed: () => message } })
 
-/** Under the title: the site, which opens the original, or what kind of thing it is, and a fact or two. */
 const sourceLine = (h: H, item: ItemDetail, model: Model) => {
   const site = siteOf(item)
   const minutes = item.type === "link" ? readingMinutes(item.wordCount) : null
@@ -567,7 +538,6 @@ const reminderChoices = [
   { value: "30", label: t.remindMonth }
 ]
 
-/** Nine in the morning, so many days from today, on this device's clock. */
 const reminderTime = (days: number) => {
   const at = new Date()
   at.setDate(at.getDate() + days)
@@ -578,7 +548,6 @@ const reminderTime = (days: number) => {
 const row = <R>(h: H, label: string, content: View.Content<ItemMessage, R>, empty = false) =>
   h.div.class("detail", empty && "is-empty").children(h.dt(label), h.dd(content))
 
-/** Everything known about the item and what was added to it. What's empty is one quiet word, or isn't there. */
 const details = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<Item>) => [
   h.dl.class("detail-list").children(
     row(
@@ -629,7 +598,6 @@ const details = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<It
   )
 ]
 
-/** The details over the page: a sheet from the bottom on a phone, a panel from the side on a tablet. */
 const detailsSheet = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<Item>, open: boolean) =>
   Drawer(h, {
     key: "details-sheet",
@@ -657,7 +625,6 @@ const detailsSheet = (h: H, item: ItemDetail, model: Model, related: ReadonlyArr
       ))
   })
 
-/** What the page says in short, or what an image shows. */
 const summarySection = (h: H, item: ItemDetail) => {
   const text = item.summary ?? (item.type === "image" ? item.content?.split("\n\n")[0]?.trim() : undefined)
   return text !== undefined && text !== "" && h.section.class("detail-section").attr("aria-labelledby", "summary-heading").children(
@@ -689,7 +656,6 @@ const otherItems = (
     ))
   )
 
-/** Items whose notes link here, with `[[Title]]` or a link to this page. Hidden when there are none. */
 const linkedFromSection = (h: H, items: ReadonlyArray<LinkedItem>) =>
   otherItems(h, "linked-heading", t.linkedFrom, items.map((item) => ({
     id: item.id,
@@ -697,17 +663,14 @@ const linkedFromSection = (h: H, items: ReadonlyArray<LinkedItem>) =>
     hint: t.types[item.type]
   })))
 
-/** Other items about the same thing, as a short list of titles. Hidden when there are none. */
 const relatedSection = (h: H, items: ReadonlyArray<Item>) =>
   otherItems(h, "related-heading", t.related, items.map((item) => ({ id: item.id, title: itemTitle(item), hint: siteOf(item) ?? t.types[item.type] })))
 
-/** One of the actions on top of the details: an icon, with its name under it on a phone. */
 const action = (h: H, model: Model, name: IconName, label: string, keys: ReadonlyArray<string>, on: boolean, message: ItemMessage) =>
   model.phone
     ? Button(h, { element: h.button.key(label).class("sheet-action", on && "is-on"), onPress: message }).children(icon(h, name), h.span(label))
     : IconButton(h, { key: label, props: { label, icon: name, keys, ...(on ? { className: "is-on" } : {}) }, onEmit: { Pressed: () => message } })
 
-/** What people do with an item most, then the rest behind ⋯. One that's on is green. */
 const actions = (h: H, item: ItemDetail, model: Model) =>
   h.div.class("item-actions").attrs({ role: "toolbar", "aria-label": t.actions }).children(
     item.state === "trashed" && action(h, model, "restore", strings.library.restore, [], false, ItemMessage.ClickedRestore()),
@@ -737,7 +700,6 @@ type MoreAction = {
   readonly link?: { readonly href: string; readonly download?: string; readonly target?: string; readonly rel?: string }
 }
 
-/** What's done now and then: each runs a message or follows a link. */
 const moreActions = (item: ItemDetail, model: Model): ReadonlyArray<MoreAction> => {
   const kept = item.state !== "trashed"
   return [
@@ -797,7 +759,6 @@ const moreMenu = (h: H, item: ItemDetail, model: Model) => {
   })
 }
 
-/** Your tags and AI's in one row. AI's carry a sparkle and can be kept as yours. */
 const tagsSection = (h: H, item: ItemDetail) =>
   h.ul.class("tag-list", "editable").attr("aria-label", strings.library.tags).children(
     item.tags.map((tag) =>
@@ -819,19 +780,13 @@ const tagsSection = (h: H, item: ItemDetail) =>
     }))
   )
 
-/** The editor shows while a note is being written, and until what was typed is saved or let go. */
 const noteOpen = (item: ItemDetail, model: Model) => item.state !== "trashed" && (model.editingNote || (model.note !== null && model.note !== item.note))
 
-/** A note without a first heading that says its title again, since the page already shows it. */
 const withoutTitle = (item: ItemDetail) => {
   const heading = /^\s*#{1,6}[ \t]+(.+?)[ \t#]*(?:\n|$)/.exec(item.note)
   return heading !== null && heading[1] === itemTitle(item) ? item.note.slice(heading[0].length) : item.note
 }
 
-/**
- * The note as it reads, and its editor once it's clicked. A note item's note
- * is the page itself; another item's sits in its details.
- */
 const noteSection = (h: H, item: ItemDetail, model: Model) => {
   const isPage = item.type === "note"
   const open = noteOpen(item, model)
@@ -865,17 +820,12 @@ const noteSection = (h: H, item: ItemDetail, model: Model) => {
   )
 }
 
-/**
- * Images a link's cover can be: the one chosen now, the page's share image,
- * then the images in its saved text.
- */
 const coverChoices = (item: ItemDetail) => {
   const inText = [...(item.content ?? "").matchAll(/!\[[^\]]*\]\(\s*<?(https?:\/\/[^)\s>]+)/g)].map((match) => match[1]!)
   const all = [item.coverUrl, item.previewImageUrl, ...inText].filter((src): src is string => src !== null)
   return [...new Set(all)].slice(0, 24)
 }
 
-/** Picks a link's cover from the page's images, or takes an uploaded or dropped one. */
 const coverDialog = (h: H, item: ItemDetail, open: boolean) => {
   const current = coverOf(item)
   const choices = coverChoices(item)

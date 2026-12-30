@@ -22,7 +22,6 @@ const ConsentMessage = UiSchema.TaggedEnum({
   Failed: { message: Schema.String }
 })
 
-/** The agent named by the signed authorize request in the URL. */
 class LoadClient extends Command.Service<LoadClient>()("aruvi/LoadConsentClient", { success: ConsentMessage }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const auth = yield* AuthClient

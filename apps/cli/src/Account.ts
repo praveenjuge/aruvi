@@ -16,7 +16,6 @@ const DeviceCode = Schema.Struct({
   interval: Schema.optional(Schema.Finite)
 })
 
-/** Opens a page in the default browser, quietly doing nothing when there isn't one. */
 const openBrowser = Effect.fnUntraced(function*(url: string) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const opener = process.platform === "darwin" ? "open" : "xdg-open"

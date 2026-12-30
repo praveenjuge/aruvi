@@ -7,7 +7,6 @@ import { UserSettingsData, UserSettingsPatch } from "./domain/UserSettings.ts"
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
 
-/** What a person sets for their own library, and who may see parts of it. */
 export class MeApi extends HttpApiGroup.make("me")
   .add(
     HttpApiEndpoint.get("settings", "/settings", { success: UserSettingsData }),

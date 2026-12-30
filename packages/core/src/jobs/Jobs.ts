@@ -4,25 +4,21 @@ import { PersistedQueue } from "effect/persistence"
 export const FetchLinkJob = Schema.Struct({ itemId: Schema.String })
 export type FetchLinkJob = typeof FetchLinkJob.Type
 
-/** Keeps a self-contained copy of a link's page, after its text is read. */
 export const SnapshotJob = Schema.Struct({ itemId: Schema.String })
 export type SnapshotJob = typeof SnapshotJob.Type
 
 export const ExtractFileJob = Schema.Struct({ itemId: Schema.String })
 export type ExtractFileJob = typeof ExtractFileJob.Type
 
-/** AI work on one item: a caption for an image, a summary and tags, or embeddings. */
 export const AiJob = Schema.Struct({
   itemId: Schema.String,
   kind: Schema.Literals(["caption", "enrich", "embed"])
 })
 export type AiJob = typeof AiJob.Type
 
-/** Queues AI work for every item in a library, after AI is switched on or changed. */
 export const BackfillJob = Schema.Struct({ at: Schema.Finite })
 export type BackfillJob = typeof BackfillJob.Type
 
-/** Sends one change to one webhook. A retry sends the same delivery id, so receivers can skip repeats. */
 export const WebhookJob = Schema.Struct({
   webhookId: Schema.String,
   activityId: Schema.String,
@@ -30,7 +26,6 @@ export const WebhookJob = Schema.Struct({
 })
 export type WebhookJob = typeof WebhookJob.Type
 
-/** Checks items against a person's rules. Each rule acts on an item once, so running it again does nothing. */
 export const RulesJob = Schema.Struct({ itemIds: Schema.Array(Schema.String) })
 export type RulesJob = typeof RulesJob.Type
 
@@ -47,7 +42,6 @@ export const JobQueueLive = Layer.mergeAll(
   Layer.provide(PersistedQueue.layerStoreSql({ pollInterval: "5 seconds" }))
 )
 
-/** The queues background work goes through. Workers take from them in `jobs/Worker.ts`. */
 export class JobQueues extends Context.Service<JobQueues, {
   readonly fetchLink: PersistedQueue.PersistedQueue<FetchLinkJob>
   readonly extractFile: PersistedQueue.PersistedQueue<ExtractFileJob>
@@ -64,7 +58,6 @@ export class JobQueues extends Context.Service<JobQueues, {
         fetchLink: yield* PersistedQueue.make({ name: "fetch-link", schema: FetchLinkJob, maxAttempts: 3 }),
         extractFile: yield* PersistedQueue.make({ name: "extract-file", schema: ExtractFileJob, maxAttempts: 3 }),
         snapshot: yield* PersistedQueue.make({ name: "snapshot", schema: SnapshotJob, maxAttempts: 3 }),
-        // Rate limits and outages retry with a growing delay, up to about half an hour.
         ai: yield* PersistedQueue.make({
           name: "ai",
           schema: AiJob,
@@ -72,7 +65,6 @@ export class JobQueues extends Context.Service<JobQueues, {
           retrySchedule: Schedule.min([Schedule.exponential("15 seconds"), Schedule.spaced("30 minutes")])
         }),
         backfill: yield* PersistedQueue.make({ name: "backfill", schema: BackfillJob, maxAttempts: 3 }),
-        // A receiver that's down gets a few more tries over about an hour.
         webhook: yield* PersistedQueue.make({
           name: "webhook",
           schema: WebhookJob,
@@ -85,7 +77,6 @@ export class JobQueues extends Context.Service<JobQueues, {
   )
 }
 
-/** Offers that collapse while the same job is still waiting, so repeats are cheap. */
 export class Jobs extends Context.Service<Jobs, {
   readonly fetchLink: (job: FetchLinkJob) => Effect.Effect<void>
   readonly extractFile: (job: ExtractFileJob) => Effect.Effect<void>
@@ -93,7 +84,6 @@ export class Jobs extends Context.Service<Jobs, {
   readonly ai: (job: AiJob) => Effect.Effect<void>
   readonly backfill: Effect.Effect<void>
   readonly webhook: (job: WebhookJob) => Effect.Effect<void>
-  /** `key` names the check, such as the change that saved the items, so a repeat collapses. */
   readonly rules: (job: RulesJob, key: string) => Effect.Effect<void>
 }>()("aruvi/Jobs") {
   static readonly layer = Layer.effect(

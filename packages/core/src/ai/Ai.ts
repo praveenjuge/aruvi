@@ -3,7 +3,6 @@ import { Base64 } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 import { AiFailed, CHAT_MODEL, DIMENSIONS, EMBEDDING_MODEL, MAX_AI_TEXT, runModel, unitsOf, WorkersAi } from "./WorkersAi.ts"
 
-/** A picture or text, as OpenAI's chat format has them. */
 type Content = string | ReadonlyArray<{ readonly type: "text"; readonly text: string } | { readonly type: "image_url"; readonly image_url: { readonly url: string } }>
 
 const ChatAnswer = Schema.fromJsonString(Schema.Struct({
@@ -18,7 +17,6 @@ const EmbeddingAnswer = Schema.fromJsonString(Schema.Struct({
   data: Schema.Array(Schema.Struct({ index: Schema.Finite, embedding: Schema.Array(Schema.Finite) }))
 }))
 
-/** What the model should answer with: its shape, and how to read it. */
 const shape = <S extends Schema.ConstraintCodec<unknown, unknown>>(name: string, schema: S) => ({
   format: {
     type: "json_schema",
@@ -49,11 +47,9 @@ export interface GroupInput {
   readonly folders: ReadonlyArray<string>
 }
 
-/** Tags are lowercase words joined with hyphens: `design-systems`. */
 export const toAiTag = (tag: string) =>
   tag.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40)
 
-/** The person's own tag that an AI tag names, ignoring case and punctuation, if any. */
 const matchExisting = (tag: string, existing: ReadonlyArray<string>) => existing.find((name) => toAiTag(name) === tag)
 
 export interface EnrichInput {
@@ -61,9 +57,7 @@ export interface EnrichInput {
   readonly url: string | null
   readonly text: string
   readonly existingTags: ReadonlyArray<string>
-  /** The person's own words for summaries and tags. */
   readonly instructions?: string | undefined
-  /** Choose only from `existingTags`. */
   readonly existingTagsOnly?: boolean | undefined
 }
 
@@ -71,18 +65,11 @@ export interface Usage {
   readonly tokens: number
 }
 
-/**
- * Talks to Cloudflare's AI. Mostly the job worker uses it, so AI work
- * never slows down a request.
- */
 export class Ai extends Context.Service<Ai, {
   readonly enrich: (input: EnrichInput, options: { summary: boolean; tags: boolean }) => Effect.Effect<{ summary: string | null; tags: ReadonlyArray<string> } & Usage, AiFailed>
   readonly caption: (image: { bytes: Uint8Array; mimeType: string }) => Effect.Effect<{ caption: string; text: string } & Usage, AiFailed>
-  /** Proposes folders for loose items, by their numbers in `items`. */
   readonly group: (input: GroupInput) => Effect.Effect<{ folders: ReadonlyArray<{ name: string; items: ReadonlyArray<number> }> } & Usage, AiFailed>
-  /** Vectors for texts: passages of items, or a search for them. */
   readonly embed: (texts: ReadonlyArray<string>, as?: "passage" | "search") => Effect.Effect<ReadonlyArray<ReadonlyArray<number>>, AiFailed>
-  /** Counts requests and tokens per day for the admin page. */
   readonly recordUsage: (kind: string, tokens: number) => Effect.Effect<void>
 }>()("aruvi/Ai") {
   static readonly layer = Layer.effect(

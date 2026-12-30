@@ -3,14 +3,10 @@ import { Limits } from "@aruvi/api/domain/Limits"
 import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
-/** What the admin set for everyone. */
 const InstanceSettingsData = Schema.Struct({
-  /** Cloudflare's paid plan, which has no daily limits. The admin says so; Cloudflare doesn't. */
   paid: Schema.Boolean,
-  /** AI is on until someone switches it off. */
   ai: Schema.Boolean,
   aiJobs: AiJobs,
-  /** Cloudflare turned the last email down, because email isn't set up yet. */
   emailRefused: Schema.Boolean,
   ...Limits.fields
 })

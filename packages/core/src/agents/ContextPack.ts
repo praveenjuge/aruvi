@@ -2,7 +2,6 @@ import { DateTime, Effect } from "effect"
 import type { ItemDetail } from "@aruvi/api/domain/Item"
 import type { Library } from "../library/Library.ts"
 
-/** Roughly four characters per token, which is close for English prose. */
 export const estimateTokens = (text: string) => Math.ceil(text.length / 4)
 
 export const UNTRUSTED_NOTICE =
@@ -36,16 +35,10 @@ const section = (item: ItemDetail, content: string | null) => {
 
 export interface ContextPackInput {
   readonly query: string
-  /** A folder id or path such as `work/design`. */
   readonly folderId: string | null
   readonly maxTokens: number
 }
 
-/**
- * One markdown document of the items in a folder or matching a search, cut
- * to a token budget. Every item gets its details and note; page content
- * fills what budget is left, in order.
- */
 export const buildContextPack = (library: Library["Service"], input: ContextPackInput) =>
   Effect.gen(function*() {
     const maxTokens = Math.min(Math.max(input.maxTokens, 500), 200_000)

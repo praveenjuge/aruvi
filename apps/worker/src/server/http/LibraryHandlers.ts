@@ -12,7 +12,6 @@ import { Effect, Layer, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { readUpload } from "./Uploads.ts"
 
-/** Who is acting in the library, with the reason an agent gave. */
 const caller = (reason?: string) =>
   Effect.map(CurrentUser, ({ actor }): Caller => ({ actor, reason }))
 
@@ -20,7 +19,6 @@ const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(han
   const library = yield* Library
   const files = yield* Files
   const importer = yield* Importer
-  /** Puts an upload's file in storage as it comes in. */
   const receive = (parts: Parameters<typeof readUpload>[0]) =>
     readUpload(parts, (file) => files.add(file).pipe(Effect.catchTag("StorageError", Effect.die)), files.discard)
   return handlers

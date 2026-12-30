@@ -1,10 +1,3 @@
-/**
- * Records the README's demo from the real app: paste a link, search inside it,
- * let an agent save something, and undo it. Saves an animated WebP to
- * apps/docs/public/screenshots. Needs ffmpeg with libwebp.
- *
- *   pnpm --dir apps/docs recording
- */
 import { spawnSync } from "node:child_process"
 import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"
@@ -16,13 +9,11 @@ const height = 720
 const captionHeight = 60
 const framesPerSecond = 12
 
-/** A picture that stays on screen until the next one, by its time in seconds. */
 interface Picture {
   readonly at: number
   readonly file: string
 }
 
-/** What ffmpeg reads to show each picture for as long as it was on screen. */
 const timeline = (pictures: ReadonlyArray<Picture>, end: number) =>
   ["ffconcat version 1.0", ...pictures.flatMap(({ at, file }, i) => [
     `file '${file}'`, `duration ${Math.max(0.001, (pictures[i + 1]?.at ?? end) - at).toFixed(3)}`
@@ -35,7 +26,6 @@ await withSampleLibrary({ port: 4191, width, height, scale: 1 }, async ({ browse
     return name
   }
 
-  // An agent, signed in the way the `aruvi` command does it.
   const post = async (path: string, fields: Record<string, string>) =>
     (await fetch(origin + path, { method: "POST", body: new URLSearchParams(fields) })).json() as Promise<Record<string, string>>
   const code = await post("/api/auth/device/code", { client_id: "aruvi-cli", scope: "openid profile email offline_access", resource: `${origin}/api/v1` })
@@ -45,7 +35,6 @@ await withSampleLibrary({ port: 4191, width, height, scale: 1 }, async ({ browse
     grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: code.device_code!, client_id: "aruvi-cli", resource: `${origin}/api/v1`
   })
 
-  // Playwright's mouse is invisible, so draw one.
   await page.addInitScript(() => {
     addEventListener("DOMContentLoaded", () => {
       const cursor = document.createElement("div")
@@ -60,7 +49,6 @@ await withSampleLibrary({ port: 4191, width, height, scale: 1 }, async ({ browse
   await page.mouse.move(700, 420)
   await page.waitForTimeout(1000)
 
-  // Chromium sends a frame whenever the page changes.
   const frames: Array<Picture> = []
   const chrome = await page.context().newCDPSession(page)
   chrome.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {

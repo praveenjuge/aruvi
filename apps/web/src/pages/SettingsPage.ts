@@ -39,7 +39,6 @@ const pages = (isAdmin: boolean): ReadonlyArray<Page> => [
 const hrefOf = (section: SettingsSection | null) =>
   section === null ? AppRoute.Settings.href() : AppRoute.SettingsPage.href({ params: { section } })
 
-/** Settings, a page per topic with a list of them beside it. Admin shows only to admins. */
 export const SettingsPage = Html.component({
   name: "SettingsPage",
   props: Schema.Struct({ email: Schema.String, isAdmin: Schema.Boolean, section: Schema.NullOr(SettingsSection) }),

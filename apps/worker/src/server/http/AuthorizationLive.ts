@@ -25,7 +25,6 @@ export const AuthorizationLive = Layer.effect(
         if (who.cookie && !safeMethods.has(request.method) && request.headers["origin"] !== origin) {
           return yield* new Forbidden({ message: "This request came from another site." })
         }
-        // A read-only token or agent can look but not change anything.
         if (who.actor._tag === "Agent" && who.actor.readOnly === true && !safeMethods.has(request.method)) {
           return yield* new Forbidden({ message: `${who.actor.clientName} can only read this library. Allow changes in Settings › Sign-in & agents.` })
         }

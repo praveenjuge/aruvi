@@ -12,7 +12,6 @@ export interface ExtractedPage {
   readonly siteName: string | null
 }
 
-/** Decodes a page using the charset from its headers or its `<meta>` tag. */
 export const decodeHtml = (body: Uint8Array, contentType: string) => {
   const fromHeader = /charset=["']?([\w-]+)/i.exec(contentType)?.[1]
   const head = new TextDecoder("latin1").decode(body.subarray(0, 2048))
@@ -25,7 +24,6 @@ export const decodeHtml = (body: Uint8Array, contentType: string) => {
   }
 }
 
-/** Keeps only absolute http(s) URLs, resolved against the page. */
 const webUrl = (value: string | undefined | null, base: string) => {
   if (value === undefined || value === null || value.trim() === "") return null
   try {
@@ -39,7 +37,6 @@ const webUrl = (value: string | undefined | null, base: string) => {
 const cellText = (cell: Element) =>
   (cell.textContent ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|").trim()
 
-/** Turns an HTML table into a GFM table, dropping spans the format can't hold. */
 const tableToMarkdown = (html: string) => {
   const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`)
   const rows = [...(document as unknown as Document).querySelectorAll("tr")]
@@ -71,7 +68,6 @@ const meta = (document: Document, selectors: ReadonlyArray<string>) => {
   return undefined
 }
 
-/** Whether a link is one YouTube video, whose captions can be read. */
 export const isYoutubeVideo = (url: string) => {
   try {
     const parsed = new URL(url)

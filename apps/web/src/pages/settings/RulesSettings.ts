@@ -36,7 +36,6 @@ const Actions = Schema.Struct({
   archive: Schema.optional(Schema.Boolean)
 })
 
-/** Makes a rule, or saves one being edited. Fails with the message to show. */
 class SaveRule extends Command.Service<SaveRule>()("aruvi/SaveRule", {
   args: { id: Schema.NullOr(Schema.String), query: Schema.String, actions: Actions },
   success: Schema.NullOr(Schema.String)
@@ -155,7 +154,6 @@ const folderPath = (folders: ReadonlyArray<Folder>, id: string) => {
   return names.join(" / ")
 }
 
-/** What a rule does, in a few words: "Tag design · Move to Work · Pin". */
 const describe = (actions: RuleActions, folders: ReadonlyArray<Folder>) =>
   [
     actions.addTags !== undefined && actions.addTags.length > 0 ? t.tagWith(actions.addTags.join(", ")) : undefined,
@@ -184,7 +182,6 @@ const RulesMessage = UiSchema.TaggedEnum({
   ToggledExistingOnly: { on: Schema.Boolean }
 })
 
-/** Rules that tidy new saves, and the person's own instructions for AI. */
 export const RulesSettings = Html.component({
   name: "RulesSettings",
   model: Schema.Struct({

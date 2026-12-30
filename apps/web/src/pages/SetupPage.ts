@@ -22,7 +22,6 @@ const SetupMessage = UiSchema.TaggedEnum({
   Copied: { name: Schema.String },
   ForgotCopy: { name: Schema.String },
   ClickedOpen: {},
-  /** Pressed Check again, or came back from Cloudflare. */
   Look: {},
   Looked: {}
 })
@@ -31,7 +30,6 @@ class CopyName extends Command.Service<CopyName>()("aruvi/CopyName", { args: { n
   static readonly layer = this.toLayer(Effect.succeed(({ name }) =>
     Effect.tryPromise(() => navigator.clipboard.writeText(name)).pipe(
       Effect.as(SetupMessage.Copied({ name })),
-      // The name can still be selected by hand.
       Effect.orElseSucceed(() => SetupMessage.ForgotCopy({ name }))
     )))
 }
@@ -40,7 +38,6 @@ class ForgetCopy extends Command.Service<ForgetCopy>()("aruvi/ForgetCopy", { arg
   static readonly layer = this.toLayer(Effect.succeed(({ name }) => Effect.as(Effect.sleep("2 seconds"), SetupMessage.ForgotCopy({ name }))))
 }
 
-/** Asks again who's here. Once Aruvi has both addresses, the step to create an account takes this page's place. */
 class LookAgain extends Command.Service<LookAgain>()("aruvi/LookAgain", { success: SetupMessage }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const reactivity = yield* Reactivity.Reactivity
@@ -58,14 +55,11 @@ export const SetupPage = Html.component({
   model: Schema.Struct({
     step: Schema.Literals([1, 2]),
     copied: Schema.NullOr(Schema.String),
-    /** They went to Cloudflare's settings, so coming back means there may be something new. */
     opened: Schema.Boolean,
-    /** How many more times to look for the addresses, or nothing before the first time. */
     left: Schema.NullOr(Schema.Finite)
   }),
   message: SetupMessage
 }).make({
-  // Someone who already added something has a domain in mind.
   init: ({ props: { addresses } }) => ({
     step: addresses === null || (addresses.admin === "missing" && addresses.from === "missing") ? 1 : 2,
     copied: null,

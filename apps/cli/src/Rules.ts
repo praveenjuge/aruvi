@@ -18,7 +18,6 @@ const does = (rule: Rule) =>
 const ruleLines = (rules: ReadonlyArray<Rule>) =>
   rules.map((rule) => `${shortId(rule.id)}  ${rule.enabled ? "on " : "off"}  ${rule.query}  → ${does(rule)}  (${rule.runs} done)`).join("\n")
 
-/** A rule by its id or the last 8 characters of it, as `aruvi rules` shows them. */
 const findRule = Effect.fnUntraced(function*(ref: string) {
   const rules = yield* (yield* Aruvi).call((client) => client.rules.list())
   const found = rules.filter((rule) => rule.id === ref || rule.id.endsWith(ref.toLowerCase()))

@@ -58,10 +58,8 @@ export const CommandPalette = Html.component({
     open: Schema.Boolean,
     mode: PaletteMode,
     route: AppRoute,
-    /** What item actions apply to: the selection, or the open item. */
     targets: Schema.Array(Schema.String)
   }),
-  /** `navigating`: the last action opened another page, which takes focus itself. */
   model: Schema.Struct({ text: Schema.String, navigating: Schema.Boolean }),
   message: PaletteMessage,
   events: PaletteEvents,
@@ -254,7 +252,6 @@ export const CommandPalette = Html.component({
   )
 )
 
-/** The icon for an option, from the kind of thing it does. */
 const iconOf = (value: string): IconName => {
   const [kind = "", arg = ""] = value.split(/:(.*)/s)
   switch (kind) {
@@ -279,7 +276,6 @@ const iconOf = (value: string): IconName => {
   }
 }
 
-/** The keyboard shortcut that does the same as an option, if there is one. */
 const shortcutOf = (value: string): Pick<ShortcutRow, "keys" | "sequence"> | undefined => {
   switch (value) {
     case "go:add": return { keys: ["N"] }
@@ -306,7 +302,6 @@ const optionsFor = (
   folders: ReadonlyArray<Folder>,
   tags: ReadonlyArray<TagSummary>,
   matches: ReadonlyArray<Option>,
-  /** The item a pasted link is already saved as. */
   existing: Item | null
 ): ReadonlyArray<Option> => {
   const trimmed = text.trim()

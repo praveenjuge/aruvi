@@ -91,20 +91,16 @@ export class BrowserError extends Schema.TaggedError<BrowserError>()("BrowserErr
 
 const call = <A>(f: () => Promise<A>) => Effect.tryPromise({ try: f, catch: (cause) => new BrowserError({ cause }) })
 
-/** The most page HTML sent with a save, as the server takes it. */
 const maxPageHtml = 5_000_000
 
-/** Which family of browser runs the extension: it picks the OAuth client and a few labels. */
 export type BrowserFamily = "chromium" | "firefox"
 
-/** The browser's extension APIs as Effects and Streams. */
 export class WebExtension extends Context.Service<WebExtension, {
   readonly family: BrowserFamily
   readonly storage: {
     readonly get: (key: string) => Effect.Effect<unknown, BrowserError>
     readonly set: (key: string, value: unknown) => Effect.Effect<void, BrowserError>
     readonly remove: (key: string) => Effect.Effect<void, BrowserError>
-    /** Each new value of a key, as other parts of the extension write it. */
     readonly changes: (key: string) => Stream.Stream<unknown>
   }
   readonly tabs: {
@@ -128,7 +124,6 @@ export class WebExtension extends Context.Service<WebExtension, {
   readonly bookmarks: Effect.Effect<ReadonlyArray<BookmarkNode> | undefined, BrowserError>
   readonly badge: (tabId: number | undefined, badge: { readonly text: string; readonly color: string; readonly title: string }) => Effect.Effect<void>
   readonly openPopup: Effect.Effect<boolean>
-  /** Sends a message to the background, and succeeds with its answer. */
   readonly send: (message: unknown) => Effect.Effect<unknown, BrowserError>
   /** Keeps an event page or service worker awake while it waits on the network. */
   readonly keepAwake: Effect.Effect<void>

@@ -43,25 +43,16 @@ const hasAction = (actions: RuleActions) =>
   (actions.addTags?.length ?? 0) > 0 || actions.folder !== undefined || actions.pin === true || actions.readLater === true ||
   actions.archive === true
 
-/** Aruvi acting for the person, as the rule, so the activity log says which rule did it. */
 const asRule = (rule: { name: string }): Caller => ({
   actor: { _tag: "System", name: `Rule ${quote(rule.name)}`, source: "rules" }
 })
 
-/**
- * Rules: when a saved item matches a search, such as `site:github.com`, Aruvi
- * tags it, files it, pins it, puts it in Read later or archives it. Each rule
- * acts on an item once, so undoing what it did sticks. Every change it makes
- * is in the activity log under the rule's name and can be undone.
- */
 export class Rules extends Context.Service<Rules, {
   readonly list: Effect.Effect<ReadonlyArray<Rule>>
   readonly create: (input: RuleInput) => Effect.Effect<Rule, BadRequest | NotFound>
   readonly update: (id: string, patch: RulePatch) => Effect.Effect<Rule, BadRequest | NotFound>
   readonly remove: (id: string) => Effect.Effect<void, NotFound>
-  /** Runs a rule on every item in the library that it matches and hasn't acted on yet. */
   readonly run: (id: string) => Effect.Effect<RuleRun, BadRequest | NotFound>
-  /** Checks new or changed items against every rule that's on. Used by the rules job; safe to run twice. */
   readonly apply: (itemIds: ReadonlyArray<string>) => Effect.Effect<void>
 }>()("aruvi/Rules") {
   static readonly layer = Layer.effect(
@@ -148,7 +139,6 @@ export class Rules extends Context.Service<Rules, {
         yield* orDie(sql`DELETE FROM rules WHERE id = ${id}`)
       })
 
-      /** Acts on the items this rule matches and hasn't acted on yet, and remembers them. */
       const act = Effect.fnUntraced(function*(rule: Rule, matched: ReadonlyArray<string>) {
         if (matched.length === 0) return 0
         const done = new Set(

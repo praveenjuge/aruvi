@@ -1,7 +1,6 @@
 import { DateTime, Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
-/** Long after anyone would undo something, its entry only takes up room. */
 export const KEEP_HISTORY_DAYS = 365
 const BATCH = 500
 

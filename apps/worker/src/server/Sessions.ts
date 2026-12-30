@@ -15,14 +15,9 @@ const decodeSessionRows = decodeRows(Schema.Struct({
 
 const toMs = (iso: string) => DateTime.toEpochMillis(DateTime.makeUnsafe(iso))
 
-/**
- * The browsers and apps signed in to an account, from Better Auth's session
- * table. Signing one out deletes its session, so its cookie stops working at once.
- */
 export class Sessions extends Context.Service<Sessions, {
   readonly list: (userId: string, currentId: string | null) => Effect.Effect<ReadonlyArray<ActiveSession>>
   readonly signOut: (userId: string, id: string) => Effect.Effect<boolean>
-  /** Signs out every session but `currentId`, and says how many. */
   readonly signOutOthers: (userId: string, currentId: string) => Effect.Effect<number>
 }>()("aruvi/Sessions") {
   static readonly layer = Layer.effect(
@@ -38,7 +33,6 @@ export class Sessions extends Context.Service<Sessions, {
           ORDER BY updatedAt DESC
         `).pipe(
           Effect.flatMap(decodeSessionRows),
-          // This device first, then the rest by when they were last used.
           Effect.map((rows) => [...rows].sort((a, b) => Number(b.id === currentId) - Number(a.id === currentId))),
           Effect.map((rows) =>
             rows.map((row): ActiveSession => ({

@@ -43,7 +43,6 @@ class DeleteAccount extends Command.Service<DeleteAccount>()("aruvi/DeleteAccoun
     const reactivity = yield* Reactivity.Reactivity
     return ({ password }) =>
       auth.deleteAccount(password).pipe(
-        // With the account gone, the session check sends the app back to sign-in.
         Effect.andThen(reactivity.invalidate([Keys.session])),
         Effect.as(DataMessage.Deleted()),
         Effect.catch((error) => Effect.succeed(DataMessage.FailedDelete({ message: error.message })))
@@ -51,7 +50,6 @@ class DeleteAccount extends Command.Service<DeleteAccount>()("aruvi/DeleteAccoun
   }))
 }
 
-/** Page snapshots, imports, exports of the whole library, and deleting the account with it. */
 export const YourData = Html.component({
   name: "YourData",
   model: Schema.Struct({ confirming: Schema.Boolean, form: DeleteForm.State, deleting: Schema.Boolean }),
@@ -66,7 +64,6 @@ export const YourData = Html.component({
         $.run(HtmlFiles.pick(({ files }) => DataMessage.ChoseImportFile({ files }), { accept: [".html", ".htm", ".csv", ".json", ".txt"] })),
       ChoseImportFile: ({ files: [file] }) => file === undefined ? $.model : $.run(ImportFile.make({ file }).pipe(Command.asNoop)),
       ClickedDelete: () => $.evolve({ confirming: true }),
-      // Closing lets go of the password, so it isn't kept for next time.
       ClickedCancel: () => $.model.deleting ? $.model : $.evolve({ confirming: false, form: () => blank }),
       UpdatedPassword: ({ value }) => $.evolve({ form: DeleteForm.change("password", value) }),
       SubmittedDelete: () => {
@@ -77,7 +74,6 @@ export const YourData = Html.component({
           onSome: ({ password }) => $.evolve({ form: () => form, deleting: true }).run(DeleteAccount.make({ password }))
         })
       },
-      // The server's answer, such as a wrong password, shows on the field.
       FailedDelete: ({ message }) => $.evolve({ deleting: false, form: DeleteForm.reject({ password: [message] }) }),
       Deleted: () => $.evolve({ form: () => blank, deleting: false })
     }),
@@ -118,7 +114,6 @@ export const YourData = Html.component({
         ),
         h.div.class("setting-row").children(
           h.div.class("setting-text").children(h.span.class("setting-title").children(t.deleteAccount), h.span.class("setting-hint").children(t.deleteHint)),
-          // Deleting asks for the password in a dialog, so it never happens by accident.
           h.div(confirmDialog(h, {
             key: "delete-account",
             open: model.confirming,

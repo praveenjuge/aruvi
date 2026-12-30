@@ -1,7 +1,6 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Console, Effect, FileSystem, Path, Schema } from "effect"
 import { build as viteBuild } from "vite"
-// The command shares the app's version, which Release Please keeps in the root package.json.
 import packageJson from "../../../package.json" with { type: "json" }
 
 /**

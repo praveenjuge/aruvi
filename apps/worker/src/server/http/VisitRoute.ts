@@ -29,14 +29,12 @@ export const VisitRoute = HttpRouter.add(
       const agent = yield* tokens.authenticate(request.headers["authorization"]).pipe(Effect.result)
       if (agent._tag === "Success") return yield* visit(agent.success.user.id, { ...agent.success, cookie: false })
       const { error, message } = agent.failure
-      // Points the client at the discovery document, so it can sign the person in.
       return HttpServerResponse.jsonUnsafe(
         { jsonrpc: "2.0", error: { code: -32001, message }, id: null },
         { status: 401, headers: { "www-authenticate": tokens.challenge(error) } }
       )
     }
     if (path.startsWith("/s/")) {
-      // Anyone may open a shared link. Its library decides whether it still works.
       const owner = shareOwner(path.split("/")[2]!)
       if (owner === undefined || (yield* tokens.user(owner)) === undefined) return notFoundPage
       return yield* visit(owner, null)

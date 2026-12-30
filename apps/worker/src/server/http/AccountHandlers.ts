@@ -15,7 +15,6 @@ export const AccountHandlers = HttpApiBuilder.group(Api, "account", Effect.fn(fu
   const auth = yield* Auth
   const apiTokens = yield* ApiTokens
 
-  /** The person and the browser session making this request. */
   const thisSession = Effect.gen(function*() {
     const userId = yield* themselves
     const { headers } = yield* HttpServerRequest.HttpServerRequest

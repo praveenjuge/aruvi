@@ -3,11 +3,6 @@ import { type Component, Router, Subscription } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { strings } from "../strings.ts"
 
-/**
- * What a page loaded on demand shows until its code arrives: nothing for the
- * moment that usually takes, and a note if it couldn't load. A whole-screen
- * page centres it like the app's own splash.
- */
 export const lazyFallback = <Msg>(h: Html.H<Msg>, screen: boolean) => (result: Component.Lazy.Result) =>
   result._tag === "Failure"
     ? h.div.class(screen ? "splash" : "page").attr("role", "alert").children(strings.errors.pageLoad)

@@ -4,10 +4,6 @@ import { SqlClient } from "effect/sql"
 
 const headers = { "cache-control": "no-store" }
 
-/**
- * For uptime checks: 200 while Aruvi
- * answers and its database does, 503 otherwise. Needs no sign-in.
- */
 export const HealthRoute = HttpRouter.add(
   "GET",
   "/health",

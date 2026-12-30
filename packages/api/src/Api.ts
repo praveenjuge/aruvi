@@ -7,14 +7,12 @@ import { RulesApi } from "./RulesApi.ts"
 import { FeedsApi } from "./FeedsApi.ts"
 import { SessionApi } from "./SessionApi.ts"
 
-/** What the accounts answer: signing in, agents' access, and the admin's settings. */
 export class AccountsApi extends HttpApi.make("aruvi")
   .add(SessionApi)
   .add(AccountApi)
   .add(AdminApi)
 {}
 
-/** What a person's own library answers. */
 export class LibraryApi extends HttpApi.make("aruvi")
   .add(ItemsApi)
   .add(FoldersApi)
@@ -27,7 +25,6 @@ export class LibraryApi extends HttpApi.make("aruvi")
   .add(MeApi)
 {}
 
-/** The whole API, as clients see it. */
 export class Api extends HttpApi.make("aruvi")
   .addHttpApi(AccountsApi)
   .addHttpApi(LibraryApi)

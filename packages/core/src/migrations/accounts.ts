@@ -2,11 +2,9 @@ import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 import { authTables } from "./auth.ts"
 
-/** Everyone's accounts and how they get in, next to Better Auth's own tables. Times are milliseconds since the epoch. */
 const accounts = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
 
-  // Personal API tokens. Only a hash is kept, so the person sees a token once.
   yield* sql`
     CREATE TABLE api_tokens (
       id TEXT PRIMARY KEY,
@@ -34,14 +32,12 @@ const accounts = Effect.gen(function*() {
     )
   `
 
-  // What the admin set for everyone, as JSON in one row.
   yield* sql`
     CREATE TABLE instance_settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       data TEXT NOT NULL
     )
   `
-  // What each library last said it uses.
   yield* sql`
     CREATE TABLE library_usage (
       -- Outlives the account until the day is over: what it used is still gone from what everyone shares.

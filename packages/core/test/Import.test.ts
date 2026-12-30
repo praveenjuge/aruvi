@@ -138,14 +138,12 @@ describe("importing a bookmarks file", () => {
       const a = page.items.find((item) => item.url === "https://example.com/a")!
       expect(a).toMatchObject({ title: "Tom & Jerry's page", note: "A note about it", savedAt: 1_700_000_100_000 })
       expect(a.tags.map((t) => [t.name, t.addedBy])).toEqual([["design", "person"], ["reading", "person"]])
-      // The link already saved keeps its place and its tags.
       expect(page.items.find((item) => item.id === existing.id)?.tags.map((t) => t.name)).toEqual(["mine"])
 
       yield* library.undo(alice, result.change.activityId!)
       expect((yield* library.search({ query: "" })).items.map((item) => item.id)).toEqual([existing.id])
       expect(yield* library.listFolders).toEqual([])
 
-      // Redo brings the links back into their folders.
       yield* library.redo(alice, result.change.activityId!)
       const restored = yield* library.search({ query: "" })
       expect(restored.total).toBe(3)
@@ -178,7 +176,6 @@ layer(ImportLibrary, { buildPerTest: true })("Importer", (it) => {
       expect(folders.map((f) => f.name).toSorted()).toEqual(["Bookmarks bar", "Bookmarks bar (imported)", "Work-Projects"])
       const page = yield* library.search({ query: "" })
       expect(page.items.some((item) => item.folderId === smart.id)).toBe(false)
-      // A second import reuses that folder.
       yield* importer.importFile(alice, chromeBookmarks.replace("https://example.com/a", "https://example.com/z"))
       expect((yield* library.listFolders).filter((f) => f.name === "Bookmarks bar (imported)")).toHaveLength(1)
     }))

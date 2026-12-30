@@ -5,7 +5,6 @@ import { ActivityEntry, ChangeResult, Folder, Highlight, HighlightPage, Item, It
 import { Authorization } from "./Authorization.ts"
 import { BadRequest, Conflict, NotFound } from "./Errors.ts"
 
-/** Agents may say why they made a change. It shows in the activity log. */
 const reason = {
   reason: Schema.optional(Schema.String.check(Schema.isMaxLength(500))).annotate({
     description: "Why you're making this change, in a short sentence. It shows in the activity log."
@@ -15,24 +14,19 @@ const tagList = Schema.Array(Schema.String.check(Schema.isMaxLength(50))).check(
 const idList = Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_IDS))
 /** A folder by id or by path such as `work/design`; `null` is the top level. Leave it out to keep the folder as it is. */
 const folderId = { folderId: Schema.optionalKey(Schema.NullOr(Schema.String)) }
-/** A smart folder's saved search, in the same syntax as `q`. */
 const smartQuery = { query: Schema.optional(Schema.String.check(Schema.isMaxLength(500))) }
-/** What lists and searches take: the search, the folder, the state and the order. */
 const listQuery = {
   q: Schema.optional(Schema.String),
   folder: Schema.optional(Schema.String),
   state: Schema.optional(ItemState),
   sort: Schema.optional(ItemSort)
 }
-/** What can change on one item or many alike. */
 const itemChanges = {
   ...folderId,
   addTags: Schema.optional(tagList),
   removeTags: Schema.optional(tagList),
   archived: Schema.optional(Schema.Boolean),
-  /** `true` puts items in the read later queue; `false` marks them read. */
   readLater: Schema.optional(Schema.Boolean),
-  /** `true` pins items so they're easy to find with `is:pinned`; `false` unpins them. */
   pinned: Schema.optional(Schema.Boolean),
   /** A time in ms when the items come back to the top of Read later, or `null` to clear it. `is:reminder` finds items with one. */
   remindAt: Schema.optionalKey(Schema.NullOr(Schema.Finite))
@@ -62,7 +56,6 @@ export const SaveNotePayload = Schema.Struct({
 export const UpdateItemPayload = Schema.Struct({
   title: Schema.optional(Schema.String),
   note: Schema.optional(Schema.String),
-  /** A link's new address. The page is fetched again. */
   url: Schema.optional(Schema.String.check(Schema.isMaxLength(4000))),
   /** A link's cover, as an image's web address. `null` goes back to the page's own image. */
   coverUrl: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(4000)))),
@@ -86,7 +79,6 @@ export const RefetchPayload = Schema.Struct({
   ...reason
 })
 
-/** An image or PDF upload. `tags` is comma separated. */
 export const UploadPayload = Schema.Struct({
   file: Multipart.SingleFileSchema,
   title: Schema.optional(Schema.String),
@@ -96,13 +88,11 @@ export const UploadPayload = Schema.Struct({
   ...reason
 }).pipe(HttpApiSchema.asMultipartStream({ maxParts: 8, maxFieldSize: "1 MB" }))
 
-/** An image to use as a link's cover. */
 export const CoverPayload = Schema.Struct({
   file: Multipart.SingleFileSchema,
   ...reason
 }).pipe(HttpApiSchema.asMultipartStream({ maxParts: 2, maxFieldSize: "1 MB" }))
 
-/** A browser's bookmarks file, or a CSV export from Pocket, Instapaper, Raindrop or similar. */
 export const ImportPayload = Schema.Struct({
   file: Multipart.SingleFileSchema,
   ...reason
@@ -112,7 +102,6 @@ export const ImportResult = Schema.Struct({
   imported: Schema.Finite,
   merged: Schema.Finite,
   skipped: Schema.Finite,
-  /** Links that wait for another day, on a plan that limits how much can be written in one. */
   later: Schema.Finite,
   change: ChangeResult
 })
@@ -210,7 +199,6 @@ export class ItemsApi extends HttpApiGroup.make("items")
 
 export const FolderSuggestion = Schema.Struct({
   name: Schema.String,
-  /** Set when it's one of your folders already: move the items there instead of making it. */
   folderId: Schema.NullOr(Schema.String),
   itemIds: Schema.Array(Schema.String),
   titles: Schema.Array(Schema.String)
@@ -343,7 +331,6 @@ export class ActivityApi extends HttpApiGroup.make("activity")
   .prefix("/api/v1/activity")
 {}
 
-/** A download's file name, as a `content-disposition` header. */
 const download = { "content-disposition": Schema.String, "cache-control": Schema.String }
 
 export const SyncEntry = Schema.Struct({ id: Schema.String, version: Schema.String })

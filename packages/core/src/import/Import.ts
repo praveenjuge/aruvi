@@ -13,18 +13,15 @@ import { cleanTag } from "../library/Tags.ts"
 import { WriteQuota } from "../WriteQuota.ts"
 import { parseImport } from "./Parse.ts"
 
-/** The most links one import takes, so it stays one quick change. */
 export const MAX_IMPORT_LINKS = 50_000
 
 /** What importing one link writes, at most: 14 rows for a plain one, and a few more for each tag. */
 const ROWS_PER_LINK = 25
 const rowsFor = (links: ReadonlyArray<unknown>) => links.length * ROWS_PER_LINK
-/** Links in one part of an import that's spread over days. */
 const LINKS_PER_PART = 500
 /** The longest part, well under the 2 MB that Cloudflare lets one value be. */
 const PART_LENGTH = 500_000
 
-/** One page to import, checked and with its tags cleaned. */
 const Page = Schema.Struct({
   key: Schema.String,
   url: Schema.String,
@@ -42,7 +39,6 @@ const encodePages = Schema.encodeSync(Pages)
 const decodeParts = decodeRows(Schema.Struct({ seq: Schema.Finite, actor: Schema.fromJsonString(Actor), links: Pages }))
 const encodeActor = Schema.encodeSync(Schema.fromJsonString(Actor))
 
-/** Splits pages into parts that each fit in one row. */
 const inParts = (pages: ReadonlyArray<Page>) => {
   const parts: Array<Array<Page>> = []
   let length = 0
@@ -61,20 +57,15 @@ const inParts = (pages: ReadonlyArray<Page>) => {
 }
 
 export interface ImportResult {
-  /** Links new to the library. */
   readonly imported: number
-  /** Links already saved, which got the file's tags. */
   readonly merged: number
-  /** Entries that weren't web addresses, such as `javascript:` bookmarklets. */
   readonly skipped: number
-  /** Links that wait for another day, because Cloudflare limits how much can be written in one. */
   readonly later: number
   readonly change: ChangeResult
 }
 
 const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`
 
-/** Folder names can't hold a `/`, which separates them in paths. */
 const folderName = (name: string) => name.replace(/\//g, "-").replace(/\s+/g, " ").trim().slice(0, 100) || "Untitled folder"
 
 const pathKey = (names: ReadonlyArray<string>) => names.map((name) => name.toLowerCase()).join("/")
@@ -87,19 +78,9 @@ const describe = (imported: number, merged: number, skipped: number, later: numb
     later > 0 ? `${plural(later, "more link")} will follow by ${later === 1 ? "itself" : "themselves"}, some each day` : undefined
   ].filter((part) => part !== undefined).join("; ")
 
-/**
- * Brings links in from a browser's bookmarks file, another app's CSV or JSON
- * export, or a plain list of addresses,
- * as one change that a single undo takes back. Folders come along; links
- * already saved get the file's tags and keep everything else. When a day's
- * writing is limited, a large file continues over the next days, and each
- * part is a change of its own.
- */
 export class Importer extends Context.Service<Importer, {
   readonly importFile: (caller: Caller, text: string) => Effect.Effect<ImportResult, BadRequest>
-  /** Carries on with imports that didn't fit in one day, as far as today allows. */
   readonly continueImports: Effect.Effect<void>
-  /** How many rows the next waiting part of an import may write, or nothing when none waits. */
   readonly rowsWaiting: Effect.Effect<number | null>
 }>()("aruvi/Importer") {
   static readonly layer = Layer.effect(
@@ -115,7 +96,6 @@ export class Importer extends Context.Service<Importer, {
         if (parsed === undefined) {
           return yield* new BadRequest({ message: "Aruvi can import a bookmarks file (.html), a JSON or CSV export with a url column, or a list of web addresses, one a line." })
         }
-        // One entry per page; a page listed twice keeps the first entry and every tag.
         const found = new Map<string, Omit<Page, "tags"> & { tags: Set<string> }>()
         let skipped = 0
         for (const entry of parsed) {
@@ -172,7 +152,6 @@ export class Importer extends Context.Service<Importer, {
               for (const row of rows) existing.set(row.url_key, { id: row.id, title: row.title })
             }
 
-            // Folders match existing ones by path, ignoring case; missing ones are made as they're needed.
             const paths = [...folderPaths(folders)]
             const smartIds = new Set(folders.filter((folder) => folder.query !== null).map((folder) => folder.id))
             // Links can't go in smart folders, so a folder with a smart folder's path gets its own name.
@@ -183,7 +162,6 @@ export class Importer extends Context.Service<Importer, {
               const path: Array<string> = []
               for (const raw of names) {
                 const plain = folderName(raw)
-                // A smart folder's path goes to a regular folder beside it, made once and reused after.
                 let name = plain
                 for (let n = 1; smartPaths.has(pathKey([...path, name])); n++) name = `${plain} (imported${n === 1 ? "" : ` ${n}`})`
                 path.push(name)
@@ -200,7 +178,6 @@ export class Importer extends Context.Service<Importer, {
               return parentId
             })
 
-            // Links without a date go above everything already saved, in the file's order.
             let nextSavedAt = yield* recorder.nextSavedAt()
             const created: Array<string> = []
             let merged = 0

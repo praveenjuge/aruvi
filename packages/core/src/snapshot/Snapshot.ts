@@ -10,7 +10,6 @@ import { archivePage, MAX_SNAPSHOT_SIZE } from "./Archive.ts"
 
 type Page = Pick<FetchedPage, "url" | "contentType" | "body">
 
-/** Pages just fetched for their text, by item. A larger page, or one too many, is fetched again. */
 const FetchedPages = Context.Reference("aruvi/FetchedPages", { defaultValue: () => new Map<string, Page>() })
 const MAX_KEPT = 10
 const MAX_KEPT_SIZE = 2 * 1024 * 1024
@@ -28,11 +27,6 @@ const takeKept = (itemId: string) =>
     return page
   })
 
-/**
- * Keeps a copy of a saved link's page, so it still reads after the link
- * dies. Runs after the page's text is read, unless the person turned
- * snapshots off. Safe to run twice: a second run replaces the first copy.
- */
 export const takeSnapshot = Effect.fn("Snapshot.take")(function*(job: SnapshotJob, attempt: number, maxAttempts: number) {
   const sql = yield* SqlClient.SqlClient
   const settings = yield* UserSettings
@@ -47,7 +41,6 @@ export const takeSnapshot = Effect.fn("Snapshot.take")(function*(job: SnapshotJo
 
   const fetcher = yield* SafeFetch
   const page = kept ?? (yield* fetcher.get(item.url, { maxBytes: MAX_SNAPSHOT_SIZE }).pipe(
-    // A busy site is tried again later; a page that can't be fetched has no snapshot.
     Effect.catchIf((error) => !error.retryable || attempt >= maxAttempts, () => Effect.undefined)
   ))
   if (page === undefined || !/html/i.test(page.contentType)) return

@@ -1,7 +1,3 @@
-/**
- * Talks to a running Aruvi the way a browser or a script would: people with a
- * session cookie, fresh instances, and the `aruvi` command.
- */
 import { spawn } from "node:child_process"
 import * as NodeFs from "node:fs"
 import * as NodeNet from "node:net"
@@ -11,14 +7,11 @@ import * as NodeZlib from "node:zlib"
 import { createAccount, localAdminEmail, localPassword } from "../../../tooling/scripts/local.ts"
 
 export const root = NodePath.resolve(import.meta.dirname, "../../..")
-/** Everyone's password in the tests. */
 export const password = localPassword
-/** Where the Worker is bundled for the tests. */
 export const bundleDir = NodePath.join(root, "dist/e2e-worker")
 export const adminEmail = localAdminEmail
 
 let counter = 0
-/** An email no other test uses, so each test makes its own account. */
 export const uniqueEmail = (label: string) => `${label}-${Date.now()}-${process.pid}-${++counter}@aruvi.test`
 
 /**
@@ -29,14 +22,11 @@ export const visitorIp = () => `198.18.${Math.floor(Math.random() * 250)}.${Math
 
 type Init = Omit<RequestInit, "body"> & { readonly body?: unknown }
 
-/** Someone signed in to an Aruvi, sending their session cookie with every request. */
 export interface Person {
   readonly origin: string
   readonly email: string
-  /** The session cookie's name and value, to hand to a browser. */
   readonly cookies: ReadonlyArray<{ readonly name: string; readonly value: string }>
   readonly fetch: (path: string, init?: RequestInit) => Promise<Response>
-  /** Sends `body` as JSON and parses the answer, if any. */
   readonly json: <T = any>(path: string, init?: Init) => Promise<{ status: number; body: T }>
 }
 
@@ -47,7 +37,6 @@ const cookiesOf = (response: Response) =>
     return { name: name!.trim(), value: value.join("=") }
   }).filter((cookie) => cookie.value !== "")
 
-/** A visitor with no session, who keeps whatever cookies Aruvi gives them. */
 export const visitor = (origin: string) => {
   const jar = new Map<string, string>()
   const ip = visitorIp()
@@ -79,7 +68,6 @@ const person = (origin: string, email: string, client: ReturnType<typeof visitor
   json: client.json
 })
 
-/** Creates an account through the link in the email, and returns its owner, signed in. */
 export const signUp = async (origin: string, email = uniqueEmail("person")): Promise<Person> => {
   await createAccount(origin, email, password, { "x-forwarded-for": visitorIp() })
   return signIn(origin, email)
@@ -92,7 +80,6 @@ export const signIn = async (origin: string, email: string): Promise<Person> => 
   return person(origin, email, client)
 }
 
-/** The instance's admin, made by whichever test gets there first, who lets anyone register. */
 export const admin = async (origin: string): Promise<Person> => {
   const { registration } = (await visitor(origin).json("/api/v1/session")).body
   if (registration !== "admin") return signIn(origin, adminEmail)
@@ -117,10 +104,6 @@ const freePort = () =>
     })
   })
 
-/**
- * Starts an Aruvi of its own, without any account, for a test that changes
- * the whole instance: the admin's account, registration or the instance's AI.
- */
 export const startAruvi = async (env: Record<string, string> = {}) => {
   const port = await freePort()
   const origin = `http://127.0.0.1:${port}`
@@ -136,7 +119,6 @@ export const startAruvi = async (env: Record<string, string> = {}) => {
   }
   for (let tries = 0; !(await fetch(`${origin}/health`).then((r) => r.ok, () => false)); tries++) {
     if (tries > 300 || server.exitCode !== null) {
-      // A server that never got healthy still goes, with its data, before the test fails.
       await stop()
       throw new Error(`Aruvi didn't start on ${origin}`)
     }
@@ -145,7 +127,6 @@ export const startAruvi = async (env: Record<string, string> = {}) => {
   return { origin, stop }
 }
 
-/** How to run `aruvi`, as npm has it. */
 export const aruviCommand = (...args: Array<string>): [string, Array<string>] => ["node", [NodePath.join(root, "apps/cli/dist/aruvi.js"), ...args]]
 
 export interface Run {
@@ -154,11 +135,9 @@ export interface Run {
   readonly stderr: string
 }
 
-/** A terminal with its own `aruvi` sign-in, kept in a config directory of its own. */
 export const terminal = () => {
   const config = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-cli-"))
   const env = (extra: Record<string, string>) => ({ ...process.env, XDG_CONFIG_HOME: config, NO_COLOR: "1", ...extra })
-  /** Runs a command to the end. `onStderr` sees what it prints to standard error as it goes. */
   const run = (args: Array<string>, options: { env?: Record<string, string>; onStderr?: (text: string) => void } = {}) =>
     new Promise<Run>((resolve, reject) => {
       const [command, commandArgs] = aruviCommand(...args)
@@ -177,7 +156,6 @@ export const terminal = () => {
     config,
     signInFile: NodePath.join(config, "aruvi", "config.json"),
     run,
-    /** Runs a command that must succeed and returns what it printed. */
     ok: async (...args: Array<string>) => {
       const result = await run(args)
       if (result.status !== 0) throw new Error(`aruvi ${args.join(" ")} failed (${result.status}): ${result.stderr}`)
@@ -188,7 +166,6 @@ export const terminal = () => {
       if (result.status !== 0) throw new Error(`aruvi ${args.join(" ")} failed (${result.status}): ${result.stderr}`)
       return JSON.parse(result.stdout) as T
     },
-    /** Saves a sign-in as `aruvi login` would, from tokens a device flow gave. */
     saveSignIn: (url: string, tokens: { access_token: string; refresh_token?: string; expires_in?: number }) => {
       NodeFs.mkdirSync(NodePath.join(config, "aruvi"), { recursive: true })
       NodeFs.writeFileSync(NodePath.join(config, "aruvi", "config.json"), JSON.stringify({
@@ -208,14 +185,12 @@ const form = (fields: Record<string, string>): RequestInit => ({
   body: new URLSearchParams(fields).toString()
 })
 
-/** Asks for a device code as the Aruvi CLI does. */
 export const requestDeviceCode = async (origin: string, resource = `${origin}/api/v1`) => {
   const response = await fetch(`${origin}/api/auth/device/code`, form({ client_id: "aruvi-cli", scope: "openid offline_access", resource }))
   if (!response.ok) throw new Error(`Asking for a device code failed: ${response.status} ${await response.text()}`)
   return await response.json() as { device_code: string; user_code: string; verification_uri: string; verification_uri_complete: string }
 }
 
-/** Trades an approved device code for tokens. */
 export const deviceTokens = async (origin: string, deviceCode: string) => {
   const response = await fetch(`${origin}/api/auth/oauth2/token`, form({
     grant_type: "urn:ietf:params:oauth:grant-type:device_code",
@@ -226,7 +201,6 @@ export const deviceTokens = async (origin: string, deviceCode: string) => {
   return await response.json() as { access_token: string; refresh_token?: string; expires_in?: number }
 }
 
-/** Runs the whole device flow for `person`, approving the code the way the device page does. */
 export const connectAgent = async (who: Person, resource?: string) => {
   const code = await requestDeviceCode(who.origin, resource)
   await who.json(`/api/auth/device?user_code=${code.user_code}`)
@@ -235,13 +209,11 @@ export const connectAgent = async (who: Person, resource?: string) => {
   return deviceTokens(who.origin, code.device_code)
 }
 
-/** A one-pixel PNG. */
 export const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
   "base64"
 )
 
-/** A one-page PDF that says "Kaveri river delta". */
 export const pdf = Buffer.from(`%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
@@ -253,7 +225,6 @@ endstream endobj
 trailer<</Root 1 0 R>>
 %%EOF`)
 
-/** Uploads a file the way the web app does. */
 export const upload = (who: Person, bytes: Uint8Array, name: string, type = "application/octet-stream", fields: Record<string, string> = {}) => {
   const body = new FormData()
   body.append("file", new File([new Uint8Array(bytes)], name, { type }))
@@ -261,7 +232,6 @@ export const upload = (who: Person, bytes: Uint8Array, name: string, type = "app
   return who.fetch("/api/v1/items/files", { method: "POST", body })
 }
 
-/** Waits for `check` to return something, trying every 100 ms. */
 export const eventually = async <T>(check: () => Promise<T | undefined>, ms = 15_000): Promise<T> => {
   const until = Date.now() + ms
   for (;;) {

@@ -45,7 +45,6 @@ describe("on a phone", () => {
     expect(manifest.share_target).toMatchObject({ action: "/share", method: "GET" })
     for (const icon of manifest.icons) expect((await me.fetch(icon.src)).ok).toBe(true)
 
-    // Apps often share a link inside the text, rather than as the URL.
     await app.open(`/share?title=Recipe&text=${encodeURIComponent("Try this http://127.0.0.1:9/dosa.")}`)
     await expect(browser).toHaveURL(/\/items\//)
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("http://127.0.0.1:9/dosa")

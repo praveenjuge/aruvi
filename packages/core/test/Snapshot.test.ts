@@ -65,7 +65,6 @@ const snapshotHtml = (itemId: string) =>
 describe("page snapshots", () => {
   it.effect("stay within the size budget, leaving out what doesn't fit", () =>
     Effect.gen(function*() {
-      // Twelve images of 1.5 MB are about 24 MB as data URLs: more than a snapshot holds.
       const big = new Uint8Array(1.5 * 1024 * 1024).fill(7)
       const html = `<html><body>${Array.from({ length: 12 }, (_, i) => `<img src="/${i}.png">`).join("")}</body></html>`
       const result = yield* archivePage(html, "https://example.com/", (url) =>
@@ -94,11 +93,9 @@ describe("page snapshots", () => {
         const html = saved.html
         expect(html).toContain("Round boats of woven bamboo")
         expect(html).toMatch(/^<!DOCTYPE html><html><head><meta charset="utf-8"><meta content="no-referrer" name="referrer"><!-- Saved by Aruvi from http/)
-        // Nothing that runs, redirects, or loads another page.
         for (const gone of ["<script", "onload", "onclick", "javascript:", "<iframe", "http-equiv", "<base", "app.js", "windows-1252"]) {
           expect(html).not.toContain(gone)
         }
-        // Images, stylesheets and their @imports and fonts are inside the page.
         expect(html).toContain(`<img src="data:image/png;base64,`)
         expect(html).toContain(`<img src="data:image/png;base64,iVBORw0KGgoBAgME" alt="Lazy">`)
         expect(html).toContain(`<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Dot">`)
@@ -109,14 +106,12 @@ describe("page snapshots", () => {
 
         const fileId = saved.detail.snapshot!.fileId
 
-        // Taking it again replaces the copy; the old file goes with the next purge.
         yield* takeSnapshot({ itemId: item.id }, 1, 3)
         const again = (yield* snapshotHtml(item.id))!
         expect(again.detail.snapshot!.fileId).not.toBe(fileId)
         expect(again.detail.file).toBeNull()
         expect(yield* (yield* Files).purgeOrphans).toBe(1)
 
-        // It's kept zipped, and that's the room it takes.
         expect(again.inBucket).toBeLessThan(again.detail.snapshot!.size)
         const usage = yield* Storage.use((s) => s.usage).pipe(Effect.provide(Storage.layer))
         expect(usage.snapshots).toEqual({ count: 1, bytes: again.inBucket })

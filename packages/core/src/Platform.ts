@@ -12,10 +12,8 @@ import { WriteQuota } from "./WriteQuota.ts"
  * talks to Effect services.
  */
 
-/** The storage of the Durable Object this runs in, which the Worker provides. */
 export class DurableStorage extends Context.Service<DurableStorage, DurableObjectStorage>()("aruvi/DurableStorage") {}
 
-/** The parts of an R2 bucket that Aruvi uses. */
 interface Bucket {
   readonly put: (key: string, bytes: Uint8Array | ReadableStream<Uint8Array>, options?: { httpMetadata: { contentType: string } }) => Promise<unknown>
   readonly get: (key: string, options?: { range: { offset: number; length?: number } }) => Promise<{ readonly body: ReadableStream<Uint8Array> } | null>
@@ -30,16 +28,12 @@ interface Bucket {
   >
 }
 
-/** The R2 bucket that holds images, PDFs and page snapshots, which the Worker provides. */
 export class FilesBucket extends Context.Service<FilesBucket, Bucket>()("aruvi/FilesBucket") {}
 
 const DAY = 86_400_000
-/** The count is kept in storage each time it grows by this much, since a sleeping library forgets the rest. */
 const SAVE_EVERY = 500
 const ROWS_WRITTEN = "rows-written"
-/** When the first change since the last backup was made. */
 const CHANGED_AT = "changed-at"
-/** Signs sessions. */
 export const INSTALL_SECRET = "install-secret"
 
 /**
@@ -97,11 +91,8 @@ export const meterWrites = async (storage: DurableObjectStorage, left: (written:
     quota,
     save,
     rowsWritten: count,
-    /** The day the count is for, in days since the epoch. */
     today,
-    /** When the first change since the last backup was made, or nothing. */
     changedAt: () => (count(), changedAt),
-    /** Runs a backup, and starts watching for changes again from when it began. */
     whileBackingUp: async <A>(backUp: () => Promise<A>) => {
       const before = changedAt
       changedAt = null
@@ -150,7 +141,6 @@ export const makeAllowance = (onEmpty: () => void, isPaid: () => boolean) => {
       for (const wake of woken) wake()
     },
     isSpent: () => left <= 0,
-    /** `fetch`, once there's room for it. */
     fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
       while (true) {
         await take()
@@ -170,10 +160,6 @@ export const makeAllowance = (onEmpty: () => void, isPaid: () => boolean) => {
 /** R2 takes a large file in parts of at least 5 MB, all but the last of one size. */
 const PART = 5 * 1024 * 1024
 
-/**
- * Writes a file of unknown size to the bucket as it comes in, holding one
- * part at a time. Nothing is there until `finish`, or ever after `abort`.
- */
 export const makePartWriter = (files: Bucket, key: string, contentType: string) => {
   const options = { httpMetadata: { contentType } }
   let buffer = new Uint8Array(64 * 1024)
@@ -202,7 +188,6 @@ export const makePartWriter = (files: Bucket, key: string, contentType: string) 
       }
     },
     finish: async () => {
-      // One smaller than a part goes in one piece.
       if (upload === undefined) {
         await files.put(key, buffer.subarray(0, size), options)
         return
@@ -216,13 +201,11 @@ export const makePartWriter = (files: Bucket, key: string, contentType: string) 
   }
 }
 
-/** The Web Crypto that Aruvi's services run on. */
 export const PlatformLive = Layer.mergeAll(
   Digest.layerWebCrypto,
   Mac.layerWebCrypto
 ).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto))
 
-/** The Durable Object's own SQLite database. */
 export const SqliteLive: Layer.Layer<SqlClient.SqlClient, never, DurableStorage> = Layer.unwrap(Effect.map(DurableStorage, (storage) => SqliteClient.layer({ storage })))
 
 /**
@@ -239,7 +222,6 @@ export const installSecret = Effect.fnUntraced(function*(create: Effect.Effect<s
   return created
 })
 
-/** What a router asks for. Aruvi has no disk, and streams files from the bucket itself. */
 export const HttpServicesLive = Layer.mergeAll(HttpPlatform.layer, Etag.layerWeak).pipe(
   Layer.provideMerge(Layer.mergeAll(FileSystem.layerNoop({}), Path.layer))
 )

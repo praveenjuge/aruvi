@@ -6,17 +6,13 @@ import type { Library } from "../library/Library.ts"
 import { Ai } from "./Ai.ts"
 import { LibraryTerms } from "../Terms.ts"
 
-/** Loose items looked at for one round of suggestions, newest first. */
 export const SUGGEST_ITEMS = 200
-/** A suggestion needs at least this many items. */
 const MIN_ITEMS = 3
 
 export interface FolderSuggestion {
   readonly name: string
-  /** The person's own top-level folder of that name, when AI picked one they have. */
   readonly folderId: string | null
   readonly itemIds: ReadonlyArray<string>
-  /** A few of its items' titles, to show what it holds. */
   readonly titles: ReadonlyArray<string>
 }
 
@@ -37,10 +33,6 @@ const hostOf = (url: string | null) => {
   }
 }
 
-/**
- * Asks AI to group the person's unfiled items into a few folders. Nothing
- * changes: the person creates the ones they like, each one undoable.
- */
 export const suggestFolders = Effect.fn("FolderSuggestions.suggest")(function*(library: Library["Service"]) {
   if ((yield* LibraryTerms).current().ai === null) return yield* new BadRequest({ message: "Folder suggestions need AI. An admin can switch it on in Settings › Admin." })
   const sql = yield* SqlClient.SqlClient
@@ -62,7 +54,6 @@ export const suggestFolders = Effect.fn("FolderSuggestions.suggest")(function*(l
     folders: folders.map((folder) => folder.name)
   }).pipe(Effect.mapError((error) => new BadRequest({ message: error.message })))
   yield* service.recordUsage("folders", result.tokens)
-  // Each item goes in one suggestion at most, and only items that were asked about.
   const taken = new Set<number>()
   const suggestions: Array<FolderSuggestion> = []
   for (const folder of result.folders) {

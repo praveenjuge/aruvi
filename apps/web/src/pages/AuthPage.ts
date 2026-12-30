@@ -16,7 +16,6 @@ const t = strings.auth
 
 const Secret = Schema.Redacted(Schema.String)
 
-// Spaces around the address, as autofill and pasting leave, are trimmed before sending.
 const [isEmail] = Validation.Rule.email()
 const SignInForm = Validation.make({
   email: { required: t.emailRequired, rules: [[(value: string) => isEmail(value.trim(), {}), t.emailInvalid]] },
@@ -86,7 +85,6 @@ export const AuthPage = Html.component({
           $.evolve({ form: () => form, submitting: true, error: null }).run(SignIn.make({ email: email.trim(), password }))
       })
     },
-    // Once signed in, the form lets go of the password.
     SucceededAuth: ($) => $.evolve({ form: SignInForm.change("password", Redacted.make("")), submitting: false }).emit(AuthEvents.Authenticated()),
     Redirecting: ($) => $.evolve({ form: SignInForm.change("password", Redacted.make("")) }),
     FailedAuth: ($, { message }) => $.evolve({ submitting: false, error: message })
@@ -113,7 +111,6 @@ export const AuthPage = Html.component({
                 autocomplete: "username",
                 onUpdate: (value) => AuthMessage.UpdatedEmail({ value })
               }),
-              // The value is unwrapped only to fill the input, and wrapped again as it leaves.
               textField(h, {
                 key: "password",
                 label: t.password,

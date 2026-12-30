@@ -3,7 +3,6 @@ import * as NodePath from "node:path"
 import { connectAgent, png, terminal, untar } from "../../support/aruvi.ts"
 import { api, describe, expect, test } from "../../support/test.ts"
 
-/** A terminal already signed in as `person`, as `aruvi login` leaves it. */
 const signedIn = async (person: Parameters<typeof connectAgent>[0]) => {
   const shell = terminal()
   shell.saveSignIn(person.origin, await connectAgent(person))
@@ -20,7 +19,6 @@ describe("the aruvi command", () => {
         onStderr: (text) => {
           const code = /shows (\S+):/.exec(text)?.[1]
           if (code === undefined || approving !== undefined) return
-          // The person types the code on the device page, which approves it.
           approving = person.json(`/api/auth/device?user_code=${code}`)
             .then(() => person.json("/api/auth/device/approve", { method: "POST", body: { userCode: code } }))
         }
@@ -66,7 +64,6 @@ describe("the aruvi command", () => {
 
       const sibling = await shell.json("save", "https://example.com/b", "--tag", "keep")
       expect(await shell.ok("related", short)).toContain(sibling.item.id.slice(-8))
-      // `--` lets a search start with a `-` filter.
       expect(await shell.ok("search", "--", "-folder:work", "is:unfiled")).toMatch(new RegExp(`^${sibling.item.id.slice(-8)} `))
 
       const bookmarks = NodePath.join(shell.config, "bookmarks.html")
@@ -79,7 +76,6 @@ describe("the aruvi command", () => {
       expect(await shell.ok("export", "epub", "--folder", "work/design", "-o", book)).toBe(`Saved the book to ${book}`)
       expect(NodeFs.readFileSync(book).subarray(30, 58).toString()).toBe("mimetypeapplication/epub+zip")
 
-      // Sync writes the folder once, then only what changed; a move moves the file and tidies empty folders.
       const vault = NodePath.join(shell.config, "vault")
       const markdownFiles = () => NodeFs.readdirSync(vault, { recursive: true }).map(String).filter((name) => name.endsWith(".md")).toSorted()
       expect(await shell.ok("sync", vault)).toBe("Wrote 3 files. 3 items in all.")

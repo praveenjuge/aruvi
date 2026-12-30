@@ -3,14 +3,10 @@ import { SqlClient } from "effect/sql"
 import { EmailSetup } from "./Email.ts"
 import { InstanceSettings } from "./InstanceSettings.ts"
 
-/** Who may have an account here. An account is only ever made for someone who opened a link in their email. */
 export class Registration extends Context.Service<Registration, {
-  /** Whose account is the admin's, once they've shown the address is theirs. */
   readonly adminEmail: string
   readonly admin: Effect.Effect<{ readonly id: string; readonly email: string } | undefined>
-  /** `admin` until the admin has an account: only they can make one. Then `open` while the admin lets anyone register. */
   readonly state: Effect.Effect<"admin" | "open" | "closed">
-  /** Whether this email may get an account now. */
   readonly allows: (email: string) => Effect.Effect<boolean>
   /** Makes accounts one at a time, so one link can't make two, nor two links two admins. */
   readonly oneAtATime: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>

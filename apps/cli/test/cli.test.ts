@@ -9,7 +9,6 @@ import { ConfigFile } from "../src/Session.ts"
 
 const url = "https://aruvi.example.com"
 
-/** An Aruvi that takes only the token it gave out last. */
 const fakeAruvi = () => {
   let token = "first"
   const refreshes: Array<Record<string, string>> = []

@@ -1,22 +1,17 @@
 import { DateTime, Option } from "effect"
-/** One link from another app's export, before it's checked. */
 export interface ImportEntry {
   readonly url: string
   readonly title: string
   readonly note: string
   readonly tags: ReadonlyArray<string>
-  /** Folder names from the top, such as `["Bookmarks bar", "Design"]`. */
   readonly folder: ReadonlyArray<string>
-  /** When it was first saved, in milliseconds, if the file says. */
   readonly savedAt: number | undefined
   readonly archived: boolean
-  /** Marked as a favourite or starred in the other app. */
   readonly pinned: boolean
 }
 
 const namedEntities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " }
 
-/** Turns `&amp;`, `&#39;` and `&#x2019;` back into the characters they stand for. */
 const decodeEntities = (text: string) =>
   text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => {
     if (!code.startsWith("#")) return namedEntities[code.toLowerCase()] ?? match
@@ -26,7 +21,6 @@ const decodeEntities = (text: string) =>
 
 const oneLine = (text: string) => decodeEntities(text).replace(/\s+/g, " ").trim()
 
-/** A time in seconds, milliseconds or microseconds since 1970, or a date such as `2024-03-01`, in milliseconds. */
 const parseTime = (value: string | undefined): number | undefined => {
   const trimmed = value?.trim() ?? ""
   if (trimmed === "") return undefined
@@ -38,7 +32,6 @@ const parseTime = (value: string | undefined): number | undefined => {
   return DateTime.make(trimmed).pipe(Option.map(DateTime.toEpochMillis), Option.getOrUndefined)
 }
 
-/** Tags as `a, b`, `a|b` or a JSON list such as `["a","b"]`. */
 const splitTags = (value: string | undefined): ReadonlyArray<string> => {
   const trimmed = value?.trim() ?? ""
   if (trimmed.startsWith("[")) {
@@ -134,7 +127,6 @@ export const parseBookmarks = (html: string): Array<ImportEntry> => {
   return entries
 }
 
-/** Splits CSV into rows of fields, with quoted fields that hold commas, quotes and line breaks. */
 const csvRows = (text: string): Array<Array<string>> => {
   const rows: Array<Array<string>> = []
   let row: Array<string> = []
@@ -167,7 +159,6 @@ const csvRows = (text: string): Array<Array<string>> => {
   return rows.filter((fields) => fields.some((value) => value.trim() !== ""))
 }
 
-/** Header names each app uses, in the order to prefer them. */
 const csvColumns = {
   url: ["url", "link", "href", "address"],
   title: ["title", "name"],
@@ -182,10 +173,6 @@ const csvColumns = {
 /** Folders that only mean read or unread in Pocket, Instapaper and Raindrop. */
 const inboxFolders = new Set(["unread", "archive", "unsorted", "starred"])
 
-/**
- * Reads a CSV with a header row and a URL column, as Pocket, Instapaper and
- * Raindrop export. Returns nothing when there's no URL column.
- */
 export const parseCsv = (text: string): Array<ImportEntry> | undefined => {
   const [header, ...rows] = csvRows(text)
   if (header === undefined) return undefined
@@ -229,7 +216,6 @@ const text = (value: unknown) => typeof value === "string" ? value : typeof valu
 const first = (row: Json, keys: ReadonlyArray<string>) => keys.map((key) => text(row[key])?.trim()).find((value) => value !== undefined && value !== "")
 const truthy = (value: unknown) => value === true || value === 1 || (typeof value === "string" && ["true", "yes", "1"].includes(value.toLowerCase()))
 
-/** The list of links in a JSON export: the file itself, or the first list of objects under a key such as `bookmarks`. */
 const jsonEntries = (data: unknown): ReadonlyArray<unknown> | undefined => {
   if (Array.isArray(data)) return data
   if (!isObject(data)) return undefined
@@ -240,7 +226,6 @@ const jsonEntries = (data: unknown): ReadonlyArray<unknown> | undefined => {
   return undefined
 }
 
-/** Tags as a list of names, a list of `{ name }`, or a string; Pinboard separates them with spaces. */
 const jsonTags = (value: unknown, spaced: boolean): ReadonlyArray<string> => {
   if (Array.isArray(value)) {
     return value.flatMap((tag) => {
@@ -252,11 +237,6 @@ const jsonTags = (value: unknown, spaced: boolean): ReadonlyArray<string> => {
   return spaced && !/[,|;]/.test(list) ? list.split(/\s+/).filter((tag) => tag !== "") : splitTags(list)
 }
 
-/**
- * Reads a JSON export: a list of links with a `url` or `href`, as Pinboard,
- * Wallabag, Omnivore, Linkding and others write them. Returns nothing when
- * it isn't one.
- */
 export const parseJson = (body: string): Array<ImportEntry> | undefined => {
   let data: unknown
   try {
@@ -288,7 +268,6 @@ export const parseJson = (body: string): Array<ImportEntry> | undefined => {
   return entries.length === 0 && list.length > 0 ? undefined : entries
 }
 
-/** A plain list of web addresses, one a line, such as a text file or a pasted list. Lines that aren't one are left out. */
 export const parseUrlList = (body: string): Array<ImportEntry> | undefined => {
   const lines = body.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "" && !line.startsWith("#"))
   const urls = lines.filter((line) => /^https?:\/\/\S+$/i.test(line))
@@ -297,7 +276,6 @@ export const parseUrlList = (body: string): Array<ImportEntry> | undefined => {
   return urls.map((url) => ({ url, title: "", note: "", tags: [], folder: [], savedAt: undefined, archived: false, pinned: false }))
 }
 
-/** Reads a bookmarks file, a JSON or CSV export, or a list of addresses. Returns nothing when it's none of these. */
 export const parseImport = (text: string): Array<ImportEntry> | undefined => {
   const body = text.replace(/^\uFEFF/, "")
   if (/<!DOCTYPE\s+NETSCAPE-Bookmark-file/i.test(body) || /<dl[\s>]/i.test(body)) return parseBookmarks(body)

@@ -44,11 +44,9 @@ const LimitsMessage = UiSchema.TaggedEnum({
 
 const NONE = "none"
 
-/** The amounts on offer, with the one that's set among them even if it came from elsewhere. */
 const choices = (amounts: ReadonlyArray<number>, current: number | null, label: (amount: number) => string) =>
   [...new Set([...amounts, ...current === null ? [] : [current]])].sort((a, b) => a - b).map((amount) => ({ value: `${amount}`, label: label(amount) }))
 
-/** Whether anyone can register, and what each person may use. */
 export const LimitsSection = Html.component({
   name: "LimitsSection",
   model: Schema.Null,

@@ -1,7 +1,3 @@
-/**
- * Starts one Aruvi for a target on the port the runner picked: the Worker in
- * Cloudflare's local runtime, on a fresh data directory that goes away with it.
- */
 import { spawn } from "node:child_process"
 import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"

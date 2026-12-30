@@ -25,7 +25,6 @@ describe("while nobody is there", () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("Busy", { status: 503 }))
     const id = await saveLink("https://example.com/monsoon")
     await vi.waitFor(async () => expect(await exec("SELECT attempts FROM effect_queue WHERE state = 'pending' AND acquired_at IS NULL")).toEqual([{ attempts: 1 }]))
-    // The alarm is set for that second try at the latest.
     await vi.waitFor(async () => expect(await alarm()).toBeLessThan(Date.now() + MINUTE))
 
     await abortAllDurableObjects()
@@ -40,7 +39,6 @@ describe("while nobody is there", () => {
     await runDurableObjectAlarm(library())
     const fetched = () => exec("SELECT state, attempts FROM effect_queue WHERE queue_name = 'fetch-link'")
     await exec("UPDATE effect_queue SET state = 'pending', attempts = 0, visible_at = datetime('now', '-1 second') WHERE queue_name = 'fetch-link'")
-    // Longer than the queue waits between looks for due jobs.
     await new Promise((resolve) => setTimeout(resolve, 6000))
     expect(await fetched()).toEqual([{ state: "pending", attempts: 0 }])
     await runDurableObjectAlarm(library())
@@ -76,7 +74,6 @@ describe("requests to other sites", () => {
     expect(await exec("SELECT attempts FROM effect_queue WHERE id = ?", `fetch:${id}`)).toEqual([{ attempts: 1 }])
   })
 
-  /** A site that counts how many requests got through. */
   const site = (perTurn: number) => {
     let left = perTurn
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
@@ -142,7 +139,6 @@ describe("requests to other sites", () => {
       const { sql } = state.storage
       const unwatched = sql.exec.bind(sql)
       Object.defineProperty(sql, "exec", { configurable: true, value: (query: string, ...values: Array<unknown>) => (asked.add(query), unwatched(query, ...values)) })
-      // Every chore is due again.
       const now = Date.now
       vi.spyOn(Date, "now").mockImplementation(() => now() + 180 * MINUTE)
       await (instance as unknown as { alarm: () => Promise<void> }).alarm()
@@ -162,7 +158,6 @@ describe("requests to other sites", () => {
 describe("near the free plan's daily limit on writing", () => {
   const today = () => Math.floor(Date.now() / (24 * 60 * MINUTE))
   const count = () => runInDurableObject(library(), (_, state) => state.storage.get<{ rows: number }>("rows-written"))
-  /** Starts the library again as if it had written this much today. */
   const havingWritten = async (rows: number) => {
     // Stopped first, or it would save its own count over this one.
     await abortAllDurableObjects()
@@ -183,7 +178,6 @@ describe("near the free plan's daily limit on writing", () => {
     await havingWritten(67_500)
     const result = await importLinks(1200)
     expect(result).toMatchObject({ later: 1200 - result.imported, change: { summary: `Imported ${result.imported} links; ${result.later} more links will follow by themselves, some each day` } })
-    // The accounts wrote a little today too.
     expect(result.imported).toBeGreaterThan(450)
     expect(result.imported).toBeLessThanOrEqual(500)
     expect(await saved()).toBe(result.imported)
@@ -198,7 +192,6 @@ describe("near the free plan's daily limit on writing", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}))
     await havingWritten(40_000)
     expect(await importLinks(400, 5000)).toMatchObject({ imported: 400, later: 0 })
-    // The count is kept once the request is over.
     await new Promise((resolve) => setTimeout(resolve, 500))
     const perLink = ((await count())!.rows - 40_000) / 400
     expect(perLink).toBeGreaterThan(10)
@@ -210,7 +203,6 @@ describe("near the free plan's daily limit on writing", () => {
     await havingWritten(80_000)
     const id = await saveLink("https://example.com/tomorrow")
     expect(await runDurableObjectAlarm(library())).toBe(true)
-    // Long enough for a worker to have taken it.
     await new Promise((resolve) => setTimeout(resolve, 500))
     expect(fetch).not.toHaveBeenCalled()
     expect(await statusOf(id)).toBe("pending")
@@ -229,7 +221,6 @@ describe("near the free plan's daily limit on writing", () => {
     expect(await alarm()).toBeGreaterThan(Date.now() + 2 * MINUTE)
     expect((await setPaid(true)).status).toBe(200)
     await vi.waitFor(async () => expect(await alarm()).toBeLessThanOrEqual(Date.now() + MINUTE))
-    // Started again, so its chores are due without the minute's wait.
     await abortAllDurableObjects()
     await runDurableObjectAlarm(library())
     await vi.waitFor(async () => expect(await exec("SELECT * FROM import_parts")).toEqual([]), { timeout: 20_000 })

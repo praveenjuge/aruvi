@@ -44,19 +44,16 @@ const waitForConnection = Effect.timeoutOrElse({
 
 const reserve = (sql: SqlClient.SqlClient) => waitForConnection(sql.reserve)
 
-/** Ends the transaction's fiber when Better Auth asks for a rollback. */
 const rolledBack = { _tag: "RolledBack" } as const
 
 const readsRows = (sql: string) => /^\s*(select|with|pragma|explain)\b/i.test(sql) || /\breturning\b/i.test(sql)
 
 type Run = <A, E>(use: (connection: SqlConnection.Connection) => Effect.Effect<A, E>) => Promise<A>
 
-/** What Better Auth holds while it works. Queries go straight to the database, or to the open transaction. */
 class EffectConnection implements DatabaseConnection {
   transaction: { readonly run: Run; readonly end: (outcome: "commit" | "rollback") => Promise<void> } | undefined
   constructor(readonly sql: SqlClient.SqlClient) {}
 
-  /** Holds the one SQLite connection for a single query. */
   readonly runAlone: Run = (use) =>
     runSurfacingSqliteErrors(Effect.scoped(Effect.flatMap(reserve(this.sql), use)))
 

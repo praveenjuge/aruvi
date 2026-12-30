@@ -4,11 +4,6 @@ import type { Multipart } from "effect/http"
 
 const interrupted = new BadRequest({ message: "The upload didn't arrive in full. Please try again." })
 
-/**
- * Reads an upload as it comes in. Its file goes straight to `keep`, and the
- * text fields around it are handed back. If the rest never arrives, `discard`
- * gets what was kept.
- */
 export const readUpload = <A, E>(
   parts: Stream.Stream<Multipart.Part, Multipart.MultipartError>,
   keep: (file: Stream.Stream<Uint8Array, BadRequest>) => Effect.Effect<A, E>,

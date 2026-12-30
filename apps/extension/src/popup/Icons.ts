@@ -7,7 +7,6 @@ import X from "vadivam/icons/x"
 
 type IconNode = typeof Check
 
-/** The few icons the popup uses, all from Vadivam, like the app. */
 const icons = {
   check: Check,
   externalLink: ExternalLink,
@@ -27,7 +26,6 @@ const nodes = <M>(h: Html.H<M>, list: IconNode): Array<unknown> =>
     return children === undefined ? element : element.children(...nodes(h, children))
   })
 
-/** A Vadivam icon in the current text color. Decorative: the control around it carries the name. */
 export const icon = <M>(h: Html.H<M>, name: IconName, className = "icon") =>
   h.svg.class(className).attrs({
     viewBox: "0 0 24 24",

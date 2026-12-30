@@ -18,7 +18,6 @@ const signedQuery = () => {
   return new URLSearchParams([...params].filter(([name]) => name === "sig" || name === "ba_param" || names.has(name))).toString()
 }
 
-/** Better Auth's and Aruvi's own refusals, in the person's language. */
 const words = {
   INVALID_EMAIL_OR_PASSWORD: "wrongSignIn",
   INVALID_EMAIL: "emailInvalid",
@@ -67,35 +66,27 @@ const post = (path: string, body: Json = {}, headers?: Record<string, string>) =
 const get = (path: string, query: Record<string, string>) => send("GET", `${path}?${new URLSearchParams(query)}`)
 
 const auth = {
-  // Passwords stay redacted until they're handed to Better Auth.
   signIn: ({ email, password }: { email: string; password: Redacted.Redacted<string> }) =>
     post("/sign-in/email", { email, password: Redacted.value(password) }),
-  /** Asks for an email with a link that creates an account. */
   register: (email: string) => post("/register", { email }),
-  /** Asks for an email with a link to choose a new password. */
   forgotPassword: (email: string) => post("/request-password-reset", { email }),
-  /** Chooses a password with the token of a link from an email, which makes the account when they're joining. */
   choosePassword: ({ token, joining, password }: { token: string; joining: boolean; password: Redacted.Redacted<string> }) =>
     post(joining ? "/join" : "/reset-password", { token, newPassword: Redacted.value(password) }),
   /** Chooses a new password with the old one. Every other browser is signed out; this one stays. */
   changePassword: ({ current, next }: { current: Redacted.Redacted<string>; next: Redacted.Redacted<string> }) =>
     post("/change-password", { currentPassword: Redacted.value(current), newPassword: Redacted.value(next), revokeOtherSessions: true }),
-  /** Accepts or denies an OAuth client's request. The response redirects back to the agent. */
   consent: (accept: boolean) => post("/oauth2/consent", { accept }),
   publicClient: (clientId: string) =>
     Effect.map(get("/oauth2/public-client", { client_id: clientId }), ({ data }) =>
       data as { client_id: string; client_name?: string; client_uri?: string; logo_uri?: string } | null),
-  /** Claims a device code for the signed-in person and returns what it asks for. */
   lookupDevice: (userCode: string) =>
     Effect.map(get("/device", { user_code: userCode }), ({ data }) =>
       data as { user_code: string; status: string; client_id?: string; scope?: string } | null),
   approveDevice: (userCode: string) => post("/device/approve", { userCode }),
   denyDevice: (userCode: string) => post("/device/deny", { userCode }),
-  /** Deletes the account and its whole library after checking the password. */
   deleteAccount: (password: Redacted.Redacted<string>) => post("/delete-user", { password: Redacted.value(password) })
 }
 
-/** The few requests Aruvi makes to Better Auth's own endpoints, each as an Effect. */
 export class AuthClient extends Context.Service<AuthClient, typeof auth>()("aruvi/web/AuthClient") {
   static readonly layer = Layer.succeed(AuthClient, auth)
 }

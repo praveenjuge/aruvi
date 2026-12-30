@@ -6,7 +6,6 @@ import { itemDetail, itemLines, shortId } from "./Format.ts"
 import { confirm, fail, folder, ids, print, reason, repeated, yes } from "./Root.ts"
 import { Aruvi } from "./Session.ts"
 
-/** `folderId` only when `--folder` was given. The server resolves a path such as `work/design`, and `/` is the top level. */
 const inFolder = (folder: Option.Option<string>) => Option.match(folder, { onNone: () => ({}), onSome: (folderId) => ({ folderId }) })
 
 const readStdin = Effect.gen(function*() {
@@ -14,7 +13,6 @@ const readStdin = Effect.gen(function*() {
   return yield* stdio.stdin.pipe(Stream.decodeText(), Stream.mkString, Effect.orDie)
 })
 
-/** A file on disk as the `File` an upload form sends. A file over `maxBytes` isn't read at all. */
 const readUpload = (file: string, maxBytes: number, tooLarge: string) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
@@ -29,7 +27,6 @@ const readUpload = (file: string, maxBytes: number, tooLarge: string) =>
 
 const megabytes = (bytes: number) => `${bytes / 1024 / 1024} MB`
 
-/** The flags of `edit` that change one item at a time. */
 const one = (input: { title: Option.Option<string>; note: Option.Option<string>; url: Option.Option<string> }) => ({
   title: Option.getOrUndefined(input.title),
   note: Option.getOrUndefined(input.note),
@@ -169,7 +166,6 @@ const related = Command.make(
   Command.withExamples([{ command: "aruvi related 3f9c2a1b", description: "Five items closest to this one" }])
 )
 
-/** `none`, a number of days, or a date, as the time a reminder comes due: 9 in the morning, local time. */
 const reminderTime = (text: string) => {
   if (text === "none") return Effect.succeed(null)
   const at = new Date()
@@ -245,7 +241,6 @@ const edit = Command.make(
       if (input.ids.length > 1) return yield* fail("--title, --note, --url and --cover change one item at a time.")
       const id = input.ids[0]!
       if (coverFile) {
-        // The cover is its own upload, after any other changes. An update with none changes nothing.
         yield* aruvi.call((client) => client.items.update({ params: { id }, payload: { ...patch, ...one(input) } }))
         const form = new FormData()
         form.append("file", yield* readUpload(cover!, MAX_FILE_SIZE, `Files can be at most ${megabytes(MAX_FILE_SIZE)}.`))

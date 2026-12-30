@@ -3,13 +3,10 @@ import { strings } from "../strings.ts"
 
 const t = strings.keys
 
-/** "⌘" on Apple devices, "Ctrl" elsewhere, for showing shortcuts that use either. */
 export const modKey = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"
 
-/** One shortcut to show: the keys pressed together, or one after the other. */
 export type ShortcutRow = { readonly keys: ReadonlyArray<string>; readonly sequence?: boolean; readonly label: string }
 
-/** Every shortcut in the app, grouped by where it works. The handlers live with their pages. */
 export const shortcutGroups: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyArray<ShortcutRow> }> = [
   {
     title: t.groups.general,
@@ -63,7 +60,6 @@ export const shortcutGroups: ReadonlyArray<{ readonly title: string; readonly ro
   }
 ]
 
-/** Keys as keycaps. A sequence puts "then" between them for a sequence, such as G then E. */
 export const keycaps = <M>(h: Html.H<M>, row: Pick<ShortcutRow, "keys" | "sequence">) =>
   h.span.class("keycaps").children(
     row.keys.flatMap((key, index) => [

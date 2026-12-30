@@ -32,7 +32,6 @@ const AiMessage = UiSchema.TaggedEnum({
 
 class ChangeAi extends Command.Service<ChangeAi>()("aruvi/ChangeAi", {
   args: {
-    /** What to switch on or off, or nothing to catch up on older items. */
     jobs: Schema.NullOr(Schema.Record(Schema.String, Schema.Boolean))
   },
   success: AiMessage
@@ -48,7 +47,6 @@ class ChangeAi extends Command.Service<ChangeAi>()("aruvi/ChangeAi", {
   }))
 }
 
-/** AI for this Aruvi, which an admin switches on or off for everyone. */
 export const AiSection = Html.component({
   name: "AiSection",
   model: Schema.Struct({ failed: Schema.Boolean }),

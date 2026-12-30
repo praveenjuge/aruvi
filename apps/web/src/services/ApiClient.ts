@@ -4,7 +4,6 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Reactivity } from "effect/reactivity"
 
-/** Query keys pushed from the server and invalidated after each change. */
 export const Keys = {
   session: "session",
   items: "items",

@@ -78,7 +78,6 @@ describe("settings", () => {
     const bookmarks = await browser.waitForDownload(() => data.getByRole("link", { name: "Bookmarks file" }).click())
     expect(bookmarks.suggestedFilename).toMatch(/^aruvi-bookmarks-.*\.html$/)
 
-    // Cancel forgets the password, and an empty one never reaches the server.
     await data.getByRole("button", { name: "Delete account" }).click()
     const confirm = screen.getByRole("alertdialog", { name: "Delete your account?" })
     await confirm.getByLabel("Password").fill("typed by mistake")
@@ -156,7 +155,6 @@ describe("settings", () => {
     await expect(screen.getByRole("heading", { name: "Connected" })).toBeVisible()
     await deviceTokens(me.origin, code.device_code)
 
-    // A used code can't connect again.
     await app.open(`/device?user_code=${code.user_code}`)
     await expect(screen.getByRole("alert")).toHaveText("That code isn't valid. Check it and try again.")
 

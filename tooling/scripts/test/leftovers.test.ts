@@ -45,7 +45,10 @@ describe("nothing is left behind", () => {
       basename(file, ".mdx").replace(/^\d+-|^index$/, ""),
       new Set(Array.from(read(file).matchAll(/^#+ (.+)$/gm), ([, heading]) => slug(heading!)))
     ]))
-    const lost = [...docs, "README.md", "SECURITY.md", ...files(".github/ISSUE_TEMPLATE/*.yml")].flatMap((file) =>
+    const landing = files("apps/docs/pages/*.astro")
+    expect(landing.length).toBeGreaterThan(0)
+    pages.set("", new Set())
+    const lost = [...docs, ...landing, "README.md", "SECURITY.md", ...files(".github/ISSUE_TEMPLATE/*.yml")].flatMap((file) =>
       Array.from(read(file).matchAll(/(?:\]\(|href="|url: )(?:https:\/\/aruvi\.praveenjuge\.com)?(\/[\w-]*|(?=#))(?:#([\w-]+))?(?:[")]|$)/gm))
         .filter(([, page, heading]) => {
           const headings = pages.get(page === "" ? basename(file, ".mdx").replace(/^\d+-/, "") : page!.slice(1))

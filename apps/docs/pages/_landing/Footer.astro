@@ -1,0 +1,96 @@
+---
+/** Where the stream lands: the main button again, where to go next, and அருவி made of falling water. */
+import Deploy from "./Deploy.astro"
+---
+
+<footer>
+  <div class="wrap">
+    <div class="ripples" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="top">
+      <div class="start">
+        <h2>Start your own library</h2>
+        <Deploy />
+      </div>
+      <nav aria-label="More about Aruvi">
+        <div>
+          <h3>Use it</h3>
+          <ul>
+            <li><a href="/using#read-later">Read later</a></li>
+            <li><a href="/using#read-and-highlight">Highlights</a></li>
+            <li><a href="/organize#organize">Folders and tags</a></li>
+            <li><a href="/organize#rules">Rules</a></li>
+            <li><a href="/using#feeds">Feeds and sharing</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Connect it</h3>
+          <ul>
+            <li><a href="/agents">AI agents</a></li>
+            <li><a href="/extension">Browser extension</a></li>
+            <li><a href="/cli">Command line</a></li>
+            <li><a href="/api">REST API</a></li>
+            <li><a href="/move-in">Import bookmarks</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Aruvi</h3>
+          <ul>
+            <li><a href="/install">Install</a></li>
+            <li><a href="/privacy">Privacy</a></li>
+            <li><a href="https://github.com/praveenjuge/aruvi">GitHub</a></li>
+            <li><a href="https://github.com/praveenjuge/aruvi/releases">Releases</a></li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+    <div class="word"><span lang="ta">அருவி</span></div>
+    <div class="end">
+      <p>Aruvi is Tamil for waterfall.</p>
+      <p>MIT licensed. No telemetry.</p>
+    </div>
+  </div>
+</footer>
+
+<style>
+  footer { overflow: hidden; background: var(--deep); color: #fff; font-size: 1.0625rem; line-height: 1.5; }
+  footer, footer :is(h2, h3) { font-family: "Anek Tamil", system-ui, sans-serif; }
+  footer :is(h2, h3, p, ul) { margin: 0; }
+
+  /* Rings around the spot where the last step's stream comes down. */
+  .ripples { position: relative; width: 0; height: 0; margin-left: calc(clamp(0px, 3vw, 2.5rem) + 4 * clamp(0px, 100vw - 48.75rem, 5.5rem) + 7px); }
+  .ripples i { --size: 60px; position: absolute; left: calc(var(--size) / -2); top: calc(var(--size) * -.09); box-sizing: border-box; width: var(--size); height: calc(var(--size) * .18); border: 2px solid #8fd3a0; border-radius: 50%; opacity: .9; }
+  .ripples i:nth-child(2) { --size: 170px; opacity: .6; }
+  .ripples i:nth-child(3) { --size: 320px; opacity: .38; }
+  .ripples i:nth-child(4) { --size: 520px; opacity: .2; }
+
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4rem 5rem; padding-top: clamp(6.5rem, 10vw, 9.5rem); }
+  .start { flex: 1 1 22rem; min-width: 0; }
+  h2 { max-width: 8em; margin-bottom: 2rem !important; font-size: clamp(2.5rem, 5vw, 4.25rem); line-height: 1; font-weight: 600; letter-spacing: -.03em; text-wrap: balance; }
+  nav { flex: 0 1 34rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(8.75rem, 1fr)); gap: 2.5rem 2rem; min-width: 0; }
+  h3 { padding-bottom: .5rem; font-size: 1.0625rem; font-weight: 400; letter-spacing: 0; color: #a9cdb2; }
+  ul { padding: 0; list-style: none; }
+  li a { display: inline-block; padding-block: .375rem; color: #fff; font-weight: 500; text-decoration: none; }
+  li a:hover { text-decoration: underline; text-decoration-color: #5fae70; text-underline-offset: .25em; }
+  li a:focus-visible { outline: 3px solid #8fd3a0; outline-offset: 2px; border-radius: 4px; }
+
+  /* As wide as the page's columns, whatever the window. */
+  .word { container-type: inline-size; margin-top: clamp(3rem, 7vw, 6rem); }
+  .word span {
+    display: block;
+    margin-inline: -.03em -.1em;
+    padding: .1em .1em .04em 0;
+    font: 600 28.9cqi / 1.12 "Anek Aruvi", "Anek Tamil", sans-serif;
+    letter-spacing: -.03em;
+    white-space: nowrap;
+    color: transparent;
+    background:
+      linear-gradient(transparent, rgb(255 255 255 / .85) 45%, transparent) 0 0 / 100% 420px,
+      repeating-linear-gradient(90deg, #8fd3a0 0 2px, #4c9c60 2px 5px, #d9f1df 5px 7px, #6dbb80 7px 11px, #3f8c53 11px 13px);
+    background-clip: text;
+    animation: pour 7s linear infinite;
+  }
+  .end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; margin-top: 1rem; padding-bottom: 2.5rem; color: #bcd9c3; }
+
+  @keyframes pour { to { background-position: 0 420px, 0 0; } }
+  @media (prefers-reduced-motion: reduce) { .word span { animation: none; } }
+</style>

@@ -14,6 +14,6 @@
     "apps/docs": { "entry": ["blume.config.ts", "scripts/*.ts"] },
     "apps/e2e": { "entry": ["e2e.config.ts", "tests/**/*.ts", "support/serve.ts"] },
     // `update.ts` runs in people's own copies, from the workflow in `UpdateWorkflow.ts`.
-    "tooling/scripts": { "entry": ["*.ts"], "ignoreUnresolved": ["./github.js"], "ignoreBinaries": ["devtools"] }
+    "tooling/scripts": { "entry": ["*.ts"], "ignoreBinaries": ["devtools"] }
   }
 }

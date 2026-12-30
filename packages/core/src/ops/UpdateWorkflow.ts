@@ -12,11 +12,12 @@ export const WORKFLOW_PATH = ".github/workflows/update.yml"
 /**
  * What keeps a copy made with the deploy button up to date. Cloudflare leaves
  * our workflows out of a copy, so the admin adds this one from a link that
- * fills it in. A copy never gets a newer version of it, so it does little:
- * `tooling/scripts/update.ts` picks the release.
+ * fills it in. GitHub lets no workflow change workflows, so a copy never gets a
+ * newer version of this one and it does little: it commits whatever
+ * `tooling/scripts/update.ts` changed, which keeps that script up to date too.
  */
 export const UPDATE_WORKFLOW = `# Keeps this copy of Aruvi up to date. Each day it looks for a new release and
-# commits its version, and Cloudflare then builds and deploys that. A release is
+# commits its version and update scripts, and Cloudflare then builds and deploys that. A release is
 # taken three days after it's out, or at once when it fixes a security problem.
 # To stop updates, delete this file.
 name: Update Aruvi
@@ -48,7 +49,7 @@ jobs:
       - run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/enable"
       - run: node tooling/scripts/update.ts \${{ github.event_name == 'workflow_dispatch' && '--now' || '' }}
       - run: |
-          git add aruvi-release.json 2>/dev/null || exit 0
+          git add --all
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

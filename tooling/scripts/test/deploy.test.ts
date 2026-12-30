@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
@@ -172,18 +172,54 @@ describe("a copy's updates", () => {
     expect(parseCopySource("not a repository")).toBeNull()
   })
 
-  it("say who's asking, because GitHub turns away its own machines when they don't", () => {
+  /** A copy on GitHub, the workflow in it, and a newer release whose scripts have changed. */
+  const copyOnGitHub = () => {
     const dir = mkdtempSync(join(tmpdir(), "aruvi-test-"))
-    mkdirSync(join(dir, "tooling/scripts"), { recursive: true })
-    for (const file of ["tooling/scripts/update.ts", "tooling/scripts/releases.ts"]) writeFileSync(join(dir, file), readFileSync(join(root, file)))
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module", version: "0.2.0" }))
+    const [copy, source, github] = ["copy", "aruvi", "github.git"].map((name) => join(dir, name)) as [string, string, string]
+    for (const place of [copy, source]) {
+      mkdirSync(join(place, "tooling/scripts"), { recursive: true })
+      for (const file of ["update.ts", "releases.ts", "deploy.ts"]) writeFileSync(join(place, "tooling/scripts", file), readFileSync(join(root, "tooling/scripts", file)))
+      writeFileSync(join(place, "package.json"), JSON.stringify({ type: "module", version: place === copy ? "0.2.0" : "0.3.0" }))
+    }
+    // Each test has a release of its own, so none finds what another left.
+    appendFileSync(join(source, "tooling/scripts/releases.ts"), `\n// Fixed in 0.3.0 ${dir}\n`)
+    writeFileSync(join(source, "tooling/scripts/helper.ts"), "export {}\n")
+    execFileSync("tar", ["-czf", join(dir, SOURCE), "-C", dir, "aruvi"])
+    const sha256 = createHash("sha256").update(readFileSync(join(dir, SOURCE))).digest("hex")
+    const newer = release("0.3.0", 0)
     // GitHub, as its busy machines see it.
-    writeFileSync(join(dir, "github.js"), `globalThis.fetch = async (url, { headers }) => headers.authorization === "Bearer a-token"
-      ? Response.json(${JSON.stringify([release("0.3.0", 0)])}) : new Response("rate limited", { status: 403 })`)
-    // The environment the workflow's job gives the script.
-    const env = /    env:\n      (\w+): \$\{\{ github\.token \}\}\n    steps:/.exec(UPDATE_WORKFLOW)?.[1] ?? "NONE"
-    execFileSync("node", ["--import", "./github.js", "tooling/scripts/update.ts", "--now"], { cwd: dir, stdio: "pipe", env: { PATH: process.env["PATH"], [env]: "a-token" } })
-    expect(JSON.parse(readFileSync(join(dir, "aruvi-release.json"), "utf8"))).toEqual({ version: "0.3.0", sha256: digest })
+    writeFileSync(join(dir, "github.js"), `import { readFileSync } from "node:fs"
+      globalThis.fetch = async (url, init) => String(url).endsWith("/v0.3.0/${SOURCE}") ? new Response(readFileSync(${JSON.stringify(join(dir, SOURCE))}))
+        : init?.headers.authorization === "Bearer a-token"
+        ? Response.json(${JSON.stringify([{ ...newer, assets: newer.assets.map((asset) => ({ ...asset, digest: `sha256:${sha256}` })) }])}) : new Response("rate limited", { status: 403 })`)
+    const git = (...args: ReadonlyArray<string>) => execFileSync("git", ["-C", copy, ...args], { encoding: "utf8", stdio: "pipe" })
+    execFileSync("git", ["init", "-q", "--bare", "-b", "main", github])
+    git("init", "-q", "-b", "main")
+    git("remote", "add", "origin", github)
+    git("add", "--all")
+    git("-c", "user.name=Someone", "-c", "user.email=someone@example.com", "commit", "-qm", "A copy")
+    git("push", "-qu", "origin", "main")
+    // The environment the workflow's job gives its steps.
+    const token = /    env:\n      (\w+): \$\{\{ github\.token \}\}\n    steps:/.exec(UPDATE_WORKFLOW)?.[1] ?? "NONE"
+    const env = { PATH: process.env["PATH"], HOME: dir, [token]: "a-token" }
+    const run = () => {
+      execFileSync("node", ["--import", join(dir, "github.js"), "tooling/scripts/update.ts", "--now"], { cwd: copy, stdio: "pipe", env })
+      const commit = /      - run: \|\n((?:          .*\n?)+)/.exec(UPDATE_WORKFLOW)![1]!
+      execFileSync("bash", ["-e", "-c", commit], { cwd: copy, stdio: "pipe", env })
+    }
+    return { run, sha256, onGitHub: (file: string) => git("show", `origin/main:${file}`), commits: () => git("log", "--format=%s", "origin/main").trim().split("\n") }
+  }
+
+  it("name the release and bring its scripts, so a mistake in them can still be fixed in every copy", () => {
+    const { run, sha256, onGitHub, commits } = copyOnGitHub()
+    run()
+    expect(JSON.parse(onGitHub("aruvi-release.json"))).toEqual({ version: "0.3.0", sha256 })
+    expect(onGitHub("tooling/scripts/releases.ts")).toContain("Fixed in 0.3.0")
+    expect(onGitHub("tooling/scripts/helper.ts")).toBe("export {}\n")
+    // The copy's own version stays, which is how it knows to fetch the release.
+    expect(JSON.parse(onGitHub("package.json")).version).toBe("0.2.0")
+    run()
+    expect(commits()).toEqual(["Update Aruvi to 0.3.0", "A copy"])
   })
 
   it("run a script that every copy has, and the file isn't in our own repository, where it would never reach one", () => {

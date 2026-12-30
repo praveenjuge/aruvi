@@ -1,7 +1,7 @@
 /**
  * Which release a copy of Aruvi made with the deploy button runs, and when it
- * moves to the next. Copies keep the version of this file they were made with,
- * so it only uses Node itself, and does as little as it can.
+ * moves to the next. A copy gets newer versions of this file only by updating,
+ * and runs it with nothing installed, so it only uses Node itself.
  */
 
 /** The file in a copy that names the release it runs. Without it, the copy deploys its own code. */

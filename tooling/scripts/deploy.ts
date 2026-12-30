@@ -12,8 +12,9 @@ import { isNewer, type Pinned, PINNED, SOURCE } from "./releases.ts"
  * goes to `wrangler deploy`, such as `--dry-run`.
  *
  * A copy that has moved to a newer release fetches that release and hands over
- * to its own build and deploy commands, with `ARUVI_COPY` saying where the copy is. So
- * the only parts that can't change once a copy is made are the ones that fetch.
+ * to its own build and deploy commands, with `ARUVI_COPY` saying where the copy is.
+ * Each update brings a copy that release's version of this folder. `update.ts` runs
+ * with nothing installed, so what it imports from here only uses Node itself.
  */
 const readJson = async <A>(file: string) => JSON.parse(await readFile(file, "utf8")) as A
 

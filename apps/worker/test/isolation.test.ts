@@ -70,6 +70,37 @@ describe("two people here", () => {
   })
 })
 
+describe("being the admin", () => {
+  it("takes the admin themselves, not a token or an agent of theirs", async () => {
+    const secret = await makeToken(alice, "write")
+    const asToken = (path: string, method = "GET") =>
+      stranger.fetch(path, { method, headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, ...method === "GET" || method === "DELETE" ? {} : { body: "{}" } })
+    expect((await asToken("/api/v1/items")).status).toBe(200)
+    for (const path of ["settings", "hosting", "limits", "users", "invites", "ai"]) expect((await asToken(`/api/v1/admin/${path}`)).status).toBe(403)
+    expect((await asToken(`/api/v1/admin/users/${ids.bob}/reset-link`, "POST")).status).toBe(403)
+    expect((await asToken("/api/v1/admin/invites", "POST")).status).toBe(403)
+    expect((await asToken(`/api/v1/admin/users/${ids.bob}`, "DELETE")).status).toBe(403)
+    // Nor can one manage what else is signed in.
+    expect((await asToken("/api/v1/account/agents")).status).toBe(403)
+    expect((await asToken("/api/v1/account/agents/aruvi-cli", "DELETE")).status).toBe(403)
+  })
+
+  it("can't be asked for when making or changing an account", async () => {
+    const carol = visitor(origin, "203.0.113.4")
+    const { url } = await (await alice.send("/api/v1/admin/invites", {})).json<any>()
+    const join = (extra: object) =>
+      carol.send("/api/auth/sign-up/email", { email: "carol@example.com", password, ...extra }, { "x-aruvi-invite": new URL(url).searchParams.get("invite")! })
+    await join({ role: "admin", id: ids.alice })
+    const { user } = await carol.json("/api/v1/session")
+    if (user === null) expect((await join({})).status).toBe(200)
+    await carol.send("/api/auth/update-user", { role: "admin", id: ids.alice, email: "alice@example.com" })
+    const now = (await carol.json("/api/v1/session")).user
+    expect(now).toMatchObject({ email: "carol@example.com", role: "member" })
+    expect([ids.alice, ids.bob]).not.toContain(now.id)
+    expect((await carol.fetch("/api/v1/admin/users")).status).toBe(403)
+  })
+})
+
 describe("the headers Aruvi's own parts talk in", () => {
   const forged = () => {
     const visit = writeVisit({

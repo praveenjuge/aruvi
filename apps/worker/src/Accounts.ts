@@ -10,7 +10,7 @@ import { HttpRouter } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { ACCOUNTS_BACKUPS, backedUpAt } from "./Backup.ts"
 import { logBreak, openHome, type Site, startServices } from "./Home.ts"
-import type { Library } from "./index.ts"
+import type { Library, Tabs } from "./index.ts"
 import { AccountsRoutes, AccountsServices } from "./server/AccountsApp.ts"
 
 export interface AccountsOptions {
@@ -20,15 +20,17 @@ export interface AccountsOptions {
   /** Where this copy's code is, as the deploy wrote it down. */
   readonly source: string | undefined
   readonly libraryOf: (userId: string) => Pick<DurableObjectStub<Library>, "note" | "catchUp" | "stop" | "erase">
+  readonly tabsOf: (userId: string) => Pick<DurableObjectStub<Tabs>, "hangUp">
 }
 
 /** Asks libraries for things that may fail without anyone's sign-in failing with them. */
-const librariesFrom = (libraryOf: AccountsOptions["libraryOf"]): Libraries["Service"] => {
+const librariesFrom = ({ libraryOf, tabsOf }: Pick<AccountsOptions, "libraryOf" | "tabsOf">): Libraries["Service"] => {
   const ask = (what: string, asked: () => Promise<unknown>) =>
     Effect.tryPromise(asked).pipe(Effect.catchCause((cause) => Effect.logError(what, cause)), Effect.asVoid)
   return {
     note: (userId, note) => ask("A library didn't take a security note.", () => libraryOf(userId).note(note)),
     catchUp: (userId) => ask("A library didn't catch up.", () => libraryOf(userId).catchUp()),
+    hangUp: (userId) => ask("A person's tabs weren't hung up on.", () => tabsOf(userId).hangUp()),
     erase: (userId) => Effect.promise(async () => {
       // Work that's still going could leave files behind. A stopped library never answers.
       await libraryOf(userId).stop().catch(() => {})
@@ -38,12 +40,12 @@ const librariesFrom = (libraryOf: AccountsOptions["libraryOf"]): Libraries["Serv
 }
 
 /** Opens everyone's accounts. */
-export const startAccounts = async ({ storage, files, setupPassword, source, libraryOf }: AccountsOptions) => {
+export const startAccounts = async ({ storage, files, setupPassword, source, libraryOf, tabsOf }: AccountsOptions) => {
   const home = await openHome({ storage, files, setupPassword, backups: ACCOUNTS_BACKUPS, rowsLeft: () => Number.POSITIVE_INFINITY })
   const services = await startServices(AccountsServices.pipe(
     Layer.provideMerge(Layer.mergeAll(
       home.platform,
-      Layer.succeed(Libraries, librariesFrom(libraryOf)),
+      Layer.succeed(Libraries, librariesFrom({ libraryOf, tabsOf })),
       Layer.succeed(Hosting, {
         databaseBytes: () => home.storage.sql.databaseSize,
         rowsWritten: home.meter.rowsWritten,

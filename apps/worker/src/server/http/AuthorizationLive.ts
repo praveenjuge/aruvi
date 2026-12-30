@@ -35,11 +35,12 @@ export const AuthorizationLive = Layer.effect(
   })
 )
 
-/** Fails unless the current user is the admin. */
+/** Fails unless it's the admin themselves. Their tokens and agents only reach their library. */
 export const requireAdmin = Effect.gen(function*() {
-  const { user } = yield* CurrentUser
+  const { user, actor } = yield* CurrentUser
   if (user.role !== "admin") {
     return yield* new Forbidden({ message: "Only the admin can do that." })
   }
+  if (actor._tag !== "Person") return yield* new Forbidden({ message: "Only the admin can do that, from Aruvi itself." })
   return user
 })

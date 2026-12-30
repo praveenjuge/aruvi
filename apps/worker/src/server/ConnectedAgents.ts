@@ -1,4 +1,5 @@
 import type { ConnectedAgent } from "@aruvi/api/AccountApi"
+import { Libraries } from "@aruvi/core/account/Libraries"
 import { decodeRows } from "@aruvi/core/Database"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
@@ -47,6 +48,7 @@ export class ConnectedAgents extends Context.Service<ConnectedAgents, {
     Effect.gen(function*() {
       const sql = yield* SqlClient.SqlClient
       const tokens = yield* AgentTokens
+      const libraries = yield* Libraries
 
       const list = (userId: string) =>
         Effect.flatMap(DateTime.now, (now) => sql`
@@ -94,6 +96,7 @@ export class ConnectedAgents extends Context.Service<ConnectedAgents, {
             yield* sql`DELETE FROM deviceCode WHERE oauthClientId = ${clientId} AND userId = ${userId}`
           }).pipe(sql.withTransaction, Effect.orDie)
           yield* tokens.revoke(userId, clientId)
+          yield* libraries.hangUp(userId)
           return true
         })
 

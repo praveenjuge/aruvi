@@ -108,7 +108,8 @@ export class Accounts extends AruviObject<Awaited<ReturnType<typeof startAccount
       files: this.env.FILES,
       setupPassword: this.env.SETUP_PASSWORD?.trim() ?? "",
       source: this.env.ARUVI_SOURCE,
-      libraryOf: (userId) => this.env.LIBRARIES.getByName(userId)
+      libraryOf: (userId) => this.env.LIBRARIES.getByName(userId),
+      tabsOf: (userId) => this.env.TABS.getByName(userId)
     })
   }
 

@@ -34,9 +34,9 @@ export type ActiveSession = typeof ActiveSession.Type
 /** How a person and their agents get in: tokens, agents and sessions. */
 export class AccountApi extends HttpApiGroup.make("account")
   .add(
-    HttpApiEndpoint.get("agents", "/agents", { success: Schema.Array(ConnectedAgent) }),
-    HttpApiEndpoint.delete("disconnectAgent", "/agents/:clientId", { params: { clientId: Schema.String }, error: NotFound }),
-    // Tokens and agent access are for the person; agents can't widen their own access.
+    // Tokens and agents are for the person: an agent can't see or disconnect the others, or widen its own access.
+    HttpApiEndpoint.get("agents", "/agents", { success: Schema.Array(ConnectedAgent), error: Forbidden }),
+    HttpApiEndpoint.delete("disconnectAgent", "/agents/:clientId", { params: { clientId: Schema.String }, error: [NotFound, Forbidden] }),
     HttpApiEndpoint.patch("setAgentAccess", "/agents/:clientId", {
       params: { clientId: Schema.String },
       payload: Schema.Struct({ access: Access }),

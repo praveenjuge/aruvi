@@ -32,6 +32,11 @@ export class Tabs extends DurableObject {
     }
   }
 
+  /** Closes every connection. A tab that's still signed in opens a new one, and is asked who it is. */
+  hangUp() {
+    for (const connection of this.ctx.getWebSockets()) connection.close(1000, "Sign in again.")
+  }
+
   override webSocketMessage() {}
 
   override webSocketClose(connection: WebSocket) {

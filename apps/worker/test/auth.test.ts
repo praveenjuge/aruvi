@@ -20,7 +20,7 @@ const inNewObject = (test: (cloudflare: Layer.Layer<DurableStorage | FilesBucket
     test(Layer.mergeAll(
       Layer.succeed(DurableStorage, state.storage),
       Layer.succeed(FilesBucket, env.FILES),
-      Layer.succeed(Libraries, { note: () => Effect.void, catchUp: () => Effect.void, erase: () => Effect.void }),
+      Layer.succeed(Libraries, { note: () => Effect.void, catchUp: () => Effect.void, hangUp: () => Effect.void, erase: () => Effect.void }),
       Layer.succeed(Hosting, { databaseBytes: () => 0, rowsWritten: () => 0, source: null, backedUpAt: async () => null })
     )))
 

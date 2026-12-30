@@ -1,5 +1,6 @@
 import type { ActiveSession } from "@aruvi/api/AccountApi"
 import { describeDevice } from "@aruvi/core/account/Device"
+import { Libraries } from "@aruvi/core/account/Libraries"
 import { decodeRows } from "@aruvi/core/Database"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
@@ -28,6 +29,7 @@ export class Sessions extends Context.Service<Sessions, {
     Sessions,
     Effect.gen(function*() {
       const sql = yield* SqlClient.SqlClient
+      const libraries = yield* Libraries
 
       const list = (userId: string, currentId: string | null) =>
         Effect.flatMap(DateTime.now, (now) => sql`
@@ -55,12 +57,14 @@ export class Sessions extends Context.Service<Sessions, {
       const signOut = (userId: string, id: string) =>
         sql<{ id: string }>`DELETE FROM session WHERE id = ${id} AND userId = ${userId} RETURNING id`.pipe(
           Effect.map((rows) => rows.length > 0),
+          Effect.tap((done) => done ? libraries.hangUp(userId) : Effect.void),
           Effect.orDie
         )
 
       const signOutOthers = (userId: string, currentId: string) =>
         sql<{ id: string }>`DELETE FROM session WHERE userId = ${userId} AND id != ${currentId} RETURNING id`.pipe(
           Effect.map((rows) => rows.length),
+          Effect.tap((count) => count > 0 ? libraries.hangUp(userId) : Effect.void),
           Effect.orDie
         )
 

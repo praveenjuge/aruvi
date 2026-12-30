@@ -50,6 +50,8 @@ interface MakeAuthOptions {
   readonly ensureAdmin: () => Promise<void>
   /** Erases a person's library before their account is deleted. */
   readonly deleteLibrary: (userId: string) => Promise<void>
+  /** Closes a person's open tabs' connections, once one of their sessions is over. */
+  readonly sessionEnded: (userId: string) => Promise<void>
   /** Notes a sign-in, or a wrong password, in the person's activity log. */
   readonly signedIn: (userId: string, userAgent: string | null) => Promise<void>
   readonly failedSignIn: (email: string, userAgent: string | null) => Promise<void>
@@ -170,8 +172,10 @@ const makeAuth = (options: MakeAuthOptions) => {
       twoFactor({ issuer: "Aruvi", backupCodeOptions: { amount: 10 } }),
       ...agentPlugins(options.agents)
     ],
+    // Runs after the session is gone, however it ended: signing out, a new password or a deleted account.
+    databaseHooks: { session: { delete: { after: ({ userId }) => options.sessionEnded(userId) } } },
     // These hooks run outside Better Auth's own transactions, so they can use
-    // the shared connection. Database hooks would run inside them.
+    // the shared connection. Database hooks may run inside them.
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== "/sign-up/email") return
@@ -352,6 +356,7 @@ export class Auth extends Context.Service<Auth, {
               AND NOT EXISTS (SELECT 1 FROM user WHERE role = 'admin')
           `.pipe(Effect.asVoid, Effect.orDie)),
         deleteLibrary: (userId) => run(libraries.erase(userId)),
+        sessionEnded: (userId) => run(libraries.hangUp(userId)),
         signedIn: (userId, userAgent) => run(libraries.note(userId, securityNotes.signedIn(userAgent))),
         failedSignIn: (email, userAgent) => 
           run(sql<{ id: string }>`SELECT id FROM user WHERE email = ${email.toLowerCase()}`.pipe(

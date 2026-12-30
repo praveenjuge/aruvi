@@ -1,5 +1,4 @@
 import { Api } from "@aruvi/api/Api"
-import { CurrentUser } from "@aruvi/api/Authorization"
 import { Forbidden, NotFound } from "@aruvi/api/Errors"
 import { ApiTokens } from "@aruvi/core/account/ApiTokens"
 import { Effect } from "effect"
@@ -26,11 +25,11 @@ export const AccountHandlers = HttpApiBuilder.group(Api, "account", Effect.fn(fu
   })
 
   return handlers
-    .handle("agents", () => Effect.flatMap(CurrentUser, ({ user }) => agents.list(user.id)))
+    .handle("agents", () => Effect.flatMap(themselves, agents.list))
     .handle("disconnectAgent", ({ params }) =>
       Effect.gen(function*() {
-        const { user } = yield* CurrentUser
-        const done = yield* agents.disconnect(user.id, params.clientId)
+        const userId = yield* themselves
+        const done = yield* agents.disconnect(userId, params.clientId)
         if (!done) return yield* new NotFound({ message: "That agent isn't connected." })
       }))
     .handle("setAgentAccess", ({ params, payload }) =>

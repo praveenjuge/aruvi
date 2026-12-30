@@ -4,6 +4,7 @@ import { Ai } from "../src/ai/Ai.ts"
 import { WorkersAi } from "../src/ai/WorkersAi.ts"
 import { ApiTokens } from "../src/account/ApiTokens.ts"
 import { InstanceSettings } from "../src/account/InstanceSettings.ts"
+import { Libraries } from "../src/account/Libraries.ts"
 import { Usage } from "../src/account/Usage.ts"
 import { Hosting } from "../src/ops/Hosting.ts"
 import { Address } from "../src/Address.ts"
@@ -54,6 +55,7 @@ export const TestLibraryOnTestClock = library(PersistedQueue.layer.pipe(Layer.pr
 export const TestAccounts = Layer.mergeAll(ApiTokens.layer, Usage.layer).pipe(
   Layer.provideMerge(InstanceSettings.layer),
   Layer.provideMerge(AccountsDatabase),
+  Layer.provide(Layer.succeed(Libraries, { note: () => Effect.void, catchUp: () => Effect.void, hangUp: () => Effect.void, erase: () => Effect.void })),
   Layer.provide(Layer.succeed(Hosting, { databaseBytes: () => 0, rowsWritten: () => 0, source: null, backedUpAt: async () => null })),
   Layer.provideMerge(PlatformLive),
   Layer.provideMerge(CloudflareLive)

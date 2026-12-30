@@ -5,6 +5,7 @@ import { Base64Url } from "effect/encoding"
 import { Digest, SecureRandom } from "effect/crypto"
 import { SqlClient } from "effect/sql"
 import { decodeRows, newId } from "../Database.ts"
+import { Libraries } from "./Libraries.ts"
 
 /** Every personal token starts with this, so a leaked one is easy to spot and route. */
 export const TOKEN_PREFIX = "aruvi_"
@@ -58,6 +59,7 @@ export class ApiTokens extends Context.Service<ApiTokens, {
       const sql = yield* SqlClient.SqlClient
       const digest = yield* Digest.Digest
       const random = yield* SecureRandom.SecureRandom
+      const libraries = yield* Libraries
       const hash = (secret: string) => hashToken(secret).pipe(Effect.provideService(Digest.Digest, digest), Effect.orDie)
 
       const list = (userId: string) =>
@@ -84,6 +86,7 @@ export class ApiTokens extends Context.Service<ApiTokens, {
       const remove = Effect.fn("ApiTokens.remove")(function*(userId: string, id: string) {
         const deleted = yield* sql<{ id: string }>`DELETE FROM api_tokens WHERE id = ${id} AND user_id = ${userId} RETURNING id`.pipe(Effect.orDie)
         if (deleted.length === 0) return yield* new NotFound({ message: "That token doesn't exist." })
+        yield* libraries.hangUp(userId)
       })
 
       // Writing the last-used time on every request would be wasteful; once a minute is plenty.

@@ -181,6 +181,8 @@ const { config } = data
   }
   /* The site's header lines up with this page's columns. */
   header[data-blume-header] { padding-inline: var(--edge); }
+  /* Over the deep green the logo is white, like the name beside it. */
+  [data-blume-header-transparent]:not([data-blume-header-scrolled]) a[href="/"] svg path { fill: #fff; }
   .wrap { box-sizing: border-box; padding-inline: var(--edge); }
 </style>
 

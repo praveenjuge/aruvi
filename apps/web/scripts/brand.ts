@@ -13,17 +13,23 @@ import { crc32 } from "node:zlib"
 const root = NodePath.resolve(import.meta.dirname, "../../..")
 const svg = NodeFs.readFileSync(NodePath.join(root, "apps/web/src/favicon.svg"), "utf8")
 for (const copy of ["apps/docs/public/logo.svg", "apps/docs/public/favicon.svg"]) NodeFs.writeFileSync(NodePath.join(root, copy), svg)
-// A full-bleed square for platforms that round the corners themselves.
-const square = svg.replace(/rx="8"/, 'rx="0"')
-// A launcher may cut its icon to a circle four fifths as wide, so the bookmark's corners come in to fit.
-const maskable = square.replace("<g>", '<g transform="translate(16 16) scale(.86) translate(-16 -16)">')
+/**
+ * The logo in white on a green tile, for places that show an icon on any background. Launchers may cut the
+ * full-bleed one to a circle four fifths as wide, which the bookmark fits inside.
+ */
+const tile = (radius: number) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="${radius}" fill="#2b7a3b"/><g transform="translate(3 3) scale(.625)">${
+    svg.replace(/<\/?svg[^>]*>/g, "").replaceAll(/fill="#\w+"/g, 'fill="#fff"')
+  }</g></svg>`
+const rounded = tile(4)
+const square = tile(0)
 
 const renders: Array<{ out: string; width: number; height: number; html: string }> = [
   { out: "apps/web/src/apple-touch-icon.png", width: 180, height: 180, html: square },
   // The installed web app's icons: rounded as drawn, and full-bleed for launchers that mask it to their own shape.
-  { out: "apps/web/src/icons/icon-192.png", width: 192, height: 192, html: svg },
-  { out: "apps/web/src/icons/icon-512.png", width: 512, height: 512, html: svg },
-  { out: "apps/web/src/icons/icon-maskable-512.png", width: 512, height: 512, html: maskable },
+  { out: "apps/web/src/icons/icon-192.png", width: 192, height: 192, html: rounded },
+  { out: "apps/web/src/icons/icon-512.png", width: 512, height: 512, html: rounded },
+  { out: "apps/web/src/icons/icon-maskable-512.png", width: 512, height: 512, html: square },
   { out: "apps/docs/public/apple-touch-icon.png", width: 180, height: 180, html: square },
   ...[16, 32, 48, 128].map((size) => ({ out: `apps/extension/icons/icon-${size}.png`, width: size, height: size, html: svg }))
 ]

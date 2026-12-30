@@ -1,6 +1,7 @@
 import { runInDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { beforeAll, beforeEach, expect, it, vi } from "vitest"
+import { pdf, toMarkdown } from "../../../packages/core/test/pdf.ts"
 import { password, setupPassword, visitor } from "./visitor.ts"
 
 const owner = visitor("https://aruvi.someone.workers.dev")
@@ -33,7 +34,7 @@ beforeAll(async () => {
   // Before its first request, so the library opens with it.
   await runInDurableObject(env.ARUVI.getByName("library"), (library) => {
     const { env } = library as unknown as { env: Record<string, unknown> }
-    Object.defineProperty(library, "env", { value: { ...env, AI: { run } } })
+    Object.defineProperty(library, "env", { value: { ...env, AI: { run, toMarkdown } } })
   })
   expect((await owner.send("/api/auth/sign-up/email", { email: "owner@example.com", password, setupPassword })).status).toBe(200)
 })
@@ -52,6 +53,11 @@ it("summarizes, tags and finds by meaning from the start, with nothing to set up
 
 it("does nothing once the admin switches it off", async () => {
   expect(await (await setAi({ enabled: false })).json()).toMatchObject({ enabled: false })
+  // Reading a PDF takes no model, so its text is still found.
+  const form = new FormData()
+  form.set("file", new File([pdf], "river-trip.pdf"))
+  await owner.fetch("/api/v1/items/files", { method: "POST", body: form })
+  await vi.waitFor(async () => expect((await owner.json("/api/v1/items?q=coracles")).total).toBe(1), { timeout: 4000 })
   await saveNote("Nobody but me reads this note about the garden and its birds.")
   await new Promise((resolve) => setTimeout(resolve, 500))
   expect(run).not.toHaveBeenCalled()

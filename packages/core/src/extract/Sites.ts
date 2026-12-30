@@ -4,7 +4,7 @@ import { siteKey } from "@aruvi/api/urls"
 import { DOMParser, parseHTML } from "linkedom"
 import { marked } from "marked"
 import { type ExtractedPage, tidyMarkdown } from "./Extract.ts"
-import { extractPdf } from "./Pdf.ts"
+import type { PdfFailed, PdfText } from "./Pdf.ts"
 import { FetchFailed, type SafeFetch } from "./SafeFetch.ts"
 
 /**
@@ -16,6 +16,7 @@ import { FetchFailed, type SafeFetch } from "./SafeFetch.ts"
  */
 
 type Get = SafeFetch["Service"]["get"]
+type ReadPdf = (bytes: Uint8Array) => Effect.Effect<PdfText, PdfFailed>
 
 /** A site's API couldn't be read, so its page is fetched instead. */
 export class SiteUnavailable extends Schema.TaggedError<SiteUnavailable>()("SiteUnavailable", {
@@ -39,6 +40,7 @@ interface Found {
 
 interface Tools {
   readonly get: Get
+  readonly readPdf: ReadPdf
   readonly text: (url: string, accept?: string) => Effect.Effect<string, SiteUnavailable>
   readonly json: <S extends Schema.ConstraintDecoder<unknown>>(schema: S, url: string, options?: { readonly maxBytes?: number; readonly accept?: string }) => Effect.Effect<S["Type"], SiteUnavailable>
 }
@@ -412,7 +414,7 @@ const arxiv = (t: Tools, id: string) =>
     const pdfUrl = `https://arxiv.org/pdf/${id}`
     // The full text makes the paper searchable; the abstract is enough when it can't be read.
     const pdf = yield* t.get(pdfUrl, { accept: "application/pdf", maxBytes: pdfMaxBytes }).pipe(
-      Effect.flatMap((page) => extractPdf(page.body)),
+      Effect.flatMap((page) => t.readPdf(page.body)),
       Effect.option
     )
     return {
@@ -1298,7 +1300,7 @@ const decoder = new TextDecoder()
  * `undefined` for other links, and fails when the site's API couldn't be
  * read, so the page itself is fetched instead.
  */
-export const extractSite = (input: string, get: Get): Effect.Effect<ExtractedPage, SiteUnavailable> | undefined => {
+export const extractSite = (input: string, get: Get, readPdf: ReadPdf): Effect.Effect<ExtractedPage, SiteUnavailable> | undefined => {
   let url: URL
   try {
     url = new URL(input)
@@ -1310,6 +1312,7 @@ export const extractSite = (input: string, get: Get): Effect.Effect<ExtractedPag
     get(address, { accept, maxBytes: 5 * 1024 * 1024 }).pipe(Effect.map((page) => decoder.decode(page.body)), Effect.mapError(unavailable))
   const tools: Tools = {
     get,
+    readPdf,
     text,
     json: (schema, address, options) =>
       get(address, { accept: options?.accept ?? "application/json", maxBytes: options?.maxBytes ?? 10 * 1024 * 1024 }).pipe(

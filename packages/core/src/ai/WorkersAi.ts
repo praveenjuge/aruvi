@@ -3,6 +3,10 @@ import { Context, Effect, Schema } from "effect"
 /** The part of Cloudflare's AI binding that Aruvi uses. */
 export interface AiBinding {
   readonly run: (model: string, input: Record<string, unknown>, options: { returnRawResponse: true }) => Promise<Response>
+  /** Turns a file into Markdown. For a PDF no model runs, so it's free. */
+  readonly toMarkdown: (file: { readonly name: string; readonly blob: Blob }) => Promise<
+    { readonly format: "markdown" | "text"; readonly data: string } | { readonly format: "error"; readonly error: string }
+  >
 }
 
 /** Cloudflare's own AI, which needs no keys. */

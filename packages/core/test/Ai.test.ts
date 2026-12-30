@@ -9,6 +9,7 @@ import { Workers } from "../src/jobs/Worker.ts"
 import { Library } from "../src/library/Library.ts"
 import { UserSettings } from "../src/UserSettings.ts"
 import { person, TestLibraryOnTestClock } from "./layers.ts"
+import { toMarkdown } from "./pdf.ts"
 
 /** Stands in for Cloudflare's AI. Each test says what it answers, given everything it was sent. */
 let answer: (body: string) => Response = () => Response.json({}, { status: 500 })
@@ -16,7 +17,8 @@ const FakeAi = Layer.succeed(WorkersAi, makeWorkersAi({
   run: async (_model, input) => "messages" in input
     ? answer(JSON.stringify(input))
     // Every text points the same way, since nothing here searches by meaning.
-    : Response.json({ object: "list", model: "fake", data: (input.input as Array<string>).map((_, index) => ({ object: "embedding", index, embedding: [1, 0] })), usage: { prompt_tokens: 1, total_tokens: 1 } })
+    : Response.json({ object: "list", model: "fake", data: (input.input as Array<string>).map((_, index) => ({ object: "embedding", index, embedding: [1, 0] })), usage: { prompt_tokens: 1, total_tokens: 1 } }),
+  toMarkdown
 }))
 
 /** A chat answer, in the format Cloudflare gives it. */

@@ -106,7 +106,8 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
     ) }
   })
   // A site Aruvi knows is read through its API; when that fails, the page is read instead.
-  const fromSite = extractSite(url, fetcher.get)
+  const workersAi = yield* WorkersAi
+  const fromSite = extractSite(url, fetcher.get, (bytes) => extractPdf(bytes).pipe(Effect.provideService(WorkersAi, workersAi)))
   const outcome = yield* (fromSite === undefined ? fetchPage : fromSite.pipe(
     Effect.map((extracted) => ({ page: undefined, extracted })),
     Effect.catch((siteError) =>
@@ -176,7 +177,7 @@ const store = Effect.fnUntraced(function*(
 })
 
 /** Reads a PDF's text so it can be searched. Images and scanned PDFs wait for AI to read them. */
-export const extractFile = Effect.fn("Worker.extractFile")(function*(job: ExtractFileJob) {
+export const extractFile = Effect.fn("Worker.extractFile")(function*(job: ExtractFileJob, attempt: number, maxAttempts: number) {
   const sql = yield* SqlClient.SqlClient
   const files = yield* Files
   const library = yield* Library
@@ -187,13 +188,14 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
     yield* library.itemsChanged(job.userId, [job.itemId])
     return yield* queueAi(job.userId, job.itemId, "image")
   }
-  const result = yield* extractPdf(yield* file.bytes).pipe(Effect.option)
+  const result = yield* extractPdf(yield* file.bytes).pipe(Effect.result)
+  if (result._tag === "Failure" && result.failure.retryable && attempt < maxAttempts) return yield* result.failure
   const now = yield* Clock.currentTimeMillis
-  if (result._tag === "None") {
-    yield* sql`UPDATE item_content SET fetch_status = 'failed', fetch_error = 'The PDF couldn''t be read.', fetched_at = ${now} WHERE item_id = ${job.itemId}`
+  if (result._tag === "Failure") {
+    yield* sql`UPDATE item_content SET fetch_status = 'failed', fetch_error = ${result.failure.message}, fetched_at = ${now} WHERE item_id = ${job.itemId}`
     return yield* library.itemsChanged(job.userId, [job.itemId])
   }
-  const { text, title } = result.value
+  const { text, title } = result.success
   const contentHash = yield* sha256(text)
   yield* Effect.gen(function*() {
     if (title !== null) {
@@ -218,6 +220,7 @@ const fetchWorkers = 8
 const fetchesPerHost = 2
 /** Snapshots taken at once. Each reads a page and up to a hundred and fifty images, styles and fonts. */
 const snapshotWorkers = 2
+const extractAttempts = 8
 const snapshotAttempts = 3
 const aiAttempts = 8
 const webhookAttempts = 6
@@ -277,7 +280,7 @@ export class Workers extends Context.Service<Workers, {
       )
     ).pipe(Effect.catchCause((cause) => Effect.logDebug("Fetch will be retried", cause)))
 
-    const extractWorker = queues.extractFile.take((job) => extractFile(job)).pipe(
+    const extractWorker = queues.extractFile.take((job, { attempts }) => extractFile(job, attempts, extractAttempts)).pipe(
       Effect.catchCause((cause) => Effect.logWarning("File extraction will be retried", cause))
     )
 

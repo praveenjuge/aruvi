@@ -5,24 +5,13 @@ import { Storage } from "../src/account/Storage.ts"
 import { sniffFile } from "../src/files/FileTypes.ts"
 import { FileStorage } from "../src/files/FileStorage.ts"
 import { Files, type SaveFileInput } from "../src/files/Files.ts"
+import { makeWorkersAi, WorkersAi } from "../src/ai/WorkersAi.ts"
 import { extractFile, fetchLink } from "../src/jobs/Worker.ts"
 import type { Caller } from "../src/library/Changes.ts"
 import { Library } from "../src/library/Library.ts"
 import { fakeServer } from "./FakeServer.ts"
 import { person, purgeDeleted, TestLibrary } from "./layers.ts"
-
-/** A one-page PDF that says "Hogenakkal coracles". */
-const pdf = new TextEncoder().encode(`%PDF-1.4
-1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
-2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
-3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
-4 0 obj<</Length 52>>stream
-BT /F1 18 Tf 20 50 Td (Hogenakkal coracles) Tj ET
-endstream endobj
-5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
-6 0 obj<</Title(River notes)>>endobj
-trailer<</Root 1 0 R/Info 6 0 R>>
-%%EOF`)
+import { pdf } from "./pdf.ts"
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 
@@ -54,13 +43,32 @@ describe("files", () => {
         const { item, change } = yield* save(person("alice"), { file: pdf, name: "river-trip.pdf", tags: ["Trips"] })
         expect(item).toMatchObject({ type: "pdf", title: "river trip", file: { mimeType: "application/pdf" }, tags: [{ name: "trips" }] })
         expect(change.summary).toBe("Saved the PDF “river trip”")
-        yield* extractFile({ userId: "alice", itemId: item.id })
+        yield* extractFile({ userId: "alice", itemId: item.id }, 1, 3)
         const detail = yield* library.getItem("alice", item.id)
         expect(detail.fetchStatus).toBe("ok")
         expect(detail.content).toContain("Hogenakkal coracles")
         expect((yield* library.search("alice", { query: "coracles" })).items.map((i) => i.id)).toEqual([item.id])
         expect(yield* stored("alice", item.file!.id)).toEqual(pdf)
         expect((yield* Effect.flip(files.find("bob", item.file!.id)))._tag).toBe("NotFound")
+      }))
+
+    it.effect("tries a PDF again when Cloudflare is down, and says so when it stays down", () =>
+      Effect.gen(function*() {
+        const library = yield* Library
+        const { item } = yield* save(person("alice"), { file: pdf, name: "river-trip.pdf" })
+        const down = makeWorkersAi({ run: () => Promise.reject(new Error("down")), toMarkdown: () => Promise.reject(new Error("down")) })
+        const attempt = (n: number) => extractFile({ userId: "alice", itemId: item.id }, n, 2).pipe(Effect.provideService(WorkersAi, down))
+        expect((yield* Effect.flip(attempt(1)))._tag).toBe("PdfFailed")
+        expect((yield* library.getItem("alice", item.id)).fetchStatus).toBe("pending")
+        yield* attempt(2)
+        expect(yield* library.getItem("alice", item.id)).toMatchObject({ fetchStatus: "failed", fetchError: "Cloudflare couldn't read the PDF just now." })
+      }))
+
+    it.effect("doesn't try a damaged PDF again", () =>
+      Effect.gen(function*() {
+        const { item } = yield* save(person("alice"), { file: new TextEncoder().encode("%PDF-1.4 torn"), name: "torn.pdf" })
+        yield* extractFile({ userId: "alice", itemId: item.id }, 1, 3)
+        expect(yield* (yield* Library).getItem("alice", item.id)).toMatchObject({ fetchStatus: "failed", fetchError: "The PDF couldn't be read." })
       }))
 
     it.effect("counts a person's files and trash in their storage", () =>
@@ -92,7 +100,7 @@ describe("files", () => {
         const library = yield* Library
         const { item } = yield* library.saveLink(person("alice"), { url: `${server}/papers/monsoon-study.pdf` })
         yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
-        yield* extractFile({ userId: "alice", itemId: item.id })
+        yield* extractFile({ userId: "alice", itemId: item.id }, 1, 3)
         const detail = yield* library.getItem("alice", item.id)
         expect(detail).toMatchObject({ type: "pdf", title: "monsoon study", fetchStatus: "ok", file: { mimeType: "application/pdf" } })
 

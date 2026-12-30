@@ -1,19 +1,14 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { FetchFailed } from "../src/extract/SafeFetch.ts"
-import { extractSite } from "../src/extract/Sites.ts"
+import { extractPdf } from "../src/extract/Pdf.ts"
+import { extractSite as extractWith } from "../src/extract/Sites.ts"
+import { WorkersAi, makeWorkersAi } from "../src/ai/WorkersAi.ts"
+import { pdf, toMarkdown } from "./pdf.ts"
 
-/** A one-page PDF that says "Hogenakkal coracles", standing in for a paper. */
-const pdf = new TextEncoder().encode(`%PDF-1.4
-1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
-2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
-3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
-4 0 obj<</Length 52>>stream
-BT /F1 18 Tf 20 50 Td (Hogenakkal coracles) Tj ET
-endstream endobj
-5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
-trailer<</Root 1 0 R>>
-%%EOF`)
+const reader = makeWorkersAi({ run: () => Promise.reject(new Error("No model reads PDFs.")), toMarkdown })
+const extractSite = (url: string, get: Parameters<typeof extractWith>[1]) =>
+  extractWith(url, get, (bytes) => extractPdf(bytes).pipe(Effect.provideService(WorkersAi, reader)))
 
 interface Recorded {
   readonly status: number

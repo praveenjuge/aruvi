@@ -49,6 +49,8 @@ export const JobQueueLive = Layer.mergeAll(
   Layer.provide(PersistedQueue.layerStoreSql({ pollInterval: "5 seconds" }))
 )
 
+const outages = Schedule.min([Schedule.exponential("15 seconds"), Schedule.spaced("30 minutes")])
+
 /** The queues background work goes through. Workers take from them in `jobs/Worker.ts`. */
 export class JobQueues extends Context.Service<JobQueues, {
   readonly fetchLink: PersistedQueue.PersistedQueue<FetchLinkJob>
@@ -64,14 +66,15 @@ export class JobQueues extends Context.Service<JobQueues, {
     Effect.gen(function*() {
       return JobQueues.of({
         fetchLink: yield* PersistedQueue.make({ name: "fetch-link", schema: FetchLinkJob, maxAttempts: 3 }),
-        extractFile: yield* PersistedQueue.make({ name: "extract-file", schema: ExtractFileJob, maxAttempts: 3 }),
+        // Cloudflare reads PDFs, so its outages are waited out like those of its AI.
+        extractFile: yield* PersistedQueue.make({ name: "extract-file", schema: ExtractFileJob, maxAttempts: 8, retrySchedule: outages }),
         snapshot: yield* PersistedQueue.make({ name: "snapshot", schema: SnapshotJob, maxAttempts: 3 }),
         // Rate limits and outages retry with a growing delay, up to about half an hour.
         ai: yield* PersistedQueue.make({
           name: "ai",
           schema: AiJob,
           maxAttempts: 8,
-          retrySchedule: Schedule.min([Schedule.exponential("15 seconds"), Schedule.spaced("30 minutes")])
+          retrySchedule: outages
         }),
         backfill: yield* PersistedQueue.make({ name: "backfill", schema: BackfillJob, maxAttempts: 3 }),
         // A receiver that's down gets a few more tries over about an hour.

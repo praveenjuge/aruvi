@@ -83,8 +83,8 @@ const takeSetupPassword = async (options: MakeAuthOptions, { internalAdapter, pa
   const admin = await options.admin()
   if (admin === undefined) return
   if (stringIn(body, "email").toLowerCase() !== admin.email) {
-    // Only the owner gets to read this. They may have mistyped their email when they set Aruvi up.
-    throw new APIError("FORBIDDEN", { message: `That's the new password from Cloudflare. Your email here is ${admin.email}.` })
+    // This page is open to anyone, so it never says whose Aruvi this is.
+    throw new APIError("FORBIDDEN", { message: "The password is right, but that isn't the email you set Aruvi up with. Check it for a typo." })
   }
   await internalAdapter.updatePassword(admin.id, await hasher.hash(password))
   await internalAdapter.deleteUserSessions(admin.id)

@@ -42,7 +42,9 @@ describe("the owner's password", () => {
     expect(await can(ownerEmail, "a guess at the new one")).toBe(false)
     const mistyped = await browser().send("/api/auth/sign-in/email", { email: "ownr@example.com", password: "new-on-cloudflare" })
     expect(mistyped.status).toBe(403)
-    expect((await mistyped.json<{ message: string }>()).message).toContain(ownerEmail)
+    const answer = await mistyped.text()
+    expect(answer).toContain("that isn't the email")
+    expect(answer).not.toContain(ownerEmail)
     expect((await before.fetch("/api/v1/items")).status).toBe(200)
 
     expect(await signIn(owner, ownerEmail.toUpperCase(), "new-on-cloudflare")).toBe(200)

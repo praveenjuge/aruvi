@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.4.2](https://github.com/praveenjuge/aruvi/compare/v0.4.1...v0.4.2) (2026-12-30)
+
+
+### Features
+
+* a calmer look, with one View menu and pages for folders and tags ([3e250dc](https://github.com/praveenjuge/aruvi/commit/3e250dc58adb47885092f1200a341dd7bbd12562))
+* a new logo, a bookmark crossed by a wave ([04e5499](https://github.com/praveenjuge/aruvi/commit/04e5499bfaa61cbb5b8b6667bcb4757ad976d932))
+* a new logo, a bookmark made of two currents ([3a68622](https://github.com/praveenjuge/aruvi/commit/3a6862255b0a9678d2086a445e058f5cbcedb843))
+* **extension:** a simpler popup, with notes that save themselves ([d82d14d](https://github.com/praveenjuge/aruvi/commit/d82d14db9c9e68622464b5b9583798c05b25a850))
+* **extension:** move the account into a menu in the header, and leave importing bookmarks to the app ([f8a0e23](https://github.com/praveenjuge/aruvi/commit/f8a0e23f65711befc24c1ec77c80e95e5e883cb0))
+
+
+### Bug Fixes
+
+* a smaller logo in the sidebar, in line with what's under it ([c4efb17](https://github.com/praveenjuge/aruvi/commit/c4efb17352038e58b21af6aa969cfc1f7e7acaf6))
+* **extension:** give the folder's arrow room from the edge ([8d0b511](https://github.com/praveenjuge/aruvi/commit/8d0b51184fb37264a37b6659ec745eab12080298))
+* **extension:** keep the popup's margins with a long email, and prepare the store listings ([a76d002](https://github.com/praveenjuge/aruvi/commit/a76d0023c9a569d5d5f1301311e2ebaafc561d9d))
+
+
+### Performance Improvements
+
+* **extension:** make the browser extension eight times smaller ([03eae1d](https://github.com/praveenjuge/aruvi/commit/03eae1d0f0b6e3a634efe37fb4bac835a9d11e9f))
+
+
+### Miscellaneous Chores
+
+* release 0.4.2 ([88b74e1](https://github.com/praveenjuge/aruvi/commit/88b74e14a15b5611bfc8efdb63cf062427d2b4bb))
+
 ## [0.4.1](https://github.com/praveenjuge/aruvi/compare/v0.4.0...v0.4.1) (2026-12-30)
 
 

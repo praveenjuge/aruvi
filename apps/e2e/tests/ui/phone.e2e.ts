@@ -53,7 +53,7 @@ describe("on a phone", () => {
 
     await app.open(`/share?title=${encodeURIComponent("Shopping")}&text=${encodeURIComponent("Cardamom and jaggery")}`)
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Shopping")
-    await expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("Cardamom and jaggery")
+    await expect(browser.locator(".note-page")).toContainText("Cardamom and jaggery")
 
     await app.open("/share")
     await expect(screen.getByText("There was nothing to save.")).toBeVisible()

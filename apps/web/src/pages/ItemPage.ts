@@ -1,19 +1,19 @@
 import { Item, type ItemDetail, type LinkedItem, readingMinutes } from "@aruvi/api/domain/Item"
 import { ByteSize, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, Mount, Router, UiSchema } from "effect/ui"
+import { Command, Component, Head, Mount, Router, UiSchema, type View } from "effect/ui"
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
-import { Button, Dialog, FileDrop, Input } from "effect/ui/kit"
+import { Button, Dialog, Drawer, FileDrop, Input, Menu } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
 import { icon, type IconName } from "../components/Icons.ts"
-import { coverOf, favicon, fileUrl, itemTitle, siteOf, typeIcon } from "../components/ItemViews.ts"
-import { segmented } from "../components/Controls.ts"
+import { coverOf, fileUrl, itemTitle, siteOf } from "../components/ItemViews.ts"
 import { ShareDialog } from "../components/ShareDialog.ts"
 import { SelectMenu } from "../components/SelectMenu.ts"
 import { FolderPicker } from "../components/Folders.ts"
+import { TagAdder } from "../components/TagAdder.ts"
 import { markdownView, withItemLinks } from "../components/MarkdownView.ts"
 import { IconButton } from "../components/Tooltip.ts"
-import { exactTime, timeView } from "../components/Time.ts"
+import { dayOf, exactTime } from "../components/Time.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
@@ -28,7 +28,10 @@ import {
   UpdateItem,
   UploadCover
 } from "../services/Commands.ts"
-import { canSpeak, ReaderMarks, Speak, speakable, StopSpeaking } from "../components/Reader.ts"
+import { TakeFocus } from "../components/TakeFocus.ts"
+import { canSpeak, EditOnClick, ReaderMarks, Speak, speakable, StopSpeaking } from "../components/Reader.ts"
+import { type ItemList, OpenedFrom } from "../services/ItemPreview.ts"
+import { DetailsOpen } from "../services/Layout.ts"
 import { GetItem, RelatedItems } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
@@ -37,23 +40,35 @@ const altText = (item: ItemDetail) => item.content?.split("\n\n")[0]?.trim() || 
 
 const t = strings.item
 
+/** Where the details fit beside the page. Narrower, they slide over it; on a phone, up from the bottom. */
+const WIDE = "(min-width: 1024px)"
+const PHONE = "(max-width: 640px)"
+
+const matches = (query: string) => typeof matchMedia === "function" && matchMedia(query).matches
+
 const ItemMessage = UiSchema.TaggedEnum({
+  ChangedWidth: { wide: Schema.Boolean },
+  ChangedPhone: { phone: Schema.Boolean },
+  ToggledDetails: {},
+  ClosedSheet: {},
+  OpenedMenu: {},
+  ClosedMenu: {},
+  PickedAction: { value: Schema.String },
   ClickedRename: {},
   UpdatedTitle: { value: Schema.String },
   UpdatedUrl: { value: Schema.String },
   SubmittedTitle: {},
   SavedTitle: { ok: Schema.Boolean },
   CancelledTitle: {},
+  ClickedEditNote: {},
   UpdatedNote: { value: Schema.String },
   ClickedSaveNote: {},
   ClickedDiscardNote: {},
-  ClickedNoteTab: { tab: Schema.Literals(["write", "preview"]) },
-  UpdatedTagInput: { value: Schema.String },
-  SubmittedTag: {},
+  AddedTags: { names: Schema.Array(Schema.String) },
   ClickedRemoveTag: { name: Schema.String },
   ClickedKeepTag: { name: Schema.String },
   ChangedFolder: { folderId: Schema.NullOr(Schema.String) },
-/** Days from now, or `none` to clear it; `current` keeps the one set. */
+  /** Days from now, or `none` to clear it; `current` keeps the one set. */
   PickedReminder: { value: Schema.String },
   ClickedArchive: { archived: Schema.Boolean },
   ClickedReadLater: { readLater: Schema.Boolean },
@@ -93,9 +108,14 @@ const ItemModel = Schema.Struct({
   url: Schema.NullOr(Schema.String),
   coverOpen: Schema.Boolean,
   shareOpen: Schema.Boolean,
+  wide: Schema.Boolean,
+  phone: Schema.Boolean,
+  /** The details over the page, on a screen without room beside it. Each item starts without them. */
+  sheetOpen: Schema.Boolean,
+  menuOpen: Schema.Boolean,
+  /** The note as typed, kept while it isn't saved, and whether its editor shows. */
   note: Schema.NullOr(Schema.String),
-  noteTab: Schema.Literals(["write", "preview"]),
-  tagInput: Schema.String,
+  editingNote: Schema.Boolean,
   /** Text selected in the reader, and where its button goes. */
   selection: Schema.NullOr(Schema.Struct({ quote: Schema.String, prefix: Schema.String, top: Schema.Finite, left: Schema.Finite })),
   /** The highlight whose note is being written. */
@@ -104,6 +124,12 @@ const ItemModel = Schema.Struct({
 })
 type Model = typeof ItemModel.Type
 
+/**
+ * Whether the details show. Writing a note there brings them out for as long
+ * as it takes, without changing what the person chose.
+ */
+const detailsShown = (model: Model, chosen: boolean, type: Item["type"] | undefined) =>
+  (model.wide ? chosen : model.sheetOpen) || model.highlightNote !== null || (model.editingNote && type !== undefined && type !== "note")
 
 export const ItemPage = Html.component({
   name: "ItemPage",
@@ -115,6 +141,7 @@ export const ItemPage = Html.component({
     item: { query: GetItem, args: ({ props }) => ({ id: props.id }) },
     related: { query: RelatedItems, args: ({ props }) => ({ id: props.id }) }
   },
+  reads: { detailsOpen: DetailsOpen, openedFrom: OpenedFrom }
 }).make({
   init: ($) =>
     $.set({
@@ -122,9 +149,12 @@ export const ItemPage = Html.component({
       url: null,
       coverOpen: false,
       shareOpen: false,
+      wide: matches(WIDE),
+      phone: matches(PHONE),
+      sheetOpen: false,
+      menuOpen: false,
       note: null,
-      noteTab: "write" as const,
-      tagInput: "",
+      editingNote: $.props.edit,
       selection: null,
       highlightNote: null,
       listening: false
@@ -135,10 +165,14 @@ export const ItemPage = Html.component({
     const item = AsyncResult.isSuccess(queries.item) ? queries.item.value : undefined
     return [
       AsyncResult.isInitial(queries.item) && Router.unsettled,
-      item !== undefined && HtmlSubscription.shortcuts([
-        { key: "r", message: ItemMessage.ClickedRename() },
-        ...(item.state === "active" ? [{ key: "l", message: ItemMessage.ClickedReadLater({ readLater: item.readLaterAt === null }) }] : []),
-        ...(item.state === "trashed" ? [] : [
+      HtmlSubscription.onMediaQuery(WIDE, (wide) => ItemMessage.ChangedWidth({ wide })),
+      HtmlSubscription.onMediaQuery(PHONE, (phone) => ItemMessage.ChangedPhone({ phone })),
+      HtmlSubscription.shortcuts([
+        { key: "i", message: ItemMessage.ToggledDetails() },
+        ...(item?.state === "active" ? [{ key: "l", message: ItemMessage.ClickedReadLater({ readLater: item.readLaterAt === null }) }] : []),
+        ...(item === undefined || item.state === "trashed" ? [] : [
+          { key: "r", message: ItemMessage.ClickedRename() },
+          { key: "e", message: ItemMessage.ClickedEditNote() },
           { key: "p", message: ItemMessage.ClickedPin({ pinned: item.pinnedAt === null }) },
           { key: "a", message: ItemMessage.ClickedArchive({ archived: item.state === "active" }) },
           { key: "#", message: ItemMessage.ClickedTrash() }
@@ -146,14 +180,42 @@ export const ItemPage = Html.component({
       ])
     ]
   },
-  update: ($, message) => {
-    const item = AsyncResult.isSuccess($.queries.item) ? $.queries.item.value : undefined
+  update: ($, incoming) => {
+    // A press counts from the moment its button shows, which can be before the rest of the item arrives.
+    const item = itemOf($.queries.item, $.props)
+    // An action picked from ⋯ is the message it stands for. The links among them open by themselves.
+    const message = incoming._tag === "PickedAction" && item !== undefined
+      ? moreActions(item, $.model).find((action) => action.value === incoming.value)?.message
+      : incoming
+    if (message === undefined) return $.model
+    const closed = { sheetOpen: false, editingNote: false, highlightNote: null }
+    switch (message._tag) {
+      case "ChangedWidth":
+        return $.evolve({ wide: message.wide })
+      case "ChangedPhone":
+        return $.evolve({ phone: message.phone })
+      case "ToggledDetails": {
+        const shown = detailsShown($.model, $.reads.detailsOpen, item?.type)
+        const next = shown ? $.evolve(item?.type === "note" ? { sheetOpen: false, highlightNote: null } : closed) : $.evolve({ sheetOpen: !$.model.wide })
+        return $.model.wide ? next.run(DetailsOpen.set(!shown)) : next
+      }
+      case "ClosedSheet":
+        return $.evolve(item?.type === "note" ? { sheetOpen: false } : closed)
+    }
     if (item === undefined) return $.model
     const id = item.id
     const save = (patch: Parameters<typeof UpdateItem.make>[0]["patch"]) =>
       UpdateItem.make({ id, patch, quiet: false }).pipe(Command.asNoop)
     return ItemMessage.match(message, {
-      ClickedRename: () => $.evolve({ title: item.title, url: item.type === "link" ? item.url : null }),
+      ChangedWidth: () => $.model,
+      ChangedPhone: () => $.model,
+      ToggledDetails: () => $.model,
+      ClosedSheet: () => $.model,
+      OpenedMenu: () => $.evolve({ menuOpen: true }),
+      ClosedMenu: () => $.evolve({ menuOpen: false }),
+      PickedAction: () => $.model,
+      // The title is on the page, so the details make way for it when they cover it.
+      ClickedRename: () => $.evolve({ sheetOpen: false, title: item.title, url: item.type === "link" ? item.url : null }),
       UpdatedTitle: ({ value }) => $.evolve({ title: value }),
       UpdatedUrl: ({ value }) => $.evolve({ url: value }),
       // The form stays open until the change lands, so a refused address can be fixed.
@@ -166,24 +228,19 @@ export const ItemPage = Html.component({
       },
       SavedTitle: ({ ok }) => ok ? $.evolve({ title: null, url: null }) : $.model,
       CancelledTitle: () => $.evolve({ title: null, url: null }),
+      ClickedEditNote: () => item.state === "trashed" ? $.model : $.evolve({ editingNote: true }),
       UpdatedNote: ({ value }) => $.evolve({ note: value }),
       ClickedSaveNote: () =>
         $.model.note === null || $.model.note === item.note
-          ? $.evolve({ note: null })
+          ? $.evolve({ note: null, editingNote: false })
           : $.run(
             UpdateItem.make({ id, patch: { note: $.model.note }, quiet: false }).pipe(
               Command.map((ok) => ItemMessage.SavedNote({ ok }))
             )
           ),
-      SavedNote: ({ ok }) => ok ? $.evolve({ note: null }) : $.model,
-      ClickedDiscardNote: () => $.evolve({ note: null }),
-      ClickedNoteTab: ({ tab }) => $.evolve({ noteTab: tab }),
-      UpdatedTagInput: ({ value }) => $.evolve({ tagInput: value }),
-      SubmittedTag: () => {
-        const names = $.model.tagInput.split(",").map((name) => name.trim().toLowerCase()).filter((name) => name !== "")
-        if (names.length === 0) return $.model
-        return $.evolve({ tagInput: "" }).run(save({ addTags: names }))
-      },
+      SavedNote: ({ ok }) => ok ? $.evolve({ note: null, editingNote: false }) : $.model,
+      ClickedDiscardNote: () => $.evolve({ note: null, editingNote: false }),
+      AddedTags: ({ names }) => $.run(save({ addTags: names })),
       ClickedRemoveTag: ({ name }) =>
         $.run(save({ removeTags: [name] })),
       // Adding an AI tag as your own turns it into one of your tags.
@@ -198,9 +255,9 @@ export const ItemPage = Html.component({
       ClickedRestore: () => $.run(RestoreItems.make({ ids: [id] }).pipe(Command.asNoop)),
       ClickedRefetch: () => $.run(RefetchItems.make({ ids: [id] }).pipe(Command.asNoop)),
       ClickedWayback: () => $.run(RefetchItems.make({ ids: [id], from: "wayback" }).pipe(Command.asNoop)),
-      OpenedCover: () => $.evolve({ coverOpen: true }),
+      OpenedCover: () => $.evolve({ sheetOpen: false, coverOpen: true }),
       ClosedCover: () => $.evolve({ coverOpen: false }),
-      OpenedShare: () => $.evolve({ shareOpen: true }),
+      OpenedShare: () => $.evolve({ sheetOpen: false, shareOpen: true }),
       ClosedShare: () => $.evolve({ shareOpen: false }),
       PickedCover: ({ url }) =>
         url === item.coverUrl ? $.evolve({ coverOpen: false }) : $.evolve({ coverOpen: false }).run(save({ coverUrl: url })),
@@ -247,36 +304,51 @@ export const ItemPage = Html.component({
   },
   head: ($) => [Head.title(AsyncResult.isSuccess($.queries.item) ? itemTitle($.queries.item.value) : t.loading)],
   view: (h, model) => {
+    const loaded = AsyncResult.isSuccess(h.queries.item) ? h.queries.item.value : undefined
+    const item = itemOf(h.queries.item, h.props)
+    const list = Option.getOrUndefined(Option.filter(h.reads.openedFrom, ({ items }) => items.some(({ id }) => id === h.props.id)))
+    const back = list ?? (item?.state === "trashed"
+      ? { href: AppRoute.Trash.href(), label: strings.library.trash }
+      : { href: AppRoute.Library.href(), label: strings.library.everything })
+    if (AsyncResult.isFailure(h.queries.item) && item === undefined) {
+      return h.article.class("screen").children(
+        appBar(h, { title: Option.exists(AsyncResult.error(h.queries.item), (error) => error.notFound) ? t.notFound : strings.errors.generic, back }),
+        h.div.class("pad").children(h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back))
+      )
+    }
+    const shown = detailsShown(model, h.reads.detailsOpen, item?.type)
     const related = AsyncResult.isSuccess(h.queries.related) ? h.queries.related.value : []
-    const back = [{ href: AppRoute.Library.href(), label: strings.library.everything }]
-    return h.article.class("screen").children(
-      AsyncResult.match(h.queries.item, {
-        // Opened from the library: show what its card knew until the rest arrives.
-        onInitial: () =>
-          Option.match(previewOf(h.props.preview ?? Option.none(), h.props.id), {
-            onNone: () => [
-              appBar(h, { title: t.loading, heading: false, crumbs: back }),
-              h.p.class("muted", "pad").attr("aria-busy", "true").children(strings.loading)
-            ],
-            onSome: (card) => [
-              appBar(h, { title: itemTitle(card), heading: false, crumbs: back }),
-              h.div.attr("aria-busy", "true").children(itemView(h, { ...card, folderPath: null, content: null, snapshot: null, archiveUrl: null, highlights: [], links: [], backlinks: [] }, model, [], false))
-            ]
-          }),
-        onFailure: (failure) => [
-          appBar(h, { title: Option.exists(AsyncResult.error(failure), (error) => error.notFound) ? t.notFound : strings.errors.generic, crumbs: back }),
-          h.div.class("pad").children(h.a.attr("href", AppRoute.Library.href()).children(strings.notFound.back))
-        ],
-        onSuccess: ({ value }) => [
-          appBar(h, { title: itemTitle(value), heading: false, crumbs: back, actions: [actions(h, value)] }),
-          itemView(h, value, model, related, h.props.edit),
-          value.type === "link" && coverDialog(h, value, model.coverOpen),
-          value.state !== "trashed" && ShareDialog(h, {
-            key: "share",
-            props: { kind: "item", target: value.id, label: itemTitle(value), open: model.shareOpen },
-            onEmit: { Closed: () => ItemMessage.ClosedShare() }
-          })
-        ]
+    const beside = model.wide && shown
+    return h.article.class("screen", "item-screen", beside && "with-details").attr("aria-busy", `${loaded === undefined}`).children(
+      h.div.class("item-column").children(
+        appBar(h, { back }),
+        item === undefined ? h.p.class("visually-hidden").children(strings.loading) : itemView(h, item, model, loaded === undefined, nextIn(list, item.id))
+      ),
+      // One button in one place, whether the details are open or not, so it keeps focus.
+      h.div.class("details-toggle").children(
+        IconButton(h, {
+          key: "details",
+          props: {
+            label: shown ? t.hideDetails : t.showDetails,
+            icon: model.phone ? "info" : "panelRight",
+            keys: ["I"],
+            expanded: shown,
+            ...(beside ? { controls: "item-details" } : {})
+          },
+          onEmit: { Pressed: () => ItemMessage.ToggledDetails() }
+        }),
+        !shown && item !== undefined && ((item.type !== "note" && item.note !== "") || item.highlights.length > 0) && h.span.class("details-dot")
+      ),
+      beside && h.aside.class("item-details").id("item-details").attr("aria-label", t.details).children(
+        h.div.class("details-bar").children(item !== undefined && actions(h, item, model)),
+        item !== undefined && h.div.class("details-body").children(details(h, item, model, related))
+      ),
+      !model.wide && item !== undefined && detailsSheet(h, item, model, related, shown),
+      loaded !== undefined && loaded.type === "link" && coverDialog(h, loaded, model.coverOpen),
+      loaded !== undefined && loaded.state !== "trashed" && ShareDialog(h, {
+        key: "share",
+        props: { kind: "item", target: loaded.id, label: itemTitle(loaded), open: model.shareOpen },
+        onEmit: { Closed: () => ItemMessage.ClosedShare() }
       })
     )
   }
@@ -305,100 +377,126 @@ export const ItemPage = Html.component({
 
 type H = Html.H<ItemMessage>
 
-/** The library's card for this item, when the last one handed over is it. */
-const previewOf = (preview: Option.Option<Item>, id: string) => Option.filter(preview, (card) => card.id === id)
+/** The item, or what the library's card knew of it until the rest arrives. */
+const itemOf = <E>(result: AsyncResult.AsyncResult<ItemDetail, E>, props: { readonly id: string; readonly preview?: Option.Option<Item> }): ItemDetail | undefined => {
+  if (AsyncResult.isSuccess(result)) return result.value
+  const card = AsyncResult.isInitial(result) ? Option.getOrUndefined(props.preview ?? Option.none()) : undefined
+  return card?.id === props.id
+    ? { ...card, folderPath: null, content: null, snapshot: null, archiveUrl: null, highlights: [], links: [], backlinks: [] }
+    : undefined
+}
 
-const itemView = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<Item>, editing: boolean) => {
-  const minutes = item.type === "link" ? readingMinutes(item.wordCount) : null
-  return h.div.class("item-page").children(
-    h.div.class("item-main").children(
-      h.header.class("item-header").children(
-        sourceLine(h, item),
-        titleBlock(h, item, model)
-      ),
-      item.state === "trashed" && item.trashedAt !== null && h.p.class("notice").children(t.inTrash(exactTime(item.trashedAt))),
-      item.fetchStatus === "failed" && h.div.class("notice", "notice-row").attr("role", "status").children(
-        h.p(`${t.fetchFailed} ${item.fetchError ?? ""}`),
-        item.type === "link" && h.div.class("notice-actions").children(
-          Button(h, { element: h.button.class("button", "small", "quiet"), onPress: ItemMessage.ClickedWayback() }).children(t.fromWayback),
-          Button(h, { element: h.button.class("button", "small"), onPress: ItemMessage.ClickedRefetch() })
-            .children(icon(h, "refresh"), t.tryAgain)
-        )
-      ),
-      item.fetchStatus !== "failed" && item.fetchStatus !== "pending" && item.brokenAt !== null && item.archiveUrl === null &&
-        h.div.class("notice", "notice-row").attr("role", "status").children(
-          h.p(t.linkBroken(exactTime(item.brokenAt))),
-          Button(h, { element: h.button.class("button", "small"), onPress: ItemMessage.ClickedWayback() }).children(t.fromWayback)
-        ),
-      item.fetchStatus === "ok" && item.archiveUrl !== null && h.p.class("notice", "muted").children(
-        `${t.waybackText} `,
-        h.a.attrs({ href: item.archiveUrl, target: "_blank", rel: "noopener noreferrer" }).children(t.waybackOpen)
-      ),
-      item.fetchStatus === "pending" && h.p.class("notice").attr("role", "status").children(t.fetching),
-      item.type === "link" && coverOf(item) !== null &&
-        h.img.class("item-hero").attrs({ src: coverOf(item)!, alt: "", decoding: "async", loading: "lazy", referrerpolicy: "no-referrer" }),
-      item.type === "image" && item.file !== null && h.figure.class("image-viewer").children(
-        h.a.attrs({ href: fileUrl(item.file.id), target: "_blank", rel: "noopener" }).children(
-          h.img.attrs({ src: fileUrl(item.file.id), alt: altText(item), decoding: "async" })
-        )
-      ),
-      item.type === "pdf" && item.file !== null && h.section.class("pdf-viewer").attr("aria-label", t.pdfViewer).children(
-        h.iframe.attrs({ src: fileUrl(item.file.id), title: item.title, loading: "lazy" })
-      ),
-      item.summary !== null && h.section.class("summary").attr("aria-label", t.summary).children(
-        h.p.class("summary-label").children(icon(h, "sparkles"), t.summary),
-        h.p(item.summary)
-      ),
-      noteSection(h, item, model, editing),
-      highlightsSection(h, item, model),
-      item.type === "link" && item.content !== null && item.content !== "" && readerView(h, item, item.content, model)
+/** The item after this one in the list it was opened from. */
+const nextIn = (list: ItemList | undefined, id: string) => list?.items[list.items.findIndex((item) => item.id === id) + 1]
+
+const itemView = (h: H, item: ItemDetail, model: Model, loading: boolean, next: ItemList["items"][number] | undefined) => {
+  const header = h.header.class("item-header").children(titleBlock(h, item, model), sourceLine(h, item, model))
+  const text = item.type === "link" && item.content !== null && item.content !== "" ? item.content : null
+  return h.div.class("item-main", `is-${item.type}`, item.state === "trashed" && "is-trashed").children(
+    item.type === "image" && item.file !== null && h.figure.class("image-viewer").children(
+      h.a.attrs({ href: fileUrl(item.file.id), target: "_blank", rel: "noopener" }).children(
+        h.img.attrs({ src: fileUrl(item.file.id), alt: altText(item), decoding: "async" })
+      )
     ),
-    details(h, item, model, minutes, related)
+    header,
+    notice(h, item),
+    item.type === "pdf" && item.file !== null && h.section.class("pdf-viewer").attr("aria-label", t.pdfViewer).children(
+      h.iframe.attrs({ src: fileUrl(item.file.id), title: item.title, loading: "lazy" })
+    ),
+    item.type === "note" && noteSection(h, item, model),
+    item.fetchStatus === "pending" && text === null && h.div.class("fetching").children(
+      h.div.class("skeleton").attr("aria-hidden", "true").children([0, 1, 2, 3, 4, 5, 6].map((n) => h.span.key(String(n)))),
+      h.p.class("muted").attr("role", "status").children(t.fetching)
+    ),
+    // Without text to read, its picture says what it is.
+    !loading && item.type === "link" && text === null && item.fetchStatus !== "pending" && coverOf(item) !== null &&
+      h.img.class("item-hero").attrs({ src: coverOf(item)!, alt: "", decoding: "async", loading: "lazy", referrerpolicy: "no-referrer" }),
+    text !== null && readerView(h, item, text, model),
+    text !== null && item.state !== "trashed" && endOfPage(h, item, next)
   )
 }
+
+/** What's wrong with the page, or where its text is from, in one line with what can be done about it. */
+const notice = (h: H, item: ItemDetail) => {
+  const row = (text: string, ...buttons: ReadonlyArray<View.Content<ItemMessage>>) =>
+    h.div.class("notice", "notice-row").attr("role", "status").children(h.p(text), h.div.class("notice-actions").children(...buttons))
+  const wayback = () => Button(h, { element: h.button.key("wayback").class("button", "small", "quiet"), onPress: ItemMessage.ClickedWayback() }).children(t.fromWayback)
+  if (item.state === "trashed") {
+    return row(
+      t.inTrash(dayOf(item.trashedAt ?? item.updatedAt)),
+      Button(h, { element: h.button.key("restore").class("button", "small"), onPress: ItemMessage.ClickedRestore() }).children(strings.library.restore)
+    )
+  }
+  if (item.fetchStatus === "failed") {
+    return h.div.class("trouble").attrs({ role: "status", title: item.fetchError ?? "" }).children(
+      h.p(t.fetchFailed),
+      h.div.class("row-actions").children(
+        Button(h, { element: h.button.key("again").class("button", "small"), onPress: ItemMessage.ClickedRefetch() }).children(icon(h, "refresh"), t.tryAgain),
+        wayback()
+      )
+    )
+  }
+  if (item.fetchStatus === "ok" && item.archiveUrl !== null) {
+    return row(t.waybackText, h.a.class("button", "small", "quiet").attrs({ href: item.archiveUrl, target: "_blank", rel: "noopener noreferrer" }).children(t.waybackOpen))
+  }
+  if (item.brokenAt !== null && item.fetchStatus !== "pending") {
+    return item.snapshot === null
+      ? row(t.linkBroken(exactTime(item.brokenAt)), wayback())
+      : row(t.goneSaved, h.a.class("button", "small", "quiet").attrs({ href: fileUrl(item.snapshot.fileId), target: "_blank", rel: "noopener" }).children(t.openSnapshot))
+  }
+  return null
+}
+
+/** What usually comes after reading: file it away or keep it for later, and go on to the next one. */
+const endOfPage = (h: H, item: ItemDetail, next: ItemList["items"][number] | undefined) =>
+  h.footer.class("item-end").children(
+    Button(h, { element: h.button.key("archive").class("button"), onPress: ItemMessage.ClickedArchive({ archived: item.state === "active" }) })
+      .children(...(item.state === "active"
+        ? [icon(h, "archive"), strings.library.archiveAction]
+        : [icon(h, "archiveRestore"), strings.library.unarchive])),
+    item.state === "active" &&
+      Button(h, { element: h.button.key("later").class("button", "quiet"), onPress: ItemMessage.ClickedReadLater({ readLater: item.readLaterAt === null }) })
+        .children(...(item.readLaterAt === null ? [icon(h, "later"), strings.library.readLater] : [icon(h, "bookCheck"), strings.library.markRead])),
+    next !== undefined && h.a.class("item-next").attr("href", AppRoute.Item.href({ params: { id: next.id } })).children(
+      h.span.children(t.next(next.title)),
+      icon(h, "arrowRight")
+    )
+  )
 
 /**
  * The page's text. Selecting some shows a button to highlight it; the
  * highlights are painted over the text without changing it.
  */
 const readerView = (h: H, item: ItemDetail, content: string, model: Model) =>
-  h.div.class("reader-wrap").children(
-    canSpeak() && h.div.class("reader-bar").children(
-      model.listening
-        ? h.button.class("button", "small").attr("type", "button").on("click", ItemMessage.ClickedStopListening())
-          .children(icon(h, "square"), t.stopListening)
-        : h.button.class("button", "small", "quiet").attrs({ type: "button", title: t.listenHint })
-          .on("click", ItemMessage.ClickedListen()).children(icon(h, "headphones"), t.listen)
-    ),
-    h.div.class("reader-frame").children(
-      h.section.class("reader").attr("aria-label", t.reader).onMount(
-        ReaderMarks({ marks: item.highlights.map(({ id, quote, prefix }) => ({ id, quote, prefix })) }).pipe(
-          Mount.map((event) => event._tag === "Selected" ? ItemMessage.SelectedText(event) : ItemMessage.ClearedSelection())
-        )
-      ).children(markdownView(h, content)),
-      model.selection !== null && item.state !== "trashed" && h.div.class("highlight-pop").attrs({ role: "toolbar", "aria-label": t.highlight })
-        .style({ top: `${model.selection.top}px`, left: `${model.selection.left}px` }).children(
-          h.button.class("button", "small").attr("type", "button").on("click", ItemMessage.ClickedHighlight({ withNote: false }))
-            .children(icon(h, "highlighter"), t.highlight),
-          h.button.class("button", "small").attr("type", "button").on("click", ItemMessage.ClickedHighlight({ withNote: true }))
-            .children(icon(h, "comment"), t.highlightWithNote)
-        )
-    )
+  h.div.class("reader-frame").children(
+    h.section.class("reader").attr("aria-label", t.reader).onMount(
+      ReaderMarks({ marks: item.highlights.map(({ id, quote, prefix }) => ({ id, quote, prefix })) }).pipe(
+        Mount.map((event) => event._tag === "Selected" ? ItemMessage.SelectedText(event) : ItemMessage.ClearedSelection())
+      )
+    ).children(markdownView(h, content)),
+    model.selection !== null && item.state !== "trashed" && h.div.class("highlight-pop").attrs({ role: "toolbar", "aria-label": t.highlight })
+      .style({ top: `${model.selection.top}px`, left: `${model.selection.left}px` }).children(
+        h.button.class("button", "small").attr("type", "button").on("click", ItemMessage.ClickedHighlight({ withNote: false }))
+          .children(icon(h, "highlighter"), t.highlight),
+        h.button.class("button", "small").attr("type", "button").on("click", ItemMessage.ClickedHighlight({ withNote: true }))
+          .children(icon(h, "comment"), t.highlightWithNote)
+      )
   )
 
 /** Passages marked in the page, each with its note. Hidden when there are none. */
 const highlightsSection = (h: H, item: ItemDetail, model: Model) =>
-  item.highlights.length > 0 && h.section.class("highlights").attr("aria-labelledby", "highlights-heading").children(
+  item.highlights.length > 0 && h.section.class("detail-section").attr("aria-labelledby", "highlights-heading").children(
     h.h2.id("highlights-heading").children(t.highlights),
     h.ul.class("highlight-list").children(item.highlights.map((highlight) => {
       const editing = model.highlightNote?.id === highlight.id ? model.highlightNote : null
       return h.li.key(highlight.id).class("highlight-entry").children(
-        h.blockquote.class("highlight-quote").children(highlight.quote),
+        h.blockquote.class("highlight-quote").children(h.mark(highlight.quote)),
         editing !== null
           ? h.form.class("highlight-note-form").on("submit", ItemMessage.SubmittedHighlightNote()).children(
             h.label.class("visually-hidden").attr("for", `note-${highlight.id}`).children(t.highlightNote),
             h.textarea.class("textarea", "highlight-note-input").id(`note-${highlight.id}`)
-              .attrs({ placeholder: t.highlightNotePlaceholder, rows: "2", autofocus: "" })
+              .attrs({ placeholder: t.highlightNotePlaceholder, rows: "2" })
+              .onMount(TakeFocus())
               .value(editing.text)
               .on("input", ({ value }) => ItemMessage.UpdatedHighlightNote({ value }))
               .on("keydown", HtmlKeyboard.shortcuts([
@@ -411,44 +509,40 @@ const highlightsSection = (h: H, item: ItemDetail, model: Model) =>
             )
           )
           : highlight.note !== "" && h.p.class("highlight-note").children(highlight.note),
-        editing === null && h.div.class("highlight-actions").children(
-          h.button.class("button", "quiet", "small").attr("type", "button")
-            .on("click", ItemMessage.ClickedEditHighlight({ id: highlight.id, note: highlight.note }))
-            .children(icon(h, "comment"), highlight.note === "" ? t.addNote : t.editNote),
-          h.button.class("button", "quiet", "small").attrs({ type: "button", "aria-label": t.removeHighlight, title: t.removeHighlight })
-            .on("click", ItemMessage.ClickedRemoveHighlight({ id: highlight.id })).children(icon(h, "x"))
+        editing === null && item.state !== "trashed" && h.div.class("highlight-actions").children(
+          small(h, `note-${highlight.id}`, highlight.note === "" ? t.addNote : t.editNote, "comment", ItemMessage.ClickedEditHighlight({ id: highlight.id, note: highlight.note })),
+          small(h, `remove-${highlight.id}`, t.removeHighlight, "x", ItemMessage.ClickedRemoveHighlight({ id: highlight.id }))
         )
       )
     }))
   )
 
-/** Where it came from: the site with its icon for a link, else what kind of thing it is. */
-const sourceLine = (h: H, item: ItemDetail) => {
+const small = (h: H, key: string, label: string, name: IconName, message: ItemMessage) =>
+  IconButton(h, { key, props: { label, icon: name, small: true }, onEmit: { Pressed: () => message } })
+
+/** Under the title: the site, which opens the original, or what kind of thing it is, and a fact or two. */
+const sourceLine = (h: H, item: ItemDetail, model: Model) => {
   const site = siteOf(item)
+  const minutes = item.type === "link" ? readingMinutes(item.wordCount) : null
   return h.p.class("item-source").children(
-    item.faviconUrl !== null
-      ? h.img.class("favicon").attrs({ src: item.faviconUrl, alt: "", width: "16", height: "16", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" })
-      : icon(h, item.type === "link" ? "link" : item.type === "note" ? "pencil" : item.type === "pdf" ? "file" : "image"),
     item.url !== null && site !== null
-      ? h.a.attrs({ href: item.url, target: "_blank", rel: "noopener noreferrer" }).children(site)
-      : h.span(t.types[item.type])
+      ? h.a.attrs({ href: item.url, target: "_blank", rel: "noopener noreferrer", title: strings.library.openOriginal }).children(h.span(site), icon(h, "arrowUpRight"))
+      : h.span(t.types[item.type]),
+    minutes !== null && h.span(t.minutes(minutes)),
+    item.state === "archived" && h.span(t.archived),
+    item.type === "note" && item.state !== "trashed" && !noteOpen(item, model) &&
+      h.button.class("text-button").attrs({ type: "button", "aria-keyshortcuts": "E" }).on("click", ItemMessage.ClickedEditNote()).children(t.editText),
+    model.listening && h.button.class("text-button").attr("type", "button").on("click", ItemMessage.ClickedStopListening()).children(icon(h, "square"), t.stopListening)
   )
 }
 
 const titleBlock = (h: H, item: ItemDetail, model: Model) =>
   model.title === null
-    ? h.div.class("title-row").children(
-      h.h1.class("item-title").children(itemTitle(item)),
-      IconButton(h, {
-        key: "rename",
-        props: { label: t.rename, icon: "pencil", keys: ["R"], small: true, className: "title-edit" },
-        onEmit: { Pressed: () => ItemMessage.ClickedRename() }
-      })
-    )
+    ? h.h1.class("item-title").children(itemTitle(item))
     : h.form.class("title-form").on("submit", ItemMessage.SubmittedTitle()).children(
       h.label.class("visually-hidden").attr("for", "item-title").children(t.title),
       Input(h, {
-        element: h.input.class("input", "title-input").id("item-title").attrs({ autofocus: "" }),
+        element: h.input.class("input", "title-input").id("item-title").onMount(TakeFocus()),
         props: { value: model.title },
         onUpdate: ({ value }) => ItemMessage.UpdatedTitle({ value })
       }).on("keydown", HtmlKeyboard.shortcuts([{ key: "Escape", message: ItemMessage.CancelledTitle(), whileTyping: true }])),
@@ -466,7 +560,6 @@ const titleBlock = (h: H, item: ItemDetail, model: Model) =>
       )
     )
 
-/** The quiet column beside the content: where it's filed, its tags, a few facts, and related items. */
 const reminderChoices = [
   { value: "1", label: t.remindTomorrow },
   { value: "3", label: t.remindDays(3) },
@@ -482,186 +575,293 @@ const reminderTime = (days: number) => {
   return at.getTime()
 }
 
-const details = (h: H, item: ItemDetail, model: Model, minutes: number | null, related: ReadonlyArray<Item>) =>
-  h.aside.class("item-details").attr("aria-label", t.details).children(
-    h.dl.class("detail-list").children(
-      h.div.class("detail").children(
-        h.dt(t.folder),
-        h.dd(item.state === "trashed"
-          ? h.span(item.folderPath ?? t.noFolder)
-          : FolderPicker(h, {
-            key: "folder",
-            props: { value: item.folderId, label: t.folder },
-            onEmit: { Picked: ({ folderId }) => ItemMessage.ChangedFolder({ folderId }) }
-          }))
-      ),
-      h.div.class("detail").children(h.dt(strings.library.tags), h.dd(tagsSection(h, item, model))),
-      item.state !== "trashed" && h.div.class("detail").children(
-        h.dt(t.reminder),
-        h.dd.class("reminder-select").children(SelectMenu(h, {
-          key: "reminder",
-          props: {
-            label: t.reminder,
-            hideLabel: true,
-            value: item.remindAt === null ? "none" : "current",
-            items: [
-              ...(item.remindAt === null ? [] : [{ value: "current", label: exactTime(item.remindAt) }]),
-              { value: "none", label: item.remindAt === null ? t.noReminder : t.clearReminder },
-              ...reminderChoices
-            ]
-          },
-          onEmit: { Picked: ({ value }) => ItemMessage.PickedReminder({ value }) }
-        }))
-      )
+const row = <R>(h: H, label: string, content: View.Content<ItemMessage, R>, empty = false) =>
+  h.div.class("detail", empty && "is-empty").children(h.dt(label), h.dd(content))
+
+/** Everything known about the item and what was added to it. What's empty is one quiet word, or isn't there. */
+const details = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<Item>) => [
+  h.dl.class("detail-list").children(
+    row(
+      h,
+      t.folder,
+      item.state === "trashed"
+        ? h.span(item.folderPath ?? t.none)
+        : FolderPicker(h, {
+          key: "folder",
+          props: { value: item.folderId, label: t.folder, empty: t.none },
+          onEmit: { Picked: ({ folderId }) => ItemMessage.ChangedFolder({ folderId }) }
+        }),
+      item.folderId === null
     ),
-    h.dl.class("fact-list").children(
-      h.div.class("fact").children(
-        h.dt(t.status),
-        h.dd(item.state === "trashed" ? t.trashed : item.state === "archived" ? t.archived : item.readLaterAt !== null ? t.inReadLater : t.inbox)
-      ),
-      h.div.class("fact").children(h.dt(t.saved), h.dd(timeView(h, item.savedAt))),
-      minutes !== null && h.div.class("fact").children(h.dt(t.readingTime), h.dd(t.minutes(minutes)))
-    ),
-    linkedFromSection(h, item.backlinks),
-    relatedSection(h, related)
+    (item.state !== "trashed" || item.tags.length > 0) && row(h, strings.library.tags, tagsSection(h, item)),
+    item.state !== "trashed" && row(
+      h,
+      t.reminder,
+      SelectMenu(h, {
+        key: "reminder",
+        props: {
+          label: t.reminder,
+          hideLabel: true,
+          quiet: true,
+          value: item.remindAt === null ? "none" : "current",
+          items: [
+            ...(item.remindAt === null ? [] : [{ value: "current", label: exactTime(item.remindAt) }]),
+            { value: "none", label: item.remindAt === null ? t.noReminder : t.clearReminder },
+            ...reminderChoices
+          ]
+        },
+        onEmit: { Picked: ({ value }) => ItemMessage.PickedReminder({ value }) }
+      }),
+      item.remindAt === null
+    )
+  ),
+  item.type !== "note" && (item.state !== "trashed" || item.note.trim() !== "") && noteSection(h, item, model),
+  highlightsSection(h, item, model),
+  summarySection(h, item),
+  linkedFromSection(h, item.backlinks),
+  relatedSection(h, related),
+  h.p.class("detail-foot").attr("title", exactTime(item.savedAt)).children(
+    item.type !== "note"
+      ? t.savedOn(dayOf(item.savedAt))
+      : dayOf(item.updatedAt) === dayOf(item.savedAt)
+      ? t.writtenOn(dayOf(item.savedAt))
+      : t.writtenChanged(dayOf(item.savedAt), dayOf(item.updatedAt))
   )
+]
+
+/** The details over the page: a sheet from the bottom on a phone, a panel from the side on a tablet. */
+const detailsSheet = (h: H, item: ItemDetail, model: Model, related: ReadonlyArray<Item>, open: boolean) =>
+  Drawer(h, {
+    key: "details-sheet",
+    props: { open, finalFocus: model.title === null, swipeDirection: model.phone ? "down" : "right", virtualKeyboard: model.phone },
+    onEmit: {
+      RequestedOpen: () => undefined,
+      RequestedClose: () => ItemMessage.ClosedSheet(),
+      Settled: () => undefined,
+      Snapped: () => undefined
+    },
+    view: (sheet) =>
+      h.div.class("dialog-root").children(sheet.portal(h.div)?.children(
+        sheet.backdrop(h.div.class("sheet-backdrop")),
+        sheet.viewport(h.div.class("sheet-viewport")).children(
+          sheet.popup(h.div.class("sheet", model.phone ? "from-bottom" : "from-side")).children(
+            sheet.title(h.h2.class("visually-hidden")).children(t.details),
+            model.phone && sheet.close(h.button.class("sheet-grab").attr("aria-label", t.hideDetails)),
+            h.div.class("details-bar").children(
+              actions(h, item, model),
+              !model.phone && sheet.close(h.button.class("icon-button").attr("aria-label", t.hideDetails)).children(icon(h, "panelRight"))
+            ),
+            h.div.class("details-body").children(details(h, item, model, related))
+          )
+        )
+      ))
+  })
+
+/** What the page says in short, or what an image shows. */
+const summarySection = (h: H, item: ItemDetail) => {
+  const text = item.summary ?? (item.type === "image" ? item.content?.split("\n\n")[0]?.trim() : undefined)
+  return text !== undefined && text !== "" && h.section.class("detail-section").attr("aria-labelledby", "summary-heading").children(
+    h.h2.id("summary-heading").children(item.type === "image" ? t.inImage : t.summary),
+    h.p(text)
+  )
+}
 
 const itemHrefs = {
   item: (id: string) => AppRoute.Item.href({ params: { id } }),
   search: (q: string) => AppRoute.Library.href({ search: { q } })
 }
 
-/** Items whose notes link here, with `[[Title]]` or a link to this page. Hidden when there are none. */
-const linkedFromSection = (h: H, items: ReadonlyArray<LinkedItem>) =>
-  items.length > 0 && h.section.class("related").attr("aria-labelledby", "linked-heading").children(
-    h.h2.id("linked-heading").children(t.linkedFrom),
+const otherItems = (
+  h: H,
+  id: string,
+  title: string,
+  items: ReadonlyArray<{ readonly id: string; readonly title: string; readonly hint: string }>
+) =>
+  items.length > 0 && h.section.class("detail-section").attr("aria-labelledby", id).children(
+    h.h2.id(id).children(title),
     h.ul.class("related-list").children(items.map((item) =>
       h.li.key(item.id).children(
         h.a.class("related-link").attr("href", AppRoute.Item.href({ params: { id: item.id } })).children(
-          h.span.class("favicon", "favicon-fallback").children(icon(h, typeIcon[item.type])),
-          h.span.class("related-text").children(h.span.class("related-title").children(item.title || item.url || strings.library.untitled))
+          h.span.class("related-title").children(item.title),
+          h.span.class("related-site").children(item.hint)
         )
       )
     ))
   )
 
+/** Items whose notes link here, with `[[Title]]` or a link to this page. Hidden when there are none. */
+const linkedFromSection = (h: H, items: ReadonlyArray<LinkedItem>) =>
+  otherItems(h, "linked-heading", t.linkedFrom, items.map((item) => ({
+    id: item.id,
+    title: item.title || item.url || strings.library.untitled,
+    hint: t.types[item.type]
+  })))
+
 /** Other items about the same thing, as a short list of titles. Hidden when there are none. */
 const relatedSection = (h: H, items: ReadonlyArray<Item>) =>
-  items.length > 0 && h.section.class("related").attr("aria-labelledby", "related-heading").children(
-    h.h2.id("related-heading").children(t.related),
-    h.ul.class("related-list").children(items.map((item) => {
-      const site = siteOf(item)
-      return h.li.key(item.id).children(
-        h.a.class("related-link").attr("href", AppRoute.Item.href({ params: { id: item.id } })).children(
-          favicon(h, item),
-          h.span.class("related-text").children(
-            h.span.class("related-title").children(itemTitle(item)),
-            site !== null && h.span.class("related-site").children(site)
+  otherItems(h, "related-heading", t.related, items.map((item) => ({ id: item.id, title: itemTitle(item), hint: siteOf(item) ?? t.types[item.type] })))
+
+/** One of the actions on top of the details: an icon, with its name under it on a phone. */
+const action = (h: H, model: Model, name: IconName, label: string, keys: ReadonlyArray<string>, on: boolean, message: ItemMessage) =>
+  model.phone
+    ? Button(h, { element: h.button.key(label).class("sheet-action", on && "is-on"), onPress: message }).children(icon(h, name), h.span(label))
+    : IconButton(h, { key: label, props: { label, icon: name, keys, ...(on ? { className: "is-on" } : {}) }, onEmit: { Pressed: () => message } })
+
+/** What people do with an item most, then the rest behind ⋯. One that's on is green. */
+const actions = (h: H, item: ItemDetail, model: Model) =>
+  h.div.class("item-actions").attrs({ role: "toolbar", "aria-label": t.actions }).children(
+    item.state === "trashed" && action(h, model, "restore", strings.library.restore, [], false, ItemMessage.ClickedRestore()),
+    item.state === "active" && action(
+      h,
+      model,
+      item.readLaterAt === null ? "later" : "bookCheck",
+      item.readLaterAt === null ? strings.library.readLater : strings.library.markRead,
+      ["L"],
+      item.readLaterAt !== null,
+      ItemMessage.ClickedReadLater({ readLater: item.readLaterAt === null })
+    ),
+    item.state === "active" && action(h, model, "archive", strings.library.archiveAction, ["A"], false, ItemMessage.ClickedArchive({ archived: true })),
+    item.state === "archived" && action(h, model, "archiveRestore", strings.library.unarchive, ["A"], true, ItemMessage.ClickedArchive({ archived: false })),
+    item.state !== "trashed" && [
+      action(h, model, "pin", item.pinnedAt === null ? strings.library.pin : strings.library.unpin, ["P"], item.pinnedAt !== null, ItemMessage.ClickedPin({ pinned: item.pinnedAt === null })),
+      action(h, model, "share", strings.shareLinks.share, [], false, ItemMessage.OpenedShare())
+    ],
+    moreMenu(h, item, model)
+  )
+
+type MoreAction = {
+  readonly value: string
+  readonly label: string
+  readonly icon: IconName
+  readonly message?: ItemMessage
+  readonly link?: { readonly href: string; readonly download?: string; readonly target?: string; readonly rel?: string }
+}
+
+/** What's done now and then: each runs a message or follows a link. */
+const moreActions = (item: ItemDetail, model: Model): ReadonlyArray<MoreAction> => {
+  const kept = item.state !== "trashed"
+  return [
+    ...(kept ? [{ value: "rename", label: t.rename, icon: "pencil" as const, message: ItemMessage.ClickedRename() }] : []),
+    ...(item.type === "link" && item.content !== null && item.content !== "" && canSpeak()
+      ? [model.listening
+        ? { value: "listen", label: t.stopListening, icon: "square" as const, message: ItemMessage.ClickedStopListening() }
+        : { value: "listen", label: t.listen, icon: "headphones" as const, message: ItemMessage.ClickedListen() }]
+      : []),
+    ...(item.file !== null
+      ? [{ value: "download", label: t.download, icon: "download" as const, link: { href: fileUrl(item.file.id), download: item.file.name ?? "" } }]
+      : []),
+    ...(item.snapshot !== null
+      ? [{ value: "snapshot", label: t.openSnapshot, icon: "fileText" as const, link: { href: fileUrl(item.snapshot.fileId), target: "_blank", rel: "noopener" } }]
+      : []),
+    ...(kept && item.type === "link"
+      ? [
+        { value: "cover", label: t.cover, icon: "image" as const, message: ItemMessage.OpenedCover() },
+        { value: "refetch", label: t.refetch, icon: "refresh" as const, message: ItemMessage.ClickedRefetch() }
+      ]
+      : []),
+    ...(kept ? [{ value: "trash", label: t.moveToTrash, icon: "trash" as const, message: ItemMessage.ClickedTrash() }] : [])
+  ]
+}
+
+const moreMenu = (h: H, item: ItemDetail, model: Model) => {
+  const list = moreActions(item, model)
+  return list.length > 0 && Menu(h, {
+    key: "more",
+    // Renaming moves to the title, so the menu and the sheet don't take focus back.
+    props: { open: model.menuOpen, finalFocus: model.title === null, items: list.map(({ value, label }) => ({ value, label })), side: "bottom", align: model.phone ? "end" : "start" },
+    onEmit: {
+      RequestedOpen: () => ItemMessage.OpenedMenu(),
+      RequestedClose: () => ItemMessage.ClosedMenu(),
+      Picked: ({ value }) => ItemMessage.PickedAction({ value }),
+      Highlighted: () => undefined,
+      RequestedQuery: () => undefined,
+      Settled: () => undefined
+    },
+    view: (menu) =>
+      h.div.class("dialog-root").children(
+        menu.trigger({
+          element: model.phone
+            ? h.button.class("sheet-action")
+            : h.button.class("icon-button").attrs({ "aria-label": strings.sidebar.more, title: strings.sidebar.more })
+        }).children(icon(h, "ellipsis"), model.phone && h.span(strings.sidebar.more)),
+        menu.positioner(h.div.class("menu-positioner")).children(
+          menu.popup(h.div.class("menu")).children(
+            list.map(({ value, label, icon: name, link }) =>
+              link === undefined
+                ? menu.item({ element: h.div.class("menu-item", value === "trash" && "danger"), value }).children(icon(h, name), label)
+                : menu.linkItem({ element: h.a.class("menu-item").attrs(link), value, closeOnClick: true }).children(icon(h, name), label)
+            )
           )
         )
       )
-    }))
-  )
-
-const iconButton = (h: H, key: string, label: string, name: IconName, keys: ReadonlyArray<string>, message: ItemMessage) =>
-  IconButton(h, { key, props: { label, icon: name, keys }, onEmit: { Pressed: () => message } })
-
-/** The item's state changes as quiet icon buttons, then download and open as labelled ones. */
-const actions = (h: H, item: ItemDetail) =>
-  h.div.class("item-actions").attrs({ role: "toolbar", "aria-label": t.actions }).children(
-    item.type === "link" && item.state !== "trashed" && [
-      iconButton(h, "refetch", t.refetch, "refresh", [], ItemMessage.ClickedRefetch()),
-      iconButton(h, "cover", t.cover, "image", [], ItemMessage.OpenedCover())
-    ],
-    item.state !== "trashed" && iconButton(
-      h,
-      "pin",
-      item.pinnedAt === null ? strings.library.pin : strings.library.unpin,
-      item.pinnedAt === null ? "pin" : "pinOff",
-      ["P"],
-      ItemMessage.ClickedPin({ pinned: item.pinnedAt === null })
-    ),
-    item.state === "active" && iconButton(
-      h,
-      "later",
-      item.readLaterAt === null ? strings.library.readLater : strings.library.markRead,
-      item.readLaterAt === null ? "later" : "bookCheck",
-      ["L"],
-      ItemMessage.ClickedReadLater({ readLater: item.readLaterAt === null })
-    ),
-    item.state === "active" && iconButton(h, "archive", strings.library.archiveAction, "archive", ["A"], ItemMessage.ClickedArchive({ archived: true })),
-    item.state === "archived" && iconButton(h, "unarchive", strings.library.unarchive, "archiveRestore", ["A"], ItemMessage.ClickedArchive({ archived: false })),
-    item.state !== "trashed" && iconButton(h, "share", strings.shareLinks.share, "share", [], ItemMessage.OpenedShare()),
-    item.state === "trashed"
-      ? iconButton(h, "restore", strings.library.restore, "restore", [], ItemMessage.ClickedRestore())
-      : iconButton(h, "trash", strings.library.trashAction, "trash", ["#"], ItemMessage.ClickedTrash()),
-    item.file !== null && h.a.class("button", "small").attrs({ href: fileUrl(item.file.id), download: item.file.name ?? "" })
-      .children(icon(h, "download"), t.download),
-    item.snapshot !== null && h.a.class("button", "small")
-      .attrs({ href: fileUrl(item.snapshot.fileId), target: "_blank", rel: "noopener", title: t.snapshotHint(exactTime(item.snapshot.savedAt)) })
-      .children(icon(h, "fileText"), t.snapshot),
-    item.url !== null && h.a.class("button", "small", "primary").attrs({ href: item.url, target: "_blank", rel: "noopener noreferrer" })
-      .children(icon(h, "externalLink"), strings.library.openOriginal)
-  )
+  })
+}
 
 /** Your tags and AI's in one row. AI's carry a sparkle and can be kept as yours. */
-const tagsSection = (h: H, item: ItemDetail, model: Model) =>
+const tagsSection = (h: H, item: ItemDetail) =>
   h.ul.class("tag-list", "editable").attr("aria-label", strings.library.tags).children(
     item.tags.map((tag) =>
       h.li.key(tag.name).class("tag", tag.addedBy === "ai" ? "tag-ai" : "tag-person").children(
         tag.addedBy === "ai" && icon(h, "sparkles"),
         h.a.attr("href", AppRoute.Library.href({ search: { q: `tag:${tag.name}` } })).children(tag.name),
-        tag.addedBy === "ai" && h.button.class("tag-remove").attrs({ type: "button", "aria-label": t.keepTag(tag.name), title: t.keepTag(tag.name) })
-          .on("click", ItemMessage.ClickedKeepTag({ name: tag.name })).children(icon(h, "check")),
-        h.button.class("tag-remove").attrs({ type: "button", "aria-label": t.removeTag(tag.name) })
-          .on("click", ItemMessage.ClickedRemoveTag({ name: tag.name })).children(icon(h, "x"))
+        item.state !== "trashed" && h.span.class("tag-tools").children(
+          tag.addedBy === "ai" && h.button.class("tag-remove").attrs({ type: "button", "aria-label": t.keepTag(tag.name), title: t.keepTag(tag.name) })
+            .on("click", ItemMessage.ClickedKeepTag({ name: tag.name })).children(icon(h, "check")),
+          h.button.class("tag-remove").attrs({ type: "button", "aria-label": t.removeTag(tag.name) })
+            .on("click", ItemMessage.ClickedRemoveTag({ name: tag.name })).children(icon(h, "x"))
+        )
       )
     ),
-    h.li.class("tag-add").children(
-      h.form.on("submit", ItemMessage.SubmittedTag()).children(
-        h.label.class("visually-hidden").attr("for", "tag-input").children(t.addTag),
-        Input(h, {
-          element: h.input.class("input", "tag-input").id("tag-input").attrs({ placeholder: t.addTag, autocomplete: "off" }),
-          props: { value: model.tagInput },
-          onUpdate: ({ value }) => ItemMessage.UpdatedTagInput({ value })
-        })
-      )
-    )
+    item.state !== "trashed" && h.li.key("add:").class("tag-add").children(TagAdder(h, {
+      key: "tag-adder",
+      props: { taken: item.tags.filter((tag) => tag.addedBy !== "ai").map((tag) => tag.name) },
+      onEmit: { Added: ({ names }) => ItemMessage.AddedTags({ names }) }
+    }))
   )
 
-const noteSection = (h: H, item: ItemDetail, model: Model, editing: boolean) => {
+/** The editor shows while a note is being written, and until what was typed is saved or let go. */
+const noteOpen = (item: ItemDetail, model: Model) => item.state !== "trashed" && (model.editingNote || (model.note !== null && model.note !== item.note))
+
+/** A note without a first heading that says its title again, since the page already shows it. */
+const withoutTitle = (item: ItemDetail) => {
+  const heading = /^\s*#{1,6}[ \t]+(.+?)[ \t#]*(?:\n|$)/.exec(item.note)
+  return heading !== null && heading[1] === itemTitle(item) ? item.note.slice(heading[0].length) : item.note
+}
+
+/**
+ * The note as it reads, and its editor once it's clicked. A note item's note
+ * is the page itself; another item's sits in its details.
+ */
+const noteSection = (h: H, item: ItemDetail, model: Model) => {
+  const isPage = item.type === "note"
+  const open = noteOpen(item, model)
   const text = model.note ?? item.note
-  const dirty = model.note !== null && model.note !== item.note
-  return h.section.class("note-section", item.type === "note" && "is-note").attr("aria-label", t.note).children(
-    h.div.class("section-head").children(
+  return h.section.class(isPage ? "note-page" : "detail-section", "note-section").attr("aria-label", t.note).children(
+    !isPage && h.div.class("section-head").children(
       h.h2(t.note),
-      segmented(h, {
-        key: "note-tab",
-        label: t.noteView,
-        value: model.noteTab,
-        options: [{ value: "write", label: t.write }, { value: "preview", label: t.preview }],
-        onPick: (tab) => tab === null ? undefined : ItemMessage.ClickedNoteTab({ tab })
-      })
+      !open && item.note !== "" && item.state !== "trashed" && small(h, "edit-note", t.editNote, "pencil", ItemMessage.ClickedEditNote())
     ),
-    h.div.class("note-editor", model.noteTab === "preview" ? "show-preview" : "show-write").children(
-      h.div.class("note-write").children(
+    open
+      ? h.div.class("note-editor").children(
         h.label.class("visually-hidden").attr("for", "note-editor").children(t.note),
-        h.textarea.class("textarea").id("note-editor").attrs({ placeholder: t.notePlaceholder, rows: "8", ...(editing ? { autofocus: "" } : {}) })
+        h.textarea.class("textarea").id("note-editor").attrs({ placeholder: t.notePlaceholder, rows: "3", autofocus: "" })
+          .onMount(TakeFocus())
           .value(text)
           .on("input", ({ value }) => ItemMessage.UpdatedNote({ value }))
           .on("keydown", HtmlKeyboard.shortcuts([
             { key: "Enter", mod: true, message: ItemMessage.ClickedSaveNote(), whileTyping: true },
             { key: "s", mod: true, message: ItemMessage.ClickedSaveNote(), whileTyping: true }
-          ]))
-      ),
-      h.div.class("note-preview").attr("aria-label", t.preview).children(
-        text.trim() === "" ? h.p.class("muted").children(t.nothingYet) : markdownView(h, withItemLinks(text, item.links, itemHrefs))
+          ])),
+        h.div.class("note-actions").children(
+          h.span.class("note-hint").children(t.linkHint),
+          Button(h, { element: h.button.key("discard").class("button", "quiet", "small"), onPress: ItemMessage.ClickedDiscardNote() }).children(t.discard),
+          Button(h, { element: h.button.key("save").class("button", "primary", "small"), onPress: ItemMessage.ClickedSaveNote() }).children(t.save)
+        )
       )
-    ),
-    dirty && h.div.class("note-actions").children(
-      Button(h, { element: h.button.class("button", "primary", "small"), onPress: ItemMessage.ClickedSaveNote() }).children(t.saveNote),
-      Button(h, { element: h.button.class("button", "quiet", "small"), onPress: ItemMessage.ClickedDiscardNote() }).children(t.discard)
-    )
+      : item.note.trim() === ""
+      ? item.state !== "trashed" && h.button.class("note-empty").attr("type", "button").on("click", ItemMessage.ClickedEditNote()).children(t.addNote)
+      : h.div.class("note-text").onMount(EditOnClick().pipe(Mount.map(() => ItemMessage.ClickedEditNote())))
+        .children(markdownView(h, withItemLinks(isPage ? withoutTitle(item) : item.note, item.links, itemHrefs)))
   )
 }
 

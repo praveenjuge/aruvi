@@ -24,6 +24,13 @@ const relativeTime = (ms: number, now = DateTime.toEpochMillis(DateTime.nowUnsaf
   return strings.justNow
 }
 
+const thisYear = new Intl.DateTimeFormat(document.documentElement.lang || "en", { day: "numeric", month: "long" })
+const anyYear = new Intl.DateTimeFormat(document.documentElement.lang || "en", { dateStyle: "long" })
+
+/** The day alone, with its year when that isn't this one: "December 27". */
+export const dayOf = (ms: number) =>
+  (new Date(ms).getFullYear() === new Date().getFullYear() ? thisYear : anyYear).format(ms)
+
 export const exactTime = (ms: number) => exact.format(ms)
 
 /** A relative date with the exact time on hover. */

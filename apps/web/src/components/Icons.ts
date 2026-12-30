@@ -2,11 +2,13 @@ import type { Html } from "effect/ui/html"
 import Archive from "vadivam/icons/archive"
 import ArchiveRestore from "vadivam/icons/archive-arrow-up"
 import ArrowRight from "vadivam/icons/arrow-right"
+import ArrowUpRight from "vadivam/icons/arrow-up-right"
 import BookCheck from "vadivam/icons/book-check"
 import BookOpen from "vadivam/icons/book-open"
 import Bot from "vadivam/icons/bot"
 import Check from "vadivam/icons/check"
 import ChevronDown from "vadivam/icons/chevron-down"
+import ChevronLeft from "vadivam/icons/chevron-left"
 import ChevronRight from "vadivam/icons/chevron-right"
 import CircleUser from "vadivam/icons/circle-user"
 import Clock from "vadivam/icons/clock"
@@ -39,6 +41,7 @@ import Menu from "vadivam/icons/menu"
 import Monitor from "vadivam/icons/monitor"
 import Moon from "vadivam/icons/moon"
 import PanelLeft from "vadivam/icons/panel-left"
+import PanelRight from "vadivam/icons/panel-right"
 import Pencil from "vadivam/icons/pencil"
 import Plug from "vadivam/icons/plug"
 import Plus from "vadivam/icons/plus"
@@ -78,6 +81,7 @@ const icons = {
   archive: Archive,
   archiveRestore: ArchiveRestore,
   arrowRight: ArrowRight,
+  arrowUpRight: ArrowUpRight,
   bookCheck: BookCheck,
   later: BookOpen,
   pin: Pin,
@@ -93,6 +97,7 @@ const icons = {
   bot: Bot,
   check: Check,
   chevronDown: ChevronDown,
+  chevronLeft: ChevronLeft,
   chevronRight: ChevronRight,
   user: CircleUser,
   clock: Clock,
@@ -125,6 +130,7 @@ const icons = {
   monitor: Monitor,
   moon: Moon,
   panel: PanelLeft,
+  panelRight: PanelRight,
   pencil: Pencil,
   plug: Plug,
   plus: Plus,

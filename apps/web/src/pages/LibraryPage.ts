@@ -10,7 +10,7 @@ import { appBar } from "../components/AppBar.ts"
 import { emptyState } from "../components/EmptyState.ts"
 import { DragType, encodeDraggedItems } from "../components/Folders.ts"
 import { icon, type IconName } from "../components/Icons.ts"
-import { itemCard, itemRow } from "../components/ItemViews.ts"
+import { itemCard, itemRow, itemTitle } from "../components/ItemViews.ts"
 import { SelectMenu } from "../components/SelectMenu.ts"
 import { ShareDialog } from "../components/ShareDialog.ts"
 import { IconButton, IconToggle } from "../components/Tooltip.ts"
@@ -28,7 +28,7 @@ import {
   UpdateItems,
   UpdateSettings
 } from "../services/Commands.ts"
-import { ItemPreview } from "../services/ItemPreview.ts"
+import { ItemPreview, OpenedFrom } from "../services/ItemPreview.ts"
 import { GetSettings, ListFolders, SearchItems } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 
@@ -213,8 +213,16 @@ export const LibraryPage = Html.component({
     // Actions apply to the selection, or to the focused item when nothing is selected.
     const targets = $.model.selected.length > 0 ? $.model.selected : $.model.focused === null ? [] : [$.model.focused]
     const trashView = $.props.route._tag === "Trash"
-    /** Hands the card to the item page, so opening it shows the card at once. */
+    /** Hands the card to the item page, so opening it shows the card at once, and the list it came from. */
     const preview = (id: string) => ItemPreview.set(Option.fromNullishOr(items.find((item) => item.id === id)))
+    const list = () => {
+      const folders = AsyncResult.isSuccess($.queries.folders) ? $.queries.folders.value : []
+      return OpenedFrom.set(Option.some({
+        href: AppRoute.print($.props.route),
+        label: titleOf($.props.route, folders),
+        items: items.map((item) => ({ id: item.id, title: itemTitle(item) }))
+      }))
+    }
     /** Runs a bulk action on `ids`, clearing the selection when that's what it acted on. */
     const bulk = (action: typeof BulkAction.Type, ids: ReadonlyArray<string>, onSelection: boolean) => {
       const start = onSelection
@@ -288,8 +296,8 @@ export const LibraryPage = Html.component({
         return select(has ? $.model.selected.filter((x) => x !== id) : [...$.model.selected, id])
       },
       FocusedItem: ({ id }) =>
-        $.model.focused === id ? $.model : $.evolve({ focused: id, anchor: $.model.anchor ?? id }).run(preview(id)),
-      PressedItem: ({ id }) => $.run(preview(id)),
+        $.model.focused === id ? $.model : $.evolve({ focused: id, anchor: $.model.anchor ?? id }).run(preview(id)).run(list()),
+      PressedItem: ({ id }) => $.run(preview(id)).run(list()),
       PressedMove: ({ by }) => {
         if (ids.length === 0) return $.model
         const current = $.model.focused === null ? -1 : ids.indexOf($.model.focused)
@@ -297,11 +305,11 @@ export const LibraryPage = Html.component({
         return $.evolve({ focused: next, anchor: next, scrollRequest: (n) => n + 1 }).run(FocusItem.make({ id: next }))
       },
       PressedOpen: () =>
-        $.model.focused === null ? $.model : $.run(AppNavigation.Item.push({ params: { id: $.model.focused } }).pipe(Command.asNoop)),
+        $.model.focused === null ? $.model : $.run(list()).run(AppNavigation.Item.push({ params: { id: $.model.focused } }).pipe(Command.asNoop)),
       PressedEdit: () =>
         $.model.focused === null
           ? $.model
-          : $.run(AppNavigation.Item.push({ params: { id: $.model.focused }, search: { edit: "note" } }).pipe(Command.asNoop)),
+          : $.run(list()).run(AppNavigation.Item.push({ params: { id: $.model.focused }, search: { edit: "note" } }).pipe(Command.asNoop)),
       PressedSelect: () => {
         const id = $.model.focused
         if (id === null) return $.model
@@ -346,7 +354,7 @@ export const LibraryPage = Html.component({
         const closed = $.evolve({ menuOpen: false })
         const [first] = menuFor
         if (first === undefined) return closed
-        if (value === "open") return closed.run(AppNavigation.Item.push({ params: { id: first } }).pipe(Command.asNoop))
+        if (value === "open") return closed.run(list()).run(AppNavigation.Item.push({ params: { id: first } }).pipe(Command.asNoop))
         if (value === "copy") {
           const url = items.find((item) => item.id === first)?.url
           return url == null ? closed : closed.run(CopyText.make({ text: url, done: t.linkCopied }).pipe(Command.asNoop))

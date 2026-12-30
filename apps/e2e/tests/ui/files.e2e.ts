@@ -18,7 +18,8 @@ describe("images and PDFs", () => {
     await expect(browser.locator(".item h3")).toHaveText(["delta notes"])
     await screen.getByRole("link", { name: "delta notes" }).click()
     await expect(screen.getByRole("region", { name: "PDF" })).toBeVisible()
-    await expect(screen.getByRole("toolbar", { name: "Item actions" }).getByRole("link", { name: "Download" })).toHaveAttribute("download", "delta-notes.pdf")
+    await screen.getByRole("button", { name: "More" }).click()
+    await expect(screen.getByRole("menuitem", { name: "Download" })).toHaveAttribute("download", "delta-notes.pdf")
   })
 
   signedIn("a link's cover is picked from the page, uploaded, and undone", web, async ({ app, screen, browser, me }) => {
@@ -32,7 +33,8 @@ describe("images and PDFs", () => {
     await screen.getByRole("button", { name: "Try again" }).click()
     await expect(browser.locator(".toast").filter({ hasText: `Fetching “${app.baseUrl}/api/v1/kaveri” again` })).toBeVisible()
 
-    await screen.getByRole("button", { name: "Change cover" }).click()
+    await screen.getByRole("button", { name: "More" }).click()
+    await screen.getByRole("menuitem", { name: "Change cover" }).click()
     const dialog = screen.getByRole("dialog", { name: "Cover" })
     await expect(dialog.getByRole("button", { name: "Image 1" })).toHaveAttribute("aria-pressed", "true")
     await dialog.getByRole("button", { name: "Upload image" }).setInputFiles([{ name: "kaveri.png", mimeType: "image/png", buffer: png }])
@@ -42,7 +44,8 @@ describe("images and PDFs", () => {
     await browser.locator(".toast").filter({ hasText: "Changed the cover of" }).getByRole("button", { name: "Undo" }).click()
     await expect(browser.locator(".item-hero")).toHaveAttribute("src", logo)
 
-    await screen.getByRole("button", { name: "Change cover" }).click()
+    await screen.getByRole("button", { name: "More" }).click()
+    await screen.getByRole("menuitem", { name: "Change cover" }).click()
     await screen.getByRole("dialog", { name: "Cover" }).getByRole("button", { name: "Remove cover" }).click()
     await expect(browser.locator(".item-hero")).toHaveCount(0)
   })

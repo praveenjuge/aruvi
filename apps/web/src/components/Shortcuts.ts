@@ -51,6 +51,8 @@ export const shortcutGroups: ReadonlyArray<{ readonly title: string; readonly ro
   {
     title: t.groups.item,
     rows: [
+      { keys: ["I"], label: t.details },
+      { keys: ["E"], label: t.edit },
       { keys: ["R"], label: t.rename },
       { keys: ["P"], label: t.pin },
       { keys: ["L"], label: t.readLater },

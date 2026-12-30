@@ -1,10 +1,12 @@
 import type { Folder } from "@aruvi/api/domain/Item"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Component, UiSchema } from "effect/ui"
+import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Select } from "effect/ui/kit"
+import { Combobox } from "effect/ui/kit"
 import { ApiClient } from "../services/ApiClient.ts"
+import { ChangeLog } from "../services/ChangeLog.ts"
+import { CreateFolder } from "../services/Commands.ts"
 import { ListFolders } from "../services/Library.ts"
 import { strings } from "../strings.ts"
 import { icon } from "./Icons.ts"
@@ -40,72 +42,109 @@ export const folderOptions = (folders: ReadonlyArray<Folder>, options: { readonl
   return out
 }
 
-/** The picker's value for "no folder", since the kit's Select reads an empty string as nothing picked. */
+/** The picker's value for "no folder", since the kit reads an empty string as nothing picked. */
 const none = "none"
+/** The value of the option that makes a folder with the name typed. */
+const make = "make"
 
 const PickerMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
-  Picked: { value: Schema.String }
+  UpdatedText: { text: Schema.String },
+  Picked: { value: Schema.String },
+  MadeFolder: { id: Schema.NullOr(Schema.String) }
 })
 
 const PickerEvents = UiSchema.TaggedEnum({ Picked: { folderId: Schema.NullOr(Schema.String) } })
 
 /**
- * Picks the folder something is filed in. It lists the folders itself and
- * leaves out smart ones; the caller keeps the value and stores what `Picked` asks for.
+ * Picks the folder something is filed in, or makes one with the name typed.
+ * It lists the folders itself and leaves out smart ones; the caller keeps the
+ * value and stores what `Picked` asks for.
  */
 export const FolderPicker = Html.component({
   name: "FolderPicker",
-  props: Schema.Struct({ value: Schema.NullOr(Schema.String), label: Schema.String }),
-  model: Schema.Struct({ open: Schema.Boolean }),
+  props: Schema.Struct({
+    value: Schema.NullOr(Schema.String),
+    label: Schema.String,
+    /** What the button says without a folder. */
+    empty: Schema.optional(Schema.String)
+  }),
+  model: Schema.Struct({ open: Schema.Boolean, text: Schema.String }),
   message: PickerMessage,
   events: PickerEvents,
   queries: { folders: { query: ListFolders, args: () => ({}) } }
 }).make({
-  init: () => ({ open: false }),
+  init: () => ({ open: false, text: "" }),
   update: {
-    RequestedOpen: ($) => $.evolve({ open: true }),
+    RequestedOpen: ($) => $.evolve({ open: true, text: "" }),
     RequestedClose: ($) => $.evolve({ open: false }),
-    Picked: ($, { value }) => $.evolve({ open: false }).emit(PickerEvents.Picked({ folderId: value === none ? null : value }))
+    UpdatedText: ($, { text }) => $.evolve({ text }),
+    Picked: ($, { value }) =>
+      value === make
+        ? $.evolve({ open: false }).run(
+          CreateFolder.make({ name: $.model.text.trim(), parentId: null }).pipe(Command.map((id) => PickerMessage.MadeFolder({ id })))
+        )
+        : $.evolve({ open: false }).emit(PickerEvents.Picked({ folderId: value === none ? null : value })),
+    MadeFolder: ($, { id }) => id === null ? $.model : $.emit(PickerEvents.Picked({ folderId: id }))
   },
   view: (h, model) => {
     const folders = AsyncResult.isSuccess(h.queries.folders) ? folderOptions(h.queries.folders.value, { filing: true }) : []
-    const items = [
+    const all = [
       { value: none, label: strings.item.noFolder, depth: 0 },
       ...folders.map(({ folder, depth }) => ({ value: folder.id, label: folder.name, depth }))
     ]
     // A folder that isn't listed yet, while the folders load, shows as no folder.
-    const value = h.props.value !== null && items.some((item) => item.value === h.props.value) ? h.props.value : none
-    return Select(h, {
+    const value = h.props.value !== null && all.some((item) => item.value === h.props.value) ? h.props.value : none
+    const typed = model.text.trim()
+    const needle = typed.toLowerCase()
+    const found = needle === "" ? all : all.filter((item) => item.label.toLowerCase().includes(needle))
+    const items = needle === "" || folders.some(({ folder }) => folder.name.toLowerCase() === needle)
+      ? found
+      : [...found, { value: make, label: strings.item.make(typed), depth: 0 }]
+    const depths = new Map(items.map((item) => [item.value, needle === "" ? item.depth : 0]))
+    const options = items.map(({ value, label }) => ({ value, label }))
+    return Combobox(h, {
       props: {
         open: model.open,
         value,
-        items: items.map(({ value, label }) => ({ value, label })),
-        alignItemWithTrigger: false,
-        side: "bottom",
+        inputValue: model.text,
+        inputInPopup: true,
+        autoHighlight: true,
+        items: options,
+        filteredItems: options,
+        placeholder: strings.item.findFolder,
         align: "start"
       },
       onEmit: {
         RequestedOpen: () => PickerMessage.RequestedOpen(),
         RequestedClose: () => PickerMessage.RequestedClose(),
-        Picked: ({ value }) => value === null || Array.isArray(value) ? undefined : PickerMessage.Picked({ value: String(value) }),
+        Picked: ({ value }) => typeof value === "string" ? PickerMessage.Picked({ value }) : undefined,
+        RequestedInputValue: ({ inputValue, reason }) => reason === "item-press" ? undefined : PickerMessage.UpdatedText({ text: inputValue }),
+        Highlighted: () => undefined,
         Settled: () => undefined
       },
-      view: (select) =>
+      view: (picker) =>
         h.div.class("dialog-root").children(
-          select.label(h.div.class("visually-hidden")).children(h.props.label),
-          select.trigger(h.button.class("button", "small")).children(
+          picker.label(h.div.class("visually-hidden")).children(h.props.label),
+          picker.trigger(h.button.class("button", "small", "folder-trigger", value === none && "is-none")).children(
             icon(h, "folder"),
-            select.value(h.span.class("nav-label")),
-            select.icon(h.span.class("muted")).children(icon(h, "chevronDown"))
+            h.span.class("nav-label").children(value === none ? h.props.empty ?? strings.item.noFolder : all.find((item) => item.value === value)?.label ?? ""),
+            picker.icon(h.span.class("muted")).children(icon(h, "chevronDown"))
           ),
-          select.positioner(h.div.class("menu-positioner")).children(
-            select.popup(h.div.class("menu")).children(
-              items.map(({ value, label, depth }) =>
-                select.item({ element: h.div.class("menu-item").style({ "--depth": String(depth) }), value }).children(
-                  select.itemText(h.div.class("nav-label")).children(label),
-                  select.itemIndicator({ element: h.span, value })?.children(icon(h, "check"))
+          picker.positioner(h.div.class("menu-positioner")).children(
+            picker.popup(h.div.class("menu", "picker")).children(
+              h.div.class("picker-search").children(
+                icon(h, "search"),
+                picker.input(h.input.attr("aria-label", strings.item.findFolder))
+              ),
+              picker.list(h.div.class("picker-list")).children(
+                picker.items.map(({ value, label }) =>
+                  picker.item({ element: h.div.class("menu-item").style({ "--depth": String(depths.get(value) ?? 0) }), value }).children(
+                    icon(h, value === make ? "folderPlus" : "folder"),
+                    h.div.class("nav-label").children(label),
+                    picker.itemIndicator({ element: h.span.class("menu-check"), value })?.children(icon(h, "check"))
+                  )
                 )
               )
             )
@@ -113,4 +152,4 @@ export const FolderPicker = Html.component({
         )
     })
   }
-}).pipe(Component.provide(ListFolders.layer.pipe(Layer.provide(ApiClient.layer))))
+}).pipe(Component.provide(Layer.mergeAll(ListFolders.layer, CreateFolder.layer).pipe(Layer.provide(ChangeLog.layer), Layer.provide(ApiClient.layer))))

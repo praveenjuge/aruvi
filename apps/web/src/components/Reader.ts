@@ -135,6 +135,20 @@ export const ReaderMarks = Mount.makeStream(
     }))
 )
 
+/** Reports a click on text that opens its editor: not one that follows a link or ends a selection. */
+export const EditOnClick = Mount.makeStream("EditOnClick", {}, (node: HTMLElement) =>
+  Stream.callback<void>(Effect.fnUntraced(function*(queue) {
+    const onClick = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest("a") !== null) return
+      if (document.getSelection()?.isCollapsed === false) return
+      Queue.offerUnsafe(queue, undefined)
+    }
+    yield* Effect.acquireRelease(
+      Effect.sync(() => node.addEventListener("click", onClick)),
+      () => Effect.sync(() => node.removeEventListener("click", onClick))
+    )
+  })))
+
 /** Plain sentences from a page's markdown, in pieces short enough for every browser's voice. */
 export const speakable = (markdown: string): ReadonlyArray<string> =>
   markdown

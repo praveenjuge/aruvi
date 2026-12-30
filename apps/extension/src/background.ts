@@ -1,7 +1,7 @@
 import { clearBadge, showFailedBadge, showSavedBadge } from "./badge.ts"
 import { type MenuClick, pageHtml, type Tab } from "./browser.ts"
 import { type Connecting, exchangeCode, getConnection, requestCode, type ReturnTab, setConnection, signIn } from "./connection.ts"
-import { savePage, saveSelection } from "./library.ts"
+import { savePage, saveSelection, updateItem } from "./library.ts"
 import { strings } from "./strings.ts"
 
 /*
@@ -13,6 +13,7 @@ import { strings } from "./strings.ts"
 export type BackgroundRequest =
   | { readonly type: "connect"; readonly url: string; readonly returnTab: ReturnTab | null }
   | { readonly type: "cancel" }
+  | { readonly type: "note"; readonly id: string; readonly note: string }
 
 /** What went wrong, or `null`. */
 export type BackgroundReply = string | null
@@ -123,6 +124,29 @@ const cancel = async () => {
   if (connection.approveTabId !== null) await chrome.tabs.remove(connection.approveTabId).catch(() => undefined)
 }
 
+/** Notes still being typed, by item. */
+const typing = new Map<string, string>()
+
+/** Saves a note once the person pauses, even if the popup has closed by then. */
+const saveNote = async (id: string, note: string) => {
+  typing.set(id, note)
+  await sleep(600)
+  if (typing.get(id) !== note) return
+  typing.delete(id)
+  await updateItem(id, { note })
+}
+
+const answer = (request: BackgroundRequest): Promise<void> => {
+  switch (request.type) {
+    case "connect":
+      return connect(request.url, request.returnTab)
+    case "note":
+      return saveNote(request.id, request.note)
+    case "cancel":
+      return cancel()
+  }
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll()
   for (const context of ["page", "link", "image", "selection"] as const) {
@@ -133,9 +157,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 chrome.contextMenus.onClicked.addListener(saveFromMenu)
 
 chrome.runtime.onMessage.addListener((message, _sender, respond: (reply: BackgroundReply) => void) => {
-  const request = message as BackgroundRequest
-  const work = request.type === "connect" ? connect(request.url, request.returnTab) : cancel()
-  work.then(() => respond(null), (error: unknown) => respond(messageOf(error)))
+  answer(message as BackgroundRequest).then(() => respond(null), (error: unknown) => respond(messageOf(error)))
   // Keeps the channel open for the reply, which comes later.
   return true
 })

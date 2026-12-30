@@ -15,6 +15,18 @@ for (const copy of ["apps/docs/public/logo.svg", "apps/docs/public/favicon.svg"]
 // A full-bleed square for platforms that round the corners themselves.
 const square = svg.replace(/rx="8"/, 'rx="0"')
 
+// What a link to Aruvi's GitHub page shows: the promise beside the library, which runs off the edge.
+// GitHub has no API for it, so upload a new one by hand under the repository's Settings › General.
+const library = NodeFs.readFileSync(NodePath.join(root, "apps/docs/public/screenshots/library.webp")).toString("base64")
+const preview = `<div style="position:relative;overflow:hidden;width:100%;height:100%;background:#fafafa;font-family:Inter,system-ui,-apple-system,sans-serif;color:#0a0a0a">
+  <div style="position:absolute;left:72px;top:0;width:470px;height:100%;display:flex;flex-direction:column;justify-content:center">
+    <div style="display:flex;align-items:center;gap:20px;font-size:44px;font-weight:700;letter-spacing:-0.03em"><div style="width:68px;height:68px">${svg}</div>Aruvi</div>
+    <div style="margin-top:36px;font-size:54px;line-height:1.1;text-wrap:balance;font-weight:700;letter-spacing:-0.035em">Bookmarks you share with your AI agents</div>
+    <div style="margin-top:28px;font-size:25px;line-height:1.4;color:#525252">Self-hosted on your own Cloudflare account. Free and open source.</div>
+  </div>
+  <div style="position:absolute;left:600px;top:72px;width:1100px;border:1px solid #d4d4d4;border-radius:14px;overflow:hidden"><img style="display:block;width:100%" src="data:image/webp;base64,${library}"></div>
+</div>`
+
 const renders: Array<{ out: string; width: number; height: number; html: string }> = [
   { out: "apps/web/src/apple-touch-icon.png", width: 180, height: 180, html: square },
   // The installed web app's icons: rounded as drawn, and full-bleed for launchers that mask it to their own shape.
@@ -28,7 +40,7 @@ const renders: Array<{ out: string; width: number; height: number; html: string 
     out: "apps/docs/public/social-preview.png",
     width: 1280,
     height: 640,
-    html: `<div style="display:flex;align-items:center;justify-content:center;gap:56px;width:100%;height:100%;background:#ffffff;font:700 128px/1 system-ui,-apple-system,sans-serif;letter-spacing:-0.03em;color:#0a0a0a"><div style="width:180px;height:180px">${svg}</div>Aruvi</div>`
+    html: preview
   }
 ]
 

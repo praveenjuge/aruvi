@@ -1,0 +1,36 @@
+name: A page saved badly
+description: A link came in with missing text, the wrong title or no picture.
+labels: [bug]
+body:
+  - type: input
+    id: link
+    attributes:
+      label: Link to the page
+      description: Issues are public, so please only share a page anyone can open.
+      placeholder: https://example.com/post
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What's missing or wrong?
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How did you save it?
+      options:
+        - Web app
+        - Browser extension
+        - The aruvi command
+        - An AI agent or the API
+        - An import or a feed
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The admin finds it in Settings › Admin.
+      placeholder: 0.3.0

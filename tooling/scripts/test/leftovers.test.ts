@@ -44,8 +44,8 @@ describe("nothing is left behind", () => {
       basename(file, ".mdx").replace(/^\d+-|^index$/, ""),
       new Set(Array.from(read(file).matchAll(/^#+ (.+)$/gm), ([, heading]) => slug(heading!)))
     ]))
-    const lost = [...docs, "README.md", "SECURITY.md"].flatMap((file) =>
-      Array.from(read(file).matchAll(/(?:\]\(|href=")(?:https:\/\/aruvi\.praveenjuge\.com)?(\/[\w-]*|(?=#))(?:#([\w-]+))?[")]/g))
+    const lost = [...docs, "README.md", "SECURITY.md", ...files(".github/ISSUE_TEMPLATE/*.yml")].flatMap((file) =>
+      Array.from(read(file).matchAll(/(?:\]\(|href="|url: )(?:https:\/\/aruvi\.praveenjuge\.com)?(\/[\w-]*|(?=#))(?:#([\w-]+))?(?:[")]|$)/gm))
         .filter(([, page, heading]) => {
           const headings = pages.get(page === "" ? basename(file, ".mdx").replace(/^\d+-/, "") : page!.slice(1))
           return headings === undefined || (heading !== undefined && !headings.has(heading))
@@ -58,7 +58,7 @@ describe("nothing is left behind", () => {
     expect(files("*.md", "*.mdx", "*.ts", ":!CHANGELOG.md", ":!packages/core/test/fixtures").filter((file) => /\bSettings(?:\*\*)? ?(?:→|>|->) ?[A-Z]/.test(read(file)))).toEqual([])
     // Cloudflare's dashboard has the last one.
     const pages = [...Array.from(/sections: \{([^}]*)\}/.exec(read("apps/web/src/strings.ts"))![1]!.matchAll(/"([^"]+)"/g), ([, name]) => name!), "Variables and Secrets"]
-    const wrong = files("*.md", "*.mdx", "*.ts", ":!CHANGELOG.md", ":!tooling/scripts/test").flatMap((file) =>
+    const wrong = files("*.md", "*.mdx", "*.ts", ".github/ISSUE_TEMPLATE/*.yml", ":!CHANGELOG.md", ":!tooling/scripts/test").flatMap((file) =>
       Array.from(read(file).matchAll(/Settings › ([^*\n]+)/g), ([, rest]) => rest!)
         .filter((rest) => !pages.some((page) => rest.startsWith(page)))
         .map((rest) => `${file} names Settings › ${rest}`))

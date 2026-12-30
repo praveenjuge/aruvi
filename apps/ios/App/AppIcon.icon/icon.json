@@ -1,0 +1,33 @@
+{
+ "fill": {
+  "solid": "srgb:0.16863,0.47843,0.23137,1.00000"
+ },
+ "groups": [
+  {
+   "layers": [
+    {
+     "image-name": "logo.svg",
+     "name": "logo",
+     "position": {
+      "scale": 38,
+      "translation-in-points": [
+       0,
+       0
+      ]
+     }
+    }
+   ],
+   "shadow": {
+    "kind": "neutral",
+    "opacity": 0.4
+   },
+   "translucency": {
+    "enabled": false,
+    "value": 0.5
+   }
+  }
+ ],
+ "supported-platforms": {
+  "squares": "shared"
+ }
+}

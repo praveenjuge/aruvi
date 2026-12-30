@@ -116,3 +116,46 @@ describe("the look of the app", () => {
     expect(wrong).toEqual([])
   })
 })
+
+describe("the iPhone, iPad and Mac app", () => {
+  const swift = files("apps/ios/App/*.swift", "apps/ios/Share/*.swift", "apps/ios/Widget/*.swift", "apps/ios/Shared/*.swift", "apps/ios/Kit/*.swift")
+  const folder = "apps/ios/Shared/Assets.xcassets/Icons"
+  const listed = read("apps/ios/scripts/icons.txt").trim().split("\n").map((line) => line.split(" ")[0]!)
+
+  it("takes its icons from Vadivam: add yours to apps/ios/scripts/icons.txt and run icons.sh beside it", () => {
+    // Apple takes only its own symbols in these places.
+    const allowed: ReadonlyArray<string> = []
+    const wrong = swift.flatMap((file) => lines(file, /\bsystem(?:Name|Image|SymbolName|ImageName)\b/)).filter((line) => !allowed.some((place) => line.startsWith(place)))
+    expect(wrong).toEqual([])
+  })
+
+  it("has the icons on its list, no more and no fewer, and uses each of them", () => {
+    const cases = read("apps/ios/Shared/Icon.swift").split("var name")[0]!.split("\n").filter((line) => line.startsWith("    case "))
+      .flatMap((line) => line.slice(9).split(", ")).map((one) => /^(\w+)(?: = "(.+)")?$/.exec(one)!).map(([, name, file]) => ({ name: name!, file: `i.${file ?? name}` }))
+    const drawn = files(`${folder}/*.svg`).map((file) => file.split("/").at(-1)!.replace(".svg", ""))
+    expect(listed.flatMap((name) => [name, `${name}.small`]).toSorted()).toEqual(drawn.toSorted())
+    expect(listed.toSorted()).toEqual(cases.map(({ file }) => file).toSorted())
+    const code = swift.filter((file) => !file.endsWith("/Icon.swift")).map(read).join("\n")
+    expect(cases.filter(({ name }) => !new RegExp(`\\.${name}\\b`).test(code)).map(({ name }) => name)).toEqual([])
+  })
+
+  it.each([
+    { where: "in menus are as large as Apple's symbols", suffix: "", least: 50, middle: [74, 82] },
+    { where: "everywhere else are a little smaller", suffix: ".small", least: 38, middle: [57, 64] }
+  ])("its icons $where", ({ suffix, least, middle }) => {
+    // The small drawing is what the system makes every other size from. A capital letter is 70 tall there, and most of Apple's symbols are 75 to 90 across.
+    const across = listed.map((name) => {
+      const file = `${folder}/${name}${suffix}.symbolset/${name}${suffix}.svg`
+      const drawing = /id="Regular-S"[\s\S]*?<\/g>/.exec(read(file))?.[0] ?? ""
+      const numbers = Array.from(drawing.matchAll(/ d="([^"]+)"/g)).flatMap(([, path]) => path!.match(/-?\d+(?:\.\d+)?/g)!.map(Number))
+      if (numbers.length === 0) return { name, size: 0 }
+      const span = (values: ReadonlyArray<number>) => Math.max(...values) - Math.min(...values)
+      // The longer side, since some are flat by nature.
+      return { name, size: Math.max(span(numbers.filter((_, index) => index % 2 === 0)), span(numbers.filter((_, index) => index % 2 === 1))) }
+    })
+    expect(across.filter(({ size }) => size < least).map(({ name }) => name)).toEqual([])
+    const median = across.map(({ size }) => size).toSorted((a, b) => a - b)[Math.floor(across.length / 2)]
+    expect(median).toBeGreaterThan(middle[0]!)
+    expect(median).toBeLessThan(middle[1]!)
+  })
+})

@@ -25,7 +25,6 @@ const pt: Translation = {
     signInInstead: "Prefiro entrar",
     signUpInstead: "Criar uma conta",
     signupClosed: "Só entra aqui quem foi adicionado por quem administra. Peça um link.",
-    aiNotice: "A IA da Cloudflare vai resumir e etiquetar o que você salvar, na sua própria conta. Você pode desativá-la nas configurações.",
     ownerPasswordHint: "A que você escolheu no Cloudflare. Agora ela é sua senha do Aruvi.",
     setupMissing: "Este Aruvi precisa antes de uma senha sua. No Cloudflare, abra as configurações deste Worker, adicione um segredo chamado SETUP_PASSWORD com pelo menos 10 caracteres e recarregue esta página.",
     forgot: "Esqueceu sua senha?",

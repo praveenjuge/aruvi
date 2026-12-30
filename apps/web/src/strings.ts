@@ -26,7 +26,6 @@ export const strings = {
     signInInstead: "Sign in instead",
     signUpInstead: "Create an account",
     signupClosed: "Only people the admin added can join here. Ask them for a link.",
-    aiNotice: "Cloudflare's AI will summarize and tag what you save, in your own account. You can turn it off in Settings.",
     ownerPasswordHint: "The one you chose on Cloudflare. It's your Aruvi password now.",
     setupMissing: "This Aruvi needs a password from you first. On Cloudflare, open this Worker's settings, add a secret called SETUP_PASSWORD with at least 10 characters, then reload this page.",
     forgot: "Forgot your password?",

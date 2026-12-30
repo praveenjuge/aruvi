@@ -25,7 +25,6 @@ const ja: Translation = {
     signInInstead: "サインインする",
     signUpInstead: "アカウントを作成",
     signupClosed: "ここに参加できるのは、管理者が追加した人だけです。管理者にリンクを依頼してください。",
-    aiNotice: "保存した内容は、あなたのアカウント内で Cloudflare の AI が要約してタグを付けます。設定でオフにできます。",
     ownerPasswordHint: "Cloudflare で決めたパスワードです。これからは Aruvi のパスワードになります。",
     setupMissing: "この Aruvi には、まずあなたのパスワードが必要です。Cloudflare でこの Worker の設定を開き、10 文字以上の SETUP_PASSWORD というシークレットを追加してから、このページを再読み込みしてください。",
     forgot: "パスワードをお忘れですか?",

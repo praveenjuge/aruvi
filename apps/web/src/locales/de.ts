@@ -25,7 +25,6 @@ const de: Translation = {
     signInInstead: "Stattdessen anmelden",
     signUpInstead: "Konto erstellen",
     signupClosed: "Hier kommen nur Personen rein, die der Admin hinzugefügt hat. Bitte den Admin um einen Link.",
-    aiNotice: "Die KI von Cloudflare fasst zusammen und verschlagwortet, was du speicherst, in deinem eigenen Konto. Du kannst sie in den Einstellungen ausschalten.",
     ownerPasswordHint: "Das, das du bei Cloudflare gewählt hast. Es ist jetzt dein Aruvi-Passwort.",
     setupMissing: "Dieses Aruvi braucht zuerst ein Passwort von dir. Öffne bei Cloudflare die Einstellungen dieses Workers, füge ein Secret namens SETUP_PASSWORD mit mindestens 10 Zeichen hinzu und lade diese Seite neu.",
     forgot: "Passwort vergessen?",

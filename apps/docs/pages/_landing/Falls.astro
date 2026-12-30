@@ -2,33 +2,31 @@
 /** The waterfall beside the headline: water, and two lanes of things people save falling with it. */
 import { waterLayers } from "./water.ts"
 
-// Every kind here is one Aruvi really keeps. `chip` is something that happened to a save, not a save.
+// Every kind here is one Aruvi really keeps, and `chip` is something that happened to it. So that few
+// show at once and no two look alike, each has its own width (% of the lane), place in the lane
+// (0 left, 1 right), cover height and gap below it (rem).
 const lanes = [
   {
-    seconds: 44,
+    seconds: 64,
     items: [
-      { cover: "fall", title: "Waterfall", from: "Wikipedia" },
-      { chip: "Tagged by your agent" },
-      { note: "Soak 3 cups rice and 1 cup urad dal for 6 hours. Grind smooth, add salt.", title: "Dosa batter", from: "Note" },
-      { drawing: "video", title: "How rivers carve rock", from: "YouTube, with captions" },
-      { quote: "The falling water digs a plunge pool into the rock below.", from: "Highlight" },
-      { cover: "vite", title: "Getting Started", from: "vitejs" },
-      { drawing: "ticket", title: "Train to Madurai", from: "PDF" },
-      { chip: "Reminder: tomorrow" }
+      { width: 100, at: 0, tall: 9, gap: 13, cover: "fall", title: "Waterfall", from: "Wikipedia", chip: "Tagged by your agent" },
+      { width: 84, at: 1, gap: 9, quote: "The falling water digs a plunge pool into the rock below.", from: "Highlight" },
+      { width: 72, at: 0.2, tall: 5, gap: 16, drawing: "video", title: "How rivers carve rock", from: "YouTube" },
+      { width: 94, at: 1, tall: 6.5, gap: 11, note: "Soak 3 cups rice and 1 cup urad dal for 6 hours. Grind smooth, add salt.", title: "Dosa batter", from: "Note" },
+      { width: 70, at: 0, tall: 7, gap: 15, drawing: "ticket", title: "Train to Madurai", from: "PDF", chip: "Reminder: tomorrow" },
+      { width: 88, at: 1, tall: 5.5, gap: 12, cover: "vite", title: "Getting Started", from: "vitejs" }
     ]
   },
   {
-    seconds: 56,
+    seconds: 96,
     items: [
-      { cover: "fonts", title: "Fonts Knowledge", from: "Google Fonts" },
-      { drawing: "beach", title: "Marina at six", from: "Image" },
-      { cover: "mcp", title: "Specification", from: "Model Context Protocol" },
-      { chip: "New from a feed" },
-      { drawing: "paper", title: "Attention Is All You Need", from: "arXiv" },
-      { cover: "wcag", title: "WCAG 2 Overview", from: "W3C" },
-      { note: "1. The Overstory 2. A Pattern Language 3. Ponniyin Selvan, part one", title: "Reading list for the trip", from: "Note" },
-      { chip: "Added to Read later" },
-      { drawing: "repo", title: "praveenjuge/aruvi", from: "GitHub" }
+      { width: 72, at: 0.9, tall: 4.75, gap: 12, cover: "mcp", title: "Specification", from: "Model Context Protocol" },
+      { width: 100, at: 0, tall: 8, gap: 17, drawing: "beach", title: "Marina at six", from: "Image" },
+      { width: 76, at: 0.1, tall: 7.5, gap: 10, drawing: "paper", title: "Attention Is All You Need", from: "arXiv", chip: "Added to Read later" },
+      { width: 90, at: 1, tall: 6, gap: 15, cover: "wcag", title: "WCAG 2 Overview", from: "W3C" },
+      { width: 80, at: 0.4, tall: 5, gap: 11, drawing: "repo", title: "praveenjuge/aruvi", from: "GitHub" },
+      { width: 100, at: 0, tall: 8.5, gap: 14, cover: "fonts", title: "Fonts Knowledge", from: "Google Fonts", chip: "New from a feed" },
+      { width: 82, at: 1, tall: 6, gap: 13, note: "1. The Overstory 2. A Pattern Language 3. Ponniyin Selvan", title: "Reading list for the trip", from: "Note" }
     ]
   }
 ]
@@ -44,8 +42,8 @@ const lanes = [
     {lanes.map(({ seconds, items }) => (
       <div class="lane" style={`--t:${seconds}s`}>
         {/* Twice, so the second copy follows the first with no gap. */}
-        {[...items, ...items].map(({ cover, drawing, note, quote, chip, title, from }) =>
-          chip ? <p class="chip">{chip}</p> : (
+        {[...items, ...items].map(({ width, at, tall, gap, cover, drawing, note, quote, chip, title, from }) => (
+          <div class="item" style={`width:${width}%;margin:0 0 ${gap}rem ${((100 - width) * at).toFixed(1)}%;--tall:${tall ?? 0}rem`}>
             <div class="save">
               {cover && <img src={`/landing/${cover}.webp`} alt="" width="496" height="270" />}
               {note && <p class="note">{note}</p>}
@@ -75,8 +73,9 @@ const lanes = [
               {title && <strong>{title}</strong>}
               <span>{from}</span>
             </div>
-          )
-        )}
+            {chip && <p class="chip">{chip}</p>}
+          </div>
+        ))}
       </div>
     ))}
   </div>
@@ -89,11 +88,10 @@ const lanes = [
   .water i { position: absolute; inset: calc(-1 * var(--h)) 0 0; background: center top / 50rem var(--h) repeat-y; animation: fall var(--t) linear infinite; }
   .saves { position: absolute; inset: 0; overflow: hidden; mask-image: linear-gradient(transparent, #000 7rem); }
 
-  .lane { position: absolute; top: 0; left: max(4%, 50% - 13.875rem); width: min(13rem, 44.5%); animation: lane var(--t) linear -4s infinite; }
-  .lane + .lane { top: -4.5rem; left: auto; right: max(4%, 50% - 13.875rem); }
-  .lane > * { margin: 0 0 1.75rem; }
+  .lane { position: absolute; top: 0; left: max(3%, 50% - 14rem); width: min(13.5rem, 46%); animation: lane var(--t) linear infinite; }
+  .lane + .lane { left: auto; right: max(3%, 50% - 14rem); }
   .save { padding-bottom: .75rem; overflow: hidden; border-radius: 10px; background: #fff; color: #0c1f12; }
-  .save > :is(img, svg, .note, .repo) { display: block; box-sizing: border-box; width: 100%; height: 6.5rem; margin: 0 0 .625rem; object-fit: cover; }
+  .save > :is(img, svg, .note, .repo) { display: block; box-sizing: border-box; width: 100%; height: var(--tall); margin: 0 0 .625rem; object-fit: cover; }
   .note { padding: .75rem .875rem; overflow: hidden; border-bottom: 1px solid #e3ebe5; line-height: 1.5; color: #46554b; }
   .quote { margin: 0; padding: .875rem .875rem .5rem; font-size: 1rem; line-height: 1.55; font-weight: 500; }
   mark { padding: .1em 0; background: #bfe6c7; color: inherit; box-decoration-break: clone; }
@@ -101,7 +99,7 @@ const lanes = [
   .save :is(strong, span) { display: block; padding-inline: .875rem; }
   .save strong { font-size: .9375rem; font-weight: 600; overflow-wrap: anywhere; }
   .save span { color: #56655b; }
-  .chip { width: fit-content; padding: .4375rem .875rem; border-radius: 10px; background: #1b5a2d; color: #fff; font-size: .875rem; font-weight: 500; }
+  .chip { width: fit-content; margin: .5rem 0 0; padding: .4375rem .875rem; border-radius: 10px; background: #1b5a2d; color: #fff; font-size: .875rem; font-weight: 500; white-space: nowrap; }
 
   @keyframes fall { to { transform: translateY(var(--h)); } }
   @keyframes lane { from { transform: translateY(-50%); } to { transform: none; } }

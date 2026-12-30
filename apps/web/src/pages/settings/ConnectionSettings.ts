@@ -101,9 +101,13 @@ export const ConnectionSettings = Html.component({
                 )
               ))
         }),
-        // The command carries the MCP address, so it shows how to connect any agent.
+        // The command carries the MCP address, which any other agent needs too.
         h.pre.class("code-block").children(h.code(`claude mcp add --transport http aruvi ${location.origin}/mcp`)),
-        h.p.class("setting-hint").children(h.a.attr("href", "/api/v1/docs").children(t.apiDocs))
+        h.p.class("setting-hint").children(
+          h.a.attrs({ href: "https://aruvi.praveenjuge.com/agents", target: "_blank", rel: "noopener" }).children(t.otherAgent),
+          " · ",
+          h.a.attr("href", "/api/v1/docs").children(t.apiDocs)
+        )
       ),
       PasswordSection(h, {}),
       TwoStepSection(h, {}),

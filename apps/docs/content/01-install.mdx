@@ -1,29 +1,34 @@
 ---
 title: Install
-description: Put Aruvi on your own Cloudflare account with one button. The free plan is enough.
+description: Put Aruvi on your own Cloudflare account with one button. You need a domain there too.
 ---
 
 Aruvi runs on Cloudflare, in your own account. There's no server to look after, and your library stays yours.
 
 ## Put it on Cloudflare
 
-You need a [Cloudflare account](https://dash.cloudflare.com/sign-up) and a GitHub account. Both can be free. If you haven't used R2, Cloudflare's storage for files, it asks you to add that first; 10 GB are free.
+You need:
+
+- a [Cloudflare account](https://dash.cloudflare.com/sign-up) and a GitHub account. Both can be free.
+- a domain on that Cloudflare account, [set up to send email](/email). Aruvi emails everyone a link before their first sign-in, you included.
+
+For just yourself, Cloudflare's free plan is enough. To let others in, you need Workers Paid, $5 a month. If you haven't used R2, Cloudflare's storage for files, it asks you to add that first; 10 GB are free.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/praveenjuge/aruvi)
 
 1. Press the button and sign in to Cloudflare.
 2. Under **Git account**, choose your GitHub account, or **New GitHub connection** the first time. Cloudflare puts a copy of Aruvi's code there, and your Aruvi is built from it. Tick **Create private Git repository** if you'd rather others didn't see it; your library is never in it.
-3. Scroll down to **SETUP_PASSWORD** and choose a password of at least 10 characters. It's the one you'll sign in to Aruvi with, and it proves this Aruvi is yours.
+3. Scroll down to **ADMIN_EMAIL** and type the email you'll sign in with. Under **EMAIL_FROM**, type the address Aruvi's emails should come from, on the domain you [set up](/email), such as `aruvi@mail.example.com`.
 4. Leave the rest as it is, and press **Deploy**. It takes a minute or two. If the page still says **Build in progress** after that, reload it: it can miss the end.
-5. Press **Visit** at the top. That opens your Aruvi, at an address such as `https://aruvi.your-name.workers.dev`. Enter your email and the password you just chose, and you're in.
+5. Press **Visit** at the top. That opens your Aruvi, at an address such as `https://aruvi.your-name.workers.dev`. Type your admin email there, and open the link you get. Choose a password there, and you're in.
 
-The first account is the admin's. [Add everyone else](/admin#let-someone-in) and send them a link, or let anyone join.
+That account is the admin's. Nobody else can create one until you [let people in](/admin#let-people-in).
 
 Two things worth doing next: turn on [automatic updates](#updates), and give it [your own domain](/domain).
 
 ## What fits in the free plan
 
-One person or a household fits comfortably. **Settings › Admin** shows how much you've used.
+One person fits comfortably. Letting others in needs Workers Paid, since the free plan only emails addresses you've verified in Cloudflare. **Settings › Admin** shows how much you've used.
 
 | | On the free plan |
 | --- | --- |
@@ -49,7 +54,7 @@ The name, bucket and domains you chose stay as they are.
 - **Daily copies.** Each day something changed, Aruvi puts a copy of the accounts and of each library in your R2 bucket, next to your files. It keeps the last seven of each. **Settings › Admin** shows when the accounts were last copied.
 - **Your own copy.** Anyone can [export their library](/account#your-data) as Markdown with the original files.
 
-If the Worker is ever deleted, the bucket stays. Press the deploy button again and choose the old bucket, and the new Aruvi starts from the latest copies, with everyone's accounts, items and files. Sign in with your email and the password you chose on the new deploy.
+If the Worker is ever deleted, the bucket stays. Press the deploy button again and choose the old bucket, and the new Aruvi starts from the latest copies, with everyone's accounts, items and files. Sign in with the email and password you had. Give the new one the same **ADMIN_EMAIL**.
 
 ## Remove it
 
@@ -69,7 +74,8 @@ pnpm install
 npx wrangler login
 npx wrangler r2 bucket create aruvi-files
 pnpm build && pnpm run deploy
-npx wrangler secret put SETUP_PASSWORD
+npx wrangler secret put ADMIN_EMAIL
+npx wrangler secret put EMAIL_FROM
 ```
 
-To update, pull the newest release, then run `pnpm install`, `pnpm build` and `pnpm run deploy` again.
+[Set up email](/email) explains both addresses. To update, pull the newest release, then run `pnpm install`, `pnpm build` and `pnpm run deploy` again.

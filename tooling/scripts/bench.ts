@@ -15,7 +15,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpRouter, HttpServerR
 import { type ChildProcess, spawn } from "node:child_process"
 import { createServer } from "node:http"
 import * as NodeOs from "node:os"
-import { localAruvi, localSetupPassword } from "./local.ts"
+import { createAccount, localAdminEmail, localAruvi, localPassword } from "./local.ts"
 
 const appPort = 4191
 const pagesPort = 4192
@@ -118,9 +118,9 @@ const signedInClient = Effect.gen(function*() {
     ),
     HttpClient.filterStatusOk
   )
-  const email = `bench-${Date.now()}@aruvi.test`
-  const response = yield* HttpClientRequest.post("/api/auth/sign-up/email").pipe(
-    HttpClientRequest.bodyJson({ email, password: localSetupPassword, name: "Bench" }),
+  yield* Effect.promise(() => createAccount(origin, localAdminEmail, localPassword))
+  const response = yield* HttpClientRequest.post("/api/auth/sign-in/email").pipe(
+    HttpClientRequest.bodyJson({ email: localAdminEmail, password: localPassword }),
     Effect.flatMap(client.execute)
   )
   const setCookie = response.headers["set-cookie"]

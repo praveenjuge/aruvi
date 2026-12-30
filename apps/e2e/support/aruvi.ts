@@ -8,14 +8,14 @@ import * as NodeNet from "node:net"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
 import * as NodeZlib from "node:zlib"
-import { localSetupPassword } from "../../../tooling/scripts/local.ts"
+import { createAccount, localAdminEmail, localPassword } from "../../../tooling/scripts/local.ts"
 
 export const root = NodePath.resolve(import.meta.dirname, "../../..")
-/** What the owner chose while deploying, and so their password. Everyone else in the tests has the same. */
-export const password = localSetupPassword
+/** Everyone's password in the tests. */
+export const password = localPassword
 /** Where the Worker is bundled for the tests. */
 export const bundleDir = NodePath.join(root, "dist/e2e-worker")
-export const adminEmail = "admin@aruvi.test"
+export const adminEmail = localAdminEmail
 
 let counter = 0
 /** An email no other test uses, so each test makes its own account. */
@@ -79,29 +79,10 @@ const person = (origin: string, email: string, client: ReturnType<typeof visitor
   json: client.json
 })
 
-const admins = new Map<string, Promise<Person>>()
-
-/** Adds someone as the instance's admin, and gives the link they choose their password with. */
-export const add = async (origin: string, email: string): Promise<string> => {
-  const signedIn = admins.get(origin) ?? signIn(origin, adminEmail)
-  admins.set(origin, signedIn)
-  const added = await (await signedIn).json("/api/v1/admin/users", { method: "POST", body: { email } })
-  if (added.status !== 200) throw new Error(`Adding ${email} failed: ${added.status} ${JSON.stringify(added.body)}`)
-  return added.body.url
-}
-
-/** Creates an account and returns its owner, signed in: the first as the owner would, the rest with a personal link. */
+/** Creates an account through the link in the email, and returns its owner, signed in. */
 export const signUp = async (origin: string, email = uniqueEmail("person")): Promise<Person> => {
-  const client = visitor(origin)
-  const { firstRun } = (await client.json("/api/v1/session")).body
-  if (!firstRun) {
-    const token = new URL(await add(origin, email)).searchParams.get("token")!
-    await client.json("/api/auth/reset-password", { method: "POST", body: { token, newPassword: password } })
-    return signIn(origin, email)
-  }
-  const response = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email, password } })
-  if (response.status !== 200) throw new Error(`Signing up ${email} failed: ${response.status} ${JSON.stringify(response.body)}`)
-  return person(origin, email, client)
+  await createAccount(origin, email, password, { "x-forwarded-for": visitorIp() })
+  return signIn(origin, email)
 }
 
 export const signIn = async (origin: string, email: string): Promise<Person> => {
@@ -111,11 +92,19 @@ export const signIn = async (origin: string, email: string): Promise<Person> => 
   return person(origin, email, client)
 }
 
-/** The instance's admin: the first account, made by whichever test gets there first. */
+/** The instance's admin, made by whichever test gets there first, who lets anyone register. */
 export const admin = async (origin: string): Promise<Person> => {
-  const client = visitor(origin)
-  const created = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email: adminEmail, password } })
-  return created.status === 200 ? person(origin, adminEmail, client) : signIn(origin, adminEmail)
+  const { registration } = (await visitor(origin).json("/api/v1/session")).body
+  if (registration !== "admin") return signIn(origin, adminEmail)
+  // Another worker may be doing the same at this moment; then the account is there.
+  const made = await signUp(origin, adminEmail).catch(() => signIn(origin, adminEmail))
+  await openRegistration(made)
+  return made
+}
+
+export const openRegistration = async (admin: Person) => {
+  const { status } = await admin.json("/api/v1/admin/limits", { method: "PATCH", body: { signup: "open", accountLimit: 10_000 } })
+  if (status !== 200) throw new Error(`Opening registration failed: ${status}`)
 }
 
 const freePort = () =>
@@ -129,15 +118,15 @@ const freePort = () =>
   })
 
 /**
- * Starts an Aruvi of its own, still on its first run, for a test that changes
- * the whole instance: the first account, sign-ups or the instance's AI.
+ * Starts an Aruvi of its own, without any account, for a test that changes
+ * the whole instance: the admin's account, registration or the instance's AI.
  */
-export const startAruvi = async () => {
+export const startAruvi = async (env: Record<string, string> = {}) => {
   const port = await freePort()
   const origin = `http://127.0.0.1:${port}`
   const server = spawn("node", [NodePath.join(import.meta.dirname, "serve.ts")], {
     cwd: root,
-    env: { ...process.env, PORT: String(port) },
+    env: { ...process.env, ...env, PORT: String(port) },
     stdio: ["ignore", "ignore", "inherit"]
   })
   const exited = new Promise((resolve) => server.once("exit", resolve))

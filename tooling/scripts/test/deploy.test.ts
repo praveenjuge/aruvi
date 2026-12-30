@@ -241,7 +241,9 @@ it("fills in both commands on Cloudflare's setup page, and explains every field 
   expect(scripts.build).toBe("node tooling/scripts/deploy.ts build")
   expect(scripts.deploy).toBe("node tooling/scripts/deploy.ts deploy")
   expect(cloudflare.bindings.FILES.description).toContain("Location hint")
-  expect(cloudflare.bindings.SETUP_PASSWORD.description).toContain("at least 10 characters")
+  const asked = Array.from(readFileSync(join(root, ".dev.vars.example"), "utf8").matchAll(/^(\w+)=/gm), ([, name]) => name!)
+  expect(asked).toEqual(["ADMIN_EMAIL", "EMAIL_FROM"])
+  for (const name of asked) expect(cloudflare.bindings[name].description).toMatch(/\S/)
 })
 
 describe("our own workflows", () => {

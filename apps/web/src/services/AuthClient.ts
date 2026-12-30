@@ -18,8 +18,18 @@ const signedQuery = () => {
   return new URLSearchParams([...params].filter(([name]) => name === "sig" || name === "ba_param" || names.has(name))).toString()
 }
 
+/** Better Auth's and Aruvi's own refusals, in the person's language. */
+const words = {
+  INVALID_EMAIL_OR_PASSWORD: "wrongSignIn",
+  INVALID_EMAIL: "emailInvalid",
+  INVALID_TOKEN: "linkUsed",
+  REGISTRATION_CLOSED: "registrationClosed",
+  EMAIL_NOT_SET_UP: "emailMissing"
+} as const
+const isKnown = (code: unknown): code is keyof typeof words => typeof code === "string" && Object.hasOwn(words, code)
+
 const messageOf = ({ code, message, error_description }: Json) =>
-  code === "INVALID_EMAIL_OR_PASSWORD" ? strings.auth.wrongSignIn : typeof message === "string" ? message : typeof error_description === "string" ? error_description : strings.auth.genericError
+  isKnown(code) ? strings.auth[words[code]] : typeof message === "string" ? message : typeof error_description === "string" ? error_description : strings.auth.genericError
 
 /** Goes where the answer says. Only to a site or an app, never to something that runs here. */
 const follow = (url: unknown) => {
@@ -63,12 +73,13 @@ const auth = {
     post("/sign-in/email", { email, password: Redacted.value(password) }).pipe(
       Effect.map((result) => ({ ...result, needsCode: result.data?.["twoFactorRedirect"] === true }))
     ),
-  // Aruvi doesn't ask for a name; the server fills in Better Auth's required one.
-  signUp: ({ email, password }: { email: string; password: Redacted.Redacted<string> }) =>
-    post("/sign-up/email", { name: "", email, password: Redacted.value(password) }),
-  /** Chooses a password with a personal link's token. */
-  choosePassword: ({ token, password }: { token: string; password: Redacted.Redacted<string> }) =>
-    post("/reset-password", { token, newPassword: Redacted.value(password) }),
+  /** Asks for an email with a link that creates an account. */
+  register: (email: string) => post("/register", { email }),
+  /** Asks for an email with a link to choose a new password. */
+  forgotPassword: (email: string) => post("/request-password-reset", { email }),
+  /** Chooses a password with the token of a link from an email, which makes the account when they're joining. */
+  choosePassword: ({ token, joining, password }: { token: string; joining: boolean; password: Redacted.Redacted<string> }) =>
+    post(joining ? "/join" : "/reset-password", { token, newPassword: Redacted.value(password) }),
   /** Chooses a new password with the old one. Every other browser is signed out; this one stays. */
   changePassword: ({ current, next }: { current: Redacted.Redacted<string>; next: Redacted.Redacted<string> }) =>
     post("/change-password", { currentPassword: Redacted.value(current), newPassword: Redacted.value(next), revokeOtherSessions: true }),

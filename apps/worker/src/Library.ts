@@ -36,7 +36,6 @@ export const startLibrary = async ({ owner, storage, files, ai, checkIn, ringTab
   const home = await openHome({
     storage,
     files,
-    setupPassword: "",
     backups: libraryBackups(owner),
     rowsLeft: (written, day) => rowsLeft(terms, written, day)
   })

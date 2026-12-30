@@ -1,5 +1,6 @@
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { Address } from "@aruvi/core/Address"
+import { EmailSetup } from "@aruvi/core/account/Email"
 import { Libraries } from "@aruvi/core/account/Libraries"
 import { Hosting } from "@aruvi/core/ops/Hosting"
 import { DurableStorage, FilesBucket, HttpServicesLive, SqliteLive } from "@aruvi/core/Platform"
@@ -15,11 +16,12 @@ import { Auth } from "../src/server/Auth.ts"
 import { effectSqliteDialect } from "../src/server/AuthDatabase.ts"
 
 /** Runs a test with a new Durable Object's own storage. Nothing asks the object for a page, so it stays empty. */
-const inNewObject = (test: (cloudflare: Layer.Layer<DurableStorage | FilesBucket | Libraries | Hosting>) => Promise<void>) => () =>
+const inNewObject = (test: (cloudflare: Layer.Layer<DurableStorage | FilesBucket | EmailSetup | Libraries | Hosting>) => Promise<void>) => () =>
   runInDurableObject(env.ACCOUNTS.get(env.ACCOUNTS.newUniqueId()), (_, state) =>
     test(Layer.mergeAll(
       Layer.succeed(DurableStorage, state.storage),
       Layer.succeed(FilesBucket, env.FILES),
+      Layer.succeed(EmailSetup, { adminEmail: "", from: "", send: async () => {} }),
       Layer.succeed(Libraries, { note: () => Effect.void, catchUp: () => Effect.void, hangUp: () => Effect.void, erase: () => Effect.void }),
       Layer.succeed(Hosting, { databaseBytes: () => 0, rowsWritten: () => 0, source: null, backedUpAt: async () => null })
     )))

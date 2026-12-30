@@ -4,17 +4,18 @@ import { User } from "./domain/User.ts"
 
 export const SessionInfo = Schema.Struct({
   user: Schema.NullOr(User),
-  /** Whether this visitor can make an account: the first one, once the owner set a password on Cloudflare, or because the admin lets anyone join. */
-  signupOpen: Schema.Boolean,
-  firstRun: Schema.Boolean,
-  /** Whose password a personal link chooses, while the link works. */
-  linkFor: Schema.NullOr(Schema.String)
+  /** Who can make an account: only the admin until they have one, then anyone while the admin allows it and there's room, or nobody. */
+  registration: Schema.Literals(["admin", "open", "closed"]),
+  /** Whether Aruvi can send emails: `missing` when the owner hasn't filled in the addresses, `refused` when Cloudflare turned the last one down. */
+  email: Schema.Literals(["ready", "missing", "refused"]),
+  /** Whose password a link from an email chooses, while it works, and whether that makes their account. */
+  linkFor: Schema.NullOr(Schema.Struct({ email: Schema.String, joining: Schema.Boolean }))
 })
 export type SessionInfo = typeof SessionInfo.Type
 
 export class SessionApi extends HttpApiGroup.make("session")
   .add(HttpApiEndpoint.get("get", "/", {
-    /** `link` is a personal link's token. */
+    /** `link` is the token of a link from an email. */
     query: { link: Schema.optional(Schema.String) },
     success: SessionInfo
   }))

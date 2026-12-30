@@ -19,8 +19,10 @@ export interface Env {
   readonly ASSETS: Fetcher
   readonly FILES: R2Bucket
   readonly AI: AiBinding
-  /** A secret the owner sets while deploying. */
-  readonly SETUP_PASSWORD?: string
+  readonly EMAIL: SendEmail
+  /** Secrets the owner fills in while deploying: their own email, and the address Aruvi's emails come from. */
+  readonly ADMIN_EMAIL?: string
+  readonly EMAIL_FROM?: string
   /** Written by `tooling/scripts/deploy.ts`: the repository, its branch, and whether updates are on. */
   readonly ARUVI_SOURCE?: string
 }
@@ -106,7 +108,11 @@ export class Accounts extends AruviObject<Awaited<ReturnType<typeof startAccount
     return startAccounts({
       storage: this.ctx.storage,
       files: this.env.FILES,
-      setupPassword: this.env.SETUP_PASSWORD?.trim() ?? "",
+      email: {
+        adminEmail: this.env.ADMIN_EMAIL?.trim().toLowerCase() ?? "",
+        from: this.env.EMAIL_FROM?.trim() ?? "",
+        send: (mail) => this.env.EMAIL.send(mail)
+      },
       source: this.env.ARUVI_SOURCE,
       libraryOf: (userId) => this.env.LIBRARIES.getByName(userId),
       tabsOf: (userId) => this.env.TABS.getByName(userId)

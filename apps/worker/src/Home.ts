@@ -2,7 +2,7 @@ import { AppConfig } from "@aruvi/core/AppConfig"
 import { DurableStorage, FilesBucket, HttpServicesLive, meterWrites } from "@aruvi/core/Platform"
 import { Backups } from "@aruvi/core/ops/Backups"
 import { WriteQuota } from "@aruvi/core/WriteQuota"
-import { Cause, Effect, Layer, Logger, Redacted, Scope } from "effect"
+import { Cause, Effect, Layer, Logger, Scope } from "effect"
 import { version } from "../../../package.json"
 import { backUp, loadBackup } from "./Backup.ts"
 
@@ -20,8 +20,6 @@ export const openHome = async (options: {
   readonly files: R2Bucket
   /** Where this one's backups are. */
   readonly backups: string
-  /** What the owner chose while deploying, or nothing. */
-  readonly setupPassword: string
   /** How many more rows background work may write today, after this many. */
   readonly rowsLeft: (written: number, day: number) => number
 }) => {
@@ -49,7 +47,7 @@ export const openHome = async (options: {
       if (alarm === null || alarm > time) await storage.setAlarm(time)
     },
     platform: Layer.mergeAll(
-      Layer.succeed(AppConfig, AppConfig.of({ setupPassword: Redacted.make(options.setupPassword), version })),
+      Layer.succeed(AppConfig, AppConfig.of({ version })),
       HttpServicesLive,
       Logger.layer([Logger.consoleJson]),
       Layer.succeed(DurableStorage, storage),

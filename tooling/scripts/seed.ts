@@ -4,14 +4,14 @@
  *
  *   pnpm seed
  *
- * The first run makes the account (the instance's admin, when it's the first
- * one) and writes its email and password to `.dev-account`, which git ignores.
+ * The first run makes the admin's account, through the link Aruvi emails, and
+ * writes its email and password to `.dev-account`, which git ignores.
  * Later runs sign in with that file and only add the sample library to an
  * empty one, so running it twice is safe. `ARUVI_URL` points it elsewhere.
  */
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
-import { localSetupPassword } from "./local.ts"
+import { createAccount, localAdminEmail, localPassword } from "./local.ts"
 
 const root = NodePath.resolve(import.meta.dirname, "../..")
 const accountFile = NodePath.join(root, ".dev-account")
@@ -31,7 +31,7 @@ const readAccount = () => {
 }
 
 const saved = readAccount()
-const account = saved ?? { email: "dev@aruvi.test", password: localSetupPassword }
+const account = saved ?? { email: localAdminEmail, password: localPassword }
 
 const jar = new Map<string, string>()
 const call = async <T = unknown>(path: string, init: { method?: string; body?: unknown } = {}) => {
@@ -68,21 +68,21 @@ try {
 }
 
 if (saved === null) {
-  const created = await call("/api/auth/sign-up/email", { method: "POST", body: { email: account.email, password: account.password } })
-  if (created.status !== 200) {
-    console.error(`Couldn't make ${account.email}: ${created.status} ${JSON.stringify(created.body)}`)
+  try {
+    await createAccount(origin, account.email, account.password)
+  } catch (error) {
+    console.error(`Couldn't make ${account.email}: ${String(error)}`)
     console.error("If this Aruvi already has an account, put its email and password in .dev-account and run this again.")
     process.exit(1)
   }
   NodeFs.writeFileSync(accountFile, `# The local dev account from \`pnpm seed\`. Git ignores this file.\nemail=${account.email}\npassword=${account.password}\n`, { mode: 0o600 })
   console.log(`Made ${account.email} and saved its password to .dev-account`)
-} else {
-  await ok("Signing in", "/api/auth/sign-in/email", { method: "POST", body: { email: account.email, password: account.password } })
-  console.log(`Signed in as ${account.email}`)
 }
+await ok("Signing in", "/api/auth/sign-in/email", { method: "POST", body: { email: account.email, password: account.password } })
+console.log(`Signed in as ${account.email}`)
 
 const session = await ok<{ user?: { role?: string } }>("Reading the session", "/api/v1/session")
-if (session.user?.role !== "admin") console.log("Note: this account isn't the admin, since another account was made first.")
+if (session.user?.role !== "admin") console.log("Note: this account isn't the admin, since Aruvi has another one.")
 
 const folders = await ok<ReadonlyArray<unknown>>("Listing folders", "/api/v1/folders")
 const items = await ok<{ items: ReadonlyArray<unknown> }>("Listing items", "/api/v1/items")

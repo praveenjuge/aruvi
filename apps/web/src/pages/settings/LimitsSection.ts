@@ -3,6 +3,7 @@ import { Effect, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { settingSwitch } from "../../components/Controls.ts"
 import { SelectMenu } from "../../components/SelectMenu.ts"
 import { sizeText } from "../../components/Size.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
@@ -42,13 +43,12 @@ const LimitsMessage = UiSchema.TaggedEnum({
 })
 
 const NONE = "none"
-const CLOSED = "closed"
 
 /** The amounts on offer, with the one that's set among them even if it came from elsewhere. */
 const choices = (amounts: ReadonlyArray<number>, current: number | null, label: (amount: number) => string) =>
   [...new Set([...amounts, ...current === null ? [] : [current]])].sort((a, b) => a - b).map((amount) => ({ value: `${amount}`, label: label(amount) }))
 
-/** Who can join, and what each person may use. */
+/** Whether anyone can register, and what each person may use. */
 export const LimitsSection = Html.component({
   name: "LimitsSection",
   model: Schema.Null,
@@ -77,12 +77,18 @@ export const LimitsSection = Html.component({
     return h.section.class("card-section").attr("aria-labelledby", "limits-title").children(
       h.div.class("section-intro").children(h.h2.id("limits-title").children(t.title), h.p.class("setting-hint").children(t.hint)),
       h.div.class("setting-rows").children(
-        row(
-          "signup",
-          { title: t.join, hint: signup === "open" ? t.joinOpenHint : t.joinHint },
-          signup === "open" ? `${accountLimit}` : CLOSED,
-          [{ value: CLOSED, label: t.addedOnly }, ...choices([10, 25, 50, 100, 250, 500, 1000], signup === "open" ? accountLimit : null, (people) => t.anyone(number.format(people)))],
-          (value) => value === CLOSED ? { signup: "closed" } : { signup: "open", accountLimit: Number(value) }
+        settingSwitch(h, {
+          label: t.join,
+          hint: signup === "open" ? t.joinOpenHint : t.joinHint,
+          checked: signup === "open",
+          onToggle: (on) => LimitsMessage.Picked({ limits: { ...limits, signup: on ? "open" : "closed" } })
+        }),
+        signup === "open" && row(
+          "accounts",
+          { title: t.most, hint: t.mostHint },
+          `${accountLimit}`,
+          choices([10, 25, 50, 100, 250, 500, 1000], accountLimit, (people) => number.format(people)),
+          (value) => ({ accountLimit: Number(value) })
         ),
         row(
           "files",

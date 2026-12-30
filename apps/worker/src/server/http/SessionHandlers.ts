@@ -1,9 +1,8 @@
 import { Api } from "@aruvi/api/Api"
-import { OpenSignup } from "@aruvi/core/account/OpenSignup"
-import { firstRun, SetupPassword } from "@aruvi/core/account/SetupPassword"
+import { Email } from "@aruvi/core/account/Email"
+import { Registration } from "@aruvi/core/account/Registration"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
-import { SqlClient } from "effect/sql"
 import { Auth } from "../Auth.ts"
 import { Who } from "./Who.ts"
 
@@ -11,9 +10,8 @@ export const SessionHandlers = HttpApiBuilder.group(
   Api,
   "session",
   Effect.fn(function*(handlers) {
-    const sql = yield* SqlClient.SqlClient
-    const places = yield* OpenSignup
-    const setup = yield* SetupPassword
+    const email = yield* Email
+    const registration = yield* Registration
     const auth = yield* Auth
     const { ask } = yield* Who
 
@@ -21,11 +19,10 @@ export const SessionHandlers = HttpApiBuilder.group(
       Effect.gen(function*() {
         // A browser session or an agent's token, so the CLI can say who it's signed in as.
         const who = yield* ask
-        const isFirst = yield* firstRun.pipe(Effect.provideService(SqlClient.SqlClient, sql))
         return {
           user: who?.user ?? null,
-          signupOpen: isFirst ? setup.state !== "missing" : yield* places.isOpen,
-          firstRun: isFirst,
+          registration: yield* registration.state,
+          email: yield* email.state,
           linkFor: query.link === undefined ? null : (yield* auth.linkFor(query.link)) ?? null
         }
       }))

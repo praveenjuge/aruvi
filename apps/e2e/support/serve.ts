@@ -14,6 +14,7 @@ const [command, args, options] = localAruvi(root, {
   port: process.env.PORT ?? "4100",
   dataDir,
   source: "someone/my-links main off",
+  ...(process.env.EMAIL_FROM === undefined ? {} : { emailFrom: process.env.EMAIL_FROM }),
   bundle: NodePath.join(bundleDir, "index.js")
 })
 const server = spawn(command, args, { ...options, stdio: "inherit" })

@@ -1,8 +1,8 @@
 import { AccountsApi, Api } from "@aruvi/api/Api"
 import { ApiTokens } from "@aruvi/core/account/ApiTokens"
 import { InstanceSettings } from "@aruvi/core/account/InstanceSettings"
-import { OpenSignup } from "@aruvi/core/account/OpenSignup"
-import { SetupPassword } from "@aruvi/core/account/SetupPassword"
+import { Email } from "@aruvi/core/account/Email"
+import { Registration } from "@aruvi/core/account/Registration"
 import { Usage } from "@aruvi/core/account/Usage"
 import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { AccountsDatabase } from "@aruvi/core/Database"
@@ -46,7 +46,7 @@ export const AccountsRoutes = Layer.mergeAll(ApiRoutes, OpenApiRoute, AuthRoutes
 )
 
 /** The accounts and what the admin set, given an `AppConfig`. They're the same at every address. */
-export const AccountsServices = Layer.mergeAll(AiAdmin.layer, ApiTokens.layer, OpenSignup.layer, SetupPassword.layer).pipe(
+export const AccountsServices = Layer.mergeAll(AiAdmin.layer, ApiTokens.layer, Email.layer, Registration.layer).pipe(
   Layer.provideMerge(Usage.layer),
   Layer.provideMerge(InstanceSettings.layer),
   Layer.provideMerge(AccountsDatabase),

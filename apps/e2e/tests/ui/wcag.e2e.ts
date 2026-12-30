@@ -26,7 +26,7 @@ describe("accessibility", () => {
       await browser.emulateMedia({ colorScheme, reducedMotion: "reduce" })
       await browser.addInitScript(axeSource)
 
-      for (const path of ["/login", "/signup"]) {
+      for (const path of ["/login", "/signup", "/password"]) {
         await app.open(path)
         await expect(screen.getByRole("heading", { level: 1 })).toBeVisible()
         await check(browser, path)

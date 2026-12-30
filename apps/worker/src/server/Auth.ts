@@ -6,47 +6,49 @@ import { Libraries } from "@aruvi/core/account/Libraries"
 import { Address, type AgentUrls } from "@aruvi/core/Address"
 import { Secrets } from "@aruvi/core/Secrets"
 import { securityNotes } from "@aruvi/core/account/SecurityLog"
-import { OpenSignup } from "@aruvi/core/account/OpenSignup"
-import { firstRun, SetupPassword } from "@aruvi/core/account/SetupPassword"
-import { type AuthContext, betterAuth } from "better-auth"
-import { APIError, createAuthMiddleware } from "better-auth/api"
+import { Email, type EmailNotSent, isEmail } from "@aruvi/core/account/Email"
+import { Registration } from "@aruvi/core/account/Registration"
+import { betterAuth } from "better-auth"
+import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api"
 import { jwt } from "better-auth/plugins/jwt"
 import { twoFactor } from "better-auth/plugins/two-factor"
-import { Context, Duration, Effect, Layer, Redacted, Schema } from "effect"
+import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Base64Url } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 import { BUILT_IN_CLIENTS } from "@aruvi/api/Authorization"
 import { effectSqliteDialect } from "./AuthDatabase.ts"
+import { linkEmail, type LinkKind } from "./Emails.ts"
 import { clientIpHeader } from "./http/AuthRoutes.ts"
 
 class AuthError extends Schema.TaggedError<AuthError>()("AuthError", {
   cause: Schema.Defect()
 }) {}
 
+/** A link from an email works for an hour, in milliseconds. */
+const LINK_LASTS = 60 * 60 * 1000
+
 interface MakeAuthOptions {
   readonly publicUrl: string
   readonly agents: AgentUrls
   readonly secret: string
   readonly sql: SqlClient.SqlClient
-  /** True until the first account exists. */
-  readonly firstRun: () => Promise<boolean>
-  readonly setup: "password" | "missing"
-  readonly checkSetupPassword: (password: string) => Promise<boolean>
-  /** The hash of the setup password that last became the owner's. */
-  readonly usedSetupPassword: () => Promise<string | undefined>
-  readonly admin: () => Promise<{ readonly id: string; readonly email: string } | undefined>
-  /** Notes that the owner's password is now the one from Cloudflare, which can't take it over again, and turns off their links. */
-  readonly ownerBack: (userId: string, userAgent: string | null) => Promise<void>
+  /** Whether Aruvi can send emails at all. */
+  readonly emailWorks: () => Promise<boolean>
+  /** Whether just anyone may ask for an account. The admin's own email is a matter of its own. */
+  readonly registering: () => Promise<boolean>
+  /** Emails someone a link that makes their account, or a new password when they have one. Nothing for an email that can't have one. */
+  readonly offerAccount: (email: string, headers: Headers | undefined) => Promise<void>
+  /** The same, only when it's the admin's email and it has no account yet. */
+  readonly offerAdminAccount: (email: string, headers: Headers | undefined) => Promise<void>
+  /** Emails the link for a new password. */
+  readonly sendReset: (email: string, token: string, headers: Headers | undefined) => Promise<void>
+  /** Makes the account a link is for. False when the link doesn't work, or its email can't have an account any more. */
+  readonly join: (token: string, password: string) => Promise<boolean>
   /** Turns off a person's other links once one is used, and notes it in their activity log. */
-  readonly passwordChosen: (userId: string, userAgent: string | null) => Promise<void>
-  /** Holds a place for someone who signs up by themselves, if the admin lets anyone join, and lets go of it once the sign-up is done. */
-  readonly claimPlace: () => Promise<boolean>
-  readonly settlePlace: () => Promise<void>
+  readonly passwordChosen: (user: { readonly id: string; readonly email: string }, userAgent: string | null) => Promise<void>
   /** Turns off a person's links once they've changed their password, and notes it in their activity log. */
   readonly passwordChanged: (userId: string, userAgent: string | null) => Promise<void>
-  /** Makes the earliest account the admin when no admin exists yet. The first of all has the setup password, which is now used. */
-  readonly ensureAdmin: (newUserId: string | undefined) => Promise<void>
   /** Erases a person's library before they delete their account. */
   readonly leave: (userId: string) => Promise<void>
   /** Closes a person's open tabs' connections, once one of their sessions is over. */
@@ -59,7 +61,6 @@ interface MakeAuthOptions {
 /** The ways a person starts a browser session. */
 const signInPaths = new Set([
   "/sign-in/email",
-  "/sign-up/email",
   "/two-factor/verify-totp",
   "/two-factor/verify-backup-code"
 ])
@@ -69,23 +70,43 @@ const stringIn = (body: unknown, field: string) => {
   return typeof value === "string" ? value : ""
 }
 
-/**
- * Lets the owner back in: a new setup password on Cloudflare becomes their
- * password when they first sign in with it. Whoever can change it there already
- * controls this Aruvi. It works once, so a password they later choose in Aruvi
- * is the only one, and the one they deployed with doesn't open anything.
- */
-const takeSetupPassword = async (options: MakeAuthOptions, { internalAdapter, password: hasher }: AuthContext, body: unknown, userAgent: string | null) => {
-  const password = stringIn(body, "password")
-  if (!(await options.checkSetupPassword(password))) return
-  const used = await options.usedSetupPassword()
-  if (used !== undefined && await hasher.verify({ hash: used, password })) return
-  const admin = await options.admin()
-  if (admin === undefined || stringIn(body, "email").toLowerCase() !== admin.email) return
-  await internalAdapter.updatePassword(admin.id, await hasher.hash(password))
-  await internalAdapter.deleteUserSessions(admin.id)
-  await options.ownerBack(admin.id, userAgent)
+const refuse = (code: string, message: string) => new APIError("FORBIDDEN", { code, message })
+const needEmail = async (options: MakeAuthOptions) => {
+  if (!(await options.emailWorks())) throw refuse("EMAIL_NOT_SET_UP", "Email isn't set up on this Aruvi yet.")
 }
+
+/** What Better Auth does with work that mustn't hold up an answer. */
+const inBackground = (work: Promise<unknown>) => void work.catch((error: unknown) => console.error("Work after a sign-in request broke.", error))
+
+/**
+ * Creating an account starts with an email, not a password: whoever opens the
+ * link in it chooses the password. With Better Auth's own sign-up, someone
+ * could register another person's address, and get in with the password they
+ * picked as soon as that person confirmed it. Until the link is used nothing
+ * is kept but a hash of it.
+ */
+const registration = (options: MakeAuthOptions) => ({
+  id: "aruvi-registration" as const,
+  endpoints: {
+    register: createAuthEndpoint("/register", { method: "POST" }, async (ctx) => {
+      const email = stringIn(ctx.body, "email").trim().toLowerCase()
+      if (!isEmail(email)) throw new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "That doesn't look like an email address." })
+      await needEmail(options)
+      // The same for every email, so it doesn't tell who has an account, nor whose the admin's will be.
+      if (!(await options.registering())) throw refuse("REGISTRATION_CLOSED", "Nobody can create an account here right now.")
+      inBackground(options.offerAccount(email, ctx.headers))
+      return ctx.json({ status: true })
+    }),
+    join: createAuthEndpoint("/join", { method: "POST" }, async (ctx) => {
+      const password = stringIn(ctx.body, "newPassword")
+      const { minPasswordLength, maxPasswordLength } = ctx.context.password.config
+      if (password.length < minPasswordLength) throw new APIError("BAD_REQUEST", { code: "PASSWORD_TOO_SHORT", message: "Password too short" })
+      if (password.length > maxPasswordLength) throw new APIError("BAD_REQUEST", { code: "PASSWORD_TOO_LONG", message: "Password too long" })
+      if (!(await options.join(stringIn(ctx.body, "token"), password))) throw new APIError("BAD_REQUEST", { code: "INVALID_TOKEN", message: "Invalid token" })
+      return ctx.json({ status: true })
+    })
+  }
+})
 
 const agentScopes = ["openid", "profile", "email", "offline_access"]
 
@@ -120,14 +141,18 @@ const makeAuth = (options: MakeAuthOptions) => {
     trustedOrigins: [url.origin],
     emailAndPassword: {
       enabled: true,
+      // Accounts are made by opening a link in an email instead.
+      disableSignUp: true,
+      requireEmailVerification: true,
       minPasswordLength: 10,
       maxPasswordLength: 256,
-      autoSignIn: true,
       revokeSessionsOnPasswordReset: true,
-      onPasswordReset: ({ user }, request) => options.passwordChosen(user.id, request?.headers.get("user-agent") ?? null)
+      resetPasswordTokenExpiresIn: LINK_LASTS / 1000,
+      sendResetPassword: ({ user, token }, request) => options.sendReset(user.email, token, request?.headers),
+      onPasswordReset: ({ user }, request) => options.passwordChosen(user, request?.headers.get("user-agent") ?? null)
     },
-    // Only a hash of a personal link's token is kept, so it shows once, when the admin makes it.
-    verification: { storeIdentifier: { default: "plain", overrides: { "reset-password": "hashed" } } },
+    // Only a hash of a link's token is kept, so whoever reads the database can't use it.
+    verification: { storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed", "join:": "hashed" } } },
     user: {
       additionalFields: {
         role: { type: "string", required: false, defaultValue: "member", input: false }
@@ -146,7 +171,9 @@ const makeAuth = (options: MakeAuthOptions) => {
       max: 100,
       customRules: {
         "/sign-in/email": { window: 60, max: 10 },
-        "/sign-up/email": { window: 60, max: 5 },
+        "/register": { window: 60, max: 5 },
+        "/request-password-reset": { window: 60, max: 5 },
+        "/join": { window: 60, max: 10 },
         "/reset-password": { window: 60, max: 10 },
         "/change-password": { window: 60, max: 5 },
         "/delete-user": { window: 60, max: 5 },
@@ -162,11 +189,14 @@ const makeAuth = (options: MakeAuthOptions) => {
     advanced: {
       useSecureCookies: url.protocol === "https:",
       ipAddress: { ipAddressHeaders: [clientIpHeader] },
-      cookiePrefix: "aruvi"
+      cookiePrefix: "aruvi",
+      // An email that's on its way would otherwise take longer to answer, and tell who has an account.
+      backgroundTasks: { handler: inBackground }
     },
-    // Session JWTs aren't used; JWTs are only OAuth access tokens for agents.
-    disabledPaths: ["/token"],
+    // Session JWTs aren't used; JWTs are only OAuth access tokens for agents. The others are Better Auth's own way to make an account.
+    disabledPaths: ["/token", "/sign-up/email", "/verify-email", "/send-verification-email"],
     plugins: [
+      registration(options),
       // Two-step sign-in with an authenticator app's codes, and backup codes for a lost phone.
       twoFactor({ issuer: "Aruvi", backupCodeOptions: { amount: 10 } }),
       ...agentPlugins(options.agents)
@@ -177,27 +207,13 @@ const makeAuth = (options: MakeAuthOptions) => {
     // the shared connection. Database hooks may run inside them.
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        if (ctx.path === "/sign-in/email") return takeSetupPassword(options, ctx.context, ctx.body, ctx.headers?.get("user-agent") ?? null)
-        if (ctx.path !== "/sign-up/email") return
-        const refuse = (message: string) => new APIError("FORBIDDEN", { message })
-        if (await options.firstRun()) {
-          // The first account becomes the admin, so it has to be the owner's.
-          if (options.setup === "missing") throw refuse("This Aruvi needs a password from you first. Add SETUP_PASSWORD to its Worker on Cloudflare.")
-          if (!(await options.checkSetupPassword(stringIn(ctx.body, "password")))) throw refuse("That isn't the password you chose on Cloudflare.")
-        } else if (!(await options.claimPlace())) {
-          throw refuse("Only people the admin added can join here.")
-        }
-        // Aruvi doesn't ask for a name, but Better Auth's user table needs one.
-        // It stays internal: everywhere a person is shown, Aruvi uses their email.
-        const body: Record<string, unknown> = ctx.body ?? {}
-        return { context: { body: { ...body, name: typeof body.email === "string" ? body.email : "" } } }
+        if (ctx.path !== "/request-password-reset") return
+        await needEmail(options)
+        // The admin's may be a new one that has no account yet.
+        inBackground(options.offerAdminAccount(stringIn(ctx.body, "email").toLowerCase(), ctx.headers))
       }),
-      // The first account on an install becomes its admin, and every sign-in shows in the activity log.
+      // Every sign-in shows in the activity log.
       after: createAuthMiddleware(async (ctx) => {
-        if (ctx.path === "/sign-up/email") {
-          await options.ensureAdmin(ctx.context.newSession?.user.id)
-          await options.settlePlace()
-        }
         const created = ctx.context.newSession
         // With two-step sign-in, a password alone doesn't sign in; the code does. A code
         // checked while signed in, to turn two-step sign-in on, isn't a sign-in either.
@@ -281,12 +297,10 @@ export class Auth extends Context.Service<Auth, {
   readonly auth: BetterAuth
   /** Deletes an account and its library, for an admin removing someone. */
   readonly deleteAccount: (userId: string) => Effect.Effect<void>
-  /** Makes an account that's someone's once they choose a password. Nothing when that email already has one. */
-  readonly addPerson: (email: string) => Effect.Effect<string | undefined>
-  /** Makes the token for a personal link, which lets someone choose their password, once. Their earlier links stop working. */
-  readonly createLink: (userId: string, lasts: Duration.Input) => Effect.Effect<{ readonly token: string; readonly expiresAt: number }>
-  /** Whose password a personal link's token chooses, while it works. */
-  readonly linkFor: (token: string) => Effect.Effect<string | undefined>
+  /** Emails someone who has an account the link for a new password. */
+  readonly emailNewPassword: (user: { readonly id: string; readonly email: string }, headers: Headers) => Effect.Effect<void, EmailNotSent>
+  /** Whose password a link's token chooses, while it works, and whether that makes their account. */
+  readonly linkFor: (token: string) => Effect.Effect<{ readonly email: string; readonly joining: boolean } | undefined>
   readonly handler: (request: Request) => Effect.Effect<Response>
   /** Resolves the signed-in user from session cookies, if any. */
   readonly sessionUser: (headers: Headers) => Effect.Effect<SessionUser | undefined>
@@ -300,78 +314,107 @@ export class Auth extends Context.Service<Auth, {
       const libraries = yield* Libraries
       const services = yield* Effect.context<SqlClient.SqlClient>()
       const run = Effect.runPromiseWith(services)
-      const places = yield* OpenSignup
-      const setup = yield* SetupPassword
+      const email = yield* Email
+      const registration = yield* Registration
       const random = yield* SecureRandom.SecureRandom
+      const adapter = Effect.promise(async () => (await auth.$context).internalAdapter)
 
-      const addPerson = Effect.fn("Auth.addPerson")(function*(email: string) {
-        const { internalAdapter } = yield* Effect.promise(() => auth.$context)
-        if ((yield* Effect.promise(() => internalAdapter.findUserByEmail(email))) !== null) return undefined
-        return (yield* Effect.promise(() => internalAdapter.createUser({ email, name: email, emailVerified: false }, { method: "email-password" }))).id
-      })
-      // A personal link is Better Auth's reset link, found by whose it is. Its
-      // two-step sign-in keeps the same kind of row, so only hashed ones go.
-      const forgetLinks = (userId: string) =>
-        sql`DELETE FROM verification WHERE value = ${userId} AND identifier NOT LIKE '2fa-%'`.pipe(Effect.asVoid, Effect.orDie)
-      const createLink = Effect.fn("Auth.createLink")(function*(userId: string, lasts: Duration.Input) {
-        yield* forgetLinks(userId)
+      // Always at the address they're using, whatever a request says about where to go.
+      const sendLink = (to: string, token: string, kind: LinkKind, headers: Headers | undefined) =>
+        email.send({ to, ...linkEmail(kind, `${address.publicUrl}/password?token=${token}`, headers?.get("accept-language") ?? "") })
+      const makeLink = Effect.fnUntraced(function*(identifier: "join" | "reset-password", value: string) {
         const token = Base64Url.encode(yield* random.randomBytes(24))
-        const { internalAdapter } = yield* Effect.promise(() => auth.$context)
-        const expiresAt = Date.now() + Duration.toMillis(lasts)
-        yield* Effect.promise(() => internalAdapter.createVerificationValue({ identifier: `reset-password:${token}`, value: userId, expiresAt: new Date(expiresAt) }))
-        return { token, expiresAt }
+        const db = yield* adapter
+        yield* Effect.promise(() => db.createVerificationValue({ identifier: `${identifier}:${token}`, value, expiresAt: new Date(Date.now() + LINK_LASTS) }))
+        return token
       })
-      const linkFor = (token: string) =>
-        Effect.promise(async () => {
-          const { internalAdapter } = await auth.$context
-          const link = await internalAdapter.findVerificationValue(`reset-password:${token}`)
+      // Links are found by whose they are. Two-step sign-in keeps the same kind of row, so only hashed ones go.
+      const forgetLinks = (userId: string, address: string) =>
+        sql`DELETE FROM verification WHERE value IN (${userId}, ${address}) AND identifier NOT LIKE '2fa-%'`.pipe(Effect.asVoid, Effect.orDie)
+
+      const findUser = (address: string) => Effect.flatMap(adapter, (db) => Effect.promise(async () => (await db.findUserByEmail(address))?.user))
+      const emailNewPassword = Effect.fn("Auth.emailNewPassword")(function*(user: { readonly id: string; readonly email: string }, headers: Headers | undefined) {
+        yield* sendLink(user.email, yield* makeLink("reset-password", user.id), "reset", headers)
+      })
+      const offerAccount = Effect.fn("Auth.offerAccount")(function*(address: string, headers: Headers | undefined) {
+        const user = yield* findUser(address)
+        if (user !== undefined) return yield* emailNewPassword(user, headers)
+        if (yield* registration.allows(address)) yield* sendLink(address, yield* makeLink("join", address), "join", headers)
+      })
+      const offerAdminAccount = Effect.fnUntraced(function*(address: string, headers: Headers | undefined) {
+        if (address === registration.adminEmail && (yield* findUser(address)) === undefined) yield* offerAccount(address, headers)
+      })
+
+      const joinLink = Effect.fnUntraced(function*(token: string) {
+        const db = yield* adapter
+        const link = yield* Effect.promise(() => db.findVerificationValue(`join:${token}`))
+        if (link === null || link.expiresAt < new Date()) return undefined
+        return (yield* registration.allows(link.value)) ? link.value : undefined
+      })
+      const linkFor = Effect.fn("Auth.linkFor")(function*(token: string) {
+        const joining = yield* joinLink(token)
+        if (joining !== undefined) return { email: joining, joining: true }
+        const db = yield* adapter
+        return yield* Effect.promise(async () => {
+          const link = await db.findVerificationValue(`reset-password:${token}`)
           if (link === null || link.expiresAt < new Date()) return undefined
-          return (await internalAdapter.findUserById(link.value))?.email
+          const user = await db.findUserById(link.value)
+          return user === null ? undefined : { email: user.email, joining: false }
         })
-      const admin = sql<{ id: string; email: string }>`SELECT id, email FROM user WHERE role = 'admin' ORDER BY createdAt, id LIMIT 1`.pipe(
-        Effect.map(([row]) => row),
-        Effect.orDie
-      )
+      })
+
+      const join = Effect.fn("Auth.join")(function*(token: string, password: string) {
+        const address = yield* joinLink(token)
+        if (address === undefined || (yield* findUser(address)) !== undefined) return false
+        const { internalAdapter: db, password: hasher } = yield* Effect.promise(() => auth.$context)
+        const hash = yield* Effect.promise(() => hasher.hash(password))
+        // This link, and any other that was sent there.
+        yield* forgetLinks("", address)
+        const isAdmin = address === registration.adminEmail
+        const admin = yield* registration.admin
+        if (isAdmin && admin !== undefined) {
+          // The owner put another email on Cloudflare and has shown it's theirs, so their account and library move to it.
+          yield* forgetLinks(admin.id, admin.email)
+          yield* Effect.promise(async () => {
+            await db.updateUser(admin.id, { email: address, name: address, emailVerified: true })
+            await db.updatePassword(admin.id, hash)
+            await db.deleteUserSessions(admin.id)
+          })
+          return true
+        }
+        yield* Effect.promise(async () => {
+          // Aruvi doesn't ask for a name, but Better Auth's user table needs one. It stays internal.
+          const { id } = await db.createUser({ email: address, name: address, emailVerified: true, role: isAdmin ? "admin" : "member" }, { method: "email-password" })
+          await db.linkAccount({ userId: id, providerId: "credential", accountId: id, password: hash })
+        })
+        return true
+      })
+
+      /** Someone who already has an account becomes the admin once the owner puts their email on Cloudflare and they open a link there. */
+      const promote = (user: { readonly id: string; readonly email: string }) =>
+        user.email !== registration.adminEmail
+          ? Effect.void
+          : sql`UPDATE user SET role = CASE WHEN id = ${user.id} THEN 'admin' ELSE 'member' END WHERE id = ${user.id} OR role = 'admin'`.pipe(Effect.asVoid, Effect.orDie)
 
       const auth = makeAuth({
         publicUrl: address.publicUrl,
         agents: address.agents,
         secret: Redacted.value(secrets.installSecret),
         sql,
-        firstRun: () => run(firstRun),
-        setup: setup.state,
-        checkSetupPassword: (password) => run(setup.check(password)),
-        usedSetupPassword: () => run(setup.used),
-        admin: () => run(admin),
-        ownerBack: (userId, userAgent) =>
-          run(Effect.all([setup.markUsed(userId), forgetLinks(userId), libraries.note(userId, securityNotes.passwordFromCloudflare(userAgent))], { discard: true })),
-        passwordChosen: (userId, userAgent) => run(Effect.andThen(forgetLinks(userId), libraries.note(userId, securityNotes.passwordChosen(userAgent)))),
-        passwordChanged: (userId, userAgent) => run(Effect.andThen(forgetLinks(userId), libraries.note(userId, securityNotes.passwordChanged(userAgent)))),
-        claimPlace: () => run(places.claim),
-        settlePlace: () => run(places.settle),
-        ensureAdmin: (newUserId) =>
-          run(sql<{ id: string }>`
-            UPDATE user SET role = 'admin'
-            WHERE id = (SELECT user.id FROM user JOIN account ON account.userId = user.id ORDER BY user.createdAt, user.id LIMIT 1)
-              AND NOT EXISTS (SELECT 1 FROM user WHERE role = 'admin')
-            RETURNING id
-          `.pipe(
-            Effect.orDie,
-            Effect.flatMap(([made]) => made !== undefined && made.id === newUserId ? setup.markUsed(made.id) : Effect.void)
-          )),
-        leave: (userId) =>
-          run(Effect.andThen(
-            libraries.erase(userId),
-            // Without an admin, the people they added but who haven't joined can't any more.
-            sql`
-              DELETE FROM user WHERE id NOT IN (SELECT userId FROM account)
-                AND EXISTS (SELECT 1 FROM user WHERE id = ${userId} AND role = 'admin')
-            `.pipe(Effect.asVoid, Effect.orDie)
-          )),
+        emailWorks: () => run(Effect.map(email.state, (state) => state !== "missing")),
+        registering: () => run(Effect.map(registration.state, (state) => state !== "closed")),
+        offerAccount: (address, headers) => run(Effect.ignore(offerAccount(address, headers))),
+        offerAdminAccount: (address, headers) => run(Effect.ignore(offerAdminAccount(address, headers))),
+        sendReset: (address, token, headers) => run(Effect.ignore(sendLink(address, token, "reset", headers))),
+        join: (token, password) => run(registration.oneAtATime(join(token, password))),
+        passwordChosen: (user, userAgent) =>
+          run(Effect.all([forgetLinks(user.id, user.email), promote(user), libraries.note(user.id, securityNotes.passwordChosen(userAgent))], { discard: true })),
+        passwordChanged: (userId, userAgent) => run(Effect.andThen(forgetLinks(userId, ""), libraries.note(userId, securityNotes.passwordChanged(userAgent)))),
+        leave: (userId) => run(libraries.erase(userId)),
         sessionEnded: (userId) => run(libraries.hangUp(userId)),
         signedIn: (userId, userAgent) => run(libraries.note(userId, securityNotes.signedIn(userAgent))),
         failedSignIn: (email, userAgent) => 
-          run(sql<{ id: string }>`SELECT user.id FROM user JOIN account ON account.userId = user.id WHERE email = ${email.toLowerCase()}`.pipe(
+          run(sql<{ id: string }>`SELECT id FROM user WHERE email = ${email.toLowerCase()}`.pipe(
             Effect.orDie,
             Effect.flatMap(Effect.forEach(({ id }) => libraries.note(id, securityNotes.failedSignIn(userAgent)), { discard: true }))
           ))
@@ -401,7 +444,7 @@ export class Auth extends Context.Service<Auth, {
           yield* Effect.promise(() => context.internalAdapter.deleteUser(userId))
         })
 
-      return Auth.of({ auth, deleteAccount, addPerson, createLink, linkFor, handler, sessionUser })
+      return Auth.of({ auth, deleteAccount, emailNewPassword, linkFor, handler, sessionUser })
     })
   )
 }

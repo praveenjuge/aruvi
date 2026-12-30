@@ -5,7 +5,7 @@ import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
 import { spawn, spawnSync } from "node:child_process"
 import { setTimeout as sleep } from "node:timers/promises"
-import { localAruvi, localSetupPassword } from "../../../tooling/scripts/local.ts"
+import { createAccount, localAruvi, localPassword } from "../../../tooling/scripts/local.ts"
 
 export const root = NodePath.resolve(import.meta.dirname, "../../..")
 export const out = NodePath.join(root, "apps/docs/public/screenshots")
@@ -28,7 +28,7 @@ export const withSampleLibrary = async (
   if (spawnSync("node", ["apps/web/scripts/build.ts"], { cwd: root, stdio: "inherit" }).status !== 0) {
     throw new Error("Couldn't build the web app.")
   }
-  const [command, args, options] = localAruvi(root, { port, dataDir })
+  const [command, args, options] = localAruvi(root, { port, dataDir, adminEmail: "me@example.com" })
   const server = spawn(command, args, { ...options, stdio: ["ignore", "ignore", "inherit"] })
   for (let i = 0; i < 60; i++) {
     if (await fetch(`${origin}/api/v1/session`).then(() => true, () => false)) break
@@ -42,10 +42,11 @@ export const withSampleLibrary = async (
     browser = await chromium.launch(executablePath === undefined ? {} : { executablePath })
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale })
     const page = await context.newPage()
-    await page.goto(`${origin}/signup`)
+    await createAccount(origin, "me@example.com", localPassword)
+    await page.goto(`${origin}/login`)
     await page.getByLabel("Email").fill("me@example.com")
-    await page.getByLabel("Password", { exact: true }).fill(localSetupPassword)
-    await page.getByRole("button", { name: "Create account" }).click()
+    await page.getByLabel("Password", { exact: true }).fill(localPassword)
+    await page.getByRole("button", { name: "Sign in", exact: true }).click()
     await page.getByRole("heading", { level: 1, name: "Everything" }).waitFor()
 
     const api = async (path: string, data: unknown) => {

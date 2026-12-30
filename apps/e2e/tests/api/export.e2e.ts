@@ -4,7 +4,7 @@ import * as NodeOs from "node:os"
 import { createServer } from "node:http"
 import type * as NodeNet from "node:net"
 import * as NodePath from "node:path"
-import { adminEmail, type Person, png, signUp, untar, upload } from "../../support/aruvi.ts"
+import { adminEmail, openRegistration, type Person, png, signUp, untar, upload } from "../../support/aruvi.ts"
 import { api, describe, expect, test } from "../../support/test.ts"
 
 /** Fills a library with folders, notes, a link, a trashed note and an image. */
@@ -180,6 +180,7 @@ const site = async () => {
 describe("page snapshots", () => {
   test("a saved link keeps a sandboxed copy of its page, exported next to its Markdown", api, async ({ fresh }) => {
     const me = await signUp(fresh.origin, adminEmail)
+    await openRegistration(me)
     const page = await site()
     try {
       const { body: { item } } = await me.json("/api/v1/items/links", { method: "POST", body: { url: page.url } })

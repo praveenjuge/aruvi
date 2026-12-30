@@ -1,3 +1,4 @@
+import { SessionInfo } from "@aruvi/api/SessionApi"
 import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import { Command, Component, Head, UiSchema, Validation } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -35,7 +36,7 @@ const PasswordMessage = UiSchema.TaggedEnum({
 })
 
 class ChoosePassword extends Command.Service<ChoosePassword>()("aruvi/ChoosePassword", {
-  args: { token: Schema.String, email: Schema.String, password: Secret },
+  args: { token: Schema.String, email: Schema.String, joining: Schema.Boolean, password: Secret },
   success: PasswordMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
@@ -53,23 +54,23 @@ class ChoosePassword extends Command.Service<ChoosePassword>()("aruvi/ChoosePass
         Effect.as(PasswordMessage.Entering()),
         Effect.catch(() => Effect.as(reactivity.invalidate([Keys.session]), PasswordMessage.Saved()))
       )
-    return ({ token, email, password }) =>
-      auth.choosePassword({ token, password }).pipe(
+    return ({ token, email, joining, password }) =>
+      auth.choosePassword({ token, joining, password }).pipe(
         Effect.matchEffect({
           onSuccess: () => enter(email, password),
-          onFailure: ({ message }) => Effect.succeed(PasswordMessage.Failed({ message: /token/i.test(message) ? t.linkUsed : message }))
+          onFailure: ({ message }) => Effect.succeed(PasswordMessage.Failed({ message }))
         })
       )
   }))
 }
 
 /**
- * Where a personal link leads: someone chooses their password, their first or
- * a new one, and is in. Without a link, it says how to get one.
+ * Where a link from an email leads: someone chooses their password, their first
+ * or a new one, and is in.
  */
 export const PasswordPage = Html.component({
   name: "PasswordPage",
-  props: Schema.Struct({ token: Schema.NullOr(Schema.String), email: Schema.NullOr(Schema.String) }),
+  props: Schema.Struct({ token: Schema.String, linkFor: SessionInfo.fields.linkFor, registration: SessionInfo.fields.registration }),
   model: Schema.Struct({ form: PasswordForm.State, submitting: Schema.Boolean, error: Schema.NullOr(Schema.String), saved: Schema.Boolean }),
   message: PasswordMessage
 }).make({
@@ -77,21 +78,21 @@ export const PasswordPage = Html.component({
   update: {
     UpdatedPassword: ($, { value }) => $.evolve({ form: PasswordForm.change("password", value) }),
     Submitted: ($) => {
-      const { token, email } = $.props
-      if ($.model.submitting || token === null || email === null) return $.model
+      const { token, linkFor } = $.props
+      if ($.model.submitting || linkFor === null) return $.model
       const form = PasswordForm.submit($.model.form)
       return Option.match(PasswordForm.validate(form).value, {
         onNone: () => $.evolve({ form: () => form }),
-        onSome: ({ password }) => $.evolve({ form: () => form, submitting: true, error: null }).run(ChoosePassword.make({ token, email, password }))
+        onSome: ({ password }) => $.evolve({ form: () => form, submitting: true, error: null }).run(ChoosePassword.make({ token, ...linkFor, password }))
       })
     },
     Entering: ($) => $.evolve({ form: PasswordForm.change("password", noPassword) }),
     Saved: ($) => $.evolve({ form: PasswordForm.change("password", noPassword), submitting: false, saved: true }),
     Failed: ($, { message }) => $.evolve({ submitting: false, error: message })
   },
-  head: ($) => [Head.title($.props.token === null ? t.forgot : t.chooseTitle)],
+  head: () => [Head.title(t.chooseTitle)],
   view: (h, model) => {
-    const { token, email } = h.props
+    const { linkFor, registration } = h.props
     const { password } = PasswordForm.validate(model.form).fields
     const form = () =>
       Form(h, {
@@ -115,27 +116,22 @@ export const PasswordPage = Html.component({
             }).children(model.submitting ? t.passwordSaving : t.passwordSave)
           )
       })
-    const choosing = token !== null && !model.saved && (email !== null || model.submitting)
+    const choosing = !model.saved && (linkFor !== null || model.submitting)
+    const link = (href: string, text: string) => h.p.class("alt").children(h.a.attr("href", href).children(text))
     return h.main.class("centered-page").id("main").children(
       h.div.class("auth-card").children(
         h.header(
           logo(h),
-          h.h1(token === null ? t.forgot : t.chooseTitle),
-          choosing && email !== null && h.p.class("muted").children(t.linkFor(email))
+          h.h1(t.chooseTitle),
+          choosing && linkFor !== null && h.p.class("muted").children(t.linkFor(linkFor.email))
         ),
-        ...(token === null
-          ? [
-            h.p.class("muted").children(t.forgotHint),
-            h.p.class("muted").children(
-              t.forgotOwner,
-              " ",
-              h.a.attrs({ href: "https://dash.cloudflare.com/?to=/:account/workers-and-pages", target: "_blank", rel: "noopener noreferrer" }).children(t.openCloudflare)
-            )
-          ]
-          : model.saved
-          ? [h.p.class("notice").attr("role", "status").children(t.passwordSaved)]
-          : [choosing ? form() : h.p.class("notice").children(t.linkUsed)]),
-        h.p.class("alt").children(h.a.attr("href", AppRoute.SignIn.href()).children(model.saved ? t.signIn : t.signInInstead))
+        model.saved
+          ? h.p.class("notice").attr("role", "status").children(t.passwordSaved)
+          : choosing ? form() : h.p.class("notice").children(t.linkUsed),
+        // Which of the two the link was for is gone with it.
+        !choosing && !model.saved && link(AppRoute.Password.href({ search: {} }), t.forgot),
+        !choosing && !model.saved && registration !== "closed" && link(AppRoute.SignUp.href(), t.signUpInstead),
+        link(AppRoute.SignIn.href(), model.saved ? t.signIn : t.signInInstead)
       )
     )
   }

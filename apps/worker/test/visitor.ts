@@ -1,9 +1,11 @@
 import { abortAllDurableObjects, runInDurableObject } from "cloudflare:test"
 import { env, exports } from "cloudflare:workers"
+import type { Mail } from "@aruvi/core/account/Email"
+import { vi } from "vitest"
 import type { Env } from "../src/index.ts"
 
-/** What the owner chose on Cloudflare, and so their password here. Everyone else in the tests has the same. */
-export const password = "test-setup-password"
+/** Everyone's password in the tests. */
+export const password = "a-password-for-tests"
 
 /** Someone at one of the library's addresses, keeping the cookies they're given. */
 export const visitor = (origin: string, ip = "203.0.113.7") => {
@@ -28,24 +30,55 @@ export const visitor = (origin: string, ip = "203.0.113.7") => {
 
 export const accounts = () => env.ACCOUNTS.getByName("accounts")
 
-/** Makes the first account, which is the owner's. Answers with its id, which is also its library's name. */
-export const setUp = async (owner: ReturnType<typeof visitor>, email = "owner@example.com") => {
-  const response = await owner.send("/api/auth/sign-up/email", { email, password })
+/** Every email Aruvi sent, which would have gone through Cloudflare. */
+export const inbox: Array<Mail> = []
+const EMAIL = { send: async (mail: Mail) => void inbox.push(mail) } as unknown as SendEmail
+
+/** Opens the accounts again with something else filled in on Cloudflare, or an email service that answers differently. */
+export const accountsWith = async (standIns: Partial<Env>) => {
+  await abortAllDurableObjects()
+  await runInDurableObject(accounts(), (object) => {
+    Object.defineProperty(object, "env", { value: { ...(object as unknown as { env: Env }).env, EMAIL, ...standIns } })
+  })
+}
+
+/** Takes the next email to someone out of the inbox, once it's there. */
+export const mailTo = (email: string) =>
+  vi.waitFor(() => {
+    const at = inbox.findIndex(({ to }) => to === email)
+    if (at === -1) throw new Error(`No email to ${email}.`)
+    return inbox.splice(at, 1)[0]!
+  })
+export const linkIn = ({ text }: Mail) => /https?:\/\/\S+/.exec(text)![0]
+export const tokenOf = (mail: Mail) => new URL(linkIn(mail)).searchParams.get("token")!
+
+/** Makes an account through the link in an email, and signs in. Answers with its id, which is also its library's name. */
+export const signUp = async (who: ReturnType<typeof visitor>, email: string) => {
+  const asked = await who.send("/api/auth/register", { email })
+  if (asked.status !== 200) throw new Error(await asked.text())
+  const joined = await who.send("/api/auth/join", { token: tokenOf(await mailTo(email)), newPassword: password })
+  if (joined.status !== 200) throw new Error(await joined.text())
+  const response = await who.send("/api/auth/sign-in/email", { email, password })
   if (response.status !== 200) throw new Error(await response.text())
   return (await response.json<{ user: { id: string } }>()).user.id
 }
 
-export const tokenOf = (url: string) => new URL(url).searchParams.get("token")!
+/** Makes the first account, which is the admin's. */
+export const setUp = async (owner: ReturnType<typeof visitor>, email = "owner@example.com") => {
+  await accountsWith({ ADMIN_EMAIL: email })
+  return signUp(owner, email)
+}
 
-/** Adds someone as the owner, who then chooses a password with their link and signs in. */
-export const join = async (owner: ReturnType<typeof visitor>, guest: ReturnType<typeof visitor>, email: string) => {
-  const added = await owner.send("/api/v1/admin/users", { email })
-  if (added.status !== 200) throw new Error(await added.text())
-  const { url } = await added.json<{ url: string }>()
-  await guest.send("/api/auth/reset-password", { token: tokenOf(url), newPassword: password })
-  const response = await guest.send("/api/auth/sign-in/email", { email, password })
-  if (response.status !== 200) throw new Error(await response.text())
-  return (await response.json<{ user: { id: string } }>()).user.id
+export const setLimits = (admin: ReturnType<typeof visitor>, limits: Record<string, unknown>) =>
+  admin.fetch("/api/v1/admin/limits", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(limits) })
+
+/** Someone else registers, while the admin has that on for a moment. */
+export const join = async (admin: ReturnType<typeof visitor>, guest: ReturnType<typeof visitor>, email: string) => {
+  const { signup } = await admin.json("/api/v1/admin/limits")
+  await setLimits(admin, { signup: "open" })
+  const id = await signUp(guest, email)
+  await setLimits(admin, { signup })
+  return id
 }
 
 /** Opens a library again with stand-ins for some of what Cloudflare gives it. */
@@ -53,13 +86,5 @@ export const reopenWith = async (userId: string, standIns: Partial<Env>) => {
   await abortAllDurableObjects()
   await runInDurableObject(env.LIBRARIES.getByName(userId), (library) => {
     Object.defineProperty(library, "env", { value: { ...(library as unknown as { env: Env }).env, ...standIns } })
-  })
-}
-
-/** What happens when the owner changes the secret on Cloudflare: the accounts start again with it. */
-export const changeSetupPassword = async (SETUP_PASSWORD: string) => {
-  await abortAllDurableObjects()
-  await runInDurableObject(accounts(), (object) => {
-    Object.defineProperty(object, "env", { value: { ...(object as unknown as { env: Env }).env, SETUP_PASSWORD } })
   })
 }

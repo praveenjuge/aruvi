@@ -1,8 +1,10 @@
+import { SessionInfo } from "@aruvi/api/SessionApi"
 import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import { Command, Component, Head, UiSchema, Validation } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button, Form } from "effect/ui/kit"
 import { textField } from "../components/Controls.ts"
+import { emailNotice } from "../components/EmailNotice.ts"
 import { logo } from "../components/Logo.ts"
 import { AppRoute } from "../routes.ts"
 import { AuthClient } from "../services/AuthClient.ts"
@@ -12,29 +14,14 @@ import { strings } from "../strings.ts"
 
 const t = strings.auth
 
-const AuthMode = Schema.Literals(["signIn", "signUp"])
-type AuthMode = typeof AuthMode.Type
-
 const Secret = Schema.Redacted(Schema.String)
 
 // Spaces around the address, as autofill and pasting leave, are trimmed before sending.
 const [isEmail] = Validation.Rule.email()
-const email = { required: t.emailRequired, rules: [[(value: string) => isEmail(value.trim(), {}), t.emailInvalid] as const] }
-
-// Signing up checks the password's length, as the server does. Signing in only
-// needs something in each field, and so does the owner's first visit: their
-// password is the one they chose on Cloudflare. Both share one form state.
-const newPassword = {
-  value: Secret,
-  required: t.passwordRequired,
-  rules: [[(password: Redacted.Redacted<string>) => Redacted.value(password).length >= 10, t.passwordTooShort] as const]
-}
-const SignUpForm = Validation.make({ email, password: newPassword })
 const SignInForm = Validation.make({
-  email,
+  email: { required: t.emailRequired, rules: [[(value: string) => isEmail(value.trim(), {}), t.emailInvalid]] },
   password: { value: Secret, required: t.passwordRequired }
 })
-const formFor = ({ mode, firstRun }: { mode: AuthMode; firstRun: boolean }) => mode === "signIn" || firstRun ? SignInForm : SignUpForm
 
 const AuthMessage = UiSchema.TaggedEnum({
   UpdatedEmail: { value: Schema.String },
@@ -97,17 +84,6 @@ class VerifyCode extends Command.Service<VerifyCode>()("aruvi/VerifyCode", {
   }))
 }
 
-class SignUp extends Command.Service<SignUp>()("aruvi/SignUp", {
-  args: { email: Schema.String, password: Secret },
-  success: AuthMessage
-}) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const auth = yield* AuthClient
-    const reactivity = yield* Reactivity.Reactivity
-    return (input) => toMessage(auth.signUp(input).pipe(Effect.tap(() => reactivity.invalidate([Keys.session]))))
-  }))
-}
-
 /** The second step: a code from the authenticator app, or a backup code. */
 const codeStep = (h: Html.H<typeof AuthMessage.Type>, model: { submitting: boolean; error: string | null; code: string }) =>
   h.main.class("centered-page").id("main").children(
@@ -133,17 +109,16 @@ const codeStep = (h: Html.H<typeof AuthMessage.Type>, model: { submitting: boole
     )
   )
 
-const blank = SignUpForm.init({ email: "", password: Redacted.make("") })
+const blank = SignInForm.init({ email: "", password: Redacted.make("") })
 
 export const AuthPage = Html.component({
   name: "AuthPage",
   props: Schema.Struct({
-    mode: AuthMode,
-    firstRun: Schema.Boolean,
-    signupOpen: Schema.Boolean
+    registration: SessionInfo.fields.registration,
+    email: SessionInfo.fields.email
   }),
   model: Schema.Struct({
-    form: SignUpForm.State,
+    form: SignInForm.State,
     submitting: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     // After the password, when two-step sign-in is on.
@@ -155,23 +130,20 @@ export const AuthPage = Html.component({
 }).make({
   init: () => ({ form: blank, submitting: false, error: null, askingCode: false, code: "" }),
   update: {
-    UpdatedEmail: ($, { value }) => $.evolve({ form: SignUpForm.change("email", value) }),
-    UpdatedPassword: ($, { value }) => $.evolve({ form: SignUpForm.change("password", value) }),
+    UpdatedEmail: ($, { value }) => $.evolve({ form: SignInForm.change("email", value) }),
+    UpdatedPassword: ($, { value }) => $.evolve({ form: SignInForm.change("password", value) }),
     SubmittedForm: ($) => {
       if ($.model.submitting) return $.model
-      const signingUp = $.props.mode === "signUp"
-      const form = SignUpForm.submit($.model.form)
-      const checked = formFor($.props).validate(form)
+      const form = SignInForm.submit($.model.form)
+      const checked = SignInForm.validate(form)
       return Option.match(checked.value, {
         onNone: () => $.evolve({ form: () => form }),
         onSome: ({ email, password }) =>
-          $.evolve({ form: () => form, submitting: true, error: null }).run(
-            (signingUp ? SignUp : SignIn).make({ email: email.trim(), password })
-          )
+          $.evolve({ form: () => form, submitting: true, error: null }).run(SignIn.make({ email: email.trim(), password }))
       })
     },
     UpdatedCode: ($, { value }) => $.evolve({ code: value }),
-    NeedsCode: ($) => $.evolve({ form: SignUpForm.change("password", Redacted.make("")), submitting: false, askingCode: true, code: "" }),
+    NeedsCode: ($) => $.evolve({ form: SignInForm.change("password", Redacted.make("")), submitting: false, askingCode: true, code: "" }),
     SubmittedCode: ($) => {
       if ($.model.submitting) return $.model
       if ($.model.code.trim() === "") return $.evolve({ error: t.codeRequired })
@@ -179,70 +151,58 @@ export const AuthPage = Html.component({
     },
     ClickedBack: ($) => $.evolve({ askingCode: false, code: "", error: null }),
     // Once signed in, the form lets go of the password.
-    SucceededAuth: ($) => $.evolve({ form: SignUpForm.change("password", Redacted.make("")), submitting: false }).emit(AuthEvents.Authenticated()),
-    Redirecting: ($) => $.evolve({ form: SignUpForm.change("password", Redacted.make("")) }),
+    SucceededAuth: ($) => $.evolve({ form: SignInForm.change("password", Redacted.make("")), submitting: false }).emit(AuthEvents.Authenticated()),
+    Redirecting: ($) => $.evolve({ form: SignInForm.change("password", Redacted.make("")) }),
     // A code step that ran out goes back to the password.
     FailedAuth: ($, { message }) => $.evolve({ submitting: false, error: message, askingCode: $.model.askingCode && message !== t.codeExpired })
   },
-  head: ($) => [Head.title($.props.mode === "signUp" ? t.signUpTitle : t.signInTitle)],
+  head: () => [Head.title(t.signInTitle)],
   view: (h, model) => {
-    const { mode, firstRun, signupOpen } = h.props
-    const signingUp = mode === "signUp"
+    const { registration, email } = h.props
     const busy = model.submitting
     if (model.askingCode) return codeStep(h, model)
-    const title = firstRun ? t.firstRunTitle : signingUp ? t.signUpTitle : t.signInTitle
-    const closed = signingUp && !signupOpen
-    const { fields } = formFor(h.props).validate(model.form)
+    const { fields } = SignInForm.validate(model.form)
     return h.main.class("centered-page").id("main").children(
       h.div.class("auth-card").children(
-        h.header(logo(h), h.h1(title)),
-        closed
-          ? h.p.class("notice").children(firstRun ? t.setupMissing : t.signupClosed)
-          : Form(h, {
-            onEmit: () => AuthMessage.SubmittedForm(),
-            view: (form) =>
-              form.root(h.form).children(
-                textField(h, {
-                  key: "email",
-                  label: t.email,
-                  type: "email",
-                  value: fields.email.value,
-                  check: fields.email,
-                  autocomplete: signingUp ? "email" : "username",
-                  onUpdate: (value) => AuthMessage.UpdatedEmail({ value })
-                }),
-                // The value is unwrapped only to fill the input, and wrapped again as it leaves.
-                textField(h, {
-                  key: "password",
-                  label: t.password,
-                  // Said before it's needed, and not twice once it is.
-                  hint: firstRun ? t.ownerPasswordHint : signingUp && fields.password._tag !== "Invalid" ? t.passwordTooShort : undefined,
-                  type: "password",
-                  value: Redacted.value(fields.password.value),
-                  check: fields.password,
-                  autocomplete: signingUp && !firstRun ? "new-password" : "current-password",
-                  onUpdate: (value) => AuthMessage.UpdatedPassword({ value: Redacted.make(value) })
-                }),
-                model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error),
-                Button(h, {
-                  element: h.button.class("button", "primary", "block"),
-                  props: { type: "submit", disabled: busy, focusableWhenDisabled: true }
-                }).children(signingUp ? (busy ? t.signingUp : t.signUp) : (busy ? t.signingIn : t.signIn))
-              )
-          }),
-        !firstRun && h.p.class("alt").children(
-          signingUp
-            ? h.a.attr("href", AppRoute.SignIn.href()).children(t.signInInstead)
-            : h.a.attr("href", AppRoute.Password.href({ search: {} })).children(t.forgot)
-        ),
-        !signingUp && signupOpen && h.p.class("alt").children(
-          h.a.attr("href", AppRoute.SignUp.href()).children(t.signUpInstead)
-        )
+        h.header(logo(h), h.h1(t.signInTitle)),
+        emailNotice(h, email),
+        Form(h, {
+          onEmit: () => AuthMessage.SubmittedForm(),
+          view: (form) =>
+            form.root(h.form).children(
+              textField(h, {
+                key: "email",
+                label: t.email,
+                type: "email",
+                value: fields.email.value,
+                check: fields.email,
+                autocomplete: "username",
+                onUpdate: (value) => AuthMessage.UpdatedEmail({ value })
+              }),
+              // The value is unwrapped only to fill the input, and wrapped again as it leaves.
+              textField(h, {
+                key: "password",
+                label: t.password,
+                type: "password",
+                value: Redacted.value(fields.password.value),
+                check: fields.password,
+                autocomplete: "current-password",
+                onUpdate: (value) => AuthMessage.UpdatedPassword({ value: Redacted.make(value) })
+              }),
+              model.error !== null && h.p.class("notice", "error").attr("role", "alert").children(model.error),
+              Button(h, {
+                element: h.button.class("button", "primary", "block"),
+                props: { type: "submit", disabled: busy, focusableWhenDisabled: true }
+              }).children(busy ? t.signingIn : t.signIn)
+            )
+        }),
+        h.p.class("alt").children(h.a.attr("href", AppRoute.Password.href({ search: {} })).children(t.forgot)),
+        registration !== "closed" && h.p.class("alt").children(h.a.attr("href", AppRoute.SignUp.href()).children(t.signUpInstead))
       )
     )
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(SignIn.layer, SignUp.layer, VerifyCode.layer).pipe(Layer.provide(AuthClient.layer))
+    Layer.mergeAll(SignIn.layer, VerifyCode.layer).pipe(Layer.provide(AuthClient.layer))
   )
 )

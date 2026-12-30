@@ -1,5 +1,6 @@
 import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { Address } from "@aruvi/core/Address"
+import { EmailSetup } from "@aruvi/core/account/Email"
 import { Libraries } from "@aruvi/core/account/Libraries"
 import { Usage } from "@aruvi/core/account/Usage"
 import { Hosting } from "@aruvi/core/ops/Hosting"
@@ -16,7 +17,8 @@ import { AccountsRoutes, AccountsServices } from "./server/AccountsApp.ts"
 export interface AccountsOptions {
   readonly storage: DurableObjectStorage
   readonly files: R2Bucket
-  readonly setupPassword: string
+  /** What the owner filled in while deploying, and Cloudflare's way to send an email. */
+  readonly email: EmailSetup["Service"]
   /** Where this copy's code is, as the deploy wrote it down. */
   readonly source: string | undefined
   readonly libraryOf: (userId: string) => Pick<DurableObjectStub<Library>, "note" | "catchUp" | "stop" | "erase">
@@ -40,12 +42,13 @@ const librariesFrom = ({ libraryOf, tabsOf }: Pick<AccountsOptions, "libraryOf" 
 }
 
 /** Opens everyone's accounts. */
-export const startAccounts = async ({ storage, files, setupPassword, source, libraryOf, tabsOf }: AccountsOptions) => {
-  const home = await openHome({ storage, files, setupPassword, backups: ACCOUNTS_BACKUPS, rowsLeft: () => Number.POSITIVE_INFINITY })
+export const startAccounts = async ({ storage, files, email, source, libraryOf, tabsOf }: AccountsOptions) => {
+  const home = await openHome({ storage, files, backups: ACCOUNTS_BACKUPS, rowsLeft: () => Number.POSITIVE_INFINITY })
   const services = await startServices(AccountsServices.pipe(
     Layer.provideMerge(Layer.mergeAll(
       home.platform,
       Layer.succeed(Libraries, librariesFrom({ libraryOf, tabsOf })),
+      Layer.succeed(EmailSetup, email),
       Layer.succeed(Hosting, {
         databaseBytes: () => home.storage.sql.databaseSize,
         rowsWritten: home.meter.rowsWritten,

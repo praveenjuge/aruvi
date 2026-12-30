@@ -23,7 +23,7 @@ export const AppRoute = Route.union(
     SettingsPage: Route.make("/settings/:section", { params: { section: SettingsSection } }),
     SignIn: Route.make("/login"),
     SignUp: Route.make("/signup"),
-    /** With a personal link's token, choose a password: the first, or a new one. Without, how to get a link. */
+    /** With the token of a link from an email, choose a password: the first, or a new one. Without, ask for such an email. */
     Password: Route.make("/password", { search: { token: Schema.optional(Schema.String) } }),
     Consent: Route.make("/consent"),
     Device: Route.make("/device", { search: { user_code: Schema.optional(Schema.String) } }),

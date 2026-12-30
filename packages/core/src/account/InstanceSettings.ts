@@ -10,11 +10,13 @@ const InstanceSettingsData = Schema.Struct({
   /** AI is on until someone switches it off. */
   ai: Schema.Boolean,
   aiJobs: AiJobs,
+  /** Cloudflare turned the last email down, because email isn't set up yet. */
+  emailRefused: Schema.Boolean,
   ...Limits.fields
 })
 type InstanceSettingsData = typeof InstanceSettingsData.Type
 
-const defaults: InstanceSettingsData = { paid: false, ai: true, aiJobs: defaultAiJobs, signup: "closed", accountLimit: 100, filesLimit: null, aiLimit: null }
+const defaults: InstanceSettingsData = { paid: false, ai: true, aiJobs: defaultAiJobs, emailRefused: false, signup: "closed", accountLimit: 100, filesLimit: null, aiLimit: null }
 
 const decode = Schema.decodeUnknownEffect(InstanceSettingsData)
 

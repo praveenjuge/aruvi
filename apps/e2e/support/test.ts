@@ -14,7 +14,7 @@ export const web = { platforms: ["web"] } as const
 /** Runs a test with no browser, on the `api` target: REST, MCP and the `aruvi` command. */
 export const api = { platforms: ["none"] } as const
 
-/** The admin of each Aruvi this worker has used, made once, so no test meets the first-run page by surprise. */
+/** The admin of each Aruvi this worker has used, made once, so no test finds an Aruvi without one by surprise. */
 const admins = new Map<string, Promise<Person>>()
 const adminOf = (origin: string) => {
   const existing = admins.get(origin)
@@ -32,9 +32,9 @@ export const test = base.extend<{
   me: Person
   /** The admin, signed in over HTTP only. */
   admin: Person
-  /** An Aruvi of the test's own, still on its first run. */
+  /** An Aruvi of the test's own, without any account. */
   fresh: { readonly origin: string }
-  /** Makes sure the target's Aruvi is past its first run. */
+  /** Makes sure the target's Aruvi has its admin, and lets anyone register. */
   ready: void
 }, {}, typeof config>({
   ready: [async ({ app }, use) => {
@@ -42,7 +42,7 @@ export const test = base.extend<{
     await use()
   }, { auto: true }],
   person: async ({ app }, use) => {
-    // The admin comes first, or this member would become it.
+    // Nobody else can register before the admin.
     await adminOf(app.baseUrl!)
     await use(await signUp(app.baseUrl!, uniqueEmail("person")))
   },
@@ -82,7 +82,7 @@ export const inBrowser = (browser: Browser, who: Person) =>
   browser.setCookies(who.cookies.map((cookie) => ({ ...cookie, url: who.origin })))
 
 /**
- * Makes the browser's sign-ins and sign-ups come from an address of their
+ * Makes the browser's sign-in requests come from an address of their
  * own, so the rate limiter counts them apart from other tests'.
  */
 export const asNewVisitor = (browser: Browser) => {

@@ -1,7 +1,7 @@
 import { evictDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { beforeAll, describe, expect, it, vi } from "vitest"
-import { join, password, setUp, visitor } from "./visitor.ts"
+import { join, mailTo, password, setUp, tokenOf, visitor } from "./visitor.ts"
 
 const origin = "https://aruvi.someone.workers.dev"
 const owner = visitor(origin)
@@ -72,8 +72,8 @@ describe("an open tab", () => {
     await script.hungUp()
 
     const beforeReset = await tab(guest)
-    const { url } = await (await owner.send(`/api/v1/admin/users/${guestId}/link`, {})).json<any>()
-    await phone.send("/api/auth/reset-password", { token: new URL(url).searchParams.get("token"), newPassword: "another-password-1" })
+    await owner.send(`/api/v1/admin/users/${guestId}/password`, {})
+    await phone.send("/api/auth/reset-password", { token: tokenOf(await mailTo("guest@example.com")), newPassword: "another-password-1" })
     await beforeReset.hungUp()
 
     await signIn("another-password-1")

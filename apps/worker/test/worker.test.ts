@@ -10,10 +10,6 @@ const email = "owner@example.com"
 let ownerId: string
 const owner = visitor(workersDev)
 beforeAll(async () => {
-  // Whoever finds the address first still isn't the owner.
-  const stranger = visitor(workersDev, "203.0.113.66")
-  expect(await stranger.json("/api/v1/session")).toMatchObject({ firstRun: true, signupOpen: true })
-  expect((await stranger.send("/api/auth/sign-up/email", { email: "stranger@example.com", password: "a guess at it" })).status).toBe(403)
   ownerId = await setUp(owner, email)
 })
 

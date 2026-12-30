@@ -6,15 +6,6 @@ import { authTables } from "./auth.ts"
 const accounts = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
 
-  // The password from Cloudflare that last became the owner's, as Better Auth hashes passwords.
-  // Another one there is new, so the owner can get back in with it.
-  yield* sql`
-    CREATE TABLE setup_password (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      hash TEXT NOT NULL
-    )
-  `
-
   // Personal API tokens. Only a hash is kept, so the person sees a token once.
   yield* sql`
     CREATE TABLE api_tokens (

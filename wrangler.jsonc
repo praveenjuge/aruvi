@@ -14,6 +14,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Accounts", "Library", "Tabs"] }],
   // Images, PDFs and page snapshots.
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "aruvi-files" }],
+  // Links to create an account and to choose a new password.
+  "send_email": [{ "name": "EMAIL" }],
   // Summaries, tags and search by meaning.
   "ai": { "binding": "AI" },
   // Cloudflare serves the web app and the API reference itself. Only these paths reach the Worker.

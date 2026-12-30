@@ -1,3 +1,5 @@
-# Pick a password of at least 10 characters. You sign in to Aruvi with it. If you ever forget
-# it, change it here to a new one.
-SETUP_PASSWORD=
+# The email you'll sign in with. Its account is the admin's.
+ADMIN_EMAIL=
+# The address Aruvi's emails come from, on a domain in your Cloudflare account that can send
+# email: https://aruvi.praveenjuge.com/email
+EMAIL_FROM=

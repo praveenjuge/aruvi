@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Query } from "effect/ui"
 import { ApiClient, Keys } from "./ApiClient.ts"
 
-/** Who's signed in. With a personal link's token, `linkFor` says whose it is, while it works. */
+/** Who's signed in. With the token of a link from an email, `linkFor` says whose it is, while it works. */
 export class GetSession extends Query.Service<GetSession>()("aruvi/GetSession", {
   args: { link: Schema.NullOr(Schema.String) },
   success: SessionInfo,

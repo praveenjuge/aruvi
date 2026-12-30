@@ -17,6 +17,7 @@ const AppNavigation = Router.navigable(AppRoute)
 
 // Pages most visits never show load from chunks of their own.
 const AuthPage = Component.lazy("AuthPage", () => import("./pages/AuthPage.ts").then((m) => m.AuthPage))
+const EmailLinkPage = Component.lazy("EmailLinkPage", () => import("./pages/EmailLinkPage.ts").then((m) => m.EmailLinkPage))
 const PasswordPage = Component.lazy("PasswordPage", () => import("./pages/PasswordPage.ts").then((m) => m.PasswordPage))
 const ConsentPage = Component.lazy("ConsentPage", () => import("./pages/ConsentPage.ts").then((m) => m.ConsentPage))
 const DevicePage = Component.lazy("DevicePage", () => import("./pages/DevicePage.ts").then((m) => m.DevicePage))
@@ -49,12 +50,18 @@ const linkOf = (route: AppRoute) => route._tag === "Password" ? route.search.tok
 
 const isAuthRoute = (route: AppRoute) => route._tag === "SignIn" || route._tag === "SignUp"
 
+/** Until the admin has an account, that's what a visitor is there for, unless they ask to sign in. */
+const isRegistering = (route: AppRoute, { registration }: SessionInfo) =>
+  route._tag === "SignUp" || (registration === "admin" && route._tag !== "SignIn")
+
 /** The page loaded on demand that the route shows, once the session says who's here. */
 const lazyPageOf = (route: AppRoute, session: AsyncResult.AsyncResult<SessionInfo, unknown>) =>
   !AsyncResult.isSuccess(session)
     ? undefined
     : route._tag === "Password"
-    ? { name: "password", lazy: PasswordPage }
+    ? route.search.token === undefined ? { name: "email", lazy: EmailLinkPage } : { name: "password", lazy: PasswordPage }
+    : session.value.user === null && isRegistering(route, session.value)
+    ? { name: "email", lazy: EmailLinkPage }
     : session.value.user === null
     ? { name: "auth", lazy: AuthPage }
     : route._tag === "Consent"
@@ -74,7 +81,7 @@ export const App = Html.component({
   message: AppMessage,
   queries: { session: { query: GetSession, args: ({ model }) => ({ link: model.link }) } }
 }).make({
-  // A personal link's token stays for the whole visit.
+  // A link's token stays for the whole visit.
   init: ($) => ({
     route: $.props.route,
     loadedPages: [],
@@ -102,7 +109,7 @@ export const App = Html.component({
       onFailure: () => h.div.class("splash").attr("role", "alert").children(strings.errors.generic),
       onSuccess: ({ value }) =>
         model.route._tag === "Password"
-          ? choosingPassword(h, model.route.search.token ?? null, value)
+          ? choosingPassword(h, model.route.search.token, value)
           : value.user === null ? signedOut(h, model.route, value) : signedIn(h, model.route, value.user)
     })
 }).pipe(
@@ -114,26 +121,27 @@ export const App = Html.component({
 type H = Html.H<typeof AppMessage.Type>
 
 /** Shown signed in or not, since someone still signed in here may have forgotten their password too. */
-const choosingPassword = (h: H, token: string | null, session: SessionInfo) =>
-  PasswordPage(h, {
-    key: "password",
-    props: { token, email: session.linkFor },
-    fallback: lazyFallback(h, true)
-  })
+const choosingPassword = (h: H, token: string | undefined, session: SessionInfo) =>
+  token === undefined
+    ? askingForLink(h, "forgot", session)
+    : PasswordPage(h, {
+      key: "password",
+      props: { token, linkFor: session.linkFor, registration: session.registration },
+      fallback: lazyFallback(h, true)
+    })
 
-const signedOut = (h: H, route: AppRoute, session: SessionInfo) => {
-  const mode = session.firstRun || route._tag === "SignUp" ? "signUp" : "signIn"
-  return AuthPage(h, {
-    key: mode,
-    props: {
-      mode,
-      firstRun: session.firstRun,
-      signupOpen: session.signupOpen
-    },
-    onEmit: { Authenticated: () => AppMessage.Authenticated() },
-    fallback: lazyFallback(h, true)
-  })
-}
+const askingForLink = (h: H, mode: "register" | "forgot", { registration, email }: SessionInfo) =>
+  EmailLinkPage(h, { key: mode, props: { mode, registration, email }, fallback: lazyFallback(h, true) })
+
+const signedOut = (h: H, route: AppRoute, session: SessionInfo) =>
+  isRegistering(route, session)
+    ? askingForLink(h, "register", session)
+    : AuthPage(h, {
+      key: "signIn",
+      props: { registration: session.registration, email: session.email },
+      onEmit: { Authenticated: () => AppMessage.Authenticated() },
+      fallback: lazyFallback(h, true)
+    })
 
 const signedIn = (h: H, route: AppRoute, user: NonNullable<SessionInfo["user"]>) =>
   route._tag === "Consent"

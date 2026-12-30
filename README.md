@@ -1,6 +1,6 @@
 # Aruvi
 
-**One library for everything you save, shared with your AI agents.** Aruvi (அருவி, "waterfall") is a bookmarking app that runs in your own Cloudflare account, where the free plan is enough. No telemetry. MIT licensed.
+**One library for everything you save, shared with your AI agents.** Aruvi (அருவி, "waterfall") is a bookmarking app that runs in your own Cloudflare account. No telemetry. MIT licensed.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/praveenjuge/aruvi) &nbsp; [Docs](https://aruvi.praveenjuge.com)
 
@@ -12,13 +12,13 @@
 
 ## Run it
 
-You need a Cloudflare account and a GitHub account; both can be free.
+You need a GitHub account, and a Cloudflare account with a domain that's [set up to send email](https://aruvi.praveenjuge.com/email). For just yourself, Cloudflare's free plan is enough; to let others in, you need Workers Paid, $5 a month.
 
 1. Press **Deploy to Cloudflare** above, and choose your GitHub account. Cloudflare puts a copy of the code there.
-2. Under **SETUP_PASSWORD**, choose the password you'll sign in with. Leave the rest as it is, and press **Deploy**.
-3. In a minute or two, press **Visit** to open your Aruvi, and enter your email and that password.
+2. Type the email you'll sign in with under **ADMIN_EMAIL**, and the address Aruvi's emails come from under **EMAIL_FROM**. Leave the rest as it is, and press **Deploy**.
+3. In a minute or two, press **Visit** to open your Aruvi. Type that email, and open the link it sends you.
 
-Then open **Settings › Admin** to turn on automatic updates and add others. [Install](https://aruvi.praveenjuge.com/install) has each step in detail, and what fits in the free plan. After that: [your own domain](https://aruvi.praveenjuge.com/domain), [backups](https://aruvi.praveenjuge.com/install#backups), [agents](https://aruvi.praveenjuge.com/agents), the [browser extension](https://aruvi.praveenjuge.com/extension) and the [`aruvi` command](https://aruvi.praveenjuge.com/cli).
+Then open **Settings › Admin** to turn on automatic updates and let others in. [Install](https://aruvi.praveenjuge.com/install) has each step in detail, and what fits in the free plan. After that: [your own domain](https://aruvi.praveenjuge.com/domain), [backups](https://aruvi.praveenjuge.com/install#backups), [agents](https://aruvi.praveenjuge.com/agents), the [browser extension](https://aruvi.praveenjuge.com/extension) and the [`aruvi` command](https://aruvi.praveenjuge.com/cli).
 
 ## More pictures
 

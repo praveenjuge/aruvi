@@ -44,17 +44,13 @@ import Deploy from "./Deploy.astro"
       </nav>
     </div>
     <div class="word"><span lang="ta">அருவி</span></div>
-    <div class="end">
-      <p>Aruvi is Tamil for waterfall.</p>
-      <p>MIT licensed. No telemetry.</p>
-    </div>
   </div>
 </footer>
 
 <style>
   footer { overflow: hidden; background: var(--deep); color: #fff; font-size: 1.0625rem; line-height: 1.5; }
   footer, footer :is(h2, h3) { font-family: "Anek Tamil", system-ui, sans-serif; }
-  footer :is(h2, h3, p, ul) { margin: 0; }
+  footer :is(h2, h3, ul) { margin: 0; }
 
   /* Rings around the spot where the last step's stream comes down. */
   .ripples { position: relative; width: 0; height: 0; margin-left: calc(clamp(0px, 3vw, 2.5rem) + 4 * clamp(0px, 100vw - 48.75rem, 5.5rem) + 7px); }
@@ -73,11 +69,11 @@ import Deploy from "./Deploy.astro"
   li a:hover { text-decoration: underline; text-decoration-color: #5fae70; text-underline-offset: .25em; }
   li a:focus-visible { outline: 3px solid #8fd3a0; outline-offset: 2px; border-radius: 4px; }
 
-  /* As wide as the page's columns, whatever the window. */
+  /* As wide as the page's columns, whatever the window. It falls past the bottom of the page, which cuts it off. */
   .word { container-type: inline-size; margin-top: clamp(3rem, 7vw, 6rem); }
   .word span {
     display: block;
-    margin-inline: -.03em -.1em;
+    margin: 0 -.1em -.45em -.03em;
     padding: .1em .1em .04em 0;
     font: 600 28.9cqi / 1.12 "Anek Aruvi", "Anek Tamil", sans-serif;
     letter-spacing: -.03em;
@@ -89,7 +85,6 @@ import Deploy from "./Deploy.astro"
     background-clip: text;
     animation: pour 7s linear infinite;
   }
-  .end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; margin-top: 1rem; padding-bottom: 2.5rem; color: #bcd9c3; }
 
   @keyframes pour { to { background-position: 0 420px, 0 0; } }
   @media (prefers-reduced-motion: reduce) { .word span { animation: none; } }

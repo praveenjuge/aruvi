@@ -132,13 +132,11 @@ export class Library extends Context.Service<Library, {
   readonly deleteFolder: (caller: Caller, id: string) => Effect.Effect<ChangeResult, NotFound>
   readonly listTags: (userId: string) => Effect.Effect<ReadonlyArray<TagSummary>>
   readonly promoteTag: (caller: Caller, name: string) => Effect.Effect<ChangeResult, NotFound>
-  readonly renameTag: (caller: Caller, from: string, to: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
-  readonly deleteTag: (caller: Caller, name: string) => Effect.Effect<ChangeResult, NotFound>
   /** Tags that look alike, and tags on a single item. */
   readonly tagCleanup: (userId: string) => Effect.Effect<TagCleanup>
-  /** Moves several tags onto one, as one change. */
+  /** Moves tags onto one, as one change. Merging a single tag renames it. */
   readonly mergeTags: (caller: Caller, from: ReadonlyArray<string>, into: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
-  /** Takes several tags off every item, as one change. */
+  /** Takes tags off every item, as one change. */
   readonly deleteTags: (caller: Caller, names: ReadonlyArray<string>) => Effect.Effect<ChangeResult, NotFound>
   /** Adds tags by AI to an item. Used by the enrichment job. */
   readonly addAiTags: (userId: string, itemId: string, tags: ReadonlyArray<string>) => Effect.Effect<void>
@@ -231,6 +229,19 @@ export class Library extends Context.Service<Library, {
     const setTags = Effect.fnUntraced(function*(recorder: Recorder, itemId: string, addTags: ReadonlyArray<string>, removeTags: ReadonlyArray<string>) {
       for (const tag of addTags) yield* recorder.setTag(itemId, tag, "person")
       for (const tag of removeTags) yield* recorder.setTag(itemId, tag, null)
+    })
+
+    /** Makes the changes one item and many share, with any `fields` only a single item can change. */
+    const applyPatch = Effect.fnUntraced(function*(recorder: Recorder, item: Item, patch: BulkPatch, folderId: string | null | undefined, fields: ItemFields = {}) {
+      yield* recorder.updateItem(item.id, {
+        ...fields,
+        ...(folderId === undefined ? {} : { folder_id: folderId }),
+        ...(patch.archived === undefined || item.state === "trashed" ? {} : { state: patch.archived ? "archived" : "active" }),
+        ...readLaterFields(item, patch, recorder.now),
+        ...pinFields(item, patch, recorder.now),
+        ...remindFields(patch)
+      })
+      yield* setTags(recorder, item.id, cleanTags(patch.addTags), cleanTags(patch.removeTags))
     })
 
     const loadOne = (userId: string, id: string) =>
@@ -416,11 +427,7 @@ export class Library extends Context.Service<Library, {
           // A new address clears what came from the old page; the fetch fills it in again.
           if (moved !== undefined) Object.assign(fields, { url: moved.url, url_key: moved.key, preview_image_url: null, favicon_url: null, site_name: null })
           if (patch.coverUrl !== undefined) fields.cover_url = coverUrl ?? null
-          if (folderId !== undefined) fields.folder_id = folderId
-          if (patch.archived !== undefined && item.state !== "trashed") fields.state = patch.archived ? "archived" : "active"
-          Object.assign(fields, readLaterFields(item, patch, recorder.now), pinFields(item, patch, recorder.now), remindFields(patch))
-          yield* recorder.updateItem(id, fields)
-          yield* setTags(recorder, id, cleanTags(patch.addTags), cleanTags(patch.removeTags))
+          yield* applyPatch(recorder, item, patch, folderId, fields)
           return { result: undefined, summary: describeUpdate(item, patch) }
         }))
       if (moved !== undefined) yield* queueFetch(caller.userId, [id])
@@ -442,12 +449,7 @@ export class Library extends Context.Service<Library, {
       const { change: result } = yield* change(caller, "update", (recorder) =>
         Effect.gen(function*() {
           for (const item of items) {
-            const fields: { -readonly [K in keyof ItemFields]: ItemFields[K] } = {}
-            if (folderId !== undefined) fields.folder_id = folderId
-            if (patch.archived !== undefined && item.state !== "trashed") fields.state = patch.archived ? "archived" : "active"
-            Object.assign(fields, readLaterFields(item, patch, recorder.now), pinFields(item, patch, recorder.now), remindFields(patch))
-            yield* recorder.updateItem(item.id, fields)
-            yield* setTags(recorder, item.id, addTags, removeTags)
+            yield* applyPatch(recorder, item, patch, folderId)
           }
           const what = items.length === 1 ? itemLabel(items[0]!) : plural(items.length, "item")
           const parts = [
@@ -758,8 +760,6 @@ export class Library extends Context.Service<Library, {
       deleteFolder: p(deleteFolder),
       listTags: p(tags.listTags),
       promoteTag: p(tags.promoteTag),
-      renameTag: p(tags.renameTag),
-      deleteTag: p(tags.deleteTag),
       tagCleanup: p(tags.tagCleanup),
       mergeTags: p(tags.mergeTags),
       deleteTags: p(tags.deleteTags),

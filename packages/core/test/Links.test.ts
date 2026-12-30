@@ -52,7 +52,7 @@ layer(TestLibrary, { buildPerTest: true })("Links and nested tags", (it) => {
       expect((yield* library.search("alice", { query: "tag:dev/rust" })).total).toBe(1)
       expect((yield* library.search("alice", { query: "-tag:dev" })).total).toBe(1)
 
-      const change = yield* library.renameTag(alice, "dev", "code")
+      const change = yield* library.mergeTags(alice, ["dev"], "code")
       expect(change.summary).toBe("Renamed the tag “dev” to “code”")
       expect((yield* library.listTags("alice")).map((tag) => tag.name)).toEqual(["code", "code/rust", "code/ts", "devices"])
       yield* library.undo(alice, change.activityId!)

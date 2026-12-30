@@ -261,7 +261,7 @@ export class DeleteTags extends Command.Service<DeleteTags>()("aruvi/DeleteTags"
     const api = yield* ApiClient
     const changes = yield* ChangeLog
     return (payload) =>
-      changes.run(api.tags.deleteMany({ payload }), { keys: itemKeys, change: (r) => r }).pipe(Effect.map((r) => r !== undefined))
+      changes.run(api.tags.delete({ payload }), { keys: itemKeys, change: (r) => r }).pipe(Effect.map((r) => r !== undefined))
   }))
 }
 

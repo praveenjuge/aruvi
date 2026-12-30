@@ -61,8 +61,8 @@ reason you give, and they can undo any of it.
   \`addTags\` and \`removeTags\`; adding a tag AI added makes it the person's own.
 - To move, tag or archive many items, use \`update_items\` once rather than
   \`update_item\` for each: it's one change the person can undo in one step.
-- \`rename_tag\` merges a tag into another that already exists. \`delete_folder\`
-  moves the folder's items up a level.
+- \`merge_tags\` with one tag renames it. \`delete_folder\` moves the folder's
+  items up a level.
 - Prefer archiving over trashing. \`trash_items\` keeps things for 30 days.
 - Rules tidy new saves for the person: \`create_rule\` takes a search as
   \`query\` and \`actions\` (\`addTags\`, \`folder\`, \`pin\`, \`readLater\`,

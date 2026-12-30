@@ -19,7 +19,7 @@ const rename = Command.make(
   "rename",
   { from: tag("The tag to rename"), to: Argument.String("new-name").pipe(Argument.withDescription("Its new name")), reason },
   Effect.fn("aruvi.tags.rename")(function*({ from, reason, to }) {
-    const change = yield* (yield* Aruvi).call((client) => client.tags.rename({ payload: { from, to, reason: Option.getOrUndefined(reason) } }))
+    const change = yield* (yield* Aruvi).call((client) => client.tags.merge({ payload: { tags: [from], into: to, reason: Option.getOrUndefined(reason) } }))
     yield* print(change, (c) => c.summary)
   })
 ).pipe(Command.withDescription("Rename a tag on every item. Renaming to a tag you have merges them."))
@@ -28,7 +28,7 @@ const remove = Command.make(
   "delete",
   { name: tag("The tag to delete"), reason },
   Effect.fn("aruvi.tags.delete")(function*({ name, reason }) {
-    const change = yield* (yield* Aruvi).call((client) => client.tags.delete({ payload: { name, reason: Option.getOrUndefined(reason) } }))
+    const change = yield* (yield* Aruvi).call((client) => client.tags.delete({ payload: { names: [name], reason: Option.getOrUndefined(reason) } }))
     yield* print(change, (c) => c.summary)
   })
 ).pipe(Command.withDescription("Take a tag off every item"))

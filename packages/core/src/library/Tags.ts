@@ -155,8 +155,6 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
     return result
   })
 
-  const renameTag = (caller: Caller, from: string, to: string) => mergeTags(caller, [from], to)
-
   /** Takes tags off every item, as one change. */
   const deleteTags = Effect.fn("Library.deleteTags")(function*(caller: Caller, names: ReadonlyArray<string>) {
     const tags = cleanTags(names)
@@ -174,8 +172,6 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
       }))
     return result
   })
-
-  const deleteTag = (caller: Caller, name: string) => deleteTags(caller, [name])
 
   const tagCleanup = Effect.fn("Library.tagCleanup")(function*(userId: string) {
     return findTagCleanup(yield* listTags(userId))
@@ -199,5 +195,5 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
     )
   })
 
-  return { listTags, tagCleanup, promoteTag, renameTag, mergeTags, deleteTag, deleteTags, addAiTags }
+  return { listTags, tagCleanup, promoteTag, mergeTags, deleteTags, addAiTags }
 }

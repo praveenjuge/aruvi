@@ -133,7 +133,7 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       const { item: aiOnly } = yield* library.saveNote(alice, { note: "AI only" })
       yield* library.addAiTags("alice", both.id, ["ui"])
       yield* library.addAiTags("alice", aiOnly.id, ["ui"])
-      const merge = yield* library.renameTag(alice, "ui", "design")
+      const merge = yield* library.mergeTags(alice, ["ui"], "design")
       const tagsOf = (id: string) =>
         library.getItem("alice", id).pipe(Effect.map((item) => item.tags.map((t) => [t.name, t.addedBy])))
       expect(yield* tagsOf(both.id)).toEqual([["design", "person"]])

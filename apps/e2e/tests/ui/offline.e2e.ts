@@ -11,6 +11,41 @@ const keepsTheApp = () => caches.match("/", { cacheName: "aruvi-shell-1" }).then
 const keptAssets = () =>
   caches.open("aruvi-shell-1").then((cache) => cache.keys()).then((keys) => keys.map((request) => new URL(request.url).pathname).filter((path) => path.startsWith("/assets/")))
 
+describe("a new version", () => {
+  signedIn("is offered in a tab that's still open, once, and Reload opens it", web, async ({ app, browser, screen }) => {
+    const comeBack = () => browser.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+    const toast = browser.locator(".toast").filter({ hasText: "A new version of Aruvi is ready." })
+    await app.open("/later")
+    await expect(screen.getByRole("heading", { level: 1, name: "Read later" })).toBeVisible()
+
+    // The same version, and someone else's page, say nothing.
+    const looked = () => browser.evaluate(() => performance.getEntriesByType("resource").filter(({ name }) => new URL(name).pathname === "/").length)
+    await comeBack()
+    await expect.poll(looked).toBe(1)
+    let answer = "<h1>Sign in to the Wi-Fi</h1>"
+    await browser.route(`${app.baseUrl}/`, (route) => route.fulfill({ contentType: "text/html", body: answer }))
+    await comeBack()
+    await expect.poll(looked).toBe(2)
+    await expect(toast).toHaveCount(0)
+
+    answer = `<script type="module" src="/assets/index-newer.js"></script>`
+    await comeBack()
+    await expect(toast).toBeVisible()
+    await toast.getByRole("button", { name: "Dismiss" }).click()
+    await expect(toast).toHaveCount(0)
+    await comeBack()
+    await expect.poll(looked).toBe(4)
+    await expect(toast).toHaveCount(0)
+
+    answer = `<script type="module" src="/assets/index-newest.js"></script>`
+    await comeBack()
+    await browser.evaluate(() => document.documentElement.dataset["before"] = "yes")
+    await toast.getByRole("button", { name: "Reload" }).click()
+    await expect.poll(() => browser.evaluate(() => document.documentElement.dataset["before"] ?? null)).toBeNull()
+    await expect(screen.getByRole("heading", { level: 1, name: "Read later" })).toBeVisible()
+  })
+})
+
 describe("offline reading", () => {
   signedIn("the app loads in one go, and an update clears out the files of the version before", web, async ({ app, browser, screen }) => {
     const opened = async () => {

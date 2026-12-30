@@ -1,6 +1,6 @@
 import { looksLikeUrl } from "@aruvi/api/urls"
 import type { Item } from "@aruvi/api/domain/Item"
-import { Layer, type Option, Schema, Stream } from "effect"
+import { Effect, Layer, type Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
@@ -20,6 +20,7 @@ import { SaveLink, UndoChange, UndoLast, UpdateSettings, UploadFiles } from "../
 import { GetItem, GetSettings, ListFolders, RelatedItems } from "../services/Library.ts"
 import { ItemPreview } from "../services/ItemPreview.ts"
 import { SidebarOpen } from "../services/Layout.ts"
+import { UPDATE_TOAST } from "../services/AppUpdate.ts"
 import { LiveUpdates } from "../services/LiveUpdates.ts"
 import { strings } from "../strings.ts"
 import { CommandPalette } from "./CommandPalette.ts"
@@ -316,8 +317,14 @@ const notFound = (h: Html.H<BodyMessage>) => [
 
 const WorkspaceMessage = UiSchema.TaggedEnum({
   ClickedToastUndo: { toastId: Schema.String },
+  ClickedReload: {},
   RequestedSignOut: {}
 })
+
+/** Opens the newest version, on the same page. */
+class ReloadApp extends Command.Service<ReloadApp>()("aruvi/ReloadApp", {}) {
+  static readonly layer = this.toLayer(Effect.succeed(() => Effect.sync(() => location.reload())))
+}
 
 /**
  * The root of the signed-in app. It owns the toasts, the change log behind
@@ -334,6 +341,7 @@ export const Workspace = Html.component({
   update: ($, message) =>
     WorkspaceMessage.match(message, {
       ClickedToastUndo: ({ toastId }) => $.run(UndoChange.make({ activityId: toastId.slice(undoToastPrefix.length) })),
+      ClickedReload: () => $.run(ReloadApp.make({})),
       RequestedSignOut: () => $.emit(WorkspaceEvents.RequestedSignOut())
     }),
   view: (h) =>
@@ -356,6 +364,10 @@ export const Workspace = Html.component({
                     toasts.action({ element: h.button.class("button", "small"), toast })
                       .on("click", WorkspaceMessage.ClickedToastUndo({ toastId: toast.id }))
                       .children(icon(h, "undo"), strings.changes.undo),
+                  toast.id === UPDATE_TOAST &&
+                    toasts.action({ element: h.button.class("button", "small"), toast })
+                      .on("click", WorkspaceMessage.ClickedReload())
+                      .children(strings.changes.reload),
                   toasts.close({ element: h.button.class("icon-button", "small").attr("aria-label", strings.changes.dismiss), toast })
                     .children(icon(h, "x"))
                 )
@@ -366,7 +378,7 @@ export const Workspace = Html.component({
     })
 }).pipe(
   Component.provide(
-    Layer.mergeAll(UndoChange.layer, LiveUpdates).pipe(
+    Layer.mergeAll(UndoChange.layer, ReloadApp.layer, LiveUpdates).pipe(
       Layer.provideMerge(ChangeLog.layer),
       Layer.provideMerge(Toaster.layer),
       Layer.provideMerge(ApiClient.layer)

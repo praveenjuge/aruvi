@@ -721,7 +721,9 @@ const es: Translation = {
     nothingToUndo: "Nada que deshacer.",
     undo: "Deshacer",
     redo: "Rehacer",
-    dismiss: "Cerrar"
+    dismiss: "Cerrar",
+    newVersion: "Hay una nueva versión de Aruvi lista.",
+    reload: "Recargar"
   },
   notFound: {
     title: "Página no encontrada",

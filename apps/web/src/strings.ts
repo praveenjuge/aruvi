@@ -722,7 +722,9 @@ export const strings = {
     nothingToUndo: "Nothing to undo.",
     undo: "Undo",
     redo: "Redo",
-    dismiss: "Dismiss"
+    dismiss: "Dismiss",
+    newVersion: "A new version of Aruvi is ready.",
+    reload: "Reload"
   },
   notFound: {
     title: "Page not found",

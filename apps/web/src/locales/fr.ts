@@ -721,7 +721,9 @@ const fr: Translation = {
     nothingToUndo: "Rien à annuler.",
     undo: "Annuler",
     redo: "Rétablir",
-    dismiss: "Fermer"
+    dismiss: "Fermer",
+    newVersion: "Une nouvelle version d’Aruvi est prête.",
+    reload: "Recharger"
   },
   notFound: {
     title: "Page introuvable",

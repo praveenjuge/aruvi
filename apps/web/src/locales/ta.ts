@@ -721,7 +721,9 @@ const ta: Translation = {
     nothingToUndo: "செயல்தவிர்க்க எதுவும் இல்லை.",
     undo: "செயல்தவிர்",
     redo: "மீண்டும் செய்",
-    dismiss: "மூடு"
+    dismiss: "மூடு",
+    newVersion: "Aruvi-இன் புதிய பதிப்பு தயார்.",
+    reload: "மறுஏற்றம் செய்"
   },
   notFound: {
     title: "பக்கம் கிடைக்கவில்லை",

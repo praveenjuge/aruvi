@@ -721,7 +721,9 @@ const de: Translation = {
     nothingToUndo: "Nichts rückgängig zu machen.",
     undo: "Rückgängig",
     redo: "Wiederholen",
-    dismiss: "Schließen"
+    dismiss: "Schließen",
+    newVersion: "Eine neue Version von Aruvi ist bereit.",
+    reload: "Neu laden"
   },
   notFound: {
     title: "Seite nicht gefunden",

@@ -721,7 +721,9 @@ const ja: Translation = {
     nothingToUndo: "元に戻す操作はありません。",
     undo: "元に戻す",
     redo: "やり直す",
-    dismiss: "閉じる"
+    dismiss: "閉じる",
+    newVersion: "Aruvi の新しいバージョンを使えます。",
+    reload: "再読み込み"
   },
   notFound: {
     title: "ページが見つかりません",

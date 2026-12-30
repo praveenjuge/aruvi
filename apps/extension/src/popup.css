@@ -41,6 +41,14 @@
   .popup-fields { display: grid; gap: var(--space-3); & .button:not(.block) { justify-self: end; } }
   .popup-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); &:empty { display: none; } }
   .tag.ai { background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); }
+  /* Browsers put their own arrow against the field's edge, whatever its padding. */
+  .popup-select {
+    display: grid;
+    align-items: center;
+    & > * { grid-area: 1 / 1; }
+    & select { appearance: none; padding-inline-end: calc(2 * var(--space-2) + var(--icon)); text-overflow: ellipsis; }
+    & .icon { justify-self: end; margin-inline-end: calc(var(--space-2) + 1px); color: var(--text-muted); pointer-events: none; }
+  }
   .popup-note { resize: vertical; }
   :is(.field-error, .field-hint):empty { display: none; }
 

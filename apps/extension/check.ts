@@ -48,6 +48,14 @@ await withExtension(html, async (running) => {
 
   popup = await openPopup()
   await expect(popup.getByRole("heading")).toHaveText(t.saved.savedAgain)
+  const arrow = await popup.getByLabel(t.saved.folder).evaluate((select) => {
+    const own = select.parentElement!.querySelector(".popup-select > .icon")
+    return {
+      browsers: getComputedStyle(select).appearance !== "none",
+      gap: own === null ? 0 : Math.round(select.getBoundingClientRect().right - own.getBoundingClientRect().right)
+    }
+  })
+  expect(arrow, "The folder's arrow keeps the field's padding").toEqual({ browsers: false, gap: 9 })
   await popup.getByLabel(t.saved.folder).selectOption({ label: "work / rivers" })
   await expect.poll(async () => (await items(person))[0]!.folderId).toBe(folder.id)
   await popup.getByLabel(t.saved.tags).fill("Rivers, kaveri")

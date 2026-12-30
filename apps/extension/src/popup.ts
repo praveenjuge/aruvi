@@ -18,6 +18,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Readonly<Record
 /** Icons from Vadivam. */
 const icons = {
   check: "M21 6c-5.097 2.22-9.297 6.137-11.907 11.108L8.625 18l-.485-.862A9.35 9.35 0 0 0 3 12.858",
+  chevron: "M19 8.5a18 18 0 0 0-7 7 18 18 0 0 0-7-7",
   more: "M5 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0m8 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0m8 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0",
   open: "M9 6c-2.049 0-3.073 0-3.89.308a4.8 4.8 0 0 0-2.802 2.801C2 9.927 2 10.951 2 13v1.32c0 2.688 0 4.032.523 5.06a4.8 4.8 0 0 0 2.098 2.097C5.648 22 6.99 22 9.68 22H11c2.049 0 3.073 0 3.89-.308a4.8 4.8 0 0 0 2.802-2.801C18 18.073 18 17.049 18 15M8 16 20.707 3.293M21 12.366a12.8 12.8 0 0 1-.678-6.924l.385-2.15-2.15.387A12.8 12.8 0 0 1 11.635 3",
   remove: "m18.5 5.5-13 13m13 0-13-13",
@@ -207,7 +208,7 @@ const showSaved = (connection: Connected, { change, item: savedItem, merged }: S
     h(
       "div",
       { className: "popup-fields" },
-      field(t.saved.folder, "folder", folder),
+      field(t.saved.folder, "folder", h("div", { className: "popup-select" }, folder, icon("chevron"))),
       field(t.saved.tags, "tag", tags, h("form", { onsubmit: addTagsNow }, newTag, suggestions)),
       field(t.saved.note, "note", note, saveNote, noteSaved),
       problem

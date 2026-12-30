@@ -1,3 +1,4 @@
+import { workerSettings } from "../../../packages/api/src/urls.ts"
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -236,15 +237,25 @@ it("has a library in use move to a new version within a minute, like the web app
   expect(durable_objects.code_update_strategy?.max_delay ?? 300).toBeLessThanOrEqual(60)
 })
 
-it("fills in both commands on Cloudflare's setup page, and explains every field a person has to look at", () => {
+it("keeps the addresses someone added in Cloudflare's dashboard, on every deploy and update", async () => {
+  expect(await readOwnConfig(root)).toMatchObject({ keep_vars: true })
+})
+
+it("a new Aruvi links to its own settings on Cloudflare, and to the list of Workers from any other address", () => {
+  expect(workerSettings("my-links.someone.workers.dev")).toBe("https://dash.cloudflare.com/?to=/:account/workers/services/view/my-links/production/settings")
+  for (const other of ["links.example.com", "localhost", "a.b.c.workers.dev", "workers.dev"]) {
+    expect(workerSettings(other), other).toBe("https://dash.cloudflare.com/?to=/:account/workers-and-pages")
+  }
+})
+
+it("fills in both commands on Cloudflare's setup page, explains the bucket, and asks for nothing to type", () => {
   const { scripts, cloudflare } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
   expect(scripts.build).toBe("node tooling/scripts/deploy.ts build")
   expect(scripts.deploy).toBe("node tooling/scripts/deploy.ts deploy")
+  expect(Object.keys(cloudflare.bindings)).toEqual(["FILES"])
   expect(cloudflare.bindings.FILES.description).toContain("Location hint")
-  const asked = Array.from(readFileSync(join(root, ".dev.vars.example"), "utf8").matchAll(/^(\w+)=/gm), ([, name]) => name!)
-  expect(asked).toEqual(["ADMIN_EMAIL", "EMAIL_FROM"])
-  // They're secrets, so nobody sees a typo. As plain variables they'd be in the copy's `wrangler.jsonc`, often public, and undo a change made in the dashboard at the next deploy.
-  for (const name of asked) expect(cloudflare.bindings[name].description).toContain("Cloudflare hides what you type")
+  // Cloudflare asks for whatever is in these, and hides what people type. The emails are set up from Aruvi's first page.
+  for (const file of [".dev.vars.example", ".env.example"]) expect(existsSync(join(root, file)), file).toBe(false)
 })
 
 describe("our own workflows", () => {

@@ -13,6 +13,15 @@
     & form { display: grid; gap: var(--space-4); }
     & .alt { font-size: var(--text-sm); text-align: center; }
   }
+  .setup-steps {
+    display: grid;
+    gap: var(--space-4);
+    padding-inline-start: 1.4em;
+    list-style: decimal;
+    & li > * + * { margin-block-start: var(--space-3); }
+    & dd { margin: 0; color: var(--text-muted); font-size: var(--text-sm); }
+    & dd + dt { margin-block-start: var(--space-2); }
+  }
   .splash { display: grid; place-items: center; min-height: 100dvh; color: var(--text-muted); }
 
   /* Layout: one header row (the brand cell over the sidebar, then the page's bar), the sidebar, and the page. */

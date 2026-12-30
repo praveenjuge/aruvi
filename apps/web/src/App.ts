@@ -18,6 +18,7 @@ const AppNavigation = Router.navigable(AppRoute)
 // Pages most visits never show load from chunks of their own.
 const AuthPage = Component.lazy("AuthPage", () => import("./pages/AuthPage.ts").then((m) => m.AuthPage))
 const EmailLinkPage = Component.lazy("EmailLinkPage", () => import("./pages/EmailLinkPage.ts").then((m) => m.EmailLinkPage))
+const SetupPage = Component.lazy("SetupPage", () => import("./pages/SetupPage.ts").then((m) => m.SetupPage))
 const PasswordPage = Component.lazy("PasswordPage", () => import("./pages/PasswordPage.ts").then((m) => m.PasswordPage))
 const ConsentPage = Component.lazy("ConsentPage", () => import("./pages/ConsentPage.ts").then((m) => m.ConsentPage))
 const DevicePage = Component.lazy("DevicePage", () => import("./pages/DevicePage.ts").then((m) => m.DevicePage))
@@ -54,6 +55,9 @@ const isAuthRoute = (route: AppRoute) => route._tag === "SignIn" || route._tag =
 const isRegistering = (route: AppRoute, { registration }: SessionInfo) =>
   route._tag === "SignUp" || (registration === "admin" && route._tag !== "SignIn")
 
+/** A new Aruvi can't email its admin until the owner has said on Cloudflare who that is. */
+const needsSetup = ({ registration, email }: SessionInfo) => registration === "admin" && email === "missing"
+
 /** The page loaded on demand that the route shows, once the session says who's here. */
 const lazyPageOf = (route: AppRoute, session: AsyncResult.AsyncResult<SessionInfo, unknown>) =>
   !AsyncResult.isSuccess(session)
@@ -61,7 +65,7 @@ const lazyPageOf = (route: AppRoute, session: AsyncResult.AsyncResult<SessionInf
     : route._tag === "Password"
     ? route.search.token === undefined ? { name: "email", lazy: EmailLinkPage } : { name: "password", lazy: PasswordPage }
     : session.value.user === null && isRegistering(route, session.value)
-    ? { name: "email", lazy: EmailLinkPage }
+    ? needsSetup(session.value) ? { name: "setup", lazy: SetupPage } : { name: "email", lazy: EmailLinkPage }
     : session.value.user === null
     ? { name: "auth", lazy: AuthPage }
     : route._tag === "Consent"
@@ -135,7 +139,7 @@ const askingForLink = (h: H, mode: "register" | "forgot", { registration, email 
 
 const signedOut = (h: H, route: AppRoute, session: SessionInfo) =>
   isRegistering(route, session)
-    ? askingForLink(h, "register", session)
+    ? needsSetup(session) ? SetupPage(h, { key: "setup", props: {}, fallback: lazyFallback(h, true) }) : askingForLink(h, "register", session)
     : AuthPage(h, {
       key: "signIn",
       props: { registration: session.registration, email: session.email },

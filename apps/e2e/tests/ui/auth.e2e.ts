@@ -54,7 +54,23 @@ describe("signing in", () => {
   test("each page says so while email isn't set up, without naming an address", web, async ({ app, screen, browser }) => {
     const aruvi = await startAruvi({ EMAIL_FROM: "" })
     try {
-      for (const [path, fields] of [["/", 0], ["/signup", 0], ["/password", 0], ["/login", 1]] as const) {
+      // The owner's first page says what to add on Cloudflare, and takes nothing itself: a stranger may have come first.
+      for (const path of ["/", "/signup"]) {
+        await app.open(`${aruvi.origin}${path}`)
+        await expect(screen.getByRole("heading", { name: "Set up email" })).toBeVisible()
+        for (const name of ["ADMIN_EMAIL", "EMAIL_FROM"]) await expect(screen.getByText(name)).toBeVisible()
+        await expect(screen.getByRole("link", { name: "Open Cloudflare settings" })).toHaveAttribute("href", "https://dash.cloudflare.com/?to=/:account/workers-and-pages")
+        await expect(browser.locator("input")).toHaveCount(0)
+        expect(await browser.locator("body").textContent()).not.toContain(adminEmail)
+      }
+      await screen.getByRole("button", { name: "I've added them" }).click()
+      await expect(screen.getByText(/Aruvi doesn't have both addresses yet/)).toBeVisible()
+      // Once Cloudflare has them, the same button goes on to creating the account.
+      await browser.route("**/api/v1/session*", (route) => route.fulfill({ json: { user: null, registration: "admin", email: "ready", linkFor: null } }))
+      await screen.getByRole("button", { name: "I've added them" }).click()
+      await expect(screen.getByRole("heading", { name: "Create your account" })).toBeVisible()
+      await browser.unroute("**/api/v1/session*")
+      for (const [path, fields] of [["/password", 0], ["/login", 1]] as const) {
         await app.open(`${aruvi.origin}${path}`)
         await expect(screen.getByText("Email isn't set up yet.")).toBeVisible()
         await expect(screen.getByRole("link", { name: /here's how to set it up/ })).toHaveAttribute("href", "https://aruvi.praveenjuge.com/email")

@@ -53,6 +53,20 @@ const es: Translation = {
     sentHint: "¿Nada tras unos minutos? Mira en el correo no deseado o inténtalo de nuevo.",
     sendAgain: "Intentar de nuevo"
   },
+  setup: {
+    title: "Configura el correo",
+    hint: "Aruvi envía a cada persona un enlace por correo antes de entrar por primera vez. Para eso necesita dos direcciones, que solo tú puedes añadir, en Cloudflare.",
+    domain: "Permite que un dominio de tu cuenta de Cloudflare envíe correo.",
+    domainHelp: "Así se hace.",
+    variables: "En los ajustes de este Worker, busca Variables and Secrets, pulsa Add y añade estas dos como texto:",
+    admin: "El correo con el que iniciarás sesión",
+    from: "De dónde salen los correos de Aruvi, como aruvi@mail.example.com",
+    open: "Abrir los ajustes de Cloudflare",
+    deploy: "Pulsa Deploy allí y vuelve aquí.",
+    check: "Ya las he añadido",
+    checking: "Comprobando…",
+    notYet: "Aruvi aún no tiene las dos direcciones. Cloudflare puede tardar un minuto después de pulsar Deploy. Si sigue así, revisa que los nombres y las direcciones estén bien escritos."
+  },
   library: {
     everything: "Todo",
     add: "Añadir",

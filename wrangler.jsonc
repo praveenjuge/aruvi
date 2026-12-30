@@ -35,6 +35,8 @@
   "minify": true,
   // Function names are only for stack traces, and take 5% of the Worker.
   "keep_names": false,
+  // The owner adds ADMIN_EMAIL and EMAIL_FROM in the dashboard. A deploy would otherwise wipe them.
+  "keep_vars": true,
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true }

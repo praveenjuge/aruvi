@@ -137,3 +137,12 @@ export const InstanceUrl = Schema.String.pipe(Schema.decodeTo(
     encode: Effect.succeed
   })
 ))
+
+/**
+ * Where the owner of the Aruvi at `hostname` changes its variables on Cloudflare. The address Cloudflare gives a Worker
+ * starts with the Worker's name; from any other, it's the list of all their Workers.
+ */
+export const workerSettings = (hostname: string) => {
+  const name = /^([a-z0-9-]+)\.[a-z0-9-]+\.workers\.dev$/i.exec(hostname)?.[1]
+  return `https://dash.cloudflare.com/?to=/:account/${name === undefined ? "workers-and-pages" : `workers/services/view/${name}/production/settings`}`
+}

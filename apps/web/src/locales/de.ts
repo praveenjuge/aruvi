@@ -53,6 +53,20 @@ const de: Translation = {
     sentHint: "Nach ein paar Minuten noch nichts da? Schau im Spam-Ordner nach oder versuch es noch einmal.",
     sendAgain: "Noch einmal versuchen"
   },
+  setup: {
+    title: "E-Mail einrichten",
+    hint: "Aruvi schickt allen vor der ersten Anmeldung einen Link per E-Mail. Dafür braucht es zwei Adressen, die nur du auf Cloudflare eintragen kannst.",
+    domain: "Lass eine Domain in deinem Cloudflare-Konto E-Mails senden.",
+    domainHelp: "So geht's.",
+    variables: "Suche in den Einstellungen dieses Workers Variables and Secrets, drücke Add und füge diese zwei als Text hinzu:",
+    admin: "Die E-Mail-Adresse, mit der du dich anmeldest",
+    from: "Woher die E-Mails von Aruvi kommen, zum Beispiel aruvi@mail.example.com",
+    open: "Cloudflare-Einstellungen öffnen",
+    deploy: "Drücke dort Deploy und komm hierher zurück.",
+    check: "Ich habe sie hinzugefügt",
+    checking: "Wird geprüft…",
+    notYet: "Aruvi hat noch nicht beide Adressen. Cloudflare braucht nach Deploy manchmal eine Minute. Wenn es so bleibt, prüfe Namen und Adressen auf Tippfehler."
+  },
   library: {
     everything: "Alles",
     add: "Hinzufügen",

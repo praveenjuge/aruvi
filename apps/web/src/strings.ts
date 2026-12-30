@@ -54,6 +54,20 @@ export const strings = {
     sentHint: "Nothing after a few minutes? Look in your spam folder, or try again.",
     sendAgain: "Try again"
   },
+  setup: {
+    title: "Set up email",
+    hint: "Aruvi emails everyone a link before their first sign-in. For that it needs two addresses, which only you can add, on Cloudflare.",
+    domain: "Let a domain on your Cloudflare account send email.",
+    domainHelp: "Here's how.",
+    variables: "In this Worker's settings, find Variables and Secrets, press Add, and add these two as text:",
+    admin: "The email you'll sign in with",
+    from: "Where Aruvi's emails come from, such as aruvi@mail.example.com",
+    open: "Open Cloudflare settings",
+    deploy: "Press Deploy there, and come back here.",
+    check: "I've added them",
+    checking: "Checking…",
+    notYet: "Aruvi doesn't have both addresses yet. Cloudflare can take a minute after you press Deploy. If it stays like this, check the names and addresses for typos."
+  },
   library: {
     everything: "Everything",
     add: "Add",

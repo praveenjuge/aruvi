@@ -53,6 +53,20 @@ const ja: Translation = {
     sentHint: "数分たっても届かないときは、迷惑メールを確認するか、もう一度お試しください。",
     sendAgain: "もう一度試す"
   },
+  setup: {
+    title: "メールを設定",
+    hint: "Aruvi は、初めてサインインする前に全員へリンクをメールで送ります。そのために2つのアドレスが必要です。追加できるのは、Cloudflare にアクセスできるあなただけです。",
+    domain: "Cloudflare アカウントのドメインからメールを送れるようにします。",
+    domainHelp: "手順はこちら。",
+    variables: "この Worker の設定で Variables and Secrets を探し、Add を押して、次の2つをテキストとして追加します。",
+    admin: "サインインに使うメールアドレス",
+    from: "Aruvi のメールの送信元。例：aruvi@mail.example.com",
+    open: "Cloudflare の設定を開く",
+    deploy: "そこで Deploy を押して、このページに戻ります。",
+    check: "追加しました",
+    checking: "確認中…",
+    notYet: "Aruvi にはまだ両方のアドレスが届いていません。Deploy を押してから1分ほどかかることがあります。変わらない場合は、名前とアドレスに間違いがないか確認してください。"
+  },
   library: {
     everything: "すべて",
     add: "追加",

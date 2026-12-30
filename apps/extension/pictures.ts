@@ -41,8 +41,7 @@ await withExtension(article, async (running) => {
   await popup.getByLabel(t.saved.tags).press("Enter")
   await popup.getByRole("listitem").nth(1).waitFor()
   await popup.getByLabel(t.saved.note, { exact: true }).fill("For the talk on drawing water")
-  await popup.getByRole("button", { name: t.saved.saveNote }).click()
-  await popup.getByText(t.saved.noteSaved).waitFor()
+  await popup.getByRole("status").getByText(t.saved.noteSaved).waitFor()
   const tidy = () =>
     popup.evaluate(() => {
       for (const line of document.querySelectorAll(".popup-page .muted")) line.textContent = "The Print Room"

@@ -14,7 +14,6 @@ export const strings = {
   },
   connect: {
     title: "Connect your Aruvi",
-    hint: "Approve the extension in Aruvi, and it saves the page you're on.",
     address: "Your Aruvi's address",
     placeholder: "aruvi.example.com",
     button: "Connect",
@@ -33,17 +32,16 @@ export const strings = {
     folder: "Folder",
     noFolder: "No folder",
     tags: "Tags",
-    addTag: "Add a tag",
+    addTag: "Add tags",
     removeTag: (name: string) => `Remove ${name}`,
     note: "Note",
-    notePlaceholder: "Why you saved it…",
-    saveNote: "Save note",
-    noteSaved: "Note saved",
+    addNote: "Add a note",
+    noteSaved: "Saved",
     open: "Open in Aruvi"
   },
   cantSave: {
     title: "Nothing to save here",
-    hint: "Aruvi saves web pages. Open one and try again."
+    hint: "Open a web page and try again."
   },
   account: {
     menu: "Account",

@@ -1,5 +1,5 @@
 @layer components {
-  body { min-height: 0; width: 22rem; }
+  body { min-height: 0; width: 20rem; }
 
   .icon {
     fill: none;
@@ -9,8 +9,8 @@
     stroke-linejoin: round;
   }
 
-  .popup { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-4); padding: var(--space-4); }
-  .popup > :is(header, form, .popup-page, .popup-fields, .notice) { justify-self: stretch; }
+  .popup { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-3); padding: var(--space-4); }
+  .popup > :is(header, form, .popup-page, .popup-rows, .popup-fields, .notice) { justify-self: stretch; }
 
   .popup-header {
     display: flex;
@@ -18,33 +18,74 @@
     gap: var(--space-2);
     min-height: var(--control-height);
     & img { width: var(--space-5); height: var(--space-5); }
-    & h1 { flex: 1; display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-lg); }
+    & h1 { flex: 1; display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-md); }
+    /* Its dots line up with the edge, not the space around them. */
+    & .icon-button { margin-inline-end: calc((var(--icon) - var(--control-height)) / 2); }
     & h1 .icon { width: var(--text-lg); height: var(--text-lg); color: var(--accent); }
   }
 
   .popup-code { font-family: var(--font-mono); font-size: var(--text-xl); font-weight: 600; letter-spacing: 0.1em; }
 
   .popup-page {
-    padding: var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    display: flex;
+    gap: var(--space-2);
+    color: inherit;
+    text-decoration: none;
+    & > div { flex: 1; min-width: 0; }
+    & > .icon { margin-block-start: 0.2rem; color: var(--text-muted); }
     & .muted { font-size: var(--text-xs); }
+    &:is(a):hover :is(.popup-page-title, .icon) { color: var(--accent); }
   }
   .popup-page-title {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: var(--text-lg);
     font-weight: 600;
+    line-height: 1.35;
   }
 
   .popup-fields { display: grid; gap: var(--space-3); & .button:not(.block) { justify-self: end; } }
-  .popup-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); &:empty { display: none; } }
-  .tag.ai { background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); }
-  .popup-note { resize: vertical; }
-  :is(.field-error, .field-hint):empty { display: none; }
 
-  .popup-open { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 500; text-decoration: none; &:hover { text-decoration: underline; } }
+  .popup-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--border);
+    & > .icon { margin-block: 0.25rem; color: var(--text-muted); pointer-events: none; }
+    &:focus-within > .icon { color: var(--accent); }
+    &:last-child { padding-block-end: 0; }
+    & :is(select, input, textarea) {
+      flex: 1;
+      width: 100%;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      outline: none;
+      background: transparent;
+      line-height: 1.375rem;
+    }
+    /* The arrow is the row's own, as browsers put theirs where they like. It's under the field, which opens the list. */
+    & select { appearance: none; margin-inline-end: calc(-1 * (var(--space-2) + var(--icon))); padding-inline-end: calc(var(--space-2) + var(--icon)); text-overflow: ellipsis; }
+    & textarea { resize: none; max-height: 8.25rem; }
+    & .field-hint { line-height: 1.375rem; }
+  }
+
+  .popup-tags {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    min-width: 0;
+    & ul { display: contents; }
+    & form { flex: 1; min-width: 5rem; }
+    & .tag { max-width: 100%; overflow-wrap: anywhere; }
+  }
+  .tag.ai { background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); }
+  :is(.field-error, .field-hint):empty { display: none; }
 
   .popup-menu {
     /* Below its button. The top layer places it from the popup's edges, not the header's. */
@@ -62,5 +103,5 @@
 
 /* The app grows fields on narrow screens for iPhones, and the popup is always narrow. */
 @layer utilities {
-  .popup :is(input, textarea) { font-size: var(--text-md); }
+  .popup :is(input, select, textarea) { font-size: var(--text-md); }
 }

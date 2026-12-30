@@ -60,7 +60,7 @@ export const withExtension = async (html: string, run: (running: Running) => Pro
     const openPopup = async () => {
       const popup = await context.newPage()
       popup.setDefaultTimeout(10_000)
-      await popup.setViewportSize({ width: 352, height: 800 })
+      await popup.setViewportSize({ width: 320, height: 800 })
       await popup.addInitScript((url) => {
         const { tabs } = (globalThis as unknown as { chrome: { tabs: { query: TestChrome["tabs"]["query"] } } }).chrome
         const query = tabs.query.bind(tabs)

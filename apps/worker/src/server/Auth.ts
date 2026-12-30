@@ -67,6 +67,19 @@ const needEmail = async (options: MakeAuthOptions) => {
   if (!(await options.emailWorks())) throw refuse("EMAIL_NOT_SET_UP", "Email isn't set up on this Aruvi yet.")
 }
 
+/**
+ * The only paths of Better Auth's that anyone can reach: what the web app, the CLI, the extension and
+ * agents use, and what its discovery documents name. Its own ways to list sessions, change accounts and
+ * make OAuth clients stay closed, and so does whatever an upgrade adds.
+ */
+const openPaths = new Set([
+  "/register", "/join", "/sign-in/email", "/sign-out", "/request-password-reset", "/reset-password", "/change-password", "/delete-user",
+  "/device", "/device/code", "/device/approve", "/device/deny",
+  "/oauth2/authorize", "/oauth2/public-client", "/oauth2/consent", "/oauth2/token", "/oauth2/revoke", "/oauth2/introspect", "/oauth2/userinfo",
+  "/oauth2/register", "/oauth2/end-session", "/oauth2/end-session/confirm", "/jwks", "/error"
+])
+const isOpen = (path: string) => /^(?:\/api\/auth)?\/\.well-known\//.test(path) || (path.startsWith("/api/auth/") && openPaths.has(path.slice("/api/auth".length)))
+
 /** What Better Auth does with work that mustn't hold up an answer. */
 const inBackground = (work: Promise<unknown>) => void work.catch((error: unknown) => console.error("Work after a sign-in request broke.", error))
 
@@ -169,12 +182,11 @@ const makeAuth = (options: MakeAuthOptions) => {
         "/reset-password": { window: 60, max: 10 },
         "/change-password": { window: 60, max: 5 },
         "/delete-user": { window: 60, max: 5 },
-        // Agents poll for the device code every 5 seconds while the person approves it.
         "/device/code": { window: 60, max: 10 },
-        "/device/token": { window: 60, max: 30 },
         "/device/approve": { window: 60, max: 10 },
         "/device/deny": { window: 60, max: 10 },
         "/oauth2/consent": { window: 60, max: 10 },
+        // Agents poll for the device code every 5 seconds while the person approves it.
         "/oauth2/token": { window: 60, max: 30 }
       }
     },
@@ -185,8 +197,6 @@ const makeAuth = (options: MakeAuthOptions) => {
       // An email that's on its way would otherwise take longer to answer, and tell who has an account.
       backgroundTasks: { handler: inBackground }
     },
-    // Session JWTs aren't used; JWTs are only OAuth access tokens for agents. The others are Better Auth's own way to make an account.
-    disabledPaths: ["/token", "/sign-up/email", "/verify-email", "/send-verification-email"],
     plugins: [registration(options), ...agentPlugins(options.agents)],
     // Runs after the session is gone, however it ended: signing out, a new password or a deleted account.
     databaseHooks: { session: { delete: { after: ({ userId }) => options.sessionEnded(userId) } } },
@@ -194,6 +204,8 @@ const makeAuth = (options: MakeAuthOptions) => {
     // the shared connection. Database hooks may run inside them.
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // Better Auth would do without it for a day after signing in.
+        if (ctx.path === "/delete-user" && stringIn(ctx.body, "password") === "") throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Invalid password" })
         if (ctx.path !== "/request-password-reset") return
         await needEmail(options)
         // The admin's may be a new one that has no account yet.
@@ -211,7 +223,8 @@ const makeAuth = (options: MakeAuthOptions) => {
         }
         const body: Record<string, unknown> = ctx.body ?? {}
         if (ctx.path === "/sign-in/email" && ctx.context.returned instanceof APIError && typeof body.email === "string") {
-          await options.failedSignIn(body.email, ctx.headers?.get("user-agent") ?? null)
+          // Waiting for it would take longer for an email that has an account, and tell which do.
+          inBackground(options.failedSignIn(body.email, ctx.headers?.get("user-agent") ?? null))
         }
       })
     }
@@ -399,7 +412,8 @@ export class Auth extends Context.Service<Auth, {
       })
       yield* Effect.tryPromise({ try: () => seedBuiltInClients(auth, address.agents), catch: (cause) => new AuthError({ cause }) })
 
-      const handler = (request: Request) => Effect.promise(() => auth.handler(request))
+      const handler = (request: Request) =>
+        isOpen(new URL(request.url).pathname) ? Effect.promise(() => auth.handler(request)) : Effect.succeed(new Response("Not Found", { status: 404 }))
       const sessionUser = (headers: Headers) =>
         Effect.promise(() => auth.api.getSession({ headers })).pipe(
           Effect.map((session): SessionUser | undefined =>

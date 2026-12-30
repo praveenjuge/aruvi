@@ -8,7 +8,6 @@ import { SecureRandom, Signature } from "effect/crypto"
 import { Jwks, Jwt } from "effect/jose"
 import { SqlClient } from "effect/sql"
 import { Auth } from "./Auth.ts"
-import { clientIpHeader } from "./http/AuthRoutes.ts"
 
 export class TokenRejected extends Schema.TaggedError<TokenRejected>()("TokenRejected", {
   message: Schema.String,
@@ -65,12 +64,8 @@ export class AgentTokens extends Context.Service<AgentTokens, {
       const metadataUrl = `${address.publicUrl}/.well-known/oauth-protected-resource/mcp`
 
       // The signing keys are created on first use, so an empty set is normal on a new install.
-      const loadKeys = Effect.promise(async () => {
-        // An internal request, so it names loopback as its address for Better Auth's rate limiter.
-        const response = await auth.handler(new Request(`${issuer}/jwks`, { headers: { [clientIpHeader]: "127.0.0.1" } }))
-        const body = response.ok ? await response.json().catch(() => undefined) as Jwks.KeySet | undefined : undefined
-        return body?.keys !== undefined ? body : { keys: [] }
-      }).pipe(Effect.flatMap(Jwks.makeLocal))
+      // Asked for directly, since over HTTP a flood of made-up tokens would use up the rate limit and leave no keys.
+      const loadKeys = Effect.promise(() => auth.api.getJwks()).pipe(Effect.flatMap((keys) => Jwks.makeLocal(keys as unknown as Jwks.KeySet)))
       const keys = yield* Ref.make(yield* loadKeys)
       const crypto = Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))
 

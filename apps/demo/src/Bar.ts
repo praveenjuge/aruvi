@@ -25,7 +25,7 @@ export const showBar = (base: string) => {
     return button
   }))
 
-  const bar = element("aside", "demo-bar", element("div", "demo-sign", about, links, install))
+  const bar = element("aside", "demo-bar", about, links, install)
   bar.setAttribute("aria-label", strings.title)
   document.body.appendChild(bar)
 

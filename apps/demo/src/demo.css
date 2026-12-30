@@ -6,52 +6,41 @@
 .item-details { height: calc(100dvh - var(--demo-bar)); }
 .toasts { bottom: calc(var(--demo-bar) + var(--space-4)); }
 
-/* A barber's pole on its side, in Aruvi's greens. */
+/* A barber's pole on its side, quiet enough to read on: two close greens, barely turning. */
 .demo-bar {
-  --deep: light-dark(#1b5a2d, #123d1f);
-  --green: #2b7a3b;
-  --pale: #bfe6c7;
+  --stripe: light-dark(#dff0e3, #193322);
   --angle: 115deg;
-  --turn: calc(5rem / sin(var(--angle)));
+  --turn: calc(3rem / sin(var(--angle)));
   position: fixed;
   inset: auto 0 0;
   z-index: 45;
   display: flex;
+  align-items: center;
   justify-content: center;
+  gap: var(--space-3);
   height: var(--demo-bar);
+  padding: 0 var(--space-3) env(safe-area-inset-bottom);
   overflow: hidden;
-  background: var(--green);
+  background: var(--bg-selected);
   font-size: var(--text-sm);
+  white-space: nowrap;
 }
 .demo-bar::before {
   content: "";
   position: absolute;
+  z-index: -1;
   inset: 0 0 0 calc(-1 * var(--turn));
-  background: repeating-linear-gradient(var(--angle), var(--deep) 0 1.5rem, var(--pale) 1.5rem 2.5rem, var(--green) 2.5rem 4rem, var(--pale) 4rem 5rem);
-  animation: demo-turn 6s linear infinite;
+  background: repeating-linear-gradient(var(--angle), var(--stripe) 0 1.5rem, transparent 1.5rem 3rem);
+  animation: demo-turn 16s linear infinite;
 }
-.demo-bar:is(:hover, :focus-within)::before { animation-play-state: paused; }
 @keyframes demo-turn { to { transform: translateX(var(--turn)); } }
 @media (prefers-reduced-motion: reduce) { .demo-bar::before { animation: none; } }
 
-/* Its ends are cut at the stripes' slant. */
-.demo-sign {
-  --slant: calc(var(--demo-bar) / tan(var(--angle)) * -1);
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 0 calc(var(--slant) + var(--space-4)) env(safe-area-inset-bottom);
-  background: var(--bg);
-  clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
-  white-space: nowrap;
-}
 .demo-text { display: flex; gap: 0.3em; &[hidden] { display: none; } }
 .demo-links { gap: var(--space-3); }
 .demo-install { font-weight: 600; }
 .demo-link { color: var(--accent); text-decoration: underline; text-underline-offset: 0.2em; white-space: nowrap; }
 @media (max-width: 640px) {
-  .demo-sign { padding-inline: calc(var(--slant) + var(--space-2)); }
   .demo-link:last-child { display: none; }
   .demo-hello { display: none; }
   .demo-links:not([hidden]) + .demo-install { display: none; }

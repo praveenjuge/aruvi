@@ -9,7 +9,10 @@ import Deploy from "./Deploy.astro"
     <div class="top">
       <div class="start">
         <h2>Start your own library</h2>
-        <Deploy />
+        <div class="actions">
+          <Deploy />
+          <a href="/demo">Try the demo</a>
+        </div>
       </div>
       <nav aria-label="More about Aruvi">
         <div>
@@ -62,6 +65,10 @@ import Deploy from "./Deploy.astro"
   .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4rem 5rem; padding-top: clamp(6.5rem, 10vw, 9.5rem); }
   .start { flex: 1 1 22rem; min-width: 0; }
   h2 { max-width: 8em; margin-bottom: 2rem !important; font-size: clamp(2.5rem, 5vw, 4.25rem); line-height: 1; font-weight: 600; letter-spacing: -.03em; text-wrap: balance; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.75rem; }
+  .actions > a[href="/demo"] { padding-block: .625rem; color: #fff; font-size: 1.125rem; font-weight: 600; text-decoration: underline; text-decoration-color: #5fae70; text-underline-offset: .3em; }
+  .actions > a[href="/demo"]:hover { text-decoration-color: currentColor; }
+  .actions > a[href="/demo"]:focus-visible { outline: 3px solid #8fd3a0; outline-offset: 3px; border-radius: 6px; }
   nav { flex: 0 1 34rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(8.75rem, 1fr)); gap: 2.5rem 2rem; min-width: 0; }
   h3 { padding-bottom: .5rem; font-size: 1.0625rem; font-weight: 400; letter-spacing: 0; color: #a9cdb2; }
   ul { padding: 0; list-style: none; }

@@ -2,9 +2,9 @@
 
 **One library for everything you save, shared with your AI agents.** Aruvi (அருவி, "waterfall") is a bookmarking app that runs in your own Cloudflare account. No telemetry. MIT licensed.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/praveenjuge/aruvi) &nbsp; [Docs](https://aruvi.praveenjuge.com)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/praveenjuge/aruvi) &nbsp; [**Try the demo**](https://aruvi.praveenjuge.com/demo) &nbsp; [Docs](https://aruvi.praveenjuge.com)
 
-![Pasting a link to save it, searching inside a page, an agent saving a note, and undoing that](apps/docs/public/screenshots/demo.webp)
+[![Pasting a link to save it, searching inside a page, an agent saving a note, and undoing that](apps/docs/public/screenshots/demo.webp)](https://aruvi.praveenjuge.com/demo)
 
 - **Save** links, Markdown notes, images and PDFs, and search their full text.
 - **Share it with your agents** through MCP, a REST API or the CLI. Every change is logged and can be undone.

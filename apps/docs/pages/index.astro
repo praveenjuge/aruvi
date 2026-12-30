@@ -50,8 +50,11 @@ const { config } = data
 
     <div class="library">
       <div class="wrap">
-        <img class="light" src="/screenshots/library.webp" alt="The Aruvi library: saved links and notes in a grid, with folders and tags beside them" width="2720" height="1720" loading="lazy" />
-        <img class="dark" src="/screenshots/library-dark.webp" alt="" width="2720" height="1720" loading="lazy" />
+        <a href="/demo">
+          <img class="light" src="/screenshots/library.webp" alt="The Aruvi library: saved links and notes in a grid, with folders and tags beside them" width="2720" height="1720" loading="lazy" />
+          <img class="dark" src="/screenshots/library-dark.webp" alt="" width="2720" height="1720" loading="lazy" />
+          <span class="try"><span>Try the demo</span></span>
+        </a>
       </div>
     </div>
 
@@ -205,6 +208,12 @@ const { config } = data
 
   .library { position: relative; margin-top: -2px; background: linear-gradient(var(--deep) 58%, transparent 58%); }
   .library img { width: 100%; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--line); }
+  .library a { position: relative; display: block; border-radius: 12px; }
+  .try { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 12px; background: rgb(12 57 28 / .35); color: #0c391c; font-size: 1.1875rem; font-weight: 600; opacity: 0; transition: opacity 150ms; }
+  .try span { display: grid; align-items: center; min-height: 4rem; padding-inline: 1.625rem; border-radius: 12px; background: #fff; }
+  /* A finger can't hover, and the same link sits just above. */
+  @media (hover: hover) { .library a:hover .try { opacity: 1; } }
+  .library a:focus-visible .try { opacity: 1; }
   .library .dark, :root[data-theme="dark"] .library .light { display: none; }
   .library .light, :root[data-theme="dark"] .library .dark { display: block; }
 

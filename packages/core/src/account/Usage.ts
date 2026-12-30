@@ -14,6 +14,8 @@ export class Usage extends Context.Service<Usage, {
   readonly report: (userId: string, report: Report) => Effect.Effect<void>
   /** What a library may do now. */
   readonly terms: (userId: string) => Effect.Effect<Terms>
+  /** What each person's library takes, by their id. */
+  readonly each: Effect.Effect<ReadonlyMap<string, { readonly filesBytes: number; readonly databaseBytes: number; readonly aiUnits: number }>>
   /** Every library's last report, added up. */
   readonly total: Effect.Effect<Report>
 }>()("aruvi/Usage") {
@@ -35,7 +37,7 @@ export class Usage extends Context.Service<Usage, {
       })
 
       const terms = Effect.fn("Usage.terms")(function*(userId: string) {
-        const { ai, aiJobs, paid } = yield* settings.get
+        const { ai, aiJobs, aiLimit, filesLimit, paid } = yield* settings.get
         const now = yield* Clock.currentTimeMillis
         const day = yield* today
         const [row] = yield* sql<{ people: number; own: number; others: number; paused: number | null }>`
@@ -51,9 +53,20 @@ export class Usage extends Context.Service<Usage, {
           paid,
           ai: ai ? aiJobs : null,
           aiPausedUntil: paused !== null && paused > now ? paused : null,
+          aiLimit,
+          filesLimit,
           day,
           rowsUpTo: Math.min(own + left, people > 1 ? LIBRARY_ROWS : BACKGROUND_ROWS)
         } satisfies Terms
+      })
+
+      const each = Effect.gen(function*() {
+        const day = yield* today
+        const rows = yield* sql<{ user_id: string; day: number; data: string }>`SELECT user_id, day, data FROM library_usage`.pipe(Effect.orDie)
+        return new Map(rows.map((row) => {
+          const { aiUnits, databaseBytes, filesBytes } = JSON.parse(row.data) as Omit<Report, "day" | "rows">
+          return [row.user_id, { filesBytes, databaseBytes, aiUnits: row.day === day ? aiUnits : 0 }]
+        }))
       })
 
       const total = Effect.gen(function*() {
@@ -84,7 +97,7 @@ export class Usage extends Context.Service<Usage, {
         }
       })
 
-      return Usage.of({ report, terms, total })
+      return Usage.of({ report, terms, each, total })
     })
   )
 }

@@ -7,6 +7,7 @@ import { Button } from "effect/ui/kit"
 import { AiSection } from "../../components/AiSection.ts"
 import { confirmDialog } from "../../components/Controls.ts"
 import { icon } from "../../components/Icons.ts"
+import { sizeText } from "../../components/Size.ts"
 import { exactTime } from "../../components/Time.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
@@ -14,9 +15,11 @@ import { CopyText } from "../../services/Commands.ts"
 import { secretBox } from "./AccessSections.ts"
 import { HostingSection } from "./HostingSection.ts"
 import { InvitesSection } from "./InvitesSection.ts"
+import { LimitsSection } from "./LimitsSection.ts"
 import { strings } from "../../strings.ts"
 
 const t = strings.admin
+const number = new Intl.NumberFormat(document.documentElement.lang || "en")
 
 class GetAdminSettings extends Query.Service<GetAdminSettings>()("aruvi/GetAdminSettings", {
   success: InstanceSettings,
@@ -148,6 +151,8 @@ export const AdminSettings = Html.component({
                 h.th.attr("scope", "col").children(strings.auth.email),
                 h.th.attr("scope", "col").children(t.role),
                 h.th.attr("scope", "col").children(t.joined),
+                h.th.attr("scope", "col").children(strings.hosting.files),
+                h.th.attr("scope", "col").children(strings.hosting.ai),
                 h.th.attr("scope", "col").children(h.span.class("visually-hidden").children(t.actions))
               )),
               h.tbody(value.map((user) =>
@@ -155,6 +160,8 @@ export const AdminSettings = Html.component({
                   h.td(user.email),
                   h.td(user.role === "admin" ? t.adminRole : t.memberRole),
                   h.td(exactTime(user.createdAt)),
+                  h.td(sizeText(user.filesBytes)),
+                  h.td(number.format(user.aiToday)),
                   h.td(
                     user.role === "admin" ? null : h.div.class("row-actions").children(
                       h.button.class("button", "small").attrs({ type: "button", "aria-label": t.makeReset(user.email), title: t.makeReset(user.email) })
@@ -183,7 +190,8 @@ export const AdminSettings = Html.component({
         }),
         model.reset !== null && secretBox(h, model.reset.url, t.resetShownOnce(model.reset.email), AdminMessage.ClickedCopyReset())
       ),
-      InvitesSection(h, {})
+      InvitesSection(h, {}),
+      LimitsSection(h, {})
     )
 }).pipe(
   Component.provide(

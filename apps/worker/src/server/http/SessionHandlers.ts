@@ -1,5 +1,6 @@
 import { Api } from "@aruvi/api/Api"
 import { Invites } from "@aruvi/core/account/Invites"
+import { OpenSignup } from "@aruvi/core/account/OpenSignup"
 import { firstRun, SetupPassword } from "@aruvi/core/account/SetupPassword"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -13,6 +14,7 @@ export const SessionHandlers = HttpApiBuilder.group(
   Effect.fn(function*(handlers) {
     const sql = yield* SqlClient.SqlClient
     const invites = yield* Invites
+    const places = yield* OpenSignup
     const setup = yield* SetupPassword
     const auth = yield* Auth
     const { ask } = yield* Who
@@ -24,7 +26,7 @@ export const SessionHandlers = HttpApiBuilder.group(
         const isFirst = yield* firstRun.pipe(Effect.provideService(SqlClient.SqlClient, sql))
         return {
           user: who?.user ?? null,
-          signupOpen: isFirst ? setup.state !== "missing" : query.invite !== undefined && (yield* invites.isOpen(query.invite)),
+          signupOpen: isFirst ? setup.state !== "missing" : yield* query.invite === undefined ? places.isOpen : invites.isOpen(query.invite),
           firstRun: isFirst,
           setup: setup.state,
           resetFor: query.reset === undefined ? null : (yield* auth.resetFor(query.reset)) ?? null

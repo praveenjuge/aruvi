@@ -2,7 +2,9 @@ import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { Api } from "@aruvi/api/Api"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
 import { InstanceSettings } from "@aruvi/core/account/InstanceSettings"
+import type { Limits } from "@aruvi/api/domain/Limits"
 import { Invites } from "@aruvi/core/account/Invites"
+import { Usage } from "@aruvi/core/account/Usage"
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { hostingStatus } from "@aruvi/core/ops/Hosting"
@@ -20,6 +22,8 @@ const UserRow = Schema.Struct({
   createdAt: Schema.Union([Schema.Finite, Schema.String])
 })
 
+const limitsOf = ({ accountLimit, aiLimit, filesLimit, signup }: Limits): Limits => ({ accountLimit, aiLimit, filesLimit, signup })
+
 export const AdminHandlers = HttpApiBuilder.group(
   Api,
   "admin",
@@ -28,6 +32,7 @@ export const AdminHandlers = HttpApiBuilder.group(
     const auth = yield* Auth
     const invites = yield* Invites
     const settings = yield* InstanceSettings
+    const usage = yield* Usage
 
     const ai = yield* AiAdmin
     /** Runs an AI change as the admin, then answers with the instance's AI as it now stands. */
@@ -41,16 +46,26 @@ export const AdminHandlers = HttpApiBuilder.group(
       .handle("hosting", () => requireAdmin.pipe(Effect.andThen(hostingStatus), Effect.provideService(SqlClient.SqlClient, sql)))
       .handle("updateHosting", ({ payload }) =>
         requireAdmin.pipe(Effect.andThen(settings.update({ paid: payload.paid })), Effect.andThen(ai.catchUpAll), Effect.andThen(hostingStatus), Effect.provideService(SqlClient.SqlClient, sql)))
+      .handle("limits", () => Effect.andThen(requireAdmin, Effect.map(settings.get, limitsOf)))
+      .handle("setLimits", ({ payload }) =>
+        requireAdmin.pipe(
+          Effect.andThen(settings.update(payload)),
+          // AI that waited for the next day may go on.
+          Effect.tap(payload.aiLimit === undefined ? Effect.void : ai.catchUpAll),
+          Effect.map(limitsOf)
+        ))
       .handle("users", () =>
         requireAdmin.pipe(
           Effect.andThen(sql`SELECT id, email, role, createdAt FROM user ORDER BY createdAt`),
           Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(UserRow))),
-          Effect.map((rows) =>
+          Effect.zipWith(usage.each, (rows, used) =>
             rows.map((row) => ({
               id: row.id,
               email: row.email,
               role: row.role === "admin" ? "admin" as const : "member" as const,
-              createdAt: DateTime.toEpochMillis(DateTime.makeUnsafe(row.createdAt))
+              createdAt: DateTime.toEpochMillis(DateTime.makeUnsafe(row.createdAt)),
+              filesBytes: used.get(row.id)?.filesBytes ?? 0,
+              aiToday: Math.round(used.get(row.id)?.aiUnits ?? 0)
             }))
           ),
           Effect.catchTag(["SqlError", "SchemaError"], Effect.die)

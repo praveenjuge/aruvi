@@ -47,7 +47,7 @@ export const startLibrary = async ({ owner, storage, files, ai, checkIn, ringTab
       home.platform,
       Layer.succeed(Owner, { userId: owner }),
       Layer.succeed(LibraryTerms, { current: () => terms }),
-      Layer.succeed(WorkersAi, makeWorkersAi(ai, () => terms.aiPausedUntil)),
+      Layer.succeed(WorkersAi, makeWorkersAi(ai, () => terms)),
       Layer.succeed(FetchHttpClient.Fetch, allowance.fetch)
     ))
   ))

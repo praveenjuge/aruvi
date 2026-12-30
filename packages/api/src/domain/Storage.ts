@@ -16,6 +16,8 @@ export const StorageUsage = Schema.Struct({
   searchIndex: Schema.Finite,
   /** The part of the above that sits in the trash. */
   trash: Usage,
-  total: Schema.Finite
+  total: Schema.Finite,
+  /** The files and snapshots together, and the room the admin gives each person for them, if there's a limit. */
+  room: Schema.Struct({ used: Schema.Finite, limit: Schema.NullOr(Schema.Finite) })
 })
 export type StorageUsage = typeof StorageUsage.Type

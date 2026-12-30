@@ -47,6 +47,9 @@ export const DataSettings = Html.component({
                   h.span(t.storageWhere)
                 )
               ),
+              value.room.limit !== null && (value.room.used >= value.room.limit
+                ? h.p.class("notice").attr("role", "status").children(t.roomFull(sizeText(value.room.limit)))
+                : h.p.class("setting-hint").children(t.room(sizeText(value.room.used), sizeText(value.room.limit)))),
               // A bar split by what takes the room. The list under it says the same in words.
               h.div.class("storage-bar").attr("aria-hidden", "true").children(
                 parts.filter((part) => part.bytes > 0).map((part) =>

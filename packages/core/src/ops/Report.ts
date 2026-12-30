@@ -28,6 +28,6 @@ export const makeReport = Effect.fn("Report.make")(function*(counted: Pick<Repor
     })),
     aiUnits: usage.filter(({ day }) => day === today).reduce((sum, used) => sum + unitsOf(used), 0),
     aiPending: row!.pending,
-    aiPausedUntil: (yield* WorkersAi).pausedUntil() ?? null
+    aiPausedUntil: (yield* WorkersAi).ranOutUntil() ?? null
   } satisfies Report
 })

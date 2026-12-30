@@ -8,6 +8,7 @@ import { Jobs } from "../jobs/Jobs.ts"
 import { type Caller, itemLabel } from "../library/Changes.ts"
 import { Library } from "../library/Library.ts"
 import { cleanTag } from "../library/Tags.ts"
+import { LibraryTerms } from "../Terms.ts"
 import { selectItems } from "../library/Rows.ts"
 import { fileUrl } from "@aruvi/api/urls"
 import { FileStorage, type StorageError } from "./FileStorage.ts"
@@ -42,6 +43,7 @@ export interface StoredFile {
 const DAY = 86_400_000
 const tooLarge = new BadRequest({ message: "Files can be at most 50 MB." })
 const unsupported = new BadRequest({ message: "Aruvi saves images and PDFs. That file is neither." })
+const full = new BadRequest({ message: "Your room for files is used up, though links and notes still save. To make room, delete some items and empty the trash." })
 const notImage = new BadRequest({ message: "A cover has to be an image." })
 
 /** Enough of a file to tell what it is. */
@@ -66,16 +68,19 @@ export class Files extends Context.Service<Files, {
    * next three, which remove it again if they fail.
    */
   readonly add: <E>(userId: string, stream: Stream.Stream<Uint8Array, E>) => Effect.Effect<NewFile, BadRequest | StorageError | E>
+  /** What the files take, and the room the admin gives each person for them, if there's a limit. */
+  readonly room: Effect.Effect<{ readonly used: number; readonly limit: number | null }>
   /** Removes a file that nothing came to point to. */
   readonly discard: (file: NewFile) => Effect.Effect<void>
   readonly save: (caller: Caller, input: SaveFileInput) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
   /** Uploads an image as a link's cover. The link keeps the file, so undo can switch back to it. */
   readonly setCover: (caller: Caller, itemId: string, file: NewFile, name: string) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
   /** Turns a saved link into an image or PDF item when its URL serves one. */
-  readonly attachToLink: (userId: string, itemId: string, file: NewFile, url: string) => Effect.Effect<void>
+  readonly attachToLink: (userId: string, itemId: string, file: NewFile, url: string) => Effect.Effect<void, BadRequest>
   /**
    * Keeps a snapshot of a link's page, replacing any earlier one. The old
-   * file goes with the next purge. False when the item is gone or not a link.
+   * file goes with the next purge. False when the item is gone or not a link,
+   * or there's no room left.
    */
   readonly saveSnapshot: (userId: string, itemId: string, html: Uint8Array) => Effect.Effect<boolean>
   readonly find: (userId: string, fileId: string) => Effect.Effect<StoredFile, NotFound>
@@ -99,18 +104,28 @@ export class Files extends Context.Service<Files, {
       const jobs = yield* Jobs
       const orDie = Effect.orDie
 
+      const terms = yield* LibraryTerms
+      const room = sql<{ bytes: number }>`SELECT bytes FROM files_size`.pipe(
+        Effect.map(([size]) => ({ used: size!.bytes, limit: terms.current().filesLimit })),
+        orDie
+      )
+      /** For the end of a change that adds a file, which it undoes when that's one too many. Files can come in side by side. */
+      const checkRoom = Effect.flatMap(room, ({ limit, used }) => limit !== null && used > limit ? Effect.fail(full) : Effect.void)
+
       const add = <E>(userId: string, stream: Stream.Stream<Uint8Array, E>) =>
         Effect.gen(function*() {
           const [start, rest] = yield* Stream.peel(stream, firstBytes)
           const kind = sniffFile(start)
           if (kind === undefined) return yield* unsupported
+          const { limit, used } = yield* room
+          const left = limit === null ? Number.POSITIVE_INFINITY : limit - used
           const id = newId()
           const key = `${userId}/${id}.${extensionFor(kind.mimeType)}`
           let size = 0
           const counted = Stream.concat(Stream.succeed(start), rest).pipe(
             Stream.tap((chunk) => {
               size += chunk.byteLength
-              return size > MAX_FILE_SIZE ? Effect.fail(tooLarge) : Effect.void
+              return size > MAX_FILE_SIZE ? Effect.fail(tooLarge) : size > left ? Effect.fail(full) : Effect.void
             })
           )
           yield* storage.write(key, counted, kind.mimeType)
@@ -147,6 +162,7 @@ export class Files extends Context.Service<Files, {
                 created_at: recorder.now
               })
             }`
+            yield* checkRoom
             yield* sql`UPDATE item_content SET fetch_status = 'pending' WHERE item_id = ${id}`
             for (const tag of input.tags ?? []) {
               const clean = cleanTag(tag)
@@ -178,6 +194,7 @@ export class Files extends Context.Service<Files, {
                 created_at: recorder.now
               })
             }`
+            yield* checkRoom
             yield* recorder.updateItem(item.id, { cover_url: fileUrl(stored.id) })
             return { result: undefined, summary: `Changed the cover of ${itemLabel(item)}` }
           })
@@ -198,7 +215,7 @@ export class Files extends Context.Service<Files, {
           `
           // Only links are checked for being broken.
           yield* sql`UPDATE item_content SET link_checked_at = NULL WHERE item_id = ${itemId}`
-          return yield* sql`INSERT INTO files ${
+          const rows = yield* sql`INSERT INTO files ${
             sql.insert({
               id,
               user_id: userId,
@@ -210,7 +227,9 @@ export class Files extends Context.Service<Files, {
               created_at: now
             })
           } ON CONFLICT DO NOTHING RETURNING id`
-        }).pipe(sql.withTransaction, orDie)
+          yield* checkRoom
+          return rows
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die))
         // The link had its file already, from an earlier try.
         if (kept.length === 0) yield* discard({ id, key, kind, size })
         yield* jobs.extractFile({ userId, itemId })
@@ -241,8 +260,9 @@ export class Files extends Context.Service<Files, {
               created_at: now
             })
           }`
+          yield* checkRoom
           return true
-        }).pipe(sql.withTransaction, orDie)
+        }).pipe(sql.withTransaction, Effect.catchTag("BadRequest", () => Effect.succeed(false)), orDie)
         if (!saved) yield* storage.remove(key)
         return saved
       })
@@ -309,7 +329,7 @@ export class Files extends Context.Service<Files, {
             })))
         })
 
-      return Files.of({ add, discard, save, setCover, attachToLink, saveSnapshot, find, ofItem, purgeOrphans, sweepStrays })
+      return Files.of({ add, room, discard, save, setCover, attachToLink, saveSnapshot, find, ofItem, purgeOrphans, sweepStrays })
     })
   )
 }

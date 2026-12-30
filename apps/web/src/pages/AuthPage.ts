@@ -254,6 +254,9 @@ export const AuthPage = Html.component({
           signingUp
             ? h.a.attr("href", AppRoute.SignIn.href()).children(t.signInInstead)
             : h.a.attr("href", AppRoute.Reset.href({ search: {} })).children(t.forgot)
+        ),
+        !signingUp && signupOpen && h.p.class("alt").children(
+          h.a.attr("href", AppRoute.SignUp.href({ search: {} })).children(t.signUpInstead)
         )
       )
     )

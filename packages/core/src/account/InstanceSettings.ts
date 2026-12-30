@@ -1,4 +1,5 @@
 import { AiJobs, defaultAiJobs } from "@aruvi/api/domain/AiSettings"
+import { Limits } from "@aruvi/api/domain/Limits"
 import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -8,11 +9,12 @@ const InstanceSettingsData = Schema.Struct({
   paid: Schema.Boolean,
   /** AI is on until someone switches it off. */
   ai: Schema.Boolean,
-  aiJobs: AiJobs
+  aiJobs: AiJobs,
+  ...Limits.fields
 })
 type InstanceSettingsData = typeof InstanceSettingsData.Type
 
-const defaults: InstanceSettingsData = { paid: false, ai: true, aiJobs: defaultAiJobs }
+const defaults: InstanceSettingsData = { paid: false, ai: true, aiJobs: defaultAiJobs, signup: "invites", accountLimit: 100, filesLimit: null, aiLimit: null }
 
 const decode = Schema.decodeUnknownEffect(InstanceSettingsData)
 

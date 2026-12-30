@@ -12,6 +12,10 @@ export interface Terms {
   readonly ai: AiJobs | null
   /** When AI carries on, if anyone here ran into the end of the day's allowance. */
   readonly aiPausedUntil: number | null
+  /** How much AI one person may use in a day, in Cloudflare's own unit, or nothing without a limit. */
+  readonly aiLimit: number | null
+  /** How much room one person's files may take, in bytes, or nothing without a limit. */
+  readonly filesLimit: number | null
   /** The day `rowsUpTo` is for, in days since the epoch. */
   readonly day: number
   /** How many rows this library may have written by the end of that day before its background work stops. */
@@ -31,6 +35,7 @@ export interface Report {
   readonly aiUnits: number
   /** Items waiting for AI. */
   readonly aiPending: number
+  /** Until when AI rests, if this library ran into the end of the day's allowance. */
   readonly aiPausedUntil: number | null
 }
 
@@ -43,7 +48,7 @@ export const LIBRARY_ROWS = BACKGROUND_ROWS / 2
 export class LibraryTerms extends Context.Service<LibraryTerms, { readonly current: () => Terms }>()("aruvi/LibraryTerms") {}
 
 /** What a library assumes until it has heard from the accounts. */
-export const unknownTerms: Terms = { paid: false, ai: null, aiPausedUntil: null, day: 0, rowsUpTo: 0 }
+export const unknownTerms: Terms = { paid: false, ai: null, aiPausedUntil: null, aiLimit: null, filesLimit: null, day: 0, rowsUpTo: 0 }
 
 /** How many more rows a library's background work may write today, after this many. */
 export const rowsLeft = (terms: Terms, written: number, day: number) =>

@@ -75,7 +75,7 @@ describe("the headers Aruvi's own parts talk in", () => {
     const visit = writeVisit({
       library: ids.alice,
       visitor: { user: { id: ids.alice, email: "alice@example.com", role: "admin" }, actor: { _tag: "Person", source: "web" }, cookie: false },
-      terms: { paid: true, ai: null, aiPausedUntil: null, day: 0, rowsUpTo: 0 }
+      terms: { paid: true, ai: null, aiPausedUntil: null, aiLimit: null, filesLimit: null, day: 0, rowsUpTo: 0 }
     })
     return { [VISIT]: visit, [TAB_OWNER]: ids.alice, [FILE_KEY]: `${ids.alice}/${file}.png` }
   }

@@ -7,6 +7,7 @@ import { Address, type AgentUrls } from "@aruvi/core/Address"
 import { Secrets } from "@aruvi/core/Secrets"
 import { securityNotes } from "@aruvi/core/account/SecurityLog"
 import { Invites } from "@aruvi/core/account/Invites"
+import { OpenSignup } from "@aruvi/core/account/OpenSignup"
 import { firstRun, SetupPassword } from "@aruvi/core/account/SetupPassword"
 import { betterAuth } from "better-auth"
 import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api"
@@ -40,6 +41,9 @@ interface MakeAuthOptions {
   /** Holds an invite link for a sign-up, and settles it once the sign-up is done. */
   readonly claimInvite: (token: string) => Promise<boolean>
   readonly settleInvite: (token: string, userId: string | undefined) => Promise<void>
+  /** Holds a place for someone without an invite link, if the admin lets anyone join, and lets go of it once the sign-up is done. */
+  readonly claimPlace: () => Promise<boolean>
+  readonly settlePlace: () => Promise<void>
   /** Turns off a person's reset links once they've changed their password, and notes it in their activity log. */
   readonly passwordChanged: (userId: string, userAgent: string | null) => Promise<void>
   /** Makes the earliest account the admin when no admin exists yet. */
@@ -180,7 +184,7 @@ const makeAuth = (options: MakeAuthOptions) => {
             throw refuse("That isn't this Aruvi's setup password. It's the one you chose on Cloudflare.")
           }
         } else if (invite === "") {
-          throw refuse("Only people with an invite link can make an account here.")
+          if (!(await options.claimPlace())) throw refuse("Only people with an invite link can make an account here.")
         } else if (!(await options.claimInvite(invite))) {
           throw refuse("This invite link has been used or has expired. Ask for a new one.")
         }
@@ -194,7 +198,7 @@ const makeAuth = (options: MakeAuthOptions) => {
         if (ctx.path === "/sign-up/email") {
           await options.ensureAdmin()
           const invite = ctx.headers?.get(INVITE_HEADER) ?? ""
-          if (invite !== "") await options.settleInvite(invite, ctx.context.newSession?.user.id)
+          await (invite === "" ? options.settlePlace() : options.settleInvite(invite, ctx.context.newSession?.user.id))
         }
         const created = ctx.context.newSession
         // With two-step sign-in, a password alone doesn't sign in; the code does. A code
@@ -297,6 +301,7 @@ export class Auth extends Context.Service<Auth, {
       const services = yield* Effect.context<SqlClient.SqlClient>()
       const run = Effect.runPromiseWith(services)
       const invites = yield* Invites
+      const places = yield* OpenSignup
       const setup = yield* SetupPassword
       const random = yield* SecureRandom.SecureRandom
 
@@ -338,6 +343,8 @@ export class Auth extends Context.Service<Auth, {
         passwordChanged: (userId, userAgent) => run(Effect.andThen(forgetResets(userId), libraries.note(userId, securityNotes.passwordChanged(userAgent)))),
         claimInvite: (token) => run(invites.claim(token)),
         settleInvite: (token, userId) => run(invites.settle(token, userId)),
+        claimPlace: () => run(places.claim),
+        settlePlace: () => run(places.settle),
         ensureAdmin: () =>
           run(sql`
             UPDATE user SET role = 'admin'

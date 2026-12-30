@@ -1,4 +1,5 @@
 import { Context, Effect, Schema } from "effect"
+import { type Terms, unknownTerms } from "../Terms.ts"
 
 /** The part of Cloudflare's AI binding that Aruvi uses. */
 export interface AiBinding {
@@ -8,28 +9,39 @@ export interface AiBinding {
 /** Cloudflare's own AI, which needs no keys. */
 export class WorkersAi extends Context.Service<WorkersAi, {
   readonly binding: AiBinding
-  /** When the day's free allowance comes back, once it has run out. */
+  /** When AI carries on, while the day's allowance or this person's part of it is used up. */
   readonly pausedUntil: () => number | undefined
-  readonly pause: () => void
+  /** When the allowance everyone shares comes back, if it ran out here. */
+  readonly ranOutUntil: () => number | undefined
+  readonly ranOut: () => void
+  /** Counts what was used today, in Cloudflare's own unit. */
+  readonly count: (units: number) => void
 }>()("aruvi/WorkersAi") {}
 
 const DAY = 86_400_000
 
 /**
  * Cloudflare's AI, with a note of when its allowance ran out. It starts again
- * at midnight UTC. `othersUntil` is when it does if someone else on this Aruvi
- * ran into that first.
+ * at midnight UTC. The terms say when it does if someone else on this Aruvi
+ * ran into that first, and how much of it one person may use.
  */
-export const makeWorkersAi = (binding: AiBinding, othersUntil: () => number | null = () => null) => {
+export const makeWorkersAi = (binding: AiBinding, terms: () => Pick<Terms, "aiPausedUntil" | "aiLimit"> = () => unknownTerms) => {
+  const midnight = () => (Math.floor(Date.now() / DAY) + 1) * DAY
+  const ahead = (time: number) => time > Date.now() ? time : undefined
   let until = 0
+  let used = { until: 0, units: 0 }
   return WorkersAi.of({
     binding,
     pausedUntil: () => {
-      const latest = Math.max(until, othersUntil() ?? 0)
-      return latest > Date.now() ? latest : undefined
+      const { aiLimit, aiPausedUntil } = terms()
+      return ahead(Math.max(until, aiPausedUntil ?? 0, aiLimit !== null && used.units >= aiLimit ? used.until : 0))
     },
-    pause: () => {
-      until = (Math.floor(Date.now() / DAY) + 1) * DAY
+    ranOutUntil: () => ahead(until),
+    ranOut: () => {
+      until = midnight()
+    },
+    count: (units) => {
+      used = { until: midnight(), units: units + (used.until === midnight() ? used.units : 0) }
     }
   })
 }
@@ -74,10 +86,10 @@ export class AiFailed extends Schema.TaggedError<AiFailed>()("AiFailed", {
 export const runModel = (ai: WorkersAi["Service"], model: string, input: Record<string, unknown>) =>
   Effect.gen(function*() {
     const refuse = (message: string) => {
-      if (usedUp(message)) ai.pause()
+      if (usedUp(message)) ai.ranOut()
       return Effect.fail(AiFailed.from(message))
     }
-    if (ai.pausedUntil() !== undefined) return yield* refuse("3036: The day's allowance is used up.")
+    if (ai.pausedUntil() !== undefined) return yield* AiFailed.from("3036: The day's allowance is used up.")
     const answer = yield* Effect.tryPromise({
       try: async () => {
         const response = await ai.binding.run(model, input, { returnRawResponse: true })

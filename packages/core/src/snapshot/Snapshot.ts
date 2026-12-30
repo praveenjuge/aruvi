@@ -38,6 +38,8 @@ export const takeSnapshot = Effect.fn("Snapshot.take")(function*(job: SnapshotJo
   const settings = yield* UserSettings
   const kept = yield* takeKept(job.itemId)
   if (!(yield* settings.get(job.userId)).snapshots) return
+  const { limit, used } = yield* (yield* Files).room
+  if (limit !== null && used >= limit) return
   const [item] = yield* sql<{ url: string }>`
     SELECT url FROM items WHERE id = ${job.itemId} AND user_id = ${job.userId} AND type = 'link' AND url IS NOT NULL
   `

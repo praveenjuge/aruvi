@@ -40,7 +40,7 @@ layer(TestAccounts, { buildPerTest: true })("accounts", (it) => {
       const wrote = (rows: number, day = 0, aiPausedUntil: number | null = null): Report =>
         ({ day, rows, databaseBytes: 10, filesBytes: 5, ai: [{ kind: "summary", requests: 1, tokens: 7 }], aiUnits: 2, aiPending: 1, aiPausedUntil })
       yield* join("alice")
-      expect(yield* usage.terms("alice")).toEqual({ paid: false, ai: defaultAiJobs, aiPausedUntil: null, day: 0, rowsUpTo: BACKGROUND_ROWS })
+      expect(yield* usage.terms("alice")).toEqual({ paid: false, ai: defaultAiJobs, aiPausedUntil: null, aiLimit: null, filesLimit: null, day: 0, rowsUpTo: BACKGROUND_ROWS })
       yield* join("bob", "carol")
       expect((yield* usage.terms("alice")).rowsUpTo).toBe(LIBRARY_ROWS)
       yield* usage.report("alice", wrote(LIBRARY_ROWS))

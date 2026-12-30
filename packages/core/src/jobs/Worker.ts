@@ -118,7 +118,8 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   )).pipe(Effect.result)
 
   if (outcome._tag === "Success" && outcome.success.extracted === undefined && outcome.success.page?.file !== undefined) {
-    yield* files.attachToLink(job.userId, job.itemId, outcome.success.page.file, outcome.success.page.url)
+    const attached = yield* files.attachToLink(job.userId, job.itemId, outcome.success.page.file, outcome.success.page.url).pipe(Effect.result)
+    if (attached._tag === "Failure") return yield* fail(attached.failure.message)
     yield* sql`UPDATE item_content SET fetch_status = 'pending', fetch_error = NULL WHERE item_id = ${job.itemId}`
     return yield* library.itemsChanged(job.userId, [job.itemId])
   }

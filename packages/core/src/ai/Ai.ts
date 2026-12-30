@@ -1,7 +1,7 @@
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { Base64 } from "effect/encoding"
 import { SqlClient } from "effect/sql"
-import { AiFailed, CHAT_MODEL, DIMENSIONS, EMBEDDING_MODEL, MAX_AI_TEXT, runModel, WorkersAi } from "./WorkersAi.ts"
+import { AiFailed, CHAT_MODEL, DIMENSIONS, EMBEDDING_MODEL, MAX_AI_TEXT, runModel, unitsOf, WorkersAi } from "./WorkersAi.ts"
 
 /** A picture or text, as OpenAI's chat format has them. */
 type Content = string | ReadonlyArray<{ readonly type: "text"; readonly text: string } | { readonly type: "image_url"; readonly image_url: { readonly url: string } }>
@@ -204,7 +204,9 @@ export class Ai extends Context.Service<Ai, {
           sql`
             INSERT INTO ai_usage (day, user_id, kind, requests, tokens) VALUES (${DateTime.formatIsoDate(now)}, ${userId}, ${kind}, 1, ${tokens})
             ON CONFLICT (day, user_id, kind) DO UPDATE SET requests = requests + 1, tokens = tokens + excluded.tokens
-          `).pipe(Effect.asVoid, Effect.orDie)
+          `).pipe(Effect.andThen(Effect.sync(() => ai.count(unitsOf({ kind, tokens })))), Effect.orDie)
+      const today = DateTime.formatIsoDate(yield* DateTime.now)
+      for (const used of yield* sql<{ kind: string; tokens: number }>`SELECT kind, tokens FROM ai_usage WHERE day = ${today}`.pipe(Effect.orDie)) ai.count(unitsOf(used))
 
       return Ai.of({ enrich, caption, group, embed, recordUsage })
     })

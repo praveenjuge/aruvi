@@ -1,5 +1,5 @@
-import { adminEmail, signUp, uniqueEmail } from "../../support/aruvi.ts"
-import { describe, expect, inBrowser, signedIn, test, web } from "../../support/test.ts"
+import { adminEmail, password, signUp, uniqueEmail } from "../../support/aruvi.ts"
+import { asNewVisitor, describe, expect, inBrowser, signedIn, test, web } from "../../support/test.ts"
 
 describe("admin", () => {
   test("the admin turns on automatic updates from a page on GitHub with the file filled in", web, async ({ app, screen, browser, fresh }) => {
@@ -37,6 +37,33 @@ describe("admin", () => {
     await expect(hosting.getByRole("row", { name: /Changes written today/ })).toContainText("of 100,000")
     await hosting.getByRole("switch", { name: "This account is on Workers Paid" }).click()
     await expect(hosting.getByRole("row", { name: /Changes written today/ })).not.toContainText("of")
+  })
+
+  test("the admin lets anyone join and sets limits, and a newcomer makes an account", web, async ({ app, screen, browser, fresh }) => {
+    await inBrowser(browser, await signUp(fresh.origin, adminEmail))
+    await app.open(`${fresh.origin}/settings/admin`)
+    const limits = screen.getByRole("region", { name: "Joining and limits" })
+    const choose = async (setting: string, option: string) => {
+      const box = limits.getByRole("combobox", { name: setting })
+      await box.click()
+      await screen.getByRole("option", { name: option, exact: true }).click()
+      await expect(box).toContainText(option)
+    }
+    await expect(limits.getByRole("combobox", { name: "Who can join" })).toContainText("People with an invite link")
+    await choose("Room for files, each person", "500 MB")
+    await choose("Who can join", "Anyone, up to 10 accounts")
+
+    await screen.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "General" }).click()
+    await screen.getByRole("button", { name: "Sign out" }).click()
+    await asNewVisitor(browser)
+    await screen.getByRole("link", { name: "Create an account" }).click()
+    await screen.getByLabel("Email").fill(uniqueEmail("newcomer"))
+    await screen.getByLabel("Password").fill(password)
+    await screen.getByRole("button", { name: "Create account" }).click()
+    await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
+    await app.open(`${fresh.origin}/settings/data`)
+    await expect(screen.getByText(/of the 500 MB you have for them/)).toBeVisible()
+    await expect(screen.getByRole("link", { name: "Admin" })).toHaveCount(0)
   })
 
   test("the admin deletes someone's account and their library", web, async ({ app, screen, browser, admin }) => {

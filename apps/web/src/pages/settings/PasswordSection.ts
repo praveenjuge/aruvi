@@ -119,7 +119,7 @@ export const PasswordSection = Html.component({
                 Button(h, {
                   element: h.button.class("button", "primary"),
                   props: { type: "submit", disabled: model.saving, focusableWhenDisabled: true }
-                }).children(model.saving ? strings.auth.resetSaving : strings.auth.resetSave),
+                }).children(model.saving ? strings.auth.passwordSaving : strings.auth.passwordSave),
                 h.button.class("button", "quiet").attr("type", "button").on("click", PasswordMessage.ClickedCancel()).children(t.cancel)
               )
             )

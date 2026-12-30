@@ -39,6 +39,6 @@ describe("security", () => {
       expect(refused.status).toBe(401)
     }
     const actions = (await owner.json("/api/v1/activity")).body.entries.map((entry: { action: string }) => entry.action)
-    expect(actions).toEqual(["failed-sign-in", "sign-in"])
+    expect(actions).toEqual(["failed-sign-in", "sign-in", "reset-password"])
   })
 })

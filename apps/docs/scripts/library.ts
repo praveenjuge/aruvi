@@ -43,9 +43,8 @@ export const withSampleLibrary = async (
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale })
     const page = await context.newPage()
     await page.goto(`${origin}/signup`)
-    await page.getByLabel("Setup password").fill(localSetupPassword)
     await page.getByLabel("Email").fill("me@example.com")
-    await page.getByLabel("Password", { exact: true }).fill("a-long-password-here")
+    await page.getByLabel("Password", { exact: true }).fill(localSetupPassword)
     await page.getByRole("button", { name: "Create account" }).click()
     await page.getByRole("heading", { level: 1, name: "Everything" }).waitFor()
 

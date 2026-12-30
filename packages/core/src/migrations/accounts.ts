@@ -6,16 +6,12 @@ import { authTables } from "./auth.ts"
 const accounts = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
 
-  // Links that each let one person make an account. `user_id` is the admin who made it.
+  // The password from Cloudflare that last became the owner's, as Better Auth hashes passwords.
+  // Another one there is new, so the owner can get back in with it.
   yield* sql`
-    CREATE TABLE invites (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-      token_hash TEXT NOT NULL UNIQUE,
-      created_at INTEGER NOT NULL,
-      expires_at INTEGER NOT NULL,
-      used_at INTEGER,
-      used_by TEXT
+    CREATE TABLE setup_password (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      hash TEXT NOT NULL
     )
   `
 

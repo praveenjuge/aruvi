@@ -4,9 +4,9 @@ const Amount = Schema.Int.check(Schema.isGreaterThan(0))
 
 /** Who can join, and what each person may use. The admin sets one for everyone. */
 export const Limits = Schema.Struct({
-  /** Only with an invite link, or anyone who finds the address. */
-  signup: Schema.Literals(["invites", "open"]),
-  /** Anyone can join until there are this many accounts. An invite link always works. */
+  /** Only people the admin adds, or anyone who finds the address. */
+  signup: Schema.Literals(["closed", "open"]),
+  /** Anyone can join until there are this many accounts. The admin can always add someone. */
   accountLimit: Amount.check(Schema.isLessThanOrEqualTo(10_000)),
   /** The room each person has for files and page snapshots, in bytes, or nothing without a limit. Links and notes always save. */
   filesLimit: Schema.NullOr(Amount),

@@ -2,8 +2,8 @@ import { abortAllDurableObjects, runInDurableObject } from "cloudflare:test"
 import { env, exports } from "cloudflare:workers"
 import type { Env } from "../src/index.ts"
 
-export const password = "test-password-123"
-export const setupPassword = "test-setup-password"
+/** What the owner chose on Cloudflare, and so their password here. Everyone else in the tests has the same. */
+export const password = "test-setup-password"
 
 /** Someone at one of the library's addresses, keeping the cookies they're given. */
 export const visitor = (origin: string, ip = "203.0.113.7") => {
@@ -30,15 +30,20 @@ export const accounts = () => env.ACCOUNTS.getByName("accounts")
 
 /** Makes the first account, which is the owner's. Answers with its id, which is also its library's name. */
 export const setUp = async (owner: ReturnType<typeof visitor>, email = "owner@example.com") => {
-  const response = await owner.send("/api/auth/sign-up/email", { email, password, setupPassword })
+  const response = await owner.send("/api/auth/sign-up/email", { email, password })
   if (response.status !== 200) throw new Error(await response.text())
   return (await response.json<{ user: { id: string } }>()).user.id
 }
 
-/** Adds someone with an invite from the owner. */
-export const invite = async (owner: ReturnType<typeof visitor>, guest: ReturnType<typeof visitor>, email: string) => {
-  const { url } = await (await owner.send("/api/v1/admin/invites", {})).json<{ url: string }>()
-  const response = await guest.send("/api/auth/sign-up/email", { email, password }, { "x-aruvi-invite": new URL(url).searchParams.get("invite")! })
+export const tokenOf = (url: string) => new URL(url).searchParams.get("token")!
+
+/** Adds someone as the owner, who then chooses a password with their link and signs in. */
+export const join = async (owner: ReturnType<typeof visitor>, guest: ReturnType<typeof visitor>, email: string) => {
+  const added = await owner.send("/api/v1/admin/users", { email })
+  if (added.status !== 200) throw new Error(await added.text())
+  const { url } = await added.json<{ url: string }>()
+  await guest.send("/api/auth/reset-password", { token: tokenOf(url), newPassword: password })
+  const response = await guest.send("/api/auth/sign-in/email", { email, password })
   if (response.status !== 200) throw new Error(await response.text())
   return (await response.json<{ user: { id: string } }>()).user.id
 }
@@ -48,5 +53,13 @@ export const reopenWith = async (userId: string, standIns: Partial<Env>) => {
   await abortAllDurableObjects()
   await runInDurableObject(env.LIBRARIES.getByName(userId), (library) => {
     Object.defineProperty(library, "env", { value: { ...(library as unknown as { env: Env }).env, ...standIns } })
+  })
+}
+
+/** What happens when the owner changes the secret on Cloudflare: the accounts start again with it. */
+export const changeSetupPassword = async (SETUP_PASSWORD: string) => {
+  await abortAllDurableObjects()
+  await runInDurableObject(accounts(), (object) => {
+    Object.defineProperty(object, "env", { value: { ...(object as unknown as { env: Env }).env, SETUP_PASSWORD } })
   })
 }

@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers"
 import { runDurableObjectAlarm } from "cloudflare:test"
 import { beforeAll, expect, it, vi } from "vitest"
-import { invite, password, reopenWith, setUp, visitor } from "./visitor.ts"
+import { join, password, reopenWith, setUp, visitor } from "./visitor.ts"
 
 const origin = "https://aruvi.someone.workers.dev"
 const owner = visitor(origin, "203.0.113.1")
@@ -28,14 +28,14 @@ const savedFiles = async () => (await env.FILES.list()).objects.filter(({ key })
 
 beforeAll(async () => {
   await setUp(owner)
-  guestId = await invite(owner, guest, "guest@example.com")
+  guestId = await join(owner, guest, "guest@example.com")
 })
 
 it("only the admin sets limits, and only ones that make sense", async () => {
   expect((await setLimits(guest, { filesLimit: 1 })).status).toBe(403)
   expect((await guest.fetch("/api/v1/admin/limits")).status).toBe(403)
   for (const wrong of [{ filesLimit: -1 }, { accountLimit: 0 }, { aiLimit: 0.5 }, { signup: "anyone" }]) expect((await setLimits(owner, wrong)).status).toBe(400)
-  expect(await owner.json("/api/v1/admin/limits")).toEqual({ signup: "invites", accountLimit: 100, filesLimit: null, aiLimit: null })
+  expect(await owner.json("/api/v1/admin/limits")).toEqual({ signup: "closed", accountLimit: 100, filesLimit: null, aiLimit: null })
 })
 
 it("anyone can join only once the admin allows it, and never more than there's room for, even all at once", async () => {
@@ -54,7 +54,7 @@ it("anyone can join only once the admin allows it, and never more than there's r
   expect(users.filter(({ role }: { role: string }) => role === "admin")).toHaveLength(1)
   expect(await visitor(origin).json("/api/v1/session")).toMatchObject({ signupOpen: false })
   // The owner can still let someone in.
-  await invite(owner, visitor(origin, "198.51.100.50"), "friend@example.com")
+  await join(owner, visitor(origin, "198.51.100.50"), "friend@example.com")
 })
 
 it("once someone's room for files is used up, links and notes still save, and files don't", async () => {

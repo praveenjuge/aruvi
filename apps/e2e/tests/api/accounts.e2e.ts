@@ -1,4 +1,4 @@
-import { adminEmail, password, setupPassword, signUp, uniqueEmail, visitor } from "../../support/aruvi.ts"
+import { adminEmail, password, signUp, uniqueEmail, visitor } from "../../support/aruvi.ts"
 import { api, describe, expect, test } from "../../support/test.ts"
 
 describe("accounts", () => {
@@ -14,12 +14,12 @@ describe("accounts", () => {
     expect((await member.json("/api/v1/admin/users")).status).toBe(403)
   })
 
-  test("after the first account, nobody gets in without an invite link", api, async ({ fresh }) => {
+  test("after the first account, nobody gets in without being added", api, async ({ fresh }) => {
     await signUp(fresh.origin, adminEmail)
     const stranger = visitor(fresh.origin)
     expect((await stranger.json("/api/v1/session")).body.signupOpen).toBe(false)
     // The setup password only makes the first account.
-    const refused = await stranger.json("/api/auth/sign-up/email", { method: "POST", body: { email: uniqueEmail("late"), password, setupPassword } })
+    const refused = await stranger.json("/api/auth/sign-up/email", { method: "POST", body: { email: uniqueEmail("late"), password } })
     expect(refused.status).toBe(403)
   })
 

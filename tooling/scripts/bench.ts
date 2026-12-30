@@ -120,7 +120,7 @@ const signedInClient = Effect.gen(function*() {
   )
   const email = `bench-${Date.now()}@aruvi.test`
   const response = yield* HttpClientRequest.post("/api/auth/sign-up/email").pipe(
-    HttpClientRequest.bodyJson({ email, password: "a-long-bench-password", name: "Bench", setupPassword: localSetupPassword }),
+    HttpClientRequest.bodyJson({ email, password: localSetupPassword, name: "Bench" }),
     Effect.flatMap(client.execute)
   )
   const setCookie = response.headers["set-cookie"]

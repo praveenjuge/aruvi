@@ -2,12 +2,12 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Redacted } from "effect"
 import { SetupPassword } from "../src/account/SetupPassword.ts"
 import { AppConfig } from "../src/AppConfig.ts"
-import { PlatformLive } from "../src/Platform.ts"
+import { TestAccounts } from "./layers.ts"
 
 const setup = (setupPassword: string) =>
   SetupPassword.layer.pipe(
     Layer.provide(AppConfig.layerTest({ setupPassword: Redacted.make(setupPassword) })),
-    Layer.provide(PlatformLive)
+    Layer.provide(TestAccounts)
   )
 
 const tried = (setupPassword: string, guess: string) =>

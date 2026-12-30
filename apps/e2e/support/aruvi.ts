@@ -11,11 +11,10 @@ import * as NodeZlib from "node:zlib"
 import { localSetupPassword } from "../../../tooling/scripts/local.ts"
 
 export const root = NodePath.resolve(import.meta.dirname, "../../..")
-export const password = "test-password-123"
+/** What the owner chose while deploying, and so their password. Everyone else in the tests has the same. */
+export const password = localSetupPassword
 /** Where the Worker is bundled for the tests. */
 export const bundleDir = NodePath.join(root, "dist/e2e-worker")
-/** What the owner chose while deploying. */
-export const setupPassword = localSetupPassword
 export const adminEmail = "admin@aruvi.test"
 
 let counter = 0
@@ -82,23 +81,25 @@ const person = (origin: string, email: string, client: ReturnType<typeof visitor
 
 const admins = new Map<string, Promise<Person>>()
 
-/** An invite link's token, made by the instance's admin. */
-export const invite = async (origin: string): Promise<string> => {
+/** Adds someone as the instance's admin, and gives the link they choose their password with. */
+export const add = async (origin: string, email: string): Promise<string> => {
   const signedIn = admins.get(origin) ?? signIn(origin, adminEmail)
   admins.set(origin, signedIn)
-  const made = await (await signedIn).json("/api/v1/admin/invites", { method: "POST" })
-  return new URL(made.body.url).searchParams.get("invite")!
+  const added = await (await signedIn).json("/api/v1/admin/users", { method: "POST", body: { email } })
+  if (added.status !== 200) throw new Error(`Adding ${email} failed: ${added.status} ${JSON.stringify(added.body)}`)
+  return added.body.url
 }
 
-/** Creates an account and returns its owner, signed in: the first as the owner would, the rest with an invite link. */
+/** Creates an account and returns its owner, signed in: the first as the owner would, the rest with a personal link. */
 export const signUp = async (origin: string, email = uniqueEmail("person")): Promise<Person> => {
   const client = visitor(origin)
   const { firstRun } = (await client.json("/api/v1/session")).body
-  const response = await client.json("/api/auth/sign-up/email", {
-    method: "POST",
-    headers: firstRun ? {} : { "x-aruvi-invite": await invite(origin) },
-    body: { email, password, ...(firstRun ? { setupPassword } : {}) }
-  })
+  if (!firstRun) {
+    const token = new URL(await add(origin, email)).searchParams.get("token")!
+    await client.json("/api/auth/reset-password", { method: "POST", body: { token, newPassword: password } })
+    return signIn(origin, email)
+  }
+  const response = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email, password } })
   if (response.status !== 200) throw new Error(`Signing up ${email} failed: ${response.status} ${JSON.stringify(response.body)}`)
   return person(origin, email, client)
 }
@@ -113,7 +114,7 @@ export const signIn = async (origin: string, email: string): Promise<Person> => 
 /** The instance's admin: the first account, made by whichever test gets there first. */
 export const admin = async (origin: string): Promise<Person> => {
   const client = visitor(origin)
-  const created = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email: adminEmail, password, setupPassword } })
+  const created = await client.json("/api/auth/sign-up/email", { method: "POST", body: { email: adminEmail, password } })
   return created.status === 200 ? person(origin, adminEmail, client) : signIn(origin, adminEmail)
 }
 

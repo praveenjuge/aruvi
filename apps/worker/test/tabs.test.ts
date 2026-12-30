@@ -1,7 +1,7 @@
 import { evictDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { beforeAll, describe, expect, it, vi } from "vitest"
-import { invite, password, setUp, visitor } from "./visitor.ts"
+import { join, password, setUp, visitor } from "./visitor.ts"
 
 const origin = "https://aruvi.someone.workers.dev"
 const owner = visitor(origin)
@@ -47,7 +47,7 @@ describe("an open tab", () => {
   it("is hung up on once what opened it no longer counts", async () => {
     const guest = visitor(origin, "203.0.113.8")
     const phone = visitor(origin, "203.0.113.9")
-    const guestId = await invite(owner, guest, "guest@example.com")
+    const guestId = await join(owner, guest, "guest@example.com")
     const signIn = async (secret = password) => expect((await phone.send("/api/auth/sign-in/email", { email: "guest@example.com", password: secret })).status).toBe(200)
 
     await signIn()
@@ -72,7 +72,7 @@ describe("an open tab", () => {
     await script.hungUp()
 
     const beforeReset = await tab(guest)
-    const { url } = await (await owner.send(`/api/v1/admin/users/${guestId}/reset-link`, {})).json<any>()
+    const { url } = await (await owner.send(`/api/v1/admin/users/${guestId}/link`, {})).json<any>()
     await phone.send("/api/auth/reset-password", { token: new URL(url).searchParams.get("token"), newPassword: "another-password-1" })
     await beforeReset.hungUp()
 

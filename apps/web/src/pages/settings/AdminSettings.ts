@@ -1,11 +1,11 @@
-import { AdminSettings as InstanceSettings, AdminUser } from "@aruvi/api/AdminApi"
-import { Effect, Layer, Schema } from "effect"
+import { AdminSettings as InstanceSettings, AdminUser, PersonalLink } from "@aruvi/api/AdminApi"
+import { Effect, Layer, Option, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
-import { Command, Component, Query, UiSchema } from "effect/ui"
+import { Command, Component, Query, UiSchema, Validation } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Button } from "effect/ui/kit"
+import { Button, Form } from "effect/ui/kit"
 import { AiSection } from "../../components/AiSection.ts"
-import { confirmDialog } from "../../components/Controls.ts"
+import { confirmDialog, textField } from "../../components/Controls.ts"
 import { icon } from "../../components/Icons.ts"
 import { sizeText } from "../../components/Size.ts"
 import { exactTime } from "../../components/Time.ts"
@@ -14,7 +14,6 @@ import { ChangeLog } from "../../services/ChangeLog.ts"
 import { CopyText } from "../../services/Commands.ts"
 import { secretBox } from "./AccessSections.ts"
 import { HostingSection } from "./HostingSection.ts"
-import { InvitesSection } from "./InvitesSection.ts"
 import { LimitsSection } from "./LimitsSection.ts"
 import { strings } from "../../strings.ts"
 
@@ -43,15 +42,26 @@ class ListUsers extends Query.Service<ListUsers>()("aruvi/ListUsers", {
   }))
 }
 
+// Spaces around the address, as pasting leaves, are trimmed by the server.
+const [isEmail] = Validation.Rule.email()
+const PersonForm = Validation.make({
+  email: { required: strings.auth.emailRequired, rules: [[(value: string) => isEmail(value.trim(), {}), strings.auth.emailInvalid]] }
+})
+const nobody = PersonForm.init({ email: "" })
+
 const AdminMessage = UiSchema.TaggedEnum({
   ClickedDelete: { id: Schema.String },
   CancelledDelete: {},
   ConfirmedDelete: { id: Schema.String, email: Schema.String },
   FinishedDelete: {},
-  ClickedReset: { id: Schema.String, email: Schema.String },
-  MadeReset: { email: Schema.String, url: Schema.String },
-  FailedReset: {},
-  ClickedCopyReset: {}
+  UpdatedEmail: { value: Schema.String },
+  SubmittedPerson: {},
+  AddedPerson: { link: PersonalLink },
+  FailedPerson: { message: Schema.String },
+  ClickedNewLink: { id: Schema.String },
+  MadeLink: { link: PersonalLink },
+  FailedLink: {},
+  ClickedCopyLink: {}
 })
 
 class DeleteUser extends Command.Service<DeleteUser>()("aruvi/DeleteUser", {
@@ -72,17 +82,34 @@ class DeleteUser extends Command.Service<DeleteUser>()("aruvi/DeleteUser", {
   }))
 }
 
-class CreateResetLink extends Command.Service<CreateResetLink>()("aruvi/CreateResetLink", {
-  args: { id: Schema.String, email: Schema.String },
+class AddPerson extends Command.Service<AddPerson>()("aruvi/AddPerson", {
+  args: { email: Schema.String },
+  success: AdminMessage
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* ApiClient
+    const reactivity = yield* Reactivity.Reactivity
+    return ({ email }) =>
+      api.admin.addUser({ payload: { email } }).pipe(
+        Effect.tap(() => reactivity.invalidate(["admin"])),
+        Effect.map((link) => AdminMessage.AddedPerson({ link })),
+        Effect.catchTag("BadRequest", ({ message }) => Effect.succeed(AdminMessage.FailedPerson({ message }))),
+        Effect.orElseSucceed(() => AdminMessage.FailedPerson({ message: strings.errors.generic }))
+      )
+  }))
+}
+
+class CreateLink extends Command.Service<CreateLink>()("aruvi/CreateLink", {
+  args: { id: Schema.String },
   success: AdminMessage
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
     const changes = yield* ChangeLog
-    return ({ id, email }) =>
-      api.admin.createResetLink({ params: { id } }).pipe(
-        Effect.map(({ url }) => AdminMessage.MadeReset({ email, url })),
-        Effect.catch(() => Effect.as(changes.notify(strings.errors.generic, "error"), AdminMessage.FailedReset()))
+    return ({ id }) =>
+      api.admin.createLink({ params: { id } }).pipe(
+        Effect.map((link) => AdminMessage.MadeLink({ link })),
+        Effect.catch(() => Effect.as(changes.notify(strings.errors.generic, "error"), AdminMessage.FailedLink()))
       )
   }))
 }
@@ -111,7 +138,10 @@ export const AdminSettings = Html.component({
   model: Schema.Struct({
     confirming: Schema.NullOr(Schema.String),
     deleting: Schema.Boolean,
-    reset: Schema.NullOr(Schema.Struct({ email: Schema.String, url: Schema.String }))
+    person: PersonForm.State,
+    adding: Schema.Boolean,
+    // The last link made here, until another is.
+    link: Schema.NullOr(PersonalLink)
   }),
   message: AdminMessage,
   queries: {
@@ -119,20 +149,33 @@ export const AdminSettings = Html.component({
     users: { query: ListUsers, args: () => ({}) }
   }
 }).make({
-  init: () => ({ confirming: null, deleting: false, reset: null }),
+  init: () => ({ confirming: null, deleting: false, person: nobody, adding: false, link: null }),
   update: ($, message) =>
     AdminMessage.match(message, {
       ClickedDelete: ({ id }) => $.evolve({ confirming: id }),
       CancelledDelete: () => $.model.deleting ? $.model : $.evolve({ confirming: null }),
       ConfirmedDelete: ({ id, email }) => $.model.deleting ? $.model : $.evolve({ deleting: true }).run(DeleteUser.make({ id, email })),
-      FinishedDelete: () => $.evolve({ confirming: null, deleting: false }),
-      ClickedReset: ({ id, email }) => $.evolve({ reset: null }).run(CreateResetLink.make({ id, email })),
-      MadeReset: ({ email, url }) => $.evolve({ reset: { email, url } }),
-      FailedReset: () => $.model,
-      ClickedCopyReset: () => $.model.reset === null ? $.model : $.run(CopyText.make({ text: $.model.reset.url, done: strings.settings.copied }))
+      // Its link may be the one that shows.
+      FinishedDelete: () => $.evolve({ confirming: null, deleting: false, link: null }),
+      UpdatedEmail: ({ value }) => $.evolve({ person: PersonForm.change("email", value) }),
+      SubmittedPerson: () => {
+        if ($.model.adding) return $.model
+        const person = PersonForm.submit($.model.person)
+        return Option.match(PersonForm.validate(person).value, {
+          onNone: () => $.evolve({ person: () => person }),
+          onSome: ({ email }) => $.evolve({ person: () => person, adding: true, link: null }).run(AddPerson.make({ email }))
+        })
+      },
+      AddedPerson: ({ link }) => $.evolve({ person: () => nobody, adding: false, link }),
+      FailedPerson: ({ message }) => $.evolve({ adding: false, person: PersonForm.reject({ email: [message] }) }),
+      ClickedNewLink: ({ id }) => $.evolve({ link: null }).run(CreateLink.make({ id })),
+      MadeLink: ({ link }) => $.evolve({ link }),
+      FailedLink: () => $.model,
+      ClickedCopyLink: () => $.model.link === null ? $.model : $.run(CopyText.make({ text: $.model.link.url, done: strings.settings.copied }))
     }),
-  view: (h, model) =>
-    h.div.class("stack").children(
+  view: (h, model) => {
+    const person = PersonForm.validate(model.person).fields.email
+    return h.div.class("stack").children(
       AsyncResult.match(h.queries.settings, {
         onInitial: () => h.p.class("muted").children(strings.loading),
         onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
@@ -159,14 +202,14 @@ export const AdminSettings = Html.component({
                 h.tr.key(user.id).children(
                   h.td(user.email),
                   h.td(user.role === "admin" ? t.adminRole : t.memberRole),
-                  h.td(exactTime(user.createdAt)),
-                  h.td(sizeText(user.filesBytes)),
+                  h.td(user.joined ? exactTime(user.createdAt) : t.notJoined),
+                  h.td.class("nowrap").children(sizeText(user.filesBytes)),
                   h.td(number.format(user.aiToday)),
                   h.td(
                     user.role === "admin" ? null : h.div.class("row-actions").children(
-                      h.button.class("button", "small").attrs({ type: "button", "aria-label": t.makeReset(user.email), title: t.makeReset(user.email) })
-                        .disabled(h.isRunning(CreateResetLink)).on("click", AdminMessage.ClickedReset({ id: user.id, email: user.email }))
-                        .children(icon(h, "key")),
+                      h.button.class("button", "small").attrs({ type: "button", "aria-label": t.newLinkFor(user.email) })
+                        .disabled(h.isRunning(CreateLink)).on("click", AdminMessage.ClickedNewLink({ id: user.id }))
+                        .children(t.newLink),
                       confirmDialog(h, {
                         key: user.id,
                         open: model.confirming === user.id,
@@ -188,14 +231,31 @@ export const AdminSettings = Html.component({
               ))
             ))
         }),
-        model.reset !== null && secretBox(h, model.reset.url, t.resetShownOnce(model.reset.email), AdminMessage.ClickedCopyReset())
+        model.link !== null && secretBox(h, model.link.url, t.linkShownOnce(model.link.email, exactTime(model.link.expiresAt)), AdminMessage.ClickedCopyLink()),
+        Form(h, {
+          onEmit: () => AdminMessage.SubmittedPerson(),
+          view: (form) =>
+            form.root(h.form.class("inline-form")).children(
+              textField(h, {
+                key: "person-email",
+                label: t.personEmail,
+                hideLabel: true,
+                placeholder: t.personEmail,
+                type: "email",
+                value: person.value,
+                check: person,
+                onUpdate: (value) => AdminMessage.UpdatedEmail({ value })
+              }),
+              h.button.class("button").attr("type", "submit").disabled(model.adding || person.value.trim() === "").children(icon(h, "plus"), t.addPerson)
+            )
+        })
       ),
-      InvitesSection(h, {}),
       LimitsSection(h, {})
     )
+  }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetAdminSettings.layer, ListUsers.layer, DeleteUser.layer, CreateResetLink.layer, CopyText.layer).pipe(
+    Layer.mergeAll(GetAdminSettings.layer, ListUsers.layer, DeleteUser.layer, AddPerson.layer, CreateLink.layer, CopyText.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )

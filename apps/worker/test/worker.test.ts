@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test"
 import { env, exports } from "cloudflare:workers"
 import { beforeAll, describe, expect, it } from "vitest"
-import { accounts, password, setUp, setupPassword, visitor } from "./visitor.ts"
+import { accounts, password, setUp, visitor } from "./visitor.ts"
 
 const workersDev = "https://aruvi.someone.workers.dev"
 const ownDomain = "https://links.example.com"
@@ -12,10 +12,8 @@ const owner = visitor(workersDev)
 beforeAll(async () => {
   // Whoever finds the address first still isn't the owner.
   const stranger = visitor(workersDev, "203.0.113.66")
-  expect(await stranger.json("/api/v1/session")).toMatchObject({ firstRun: true, setup: "password" })
-  expect((await stranger.send("/api/auth/sign-up/email", { email: "stranger@example.com", password })).status).toBe(403)
-  expect((await stranger.send("/api/auth/sign-up/email", { email: "stranger@example.com", password, setupPassword: "a guess at it" })).status).toBe(403)
-  expect((await stranger.send("/api/auth/reset-owner", { setupPassword: "a guess at it" })).status).toBe(403)
+  expect(await stranger.json("/api/v1/session")).toMatchObject({ firstRun: true, signupOpen: true })
+  expect((await stranger.send("/api/auth/sign-up/email", { email: "stranger@example.com", password: "a guess at it" })).status).toBe(403)
   ownerId = await setUp(owner, email)
 })
 
@@ -80,11 +78,10 @@ it("counts sign-in tries by the address Cloudflare saw, whatever the client clai
   expect(statuses.at(-1)).toBe(429)
 })
 
-it("changes a password with the old one, which ends other sessions and unused reset links", async () => {
+it("changes a password with the old one, which ends other sessions", async () => {
   const next = "a-brand-new-password"
   const elsewhere = visitor(ownDomain, "203.0.113.8")
   expect((await elsewhere.send("/api/auth/sign-in/email", { email, password })).status).toBe(200)
-  const reset: any = await (await visitor(ownDomain, "203.0.113.9").send("/api/auth/reset-owner", { setupPassword })).json()
   const entries = async () => (await owner.json("/api/v1/activity")).entries.filter(({ action }: { action: string }) => action === "change-password")
 
   const change = (currentPassword: string, newPassword: string) =>
@@ -97,7 +94,6 @@ it("changes a password with the old one, which ends other sessions and unused re
   expect(await entries()).toHaveLength(1)
   expect((await owner.fetch("/api/v1/items")).status).toBe(200)
   expect((await elsewhere.fetch("/api/v1/items")).status).toBe(401)
-  expect((await elsewhere.send("/api/auth/reset-password", { token: reset.token, newPassword: "chosen-with-an-old-link" })).status).toBe(400)
   expect((await change(next, password)).status).toBe(200)
 })
 

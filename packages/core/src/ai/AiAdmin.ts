@@ -22,7 +22,8 @@ export class AiAdmin extends Context.Service<AiAdmin, {
       const libraries = yield* Libraries
       const sql = yield* SqlClient.SqlClient
 
-      const catchUpAll = sql<{ id: string }>`SELECT id FROM user`.pipe(
+      // Someone who was added but hasn't joined has no library yet.
+      const catchUpAll = sql<{ id: string }>`SELECT DISTINCT userId AS id FROM account`.pipe(
         Effect.orDie,
         Effect.flatMap(Effect.forEach(({ id }) => libraries.catchUp(id), { concurrency: 10, discard: true }))
       )

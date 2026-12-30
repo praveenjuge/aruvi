@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto"
-import { adminEmail, connectAgent, password, signUp, uniqueEmail, visitor } from "../../support/aruvi.ts"
+import { connectAgent, password, signUp, uniqueEmail, visitor } from "../../support/aruvi.ts"
 import { api, describe, expect, test } from "../../support/test.ts"
 
 /** The code an authenticator app shows now, from an `otpauth://` link. */
@@ -15,97 +15,6 @@ const totp = (uri: string, at = Date.now()) => {
   const offset = mac[mac.length - 1]! & 0xf
   return ((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, "0")
 }
-
-describe("invite links", () => {
-  test("are the only way in, and work once", api, async ({ fresh }) => {
-    const admin = await signUp(fresh.origin, adminEmail)
-    const made = await admin.json("/api/v1/admin/invites", { method: "POST" })
-    expect(made.status).toBe(200)
-    const token = new URL(made.body.url).searchParams.get("invite")!
-    expect(made.body.url).toBe(`${fresh.origin}/signup?invite=${token}`)
-    expect((await admin.json("/api/v1/admin/invites")).body).toHaveLength(1)
-
-    const guest = visitor(fresh.origin)
-    expect((await guest.json(`/api/v1/session?invite=${token}`)).body.signupOpen).toBe(true)
-    expect((await guest.json("/api/v1/session?invite=wrong")).body.signupOpen).toBe(false)
-    const signUpWith = (invite: string) =>
-      visitor(fresh.origin).json("/api/auth/sign-up/email", {
-        method: "POST",
-        headers: { "x-aruvi-invite": invite },
-        body: { email: uniqueEmail("invited"), password }
-      })
-    expect((await signUpWith("wrong")).status).toBe(403)
-    const joined = await signUpWith(token)
-    expect(joined.status).toBe(200)
-
-    // The link is spent, and the new account is a member.
-    expect((await signUpWith(token)).status).toBe(403)
-    expect((await guest.json(`/api/v1/session?invite=${token}`)).body.signupOpen).toBe(false)
-    expect((await admin.json("/api/v1/admin/invites")).body).toHaveLength(0)
-    const users = (await admin.json("/api/v1/admin/users")).body as Array<{ email: string; role: string }>
-    expect(users.find((user) => user.email === joined.body.user.email)?.role).toBe("member")
-  })
-
-  test("a link turned off or used for a taken email stays as it should", api, async ({ fresh }) => {
-    const admin = await signUp(fresh.origin, adminEmail)
-    const first = await admin.json("/api/v1/admin/invites", { method: "POST" })
-    const token = new URL(first.body.url).searchParams.get("invite")!
-
-    // A sign-up that fails doesn't spend the link.
-    const taken = await visitor(fresh.origin).json("/api/auth/sign-up/email", {
-      method: "POST",
-      headers: { "x-aruvi-invite": token },
-      body: { email: adminEmail, password }
-    })
-    expect(taken.status).not.toBe(200)
-    expect((await visitor(fresh.origin).json(`/api/v1/session?invite=${token}`)).body.signupOpen).toBe(true)
-
-    expect((await admin.json(`/api/v1/admin/invites/${first.body.invite.id}`, { method: "DELETE" })).status).toBe(204)
-    expect((await visitor(fresh.origin).json(`/api/v1/session?invite=${token}`)).body.signupOpen).toBe(false)
-
-    const uninvited = await visitor(fresh.origin).json("/api/auth/sign-up/email", { method: "POST", body: { email: uniqueEmail("member"), password } })
-    expect(uninvited.status).toBe(403)
-  })
-
-  test("only the admin makes them", api, async ({ person }) => {
-    expect((await person.json("/api/v1/admin/invites", { method: "POST" })).status).toBe(403)
-    expect((await person.json("/api/v1/admin/invites")).status).toBe(403)
-  })
-})
-
-describe("reset links", () => {
-  const tokenOf = (url: string) => new URL(url).searchParams.get("token")!
-  const choose = (origin: string, token: string, newPassword: string) =>
-    visitor(origin).json("/api/auth/reset-password", { method: "POST", body: { token, newPassword } })
-
-  test("a newer link turns the older one off, and each works once", api, async ({ admin, person }) => {
-    const { id } = (await person.json("/api/v1/session")).body.user
-    const make = async () => tokenOf((await admin.json(`/api/v1/admin/users/${id}/reset-link`, { method: "POST" })).body.url)
-    const older = await make()
-    const newer = await make()
-    const resetFor = async (token: string) => (await visitor(admin.origin).json(`/api/v1/session?reset=${token}`)).body.resetFor
-    expect(await resetFor(older)).toBeNull()
-    expect(await resetFor(newer)).toBe(person.email)
-
-    expect((await choose(admin.origin, older, "chosen-with-the-old-link")).status).toBe(400)
-    expect((await choose(admin.origin, newer, "chosen-with-the-new-link")).status).toBe(200)
-    expect((await choose(admin.origin, newer, "chosen-a-second-time")).status).toBe(400)
-    expect(await resetFor(newer)).toBeNull()
-
-    const signInWith = (secret: string) =>
-      visitor(admin.origin).json("/api/auth/sign-in/email", { method: "POST", body: { email: person.email, password: secret } })
-    expect((await signInWith(password)).status).toBe(401)
-    expect((await signInWith("chosen-with-the-new-link")).status).toBe(200)
-  })
-
-  test("only the admin makes them, for someone else", api, async ({ admin, person }) => {
-    const mine = (await person.json("/api/v1/session")).body.user.id
-    const admins = (await admin.json("/api/v1/session")).body.user.id
-    expect((await person.json(`/api/v1/admin/users/${mine}/reset-link`, { method: "POST" })).status).toBe(403)
-    expect((await admin.json(`/api/v1/admin/users/${admins}/reset-link`, { method: "POST" })).status).toBe(400)
-    expect((await admin.json("/api/v1/admin/users/nobody/reset-link", { method: "POST" })).status).toBe(404)
-  })
-})
 
 describe("a changed password", () => {
   test("leaves connected agents working, and able to renew their sign-in", api, async ({ app, person }) => {

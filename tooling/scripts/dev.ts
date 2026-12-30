@@ -22,7 +22,7 @@ const running: ReadonlyArray<ChildProcess> = [
   spawn("pnpm", ["--dir", "apps/web", "devtools"], { cwd: root, stdio: "inherit" }),
   spawn(command, args, { ...options, stdio: "inherit" })
 ]
-console.log(`Aruvi is starting on http://localhost:${port}. Its setup password is ${localSetupPassword}`)
+console.log(`Aruvi is starting on http://localhost:${port}. Its first account's password is ${localSetupPassword}`)
 
 const stop = () => running.forEach((child) => child.kill())
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop)

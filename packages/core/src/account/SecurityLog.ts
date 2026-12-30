@@ -20,8 +20,10 @@ const byPerson = (action: SecurityNote["action"], summary: string): SecurityNote
 
 export const securityNotes = {
   signedIn: (userAgent: string | null) => byPerson("sign-in", `Signed in from ${describeDevice(userAgent)}`),
-  /** A new password, chosen with a reset link. */
-  passwordReset: (userAgent: string | null) => byPerson("reset-password", `Chose a new password with a reset link from ${describeDevice(userAgent)}`),
+  /** A first or a new password, chosen with a personal link. */
+  passwordChosen: (userAgent: string | null) => byPerson("reset-password", `Chose a password with a personal link from ${describeDevice(userAgent)}`),
+  /** The owner is back in with a new password from Cloudflare. */
+  passwordFromCloudflare: (userAgent: string | null) => byPerson("reset-password", `Took the new password from Cloudflare, signing in from ${describeDevice(userAgent)}`),
   /** A new password, chosen in Settings with the old one. */
   passwordChanged: (userAgent: string | null) => byPerson("change-password", `Changed the password from ${describeDevice(userAgent)}`),
   failedSignIn: (userAgent: string | null): SecurityNote => ({

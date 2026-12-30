@@ -64,27 +64,14 @@ const auth = {
       Effect.map((result) => ({ ...result, needsCode: result.data?.["twoFactorRedirect"] === true }))
     ),
   // Aruvi doesn't ask for a name; the server fills in Better Auth's required one.
-  signUp: ({ email, password, invite, setupPassword }: {
-    email: string
-    password: Redacted.Redacted<string>
-    invite: string | null
-    /** Proves the first account is the owner's. */
-    setupPassword: Redacted.Redacted<string> | null
-  }) =>
-    post(
-      "/sign-up/email",
-      { name: "", email, password: Redacted.value(password), ...(setupPassword === null ? {} : { setupPassword: Redacted.value(setupPassword) }) },
-      invite === null ? undefined : { "x-aruvi-invite": invite }
-    ),
-  /** Chooses a new password with a reset link's token. */
-  resetPassword: ({ token, password }: { token: string; password: Redacted.Redacted<string> }) =>
+  signUp: ({ email, password }: { email: string; password: Redacted.Redacted<string> }) =>
+    post("/sign-up/email", { name: "", email, password: Redacted.value(password) }),
+  /** Chooses a password with a personal link's token. */
+  choosePassword: ({ token, password }: { token: string; password: Redacted.Redacted<string> }) =>
     post("/reset-password", { token, newPassword: Redacted.value(password) }),
   /** Chooses a new password with the old one. Every other browser is signed out; this one stays. */
   changePassword: ({ current, next }: { current: Redacted.Redacted<string>; next: Redacted.Redacted<string> }) =>
     post("/change-password", { currentPassword: Redacted.value(current), newPassword: Redacted.value(next), revokeOtherSessions: true }),
-  /** The setup password answers with a token to reset the owner's own password. */
-  resetOwner: (setupPassword: Redacted.Redacted<string>) =>
-    Effect.map(post("/reset-owner", { setupPassword: Redacted.value(setupPassword) }), ({ data }) => (data as { token: string }).token),
   /** The second step of signing in: a 6-digit code from the app, or a backup code. */
   verifyCode: (code: string) => {
     const clean = code.replace(/\s/g, "")

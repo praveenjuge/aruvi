@@ -411,7 +411,7 @@ describe("the library", () => {
   test("the activity log undoes one change and marks it undone", web, async ({ app, screen, browser, me }) => {
     await app.open("/activity")
     await expect(browser).toHaveURL(/\/settings\/activity$/)
-    // Signing in is the first entry, and it can't be undone.
+    // Choosing a password and signing in come first, and can't be undone.
     await expect(browser.locator(".activity:first-child .activity-summary")).toContainText("Signed in from")
     await expect(browser.locator(".activity:first-child").getByRole("button", { name: "Undo" })).toHaveCount(0)
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Undo me", reason: "Testing" } })
@@ -420,7 +420,7 @@ describe("the library", () => {
     await expect(browser.locator(".activity:first-child .reason")).toHaveText("Reason given: “Testing”")
     await browser.locator(".activity:first-child").getByRole("button", { name: "Undo" }).click()
     await expect(browser.locator(".activity:first-child .status")).toContainText("Undone")
-    await expect(browser.locator(".activity")).toHaveCount(2)
+    await expect(browser.locator(".activity")).toHaveCount(3)
     await browser.locator(".activity:first-child").getByRole("button", { name: "Redo" }).click()
     await expect(browser.locator(".activity:first-child").getByRole("button", { name: "Undo" })).toBeVisible()
     await browser.locator(".activity:first-child").getByRole("button", { name: "Undo" }).click()

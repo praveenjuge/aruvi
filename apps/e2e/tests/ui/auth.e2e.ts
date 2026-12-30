@@ -1,12 +1,14 @@
-import { adminEmail, invite, password, setupPassword, signUp, uniqueEmail, visitor } from "../../support/aruvi.ts"
+import { add, adminEmail, password, signUp, uniqueEmail } from "../../support/aruvi.ts"
 import { asNewVisitor, describe, expect, inBrowser, signedIn, test, web } from "../../support/test.ts"
 
 describe("signing in", () => {
   test("the first run creates the admin, who signs out and back in", web, async ({ app, screen, browser, fresh }) => {
     await app.open(`${fresh.origin}/`)
-    await expect(screen.getByRole("heading", { name: "Create the admin account" })).toBeVisible()
-    await screen.getByLabel("Setup password").fill(setupPassword)
+    await expect(screen.getByRole("heading", { name: "Set up your Aruvi" })).toBeVisible()
     await screen.getByLabel("Email").fill(adminEmail)
+    await screen.getByLabel("Password", { exact: true }).fill("not-the-one-from-cloudflare")
+    await screen.getByRole("button", { name: "Create account" }).click()
+    await expect(screen.getByRole("alert")).toContainText("That isn't the password you chose on Cloudflare.")
     await screen.getByLabel("Password", { exact: true }).fill(password)
     await screen.getByRole("button", { name: "Create account" }).click()
     await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
@@ -25,49 +27,10 @@ describe("signing in", () => {
     await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
   })
 
-  test("the sign-up form says what each field needs, then creates the account", web, async ({ app, screen, browser }) => {
-    await asNewVisitor(browser)
-    await app.open(`/signup?invite=${await invite(app.baseUrl!)}`)
-    await expect(screen.getByRole("heading", { name: "Create your account" })).toBeVisible()
-    await expect(screen.getByText("Use at least 10 characters")).toBeVisible()
-
-    await screen.getByRole("button", { name: "Create account" }).click()
-    await expect(screen.getByText("Enter your email")).toBeVisible()
-    await expect(screen.getByText("Enter your password")).toBeVisible()
-
-    await screen.getByLabel("Email").fill("not-an-email")
-    await screen.getByLabel("Password").fill("123456789")
-    await screen.getByRole("button", { name: "Create account" }).click()
-    await expect(screen.getByText("That doesn't look like an email address")).toBeVisible()
-    await expect(screen.getByText("Use at least 10 characters")).toBeVisible()
-
-    await screen.getByLabel("Email").fill(` ${uniqueEmail("ada")} `)
-    await screen.getByLabel("Password").fill("1234567890")
-    await screen.getByRole("button", { name: "Create account" }).click()
-    await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
-    await screen.getByRole("link", { name: "Settings" }).click()
-    await expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible()
-    await expect(screen.getByRole("link", { name: "Admin" })).toHaveCount(0)
-  })
-
-  test("signing up with an email already in use fails, and signing in works", web, async ({ app, screen, browser, person }) => {
-    await asNewVisitor(browser)
-    await app.open(`/signup?invite=${await invite(app.baseUrl!)}`)
-    await screen.getByLabel("Email").fill(person.email)
-    await screen.getByLabel("Password").fill(password)
-    await screen.getByRole("button", { name: "Create account" }).click()
-    await expect(screen.getByRole("alert")).toBeVisible()
-    await screen.getByRole("link", { name: "Sign in instead" }).click()
-    await screen.getByLabel("Email").fill(person.email)
-    await screen.getByLabel("Password").fill(password)
-    await screen.getByRole("button", { name: "Sign in", exact: true }).click()
-    await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
-  })
-
-  test("without an invite link the sign-up page says to ask for one", web, async ({ app, screen, browser }) => {
+  test("without a link the sign-up page says to ask for one", web, async ({ app, screen, browser }) => {
     await asNewVisitor(browser)
     await app.open("/signup")
-    await expect(screen.getByText("You need an invite link to make an account. Ask the admin for one.")).toBeVisible()
+    await expect(screen.getByText("Only people the admin added can join here. Ask them for a link.")).toBeVisible()
     await expect(screen.getByLabel("Email")).toHaveCount(0)
   })
 })
@@ -89,56 +52,77 @@ describe("connecting an agent", () => {
   })
 })
 
-describe("forgotten passwords", () => {
-  test("the admin makes a reset link, and it chooses a new password once", web, async ({ app, screen, browser, admin }) => {
-    const member = await signUp(admin.origin, uniqueEmail("forgetful"))
+describe("a personal link", () => {
+  test("the admin adds someone, who chooses a password and is in", web, async ({ app, screen, browser, admin }) => {
+    const email = uniqueEmail("ada")
     await inBrowser(browser, admin)
     await app.open("/settings/admin")
     const accounts = screen.getByRole("region", { name: "Accounts" })
-    await accounts.getByRole("button", { name: `Make a reset link for ${member.email}` }).click()
-    await expect(accounts.getByText(new RegExp(`Send this link to ${member.email}`))).toBeVisible()
-    const url = await accounts.getByText(/\/reset\?token=/).textContent()
+    await expect(accounts.getByRole("button", { name: "Add person" })).toBeDisabled()
+    await accounts.getByLabel("Their email").fill(adminEmail)
+    await accounts.getByRole("button", { name: "Add person" }).click()
+    await expect(accounts.getByText(`${adminEmail} is already here.`)).toBeVisible()
+    await accounts.getByLabel("Their email").fill(` ${email} `)
+    await accounts.getByRole("button", { name: "Add person" }).click()
+    await expect(accounts.getByText(new RegExp(`Send this link to ${email}`))).toBeVisible()
+    await expect(accounts.getByRole("row", { name: new RegExp(email) })).toContainText("Not yet")
+    const url = await accounts.getByText(/\/password\?token=/).textContent()
 
     await browser.clearCookies()
     await asNewVisitor(browser)
     await app.open(url!)
-    await expect(screen.getByRole("heading", { name: "Choose a new password" })).toBeVisible()
-    await expect(screen.getByText(`For ${member.email}`)).toBeVisible()
-    await screen.getByLabel("New password").fill("short")
+    await expect(screen.getByRole("heading", { name: "Choose your password" })).toBeVisible()
+    await expect(screen.getByText(`You'll sign in as ${email}`)).toBeVisible()
     await screen.getByRole("button", { name: "Save password" }).click()
+    await expect(screen.getByText("Enter your password")).toBeVisible()
+    await screen.getByLabel("Password").fill("short")
     await expect(screen.getByText("Use at least 10 characters")).toBeVisible()
-    await screen.getByLabel("New password").fill("a-brand-new-password")
-    await screen.getByRole("button", { name: "Save password" }).click()
-    await expect(screen.getByText(/Your password is changed/)).toBeVisible()
-    // Whoever was signed in with the old password isn't any more.
-    expect((await member.fetch("/api/v1/items")).status).toBe(401)
-
-    await screen.getByRole("link", { name: "Sign in", exact: true }).click()
-    await screen.getByLabel("Email").fill(member.email)
     await screen.getByLabel("Password").fill("a-brand-new-password")
-    await screen.getByRole("button", { name: "Sign in", exact: true }).click()
+    await screen.getByRole("button", { name: "Save password" }).click()
     await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
+    await expect(browser).toHaveURL(`${admin.origin}/`)
+    await expect(screen.getByRole("link", { name: "Admin" })).toHaveCount(0)
 
     await app.open(url!)
-    await expect(screen.getByText("This reset link has been used or has expired. Ask the admin for a new one.")).toBeVisible()
+    await expect(screen.getByText("This link has been used or has expired. Ask the admin for a new one.")).toBeVisible()
   })
 
-  test("the owner gets back in with the setup password", web, async ({ app, screen, browser, fresh }) => {
-    await signUp(fresh.origin, adminEmail)
+  test("a new one replaces a forgotten password", web, async ({ app, screen, browser, admin }) => {
+    const member = await signUp(admin.origin, uniqueEmail("forgetful"))
+    await inBrowser(browser, admin)
+    await app.open("/settings/admin")
+    const accounts = screen.getByRole("region", { name: "Accounts" })
+    await accounts.getByRole("button", { name: `New link for ${member.email}` }).click()
+    const url = await accounts.getByText(/\/password\?token=/).textContent()
+
+    await browser.clearCookies()
     await asNewVisitor(browser)
-    await app.open(`${fresh.origin}/login`)
-    await screen.getByRole("link", { name: "Forgot your password?" }).click()
-    await expect(screen.getByText(/Ask the admin for a reset link/)).toBeVisible()
-    await screen.getByLabel("Setup password").fill("not-the-setup-password")
-    await screen.getByRole("button", { name: "Continue" }).click()
-    await expect(screen.getByRole("alert")).toContainText("That isn't this Aruvi's setup password.")
-    await screen.getByLabel("Setup password").fill(setupPassword)
-    await screen.getByRole("button", { name: "Continue" }).click()
-    await expect(screen.getByText(`For ${adminEmail}`)).toBeVisible()
-    await screen.getByLabel("New password").fill("owners-new-password")
+    await app.open(url!)
+    await screen.getByLabel("Password").fill("a-brand-new-password")
     await screen.getByRole("button", { name: "Save password" }).click()
-    await expect(screen.getByText(/Your password is changed/)).toBeVisible()
-    const back = await visitor(fresh.origin).json("/api/auth/sign-in/email", { method: "POST", body: { email: adminEmail, password: "owners-new-password" } })
-    expect(back.status).toBe(200)
+    await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
+    // Whoever was signed in with the old password isn't any more.
+    expect((await member.fetch("/api/v1/items")).status).toBe(401)
+  })
+
+  test("one opened where someone else is signed in ends in the right library", web, async ({ app, screen, browser, admin, person }) => {
+    await person.json("/api/v1/items/notes", { method: "POST", body: { note: "Something of theirs" } })
+    await inBrowser(browser, person)
+    await app.open("/")
+    await expect(screen.getByText("Something of theirs")).toBeVisible()
+    await app.open(await add(admin.origin, uniqueEmail("shared-computer")))
+    await screen.getByLabel("Password").fill("a-brand-new-password")
+    await screen.getByRole("button", { name: "Save password" }).click()
+    await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
+    await expect(screen.getByText("Something of theirs")).toHaveCount(0)
+  })
+
+  test("someone who forgot reads how to get one, and the owner how to choose a new password", web, async ({ app, screen, browser }) => {
+    await asNewVisitor(browser)
+    await app.open("/login")
+    await screen.getByRole("link", { name: "Forgot your password?" }).click()
+    await expect(screen.getByText(/Ask the admin for a new link/)).toBeVisible()
+    await expect(screen.getByText(/change the secret SETUP_PASSWORD/)).toBeVisible()
+    await expect(screen.getByLabel("Password")).toHaveCount(0)
   })
 })

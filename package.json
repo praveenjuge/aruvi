@@ -25,7 +25,7 @@
   "cloudflare": {
     "bindings": {
       "SETUP_PASSWORD": {
-        "description": "Pick a password of at least 10 characters. Aruvi asks for it when you create your account, and it lets you back in if you forget your own password."
+        "description": "Pick a password of at least 10 characters. You sign in to Aruvi with it. If you ever forget it, change it on Cloudflare to a new one."
       },
       "FILES": {
         "description": "Keeps your images, PDFs, page snapshots and a daily backup. To move an Aruvi to a new deploy, pick its old bucket. **Location hint** can stay empty: Cloudflare then picks the place closest to you."

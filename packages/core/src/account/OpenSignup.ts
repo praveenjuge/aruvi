@@ -6,7 +6,7 @@ import { InstanceSettings } from "./InstanceSettings.ts"
 const HOLD = 60_000
 
 /**
- * Signing up without an invite link, once the admin allows it. Nobody can be
+ * Signing up without being added by the admin, once the admin allows it. Nobody can be
  * emailed, so what keeps made-up accounts from piling up is a cap on how many
  * accounts there can be.
  */

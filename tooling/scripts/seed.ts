@@ -9,7 +9,6 @@
  * Later runs sign in with that file and only add the sample library to an
  * empty one, so running it twice is safe. `ARUVI_URL` points it elsewhere.
  */
-import * as NodeCrypto from "node:crypto"
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
 import { localSetupPassword } from "./local.ts"
@@ -32,7 +31,7 @@ const readAccount = () => {
 }
 
 const saved = readAccount()
-const account = saved ?? { email: "dev@aruvi.test", password: NodeCrypto.randomBytes(18).toString("base64url") }
+const account = saved ?? { email: "dev@aruvi.test", password: localSetupPassword }
 
 const jar = new Map<string, string>()
 const call = async <T = unknown>(path: string, init: { method?: string; body?: unknown } = {}) => {
@@ -69,10 +68,10 @@ try {
 }
 
 if (saved === null) {
-  const created = await call("/api/auth/sign-up/email", { method: "POST", body: { email: account.email, password: account.password, setupPassword: localSetupPassword } })
+  const created = await call("/api/auth/sign-up/email", { method: "POST", body: { email: account.email, password: account.password } })
   if (created.status !== 200) {
     console.error(`Couldn't make ${account.email}: ${created.status} ${JSON.stringify(created.body)}`)
-    console.error("If it already exists, put its email and password in .dev-account and run this again.")
+    console.error("If this Aruvi already has an account, put its email and password in .dev-account and run this again.")
     process.exit(1)
   }
   NodeFs.writeFileSync(accountFile, `# The local dev account from \`pnpm seed\`. Git ignores this file.\nemail=${account.email}\npassword=${account.password}\n`, { mode: 0o600 })

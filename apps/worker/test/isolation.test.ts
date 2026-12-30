@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { TAB_OWNER } from "../src/Tabs.ts"
 import { FILE_KEY } from "../src/StoredFile.ts"
 import { VISIT, writeVisit } from "../src/Visit.ts"
-import { accounts, invite, password, setUp, visitor } from "./visitor.ts"
+import { accounts, join, password, setUp, tokenOf, visitor } from "./visitor.ts"
 
 const origin = "https://aruvi.someone.workers.dev"
 const alice = visitor(origin, "203.0.113.1")
@@ -22,7 +22,7 @@ const savedIn = (userId: string) =>
 
 beforeAll(async () => {
   ids.alice = await setUp(alice, "alice@example.com")
-  ids.bob = await invite(alice, bob, "bob@example.com")
+  ids.bob = await join(alice, bob, "bob@example.com")
   note = (await (await alice.send("/api/v1/items/notes", { note: "Alice's secret" })).json<any>()).item.id
   await bob.send("/api/v1/items/notes", { note: "Bob's own" })
   const form = new FormData()
@@ -64,9 +64,9 @@ describe("two people here", () => {
     const [session] = await alice.json("/api/v1/account/sessions")
     expect((await bob.fetch(`/api/v1/account/tokens/${token.id}`, { method: "DELETE" })).status).toBe(404)
     expect((await bob.fetch(`/api/v1/account/sessions/${session.id}`, { method: "DELETE" })).status).toBe(404)
-    for (const path of ["settings", "hosting", "users", "invites", "ai"]) expect((await bob.fetch(`/api/v1/admin/${path}`)).status).toBe(403)
+    for (const path of ["settings", "hosting", "users", "ai"]) expect((await bob.fetch(`/api/v1/admin/${path}`)).status).toBe(403)
     expect((await bob.fetch(`/api/v1/admin/users/${ids.alice}`, { method: "DELETE" })).status).toBe(403)
-    expect((await bob.send(`/api/v1/admin/users/${ids.alice}/reset-link`, {})).status).toBe(403)
+    expect((await bob.send(`/api/v1/admin/users/${ids.alice}/link`, {})).status).toBe(403)
   })
 })
 
@@ -74,11 +74,11 @@ describe("being the admin", () => {
   it("takes the admin themselves, not a token or an agent of theirs", async () => {
     const secret = await makeToken(alice, "write")
     const asToken = (path: string, method = "GET") =>
-      stranger.fetch(path, { method, headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, ...method === "GET" || method === "DELETE" ? {} : { body: "{}" } })
+      stranger.fetch(path, { method, headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, ...method === "GET" || method === "DELETE" ? {} : { body: JSON.stringify({ email: "x@example.com" }) } })
     expect((await asToken("/api/v1/items")).status).toBe(200)
-    for (const path of ["settings", "hosting", "limits", "users", "invites", "ai"]) expect((await asToken(`/api/v1/admin/${path}`)).status).toBe(403)
-    expect((await asToken(`/api/v1/admin/users/${ids.bob}/reset-link`, "POST")).status).toBe(403)
-    expect((await asToken("/api/v1/admin/invites", "POST")).status).toBe(403)
+    for (const path of ["settings", "hosting", "limits", "users", "ai"]) expect((await asToken(`/api/v1/admin/${path}`)).status).toBe(403)
+    expect((await asToken(`/api/v1/admin/users/${ids.bob}/link`, "POST")).status).toBe(403)
+    expect((await asToken("/api/v1/admin/users", "POST")).status).toBe(403)
     expect((await asToken(`/api/v1/admin/users/${ids.bob}`, "DELETE")).status).toBe(403)
     // Nor can one manage what else is signed in.
     expect((await asToken("/api/v1/account/agents")).status).toBe(403)
@@ -87,12 +87,9 @@ describe("being the admin", () => {
 
   it("can't be asked for when making or changing an account", async () => {
     const carol = visitor(origin, "203.0.113.4")
-    const { url } = await (await alice.send("/api/v1/admin/invites", {})).json<any>()
-    const join = (extra: object) =>
-      carol.send("/api/auth/sign-up/email", { email: "carol@example.com", password, ...extra }, { "x-aruvi-invite": new URL(url).searchParams.get("invite")! })
-    await join({ role: "admin", id: ids.alice })
-    const { user } = await carol.json("/api/v1/session")
-    if (user === null) expect((await join({})).status).toBe(200)
+    const { url } = await (await alice.send("/api/v1/admin/users", { email: "carol@example.com", role: "admin" })).json<any>()
+    await carol.send("/api/auth/reset-password", { token: tokenOf(url), newPassword: password, role: "admin", userId: ids.alice })
+    expect((await carol.send("/api/auth/sign-in/email", { email: "carol@example.com", password, role: "admin" })).status).toBe(200)
     await carol.send("/api/auth/update-user", { role: "admin", id: ids.alice, email: "alice@example.com" })
     const now = (await carol.json("/api/v1/session")).user
     expect(now).toMatchObject({ email: "carol@example.com", role: "member" })
@@ -149,8 +146,8 @@ it("a read-only token changes nothing, in the library or the account", async () 
 })
 
 it("a page of another site changes nothing with someone's cookie", async () => {
-  for (const path of ["/api/v1/items/notes", "/api/v1/account/tokens", "/api/v1/admin/invites"]) {
-    expect((await alice.send(path, { note: "x", name: "x", access: "read" }, { origin: "https://evil.example" })).status, path).toBe(403)
+  for (const path of ["/api/v1/items/notes", "/api/v1/account/tokens", "/api/v1/admin/users"]) {
+    expect((await alice.send(path, { note: "x", name: "x", access: "read", email: "x@example.com" }, { origin: "https://evil.example" })).status, path).toBe(403)
   }
 })
 

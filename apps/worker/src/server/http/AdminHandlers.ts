@@ -3,13 +3,12 @@ import { Api } from "@aruvi/api/Api"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
 import { InstanceSettings } from "@aruvi/core/account/InstanceSettings"
 import type { Limits } from "@aruvi/api/domain/Limits"
-import { Invites } from "@aruvi/core/account/Invites"
 import { Usage } from "@aruvi/core/account/Usage"
 import { Address } from "@aruvi/core/Address"
 import { AppConfig } from "@aruvi/core/AppConfig"
 import { hostingStatus } from "@aruvi/core/ops/Hosting"
 import { automaticUpdates } from "@aruvi/core/ops/Updates"
-import { DateTime, Effect, Schema } from "effect"
+import { DateTime, type Duration, Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import { Auth } from "../Auth.ts"
@@ -19,8 +18,12 @@ const UserRow = Schema.Struct({
   id: Schema.String,
   email: Schema.String,
   role: Schema.NullOr(Schema.String),
-  createdAt: Schema.Union([Schema.Finite, Schema.String])
+  createdAt: Schema.Union([Schema.Finite, Schema.String]),
+  joined: Schema.Finite
 })
+
+/** What Better Auth takes when someone signs in, so nobody is added who then can't. */
+const isEmail = Schema.is(Schema.String.check(Schema.isPattern(/^(?!\.)(?!.*\.\.)[\w'+\-.]*[\w+-]@([a-z\d][a-z\d-]*\.)+[a-z]{2,}$/i), Schema.isMaxLength(254)))
 
 const limitsOf = ({ accountLimit, aiLimit, filesLimit, signup }: Limits): Limits => ({ accountLimit, aiLimit, filesLimit, signup })
 
@@ -30,7 +33,6 @@ export const AdminHandlers = HttpApiBuilder.group(
   Effect.fn(function*(handlers) {
     const sql = yield* SqlClient.SqlClient
     const auth = yield* Auth
-    const invites = yield* Invites
     const settings = yield* InstanceSettings
     const usage = yield* Usage
 
@@ -40,6 +42,10 @@ export const AdminHandlers = HttpApiBuilder.group(
 
     const config = yield* AppConfig
     const address = yield* Address
+
+    const joined = sql`EXISTS (SELECT 1 FROM account WHERE account.userId = user.id)`
+    const linkTo = ({ id, email }: { readonly id: string; readonly email: string }, lasts: Duration.Input) =>
+      Effect.map(auth.createLink(id, lasts), ({ token, expiresAt }) => ({ email, url: `${address.publicUrl}/password?token=${token}`, expiresAt }))
 
     return handlers
       .handle("settings", () => requireAdmin.pipe(Effect.andThen(automaticUpdates), Effect.map((automaticUpdates) => ({ version: config.version, automaticUpdates }))))
@@ -56,7 +62,7 @@ export const AdminHandlers = HttpApiBuilder.group(
         ))
       .handle("users", () =>
         requireAdmin.pipe(
-          Effect.andThen(sql`SELECT id, email, role, createdAt FROM user ORDER BY createdAt`),
+          Effect.andThen(sql`SELECT id, email, role, createdAt, ${joined} AS joined FROM user ORDER BY createdAt`),
           Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(UserRow))),
           Effect.zipWith(usage.each, (rows, used) =>
             rows.map((row) => ({
@@ -64,6 +70,7 @@ export const AdminHandlers = HttpApiBuilder.group(
               email: row.email,
               role: row.role === "admin" ? "admin" as const : "member" as const,
               createdAt: DateTime.toEpochMillis(DateTime.makeUnsafe(row.createdAt)),
+              joined: row.joined === 1,
               filesBytes: used.get(row.id)?.filesBytes ?? 0,
               aiToday: Math.round(used.get(row.id)?.aiUnits ?? 0)
             }))
@@ -80,24 +87,27 @@ export const AdminHandlers = HttpApiBuilder.group(
           if (row === undefined) return yield* new NotFound({ message: "That account doesn't exist." })
           yield* auth.deleteAccount(params.id)
         }))
-      .handle("createResetLink", ({ params }) =>
+      .handle("addUser", ({ payload }) =>
+        Effect.gen(function*() {
+          yield* requireAdmin
+          const email = payload.email.trim().toLowerCase()
+          if (!isEmail(email)) return yield* new BadRequest({ message: "That doesn't look like an email address." })
+          const id = yield* auth.addPerson(email)
+          if (id === undefined) return yield* new BadRequest({ message: `${email} is already here.` })
+          return yield* linkTo({ id, email }, "7 days")
+        }))
+      .handle("createLink", ({ params }) =>
         Effect.gen(function*() {
           const admin = yield* requireAdmin
           // Someone at the admin's open browser mustn't be able to take the account over.
           if (params.id === admin.id) {
-            return yield* new BadRequest({ message: "Reset your own password from the sign-in page." })
+            return yield* new BadRequest({ message: "Change your own password in Settings." })
           }
-          const [row] = yield* sql<{ id: string }>`SELECT id FROM user WHERE id = ${params.id}`.pipe(Effect.orDie)
+          const [row] = yield* sql<{ id: string; email: string; joined: number }>`SELECT id, email, ${joined} AS joined FROM user WHERE id = ${params.id}`.pipe(Effect.orDie)
           if (row === undefined) return yield* new NotFound({ message: "That account doesn't exist." })
-          return { url: `${address.publicUrl}/reset?token=${yield* auth.createReset(params.id, "1 day")}` }
+          // A link to a library with things in it works for a shorter time.
+          return yield* linkTo(row, row.joined === 1 ? "1 day" : "7 days")
         }))
-      .handle("invites", () => Effect.andThen(requireAdmin, invites.list))
-      .handle("createInvite", () =>
-        requireAdmin.pipe(
-          Effect.flatMap((admin) => invites.create(admin.id)),
-          Effect.map(({ invite, token }) => ({ invite, url: `${address.publicUrl}/signup?invite=${token}` }))
-        ))
-      .handle("revokeInvite", ({ params }) => Effect.andThen(requireAdmin, invites.revoke(params.id)))
       .handle("ai", () => withAi(Effect.void))
       .handle("setAiJobs", ({ payload }) => withAi(ai.update(payload)))
       .handle("backfillAi", () => withAi(ai.catchUpAll))

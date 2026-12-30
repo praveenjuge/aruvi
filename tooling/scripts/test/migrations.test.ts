@@ -22,7 +22,7 @@ const statements = (file: string, name: string) => {
  */
 const released: Record<string, readonly [file: string, name: string, hash: string]> = {
   "accounts 0001_auth": ["auth", "statements", "7fe06b60e064f573"],
-  "accounts 0002_accounts": ["accounts", "accounts", "c32dd26dfc2e7f82"],
+  "accounts 0002_accounts": ["accounts", "accounts", "49cd3d18bb5ccc03"],
   "library 0001_library": ["library", "library", "dd8dd2d9aca89283"]
 }
 

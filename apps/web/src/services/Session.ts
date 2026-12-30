@@ -3,16 +3,16 @@ import { Effect, Schema } from "effect"
 import { Query } from "effect/ui"
 import { ApiClient, Keys } from "./ApiClient.ts"
 
-/** Who's signed in. With an invite link's token, `signupOpen` says whether the link still works, and `resetFor` does for a reset link's. */
+/** Who's signed in. With a personal link's token, `linkFor` says whose it is, while it works. */
 export class GetSession extends Query.Service<GetSession>()("aruvi/GetSession", {
-  args: { invite: Schema.NullOr(Schema.String), reset: Schema.NullOr(Schema.String) },
+  args: { link: Schema.NullOr(Schema.String) },
   success: SessionInfo,
   staleTime: "5 minutes",
   reactivityKeys: () => [Keys.session]
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
-    return ({ invite, reset }) =>
-      api.session.get({ query: { ...(invite === null ? {} : { invite }), ...(reset === null ? {} : { reset }) } }).pipe(Effect.orDie)
+    return ({ link }) =>
+      api.session.get({ query: link === null ? {} : { link } }).pipe(Effect.orDie)
   }))
 }

@@ -42,7 +42,7 @@ const LimitsMessage = UiSchema.TaggedEnum({
 })
 
 const NONE = "none"
-const INVITES = "invites"
+const CLOSED = "closed"
 
 /** The amounts on offer, with the one that's set among them even if it came from elsewhere. */
 const choices = (amounts: ReadonlyArray<number>, current: number | null, label: (amount: number) => string) =>
@@ -80,9 +80,9 @@ export const LimitsSection = Html.component({
         row(
           "signup",
           { title: t.join, hint: signup === "open" ? t.joinOpenHint : t.joinHint },
-          signup === "open" ? `${accountLimit}` : INVITES,
-          [{ value: INVITES, label: t.inviteOnly }, ...choices([10, 25, 50, 100, 250, 500, 1000], signup === "open" ? accountLimit : null, (people) => t.anyone(number.format(people)))],
-          (value) => value === INVITES ? { signup: "invites" } : { signup: "open", accountLimit: Number(value) }
+          signup === "open" ? `${accountLimit}` : CLOSED,
+          [{ value: CLOSED, label: t.addedOnly }, ...choices([10, 25, 50, 100, 250, 500, 1000], signup === "open" ? accountLimit : null, (people) => t.anyone(number.format(people)))],
+          (value) => value === CLOSED ? { signup: "closed" } : { signup: "open", accountLimit: Number(value) }
         ),
         row(
           "files",

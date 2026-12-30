@@ -1,13 +1,15 @@
 ---
 title: Running it
-description: What the admin can do. Let people in, reset passwords, set limits, and see what Aruvi uses.
+description: What the admin can do. Let people in, send new links, set limits, and see what Aruvi uses.
 ---
 
 The first account is the admin's, and has an **Admin** page in Settings. It has nothing that opens anyone else's library, and only you can use it: your agents and API tokens can't.
 
 ## Let someone in
 
-Make an **invite link** and send it to them. Each link makes one account and works for seven days. It shows only once, so copy it then.
+Under **Accounts**, type their email and press **Add person**. Send them the link any way you like. They choose a password with it, and they're in.
+
+Each link is for one person and works once, for seven days. It shows only when you make it, so copy it then. If it ran out or got lost, press **New link** beside their name; the earlier one stops working. Whoever has the link can use it, so send it somewhere only they read.
 
 To let people join by themselves, open **Settings › Admin**, find **Joining and limits**, and set **Who can join** to anyone, up to as many accounts as you choose. The sign-in page then has a **Create an account** link until Aruvi is full. Aruvi sends no email, so it can't check that an address belongs to the person who typed it. Set both limits below first, since everyone shares your Cloudflare account.
 
@@ -22,11 +24,17 @@ Aruvi has no limits of its own. In **Joining and limits** you can give each pers
 
 ## Forgotten passwords
 
-If someone forgets their password, make them a **reset link** with the key button next to their account. It works once, for a day.
+If someone forgets their password, press **New link** beside their name and send it to them. It works once, for a day, and choosing a password with it signs them out everywhere else.
 
-If it's the admin who forgot, choose **Forgot your password?** on the sign-in page and use the setup password.
+If you forgot your own:
 
-The setup password is a secret called `SETUP_PASSWORD` on your Worker. To change it, open the Worker in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), then **Settings › Variables and Secrets**.
+1. Open your Worker in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), then **Settings › Variables and Secrets**.
+2. Change the secret `SETUP_PASSWORD` to a new password of at least 10 characters, one you haven't had there before.
+3. Sign in to Aruvi with your email and that password. It's your password from then on, and every other device is signed out.
+
+Each password you put on Cloudflare works this way once. After you change your password in Aruvi, the one on Cloudflare no longer opens anything. With two-step sign-in on, Aruvi still asks for your code.
+
+Agents and API tokens stay connected through a new password. If someone else may have been in the account, remove the ones you don't know in **Settings › Sign-in & agents**.
 
 ## Accounts
 

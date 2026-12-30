@@ -49,7 +49,7 @@ describe("admin", () => {
       await screen.getByRole("option", { name: option, exact: true }).click()
       await expect(box).toContainText(option)
     }
-    await expect(limits.getByRole("combobox", { name: "Who can join" })).toContainText("People with an invite link")
+    await expect(limits.getByRole("combobox", { name: "Who can join" })).toContainText("People you add")
     await choose("Room for files, each person", "500 MB")
     await choose("Who can join", "Anyone, up to 10 accounts")
 

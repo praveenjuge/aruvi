@@ -25,10 +25,10 @@
   "cloudflare": {
     "bindings": {
       "ADMIN_EMAIL": {
-        "description": "The email you'll sign in with. Aruvi sends a link there first, so use one you can open."
+        "description": "The email you'll sign in with. Aruvi sends a link there first, so use one you can open. Cloudflare hides what you type, so paste it in."
       },
       "EMAIL_FROM": {
-        "description": "The address Aruvi's emails come from, such as aruvi@mail.example.com. It has to be on a domain in this Cloudflare account that can send email: https://aruvi.praveenjuge.com/email"
+        "description": "The address Aruvi's emails come from, such as aruvi@mail.example.com. It has to be on a domain in this Cloudflare account that [can send email](https://aruvi.praveenjuge.com/email). Cloudflare hides what you type, so paste it in."
       },
       "FILES": {
         "description": "Keeps your images, PDFs, page snapshots and a daily backup. To move an Aruvi to a new deploy, pick its old bucket. **Location hint** can stay empty: Cloudflare then picks the place closest to you."

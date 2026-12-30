@@ -243,7 +243,8 @@ it("fills in both commands on Cloudflare's setup page, and explains every field 
   expect(cloudflare.bindings.FILES.description).toContain("Location hint")
   const asked = Array.from(readFileSync(join(root, ".dev.vars.example"), "utf8").matchAll(/^(\w+)=/gm), ([, name]) => name!)
   expect(asked).toEqual(["ADMIN_EMAIL", "EMAIL_FROM"])
-  for (const name of asked) expect(cloudflare.bindings[name].description).toMatch(/\S/)
+  // They're secrets, so nobody sees a typo. As plain variables they'd be in the copy's `wrangler.jsonc`, often public, and undo a change made in the dashboard at the next deploy.
+  for (const name of asked) expect(cloudflare.bindings[name].description).toContain("Cloudflare hides what you type")
 })
 
 describe("our own workflows", () => {

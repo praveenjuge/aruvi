@@ -28,7 +28,7 @@ await withSampleLibrary({ width: 1360, height: 860, scale: 2 }, async ({ browser
   const preview = await browser.newPage({ viewport: { width: 1280, height: 640 } })
   await preview.setContent(`<style>*{margin:0}body{height:640px}svg{display:block;width:100%;height:100%}</style><div style="position:relative;overflow:hidden;width:100%;height:100%;background:#fafafa;font-family:Inter,system-ui,-apple-system,sans-serif;color:#0a0a0a">
   <div style="position:absolute;left:72px;top:0;width:470px;height:100%;display:flex;flex-direction:column;justify-content:center">
-    <div style="display:flex;align-items:center;gap:20px;font-size:44px;font-weight:700;letter-spacing:-0.03em"><div style="width:68px;height:68px">${svg}</div>Aruvi</div>
+    <div style="display:flex;align-items:center;gap:20px;font-size:44px;font-weight:700;letter-spacing:-0.03em"><div style="width:68px;height:68px;margin-inline:-8px">${svg}</div>Aruvi</div>
     <div style="margin-top:36px;font-size:54px;line-height:1.1;text-wrap:balance;font-weight:700;letter-spacing:-0.035em">Bookmarks you share with your AI agents</div>
     <div style="margin-top:28px;font-size:25px;line-height:1.4;color:#525252">Self-hosted on your own Cloudflare account. Free and open source.</div>
   </div>

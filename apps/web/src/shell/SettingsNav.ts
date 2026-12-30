@@ -12,7 +12,6 @@ const everyone: ReadonlyArray<Page> = [
   { section: "account", icon: "user" },
   { section: "connections", icon: "plug" },
   { section: "automation", icon: "zap" },
-  { section: "tags", icon: "tags" },
   { section: "data", icon: "drive" },
   { section: "activity", icon: "activity" }
 ]

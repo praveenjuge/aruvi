@@ -15,7 +15,6 @@ import { settingsPage } from "./settings/Parts.ts"
 import { PeopleSettings } from "./settings/PeopleSettings.ts"
 import { RulesSection } from "./settings/RulesSection.ts"
 import { SystemSettings } from "./settings/SystemSettings.ts"
-import { TagsSettings } from "./settings/TagsSettings.ts"
 
 const t = strings.settings
 
@@ -73,8 +72,6 @@ const sectionView = (h: H, section: SettingsSection, email: string, isAdmin: boo
       return ConnectionSettings(h, {})
     case "automation":
       return settingsPage(h, "automation", null, FeedsSection(h, {}), RulesSection(h, {}), AiStyleSection(h, {}))
-    case "tags":
-      return TagsSettings(h, {})
     case "data":
       return DataSettings(h, {})
     case "activity":

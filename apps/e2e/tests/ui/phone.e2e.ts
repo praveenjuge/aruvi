@@ -18,7 +18,7 @@ describe("on a phone", () => {
     await browser.setCookies(admin.cookies.map((cookie) => ({ ...cookie, url: admin.origin })))
     for (const width of [320, 390]) {
       await browser.setViewport({ width, height: 844 })
-      for (const path of ["/", "/?q=river", "/add", "/settings", ...["account", "connections", "automation", "tags", "data", "activity", "people", "system"].map((page) => `/settings/${page}`)]) {
+      for (const path of ["/", "/?q=river", "/add", "/folders", "/tags", "/settings", ...["account", "connections", "automation", "data", "activity", "people", "system"].map((page) => `/settings/${page}`)]) {
         await app.open(path)
         await expect(screen.getByRole("heading", { level: 1 })).toHaveCount(1)
         await expect(browser.locator("[aria-busy=true]")).toHaveCount(0)

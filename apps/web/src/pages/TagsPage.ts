@@ -1,22 +1,27 @@
 import type { TagCleanup, TagSummary } from "@aruvi/api/domain/Item"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, UiSchema, type View } from "effect/ui"
+import { Command, Component, Head, UiSchema, type View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { formDialog, textField } from "../../components/Controls.ts"
-import { emptyState } from "../../components/EmptyState.ts"
-import { icon } from "../../components/Icons.ts"
-import { RowMenu } from "../../components/RowMenu.ts"
-import { AppRoute } from "../../routes.ts"
-import { ApiClient } from "../../services/ApiClient.ts"
-import { ChangeLog } from "../../services/ChangeLog.ts"
-import { DeleteTags, MergeTags } from "../../services/Commands.ts"
-import { GetTagCleanup, ListTags } from "../../services/Library.ts"
-import { strings } from "../../strings.ts"
-import { FolderSuggestions } from "./FolderSuggestions.ts"
-import { loaded, settingsPage, settingsSection } from "./Parts.ts"
+import { appBar, searchField } from "../components/AppBar.ts"
+import { formDialog, textField } from "../components/Controls.ts"
+import { emptyState } from "../components/EmptyState.ts"
+import { RowMenu } from "../components/RowMenu.ts"
+import { FocusSearch, searchKey } from "../components/SearchKey.ts"
+import { usesOf as uses } from "../components/Tags.ts"
+import { ViewMenu } from "../components/ViewMenu.ts"
+import { AppRoute } from "../routes.ts"
+import { ApiClient } from "../services/ApiClient.ts"
+import { ChangeLog } from "../services/ChangeLog.ts"
+import { DeleteTags, MergeTags } from "../services/Commands.ts"
+import { TagOrder, TagsSort } from "../services/Layout.ts"
+import { GetTagCleanup, ListTags } from "../services/Library.ts"
+import { strings } from "../strings.ts"
+import { loaded, settingsSection } from "./settings/Parts.ts"
 
 const t = strings.tags
+
+const SEARCH = "tag-search"
 
 /** How many tags show before asking for the rest. A row holds a menu, so thousands at once would be slow. */
 const FIRST = 100
@@ -25,6 +30,8 @@ const TagsMessage = UiSchema.TaggedEnum({
   ClickedMerge: { tags: Schema.Array(Schema.String), into: Schema.String },
   ClickedRemove: { names: Schema.Array(Schema.String) },
   UpdatedFind: { value: Schema.String },
+  PressedSearch: {},
+  PickedView: { group: Schema.String, value: Schema.String },
   ClickedShowAll: {},
   ClickedRename: { name: Schema.String },
   UpdatedName: { name: Schema.String },
@@ -34,30 +41,37 @@ const TagsMessage = UiSchema.TaggedEnum({
 type TagsMessage = typeof TagsMessage.Type
 type H = Html.H<TagsMessage>
 
+const By = Schema.Literals(["anyone", "you", "ai"])
+
 const TagsModel = Schema.Struct({
   find: Schema.String,
+  by: By,
   all: Schema.Boolean,
   renaming: Schema.Boolean,
   from: Schema.String,
   name: Schema.String
 })
 
-const uses = (tag: TagSummary) => tag.personCount + tag.aiCount
-
-export const TagsSettings = Html.component({
-  name: "TagsSettings",
+export const TagsPage = Html.component({
+  name: "TagsPage",
   model: TagsModel,
   message: TagsMessage,
   queries: {
     tags: { query: ListTags, args: () => ({}) },
     cleanup: { query: GetTagCleanup, args: () => ({}) }
-  }
+  },
+  reads: { sort: TagsSort }
 }).make({
-  init: () => ({ find: "", all: false, renaming: false, from: "", name: "" }),
+  init: () => ({ find: "", by: "anyone" as const, all: false, renaming: false, from: "", name: "" }),
   update: {
     ClickedMerge: ($, { tags, into }) => $.run(MergeTags.make({ tags, into }).pipe(Command.asNoop)),
     ClickedRemove: ($, { names }) => $.run(DeleteTags.make({ names }).pipe(Command.asNoop)),
     UpdatedFind: ($, { value }) => $.evolve({ find: value }),
+    PressedSearch: ($) => $.run(FocusSearch.make({ id: SEARCH })),
+    PickedView: ($, { group, value }) =>
+      group === "sort"
+        ? $.run(TagsSort.set(value === "name" ? "name" : "used"))
+        : $.evolve({ by: By.literals.find((by) => by === value) ?? "anyone" }),
     ClickedShowAll: ($) => $.evolve({ all: true }),
     ClickedRename: ($, { name }) => $.evolve({ renaming: true, from: name, name }),
     UpdatedName: ($, { name }) => $.evolve({ name }),
@@ -70,36 +84,51 @@ export const TagsSettings = Html.component({
       return name === from ? done : done.run(MergeTags.make({ tags: [from], into: name }).pipe(Command.asNoop))
     }
   },
+  subscriptions: () => [searchKey(TagsMessage.PressedSearch())],
+  head: () => [Head.title(strings.library.tags)],
   view: (h, model) => {
     const busy = h.isRunning(MergeTags) || h.isRunning(DeleteTags)
-    const some = AsyncResult.isSuccess(h.queries.tags) && h.queries.tags.value.length > 0
-    return settingsPage(
-      h,
-      "tags",
-      null,
-      settingsSection(
-        h,
-        { id: "suggestions-title", title: t.suggestions },
-        h.div.class("settings-card").children(
-          AsyncResult.isSuccess(h.queries.cleanup) && cleanupRows(h, h.queries.cleanup.value, busy),
-          FolderSuggestions(h, { key: "folders" })
+    const cleanup = AsyncResult.isSuccess(h.queries.cleanup) ? h.queries.cleanup.value : undefined
+    return h.div.class("screen").children(
+      appBar(h, {
+        title: strings.library.tags,
+        titleId: "tags-title",
+        search: searchField(h, { id: SEARCH, value: model.find, label: t.find, placeholder: t.find, onUpdate: (value) => TagsMessage.UpdatedFind({ value }) }),
+        actions: [ViewMenu(h, {
+          key: "view",
+          props: {
+            changed: model.by !== "anyone",
+            groups: [
+              {
+                name: "by",
+                label: t.addedBy,
+                value: model.by,
+                options: [
+                  { value: "anyone", label: t.anyone, icon: "tags" },
+                  { value: "you", label: strings.activity.you, icon: "user" },
+                  { value: "ai", label: t.ai, icon: "sparkles", tone: "tone-violet" }
+                ]
+              },
+              { name: "sort", label: strings.library.sort, value: h.reads.sort, options: TagOrder.literals.map((value) => ({ value, label: strings.folders.sorts[value] })) }
+            ]
+          },
+          onEmit: { Picked: (picked) => TagsMessage.PickedView(picked), Chose: () => undefined }
+        })]
+      }),
+      h.section.class("settings-page", "places").attr("aria-labelledby", "tags-title").children(
+        cleanup !== undefined && cleanup.similar.length + cleanup.rare.length > 0 && settingsSection(
+          h,
+          { id: "suggestions-title", title: t.suggestions },
+          h.div.class("settings-card").children(cleanupRows(h, cleanup, busy))
+        ),
+        settingsSection(
+          h,
+          { id: "all-tags-title", title: t.all },
+          loaded(h, h.queries.tags, (tags) =>
+            tags.length === 0
+              ? emptyState(h, { icon: "tags", title: t.empty, hint: t.emptyHint })
+              : tagTable(h, tags, model, h.reads.sort, busy))
         )
-      ),
-      settingsSection(
-        h,
-        {
-          id: "all-tags-title",
-          title: t.all,
-          action: some && h.label.class("find").children(
-            icon(h, "search"),
-            h.input.attrs({ type: "search", "aria-label": t.find, placeholder: t.find, autocomplete: "off" }).value(model.find)
-              .on("input", ({ value }) => TagsMessage.UpdatedFind({ value }))
-          )
-        },
-        loaded(h, h.queries.tags, (tags) =>
-          tags.length === 0
-            ? h.div.class("settings-card").children(emptyState(h, { icon: "hash", title: t.empty, hint: t.emptyHint }))
-            : tagTable(h, tags, model, busy))
       ),
       formDialog(
         h,
@@ -125,7 +154,7 @@ export const TagsSettings = Html.component({
   }
 }).pipe(
   Component.provide(
-    Layer.mergeAll(ListTags.layer, GetTagCleanup.layer, MergeTags.layer, DeleteTags.layer).pipe(
+    Layer.mergeAll(ListTags.layer, GetTagCleanup.layer, MergeTags.layer, DeleteTags.layer, FocusSearch.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )
@@ -166,9 +195,11 @@ const cleanupRows = (h: H, { similar, rare }: TagCleanup, busy: boolean) => {
   ]
 }
 
-const tagTable = (h: H, tags: ReadonlyArray<TagSummary>, model: typeof TagsModel.Type, busy: boolean) => {
+const tagTable = (h: H, tags: ReadonlyArray<TagSummary>, model: typeof TagsModel.Type, sort: typeof TagOrder.Type, busy: boolean) => {
   const find = model.find.trim().toLowerCase()
-  const found = tags.filter((tag) => tag.name.toLowerCase().includes(find))
+  const found = tags
+    .filter((tag) => tag.name.toLowerCase().includes(find) && (model.by === "anyone" || (tag.personCount === 0) === (model.by === "ai")))
+    .sort((a, b) => (sort === "used" ? uses(b) - uses(a) : 0) || a.name.localeCompare(b.name))
   const shown = model.all ? found : found.slice(0, FIRST)
   if (found.length === 0) return h.p.class("muted").attr("role", "status").children(t.noMatch)
   return h.div.class("settings-card").children(

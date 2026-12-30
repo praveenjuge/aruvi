@@ -8,6 +8,8 @@ import { Toaster, ToasterRelay, ToastProvider, TooltipProvider } from "effect/ui
 import { appBar } from "../components/AppBar.ts"
 import { icon } from "../components/Icons.ts"
 import { filingFolder } from "../components/Folders.ts"
+import { FoldersPage } from "../pages/FoldersPage.ts"
+import { TagsPage } from "../pages/TagsPage.ts"
 import { AddPage } from "../pages/AddPage.ts"
 import { ShufflePage } from "../pages/ShufflePage.ts"
 import { ItemPage } from "../pages/ItemPage.ts"
@@ -178,6 +180,8 @@ const WorkspaceBody = Html.component({
     Router.prefetch(AppRoute, {
       Library: none,
       Folder: none,
+      Folders: none,
+      Tags: none,
       Pinned: none,
       Later: none,
       Archive: none,
@@ -303,6 +307,10 @@ const page = (
       return ItemPage(h, { key: route.params.id, props: { id: route.params.id, edit: route.search.edit === "note", preview } })
     case "Add":
       return AddPage(h, {})
+    case "Folders":
+      return FoldersPage(h, {})
+    case "Tags":
+      return TagsPage(h, {})
     case "Shuffle":
       return ShufflePage(h, {})
     case "Settings":

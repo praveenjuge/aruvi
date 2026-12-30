@@ -118,9 +118,9 @@ const ja: Translation = {
     types: { link: "リンク", note: "メモ", image: "画像", pdf: "PDF" },
     typesPlural: { link: "リンク", note: "メモ", image: "画像", pdf: "PDF" },
     allTypes: "すべて",
+    layout: "レイアウト",
     filterByType: "種類",
     searchLabel: "ライブラリを検索",
-    searchPlaceholder: "検索",
     searchIn: (place) => `${place}を検索`,
     view: "表示",
     grid: "グリッド",
@@ -308,6 +308,13 @@ const ja: Translation = {
       create: "作成"
     }
   },
+  folders: {
+    find: "フォルダを探す",
+    sorts: { used: "よく使う順", name: "名前", newest: "新しい順" },
+    smart: "スマートフォルダ",
+    empty: "フォルダはまだありません",
+    emptyHint: "ここで作成し、サイドバーのフォルダにアイテムをドラッグします。"
+  },
   tags: {
     empty: "タグはまだありません",
     emptyHint: "あなたや AI が項目に付けたタグがここに表示されます。",
@@ -323,6 +330,7 @@ const ja: Translation = {
     tag: "タグ",
     itemsColumn: "項目",
     addedBy: "付けた人",
+    anyone: "すべて",
     ai: "AI",
     items: (n) => `${n.toLocaleString()} 件`,
     byAi: "AI が付与",
@@ -374,6 +382,7 @@ const ja: Translation = {
     aiSaved: "指示を保存しました"
   },
   shuffle: {
+    show: "表示する内容",
     title: "シャッフル",
     items: "古い保存",
     highlights: "ハイライト",
@@ -471,7 +480,6 @@ const ja: Translation = {
       account: "アカウント",
       connections: "接続",
       automation: "自動化",
-      tags: "タグとフォルダ",
       data: "データ",
       activity: "アクティビティ",
       people: "メンバー",
@@ -481,7 +489,6 @@ const ja: Translation = {
       account: "サインイン、デバイス、Aruvi の見た目。",
       connections: "Aruvi の外からライブラリを使えるもの。",
       automation: "Aruvi が代わりに保存、整理、作成するもの。",
-      tags: "たまったものを整理します。",
       data: "ライブラリの中身と、取り込みや書き出しの方法。",
       activity: "あなた、エージェント、Aruvi によるすべての変更。",
       people: "この Aruvi を使える人と、その量。",

@@ -63,7 +63,7 @@
     --radius-lg: 10px;
     --ease: cubic-bezier(0.2, 0, 0, 1);
     --sidebar-width: 14rem;
-    --bar-height: 2.75rem;
+    --bar-height: 3.25rem;
     --brand-closed: 3.5rem;
 
     --icon: 0.875rem;
@@ -88,7 +88,30 @@
     --danger-soft: light-dark(#fdecea, #3a1714);
     --inverse-bg: light-dark(#0a0a0a, #ededed);
     --inverse-text: light-dark(#ffffff, #0a0a0a);
-    --overlay: light-dark(rgb(20 20 18 / 0.4), rgb(0 0 0 / 0.6));
+    --overlay: light-dark(rgb(20 20 18 / 0.32), rgb(0 0 0 / 0.6));
+
+    /* Small touches only: folders, kinds of items and the empty states. */
+    --blue: light-dark(#2563c9, #82b1ff);
+    --violet: light-dark(#7444c8, #bb9df7);
+    --amber: light-dark(#8f5b00, #e6b35a);
+    --rose: light-dark(#bf3558, #f58fa8);
+    --teal: light-dark(#0b7570, #5cc8c0);
+    --orange: light-dark(#b04a0b, #f2a06b);
+
+    --brand-claude: light-dark(#d97757, #d97757);
+    --brand-gemini: light-dark(#4285f4, #7ba9f7);
+    --brand-chrome: light-dark(#4285f4, #7ba9f7);
+    --brand-firefox: light-dark(#ff7139, #ff7139);
+    --brand-cloudflare: light-dark(#f38020, #f38020);
+    --brand-hacker-news: light-dark(#ff6600, #ff6600);
+    --brand-reddit: light-dark(#ff4500, #ff4500);
+    --brand-youtube: light-dark(#ff0000, #ff3d3d);
+
+    /* Only for what floats over the page. In the dark a shadow barely shows, so a faint light edge helps it. */
+    --shade-near: light-dark(rgb(15 23 18 / 0.05), rgb(0 0 0 / 0.4));
+    --shade-far: light-dark(rgb(15 23 18 / 0.1), rgb(0 0 0 / 0.5));
+    --shadow-menu: 0 1px 2px var(--shade-near), 0 4px 8px -2px var(--shade-near), 0 12px 28px -6px var(--shade-far);
+    --shadow-dialog: 0 2px 4px var(--shade-near), 0 12px 24px -6px var(--shade-near), 0 32px 64px -12px var(--shade-far);
   }
 }
 
@@ -275,6 +298,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--shadow-dialog);
     transition: opacity var(--duration) var(--ease), scale var(--duration) var(--ease);
     &[data-starting-style], &[data-ending-style] { opacity: 0; scale: 0.98; }
     & h2 { font-size: var(--text-lg); }
@@ -290,8 +314,9 @@
     min-width: 11rem;
     padding: var(--space-1);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--shadow-menu);
     transform-origin: var(--transform-origin);
     transition: opacity var(--duration) var(--ease), scale var(--duration) var(--ease);
     &[data-starting-style], &[data-ending-style] { opacity: 0; scale: 0.97; }
@@ -367,6 +392,55 @@
     font-size: var(--text-xs);
     line-height: 1;
   }
+
+  .tone-blue { --tone: var(--blue); }
+  .tone-violet { --tone: var(--violet); }
+  .tone-amber { --tone: var(--amber); }
+  .tone-rose { --tone: var(--rose); }
+  .tone-teal { --tone: var(--teal); }
+  .tone-orange { --tone: var(--orange); }
+
+  .brand-mark { flex: none; width: 1rem; height: 1rem; color: var(--text); }
+  .brand-claude { color: var(--brand-claude); }
+  .brand-gemini { color: var(--brand-gemini); }
+  .brand-chrome { color: var(--brand-chrome); }
+  .brand-firefox { color: var(--brand-firefox); }
+  .brand-cloudflare { color: var(--brand-cloudflare); }
+  .brand-hackerNews { color: var(--brand-hacker-news); }
+  .brand-reddit { color: var(--brand-reddit); }
+  .brand-youtube { color: var(--brand-youtube); }
+  .with-brand { display: flex; align-items: center; gap: var(--space-2); }
+
+  @keyframes spin { to { rotate: 1turn; } }
+  @keyframes appear { from { opacity: 0; } }
+  .loading { display: grid; place-items: center; min-height: min(24rem, 50dvh); &.splash { min-height: 100dvh; } &.sidebar-loading { display: none; } }
+  .main .loading.splash { min-height: calc(100dvh - 2 * var(--bar-height)); }
+  /* Most things are here before a quarter of a second, and a spinner that only flashes is worse than none. */
+  .spinner, .settings-page:has(> .settings-section [data-loading])::after {
+    content: "";
+    justify-self: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 999px;
+    animation: spin 700ms linear infinite, appear 200ms 250ms var(--ease) backwards;
+  }
+  /* The parts of a page show together once the last of them is here. */
+  .settings-page:has(> .settings-section [data-loading]) > .settings-section { display: none; }
+  .settings-page:has(> .settings-section [data-loading])::after { margin-block: 20dvh; }
+  .cover {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: grid;
+    place-items: center;
+    background: var(--bg);
+    transition: opacity 200ms var(--ease);
+    &.is-done { opacity: 0; pointer-events: none; }
+  }
+  [aria-busy="true"] > .icon { animation: spin 900ms linear infinite; }
+  @media (prefers-reduced-motion: reduce) { .spinner, [aria-busy="true"] > .icon { animation: none !important; } }
 
   .notice {
     padding: var(--space-3) var(--space-4);

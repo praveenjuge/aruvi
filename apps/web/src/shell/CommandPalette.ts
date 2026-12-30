@@ -122,6 +122,10 @@ export const CommandPalette = Html.component({
                 ? AppNavigation.Archive.push({ search: {} })
                 : arg === "trash"
                 ? AppNavigation.Trash.push({ search: {} })
+                : arg === "folders"
+                ? AppNavigation.Folders.push()
+                : arg === "tags"
+                ? AppNavigation.Tags.push()
                 : arg === "add"
                 ? AppNavigation.Add.push()
                 : arg === "activity"
@@ -203,7 +207,7 @@ export const CommandPalette = Html.component({
                   h.div.class("palette-body").children(
                     h.div.class("palette-input").children(
                       icon(h, h.props.mode === "move" ? "folder" : h.props.mode === "tag" ? "tag" : "search"),
-                      combobox.input(h.input.class("palette-field").attrs({ "aria-label": placeholder, autofocus: "" })),
+                      combobox.input(h.input.class("palette-field").attrs({ "aria-label": placeholder, placeholder, autofocus: "" })),
                       h.kbd.class("keycap").attr("aria-hidden", "true").children("Esc")
                     ),
                     combobox.empty(h.div.class("palette-empty")).children(t.noMatches),
@@ -271,7 +275,7 @@ const iconOf = (value: string): IconName => {
     case "theme": return arg === "light" ? "sun" : arg === "dark" ? "moon" : "monitor"
     case "go":
       return arg === "add" ? "plus" : arg === "all" ? "inbox" : arg === "pinned" ? "pin" : arg === "later" ? "later" : arg === "archive" ? "archive"
-        : arg === "trash" ? "trash" : arg === "activity" ? "activity" : "settings"
+        : arg === "folders" ? "folders" : arg === "tags" ? "tags" : arg === "trash" ? "trash" : arg === "activity" ? "activity" : "settings"
     default: return "command"
   }
 }
@@ -347,6 +351,8 @@ const optionsFor = (
     { value: "go:all", label: t.goTo(strings.library.everything), group: t.groups.go },
     { value: "go:pinned", label: t.goTo(strings.library.pinned), group: t.groups.go },
     { value: "go:later", label: t.goTo(strings.library.later), group: t.groups.go },
+    { value: "go:folders", label: t.goTo(strings.library.folders), group: t.groups.go },
+    { value: "go:tags", label: t.goTo(strings.library.tags), group: t.groups.go },
     { value: "go:archive", label: t.goTo(strings.library.archive), group: t.groups.go },
     { value: "go:trash", label: t.goTo(strings.library.trash), group: t.groups.go },
     { value: "go:activity", label: t.goTo(strings.library.activity), group: t.groups.go },

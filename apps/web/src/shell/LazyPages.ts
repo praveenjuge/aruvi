@@ -1,12 +1,13 @@
 import { Effect, Stream } from "effect"
 import { type Component, Router, Subscription } from "effect/ui"
 import type { Html } from "effect/ui/html"
+import { loading } from "../components/Loading.ts"
 import { strings } from "../strings.ts"
 
 export const lazyFallback = <Msg>(h: Html.H<Msg>, screen: boolean) => (result: Component.Lazy.Result) =>
   result._tag === "Failure"
     ? h.div.class(screen ? "splash" : "page").attr("role", "alert").children(strings.errors.pageLoad)
-    : h.div.class(screen ? "splash" : "page").attr("aria-busy", "true")
+    : loading(h, screen ? "splash" : undefined)
 
 /**
  * Keeps a navigation to a page loaded on demand from settling until its code

@@ -5,6 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
+import { siteBrand } from "../../components/Brands.ts"
 import { confirmDialog, formDialog, settingSwitch, textField } from "../../components/Controls.ts"
 import { emptyState } from "../../components/EmptyState.ts"
 import { folderChoices, folderPath } from "../../components/Folders.ts"
@@ -83,6 +84,7 @@ export const FeedsSection = Html.component({
         feed.id,
         {
           icon: "rss",
+          brand: siteBrand(hostOf(feed.url) ?? ""),
           title: feed.title,
           hint: [
             hostOf(feed.url) ?? feed.url,

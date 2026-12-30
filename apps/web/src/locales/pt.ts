@@ -118,9 +118,9 @@ const pt: Translation = {
     types: { link: "Link", note: "Nota", image: "Imagem", pdf: "PDF" },
     typesPlural: { link: "Links", note: "Notas", image: "Imagens", pdf: "PDFs" },
     allTypes: "Tudo",
+    layout: "Layout",
     filterByType: "Tipo",
     searchLabel: "Pesquise na sua biblioteca",
-    searchPlaceholder: "Pesquisar",
     searchIn: (place) => `Pesquisar em ${place}`,
     view: "Visualização",
     grid: "Grade",
@@ -308,6 +308,13 @@ const pt: Translation = {
       create: "Criar"
     }
   },
+  folders: {
+    find: "Encontrar uma pasta",
+    sorts: { used: "Mais usadas", name: "Nome", newest: "Mais recentes" },
+    smart: "Pasta inteligente",
+    empty: "Nenhuma pasta ainda",
+    emptyHint: "Crie uma aqui e arraste itens para ela na barra lateral."
+  },
   tags: {
     empty: "Nenhuma tag ainda",
     emptyHint: "As tags que você ou a IA adicionam aos itens aparecem aqui.",
@@ -323,6 +330,7 @@ const pt: Translation = {
     tag: "Tag",
     itemsColumn: "Itens",
     addedBy: "Adicionada por",
+    anyone: "Qualquer um",
     ai: "IA",
     items: (n) => n === 1 ? "1 item" : `${n.toLocaleString()} itens`,
     byAi: "pela IA",
@@ -374,6 +382,7 @@ const pt: Translation = {
     aiSaved: "Instruções salvas"
   },
   shuffle: {
+    show: "Mostrar",
     title: "Aleatório",
     items: "Itens antigos",
     highlights: "Destaques",
@@ -471,7 +480,6 @@ const pt: Translation = {
       account: "Conta",
       connections: "Conexões",
       automation: "Automação",
-      tags: "Tags e pastas",
       data: "Dados",
       activity: "Atividade",
       people: "Pessoas",
@@ -481,7 +489,6 @@ const pt: Translation = {
       account: "Seu acesso, seus dispositivos e a aparência do Aruvi.",
       connections: "Tudo fora do Aruvi que pode acessar sua biblioteca.",
       automation: "O que o Aruvi salva, organiza e escreve por você.",
-      tags: "Arrume o que foi se acumulando.",
       data: "O que há na sua biblioteca e como trazê-la ou levá-la.",
       activity: "Cada mudança, sua, dos seus agentes e do Aruvi.",
       people: "Quem pode usar este Aruvi, e quanto.",

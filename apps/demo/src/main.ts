@@ -17,5 +17,6 @@ const run = async () => {
 
 run().catch((error: unknown) => {
   console.error(error)
+  document.getElementById("cover")?.remove()
   document.getElementById("app")!.textContent = strings.failed
 })

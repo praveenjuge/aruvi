@@ -7,6 +7,7 @@ import { Button, Dialog, Drawer, FileDrop, Input, Menu } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
 import { icon, type IconName } from "../components/Icons.ts"
 import { coverOf, fileUrl, itemTitle, siteOf } from "../components/ItemViews.ts"
+import { loading } from "../components/Loading.ts"
 import { ShareDialog } from "../components/ShareDialog.ts"
 import { SelectMenu } from "../components/SelectMenu.ts"
 import { FolderPicker } from "../components/Folders.ts"
@@ -304,7 +305,7 @@ export const ItemPage = Html.component({
     return h.article.class("screen", "item-screen", beside && "with-details").attr("aria-busy", `${loaded === undefined}`).children(
       h.div.class("item-column").children(
         appBar(h, { back }),
-        item === undefined ? h.p.class("visually-hidden").children(strings.loading) : itemView(h, item, model, loaded === undefined, nextIn(list, item.id))
+        item === undefined ? loading(h) : itemView(h, item, model, loaded === undefined, nextIn(list, item.id))
       ),
       // One button in one place, whether the details are open or not, so it keeps focus.
       h.div.class("details-toggle").children(

@@ -5,11 +5,12 @@ import { Command, Component, Head, Query, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
 import { appBar } from "../components/AppBar.ts"
-import { segmented } from "../components/Controls.ts"
 import { emptyState } from "../components/EmptyState.ts"
 import { icon } from "../components/Icons.ts"
-import { favicon, itemTitle, siteOf } from "../components/ItemViews.ts"
+import { favicon, itemTitle, picture, pictureOf, siteOf, typeMark } from "../components/ItemViews.ts"
+import { loading } from "../components/Loading.ts"
 import { timeView } from "../components/Time.ts"
+import { ViewMenu } from "../components/ViewMenu.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
@@ -75,7 +76,7 @@ export const ShufflePage = Html.component({
     const item = model.mode === "items" && AsyncResult.isSuccess(queries.item) ? queries.item.value.items[0] : undefined
     return [
       HtmlSubscription.shortcuts([
-        { key: "n", message: ShuffleMessage.Next() },
+        { key: "s", message: ShuffleMessage.Next() },
         ...(item === undefined ? [] : [
           { key: "k", message: ShuffleMessage.Pressed({ action: "keep", id: item.id }) },
           { key: "l", message: ShuffleMessage.Pressed({ action: "later", id: item.id }) },
@@ -103,19 +104,27 @@ export const ShufflePage = Html.component({
       appBar(h, {
         title: t.title,
         actions: [
-          segmented(h, {
-            key: "shuffle-mode",
-            label: t.title,
-            value: model.mode,
-            options: [{ value: "items", label: t.items }, { value: "highlights", label: t.highlights }],
-            onPick: (mode) => mode === null ? undefined : ShuffleMessage.PickedMode({ mode })
+          ViewMenu(h, {
+            key: "view",
+            props: {
+              groups: [{
+                name: "mode",
+                label: t.show,
+                value: model.mode,
+                options: [{ value: "items", label: t.items, icon: "inbox" }, { value: "highlights", label: t.highlights, icon: "highlighter" }]
+              }]
+            },
+            onEmit: {
+              Picked: ({ value }) => ShuffleMessage.PickedMode({ mode: value === "highlights" ? "highlights" : "items" }),
+              Chose: () => undefined
+            }
           })
         ]
       }),
       h.section.class("shuffle").children(
         model.mode === "items"
           ? AsyncResult.match(h.queries.item, {
-            onInitial: () => h.p.class("muted").attr("aria-busy", "true").children(strings.loading),
+            onInitial: () => loading(h),
             onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
             onSuccess: ({ value }) => {
               const item = value.items[0]
@@ -134,7 +143,7 @@ export const ShufflePage = Html.component({
             }
           })
           : AsyncResult.match(h.queries.highlight, {
-            onInitial: () => h.p.class("muted").attr("aria-busy", "true").children(strings.loading),
+            onInitial: () => loading(h),
             onFailure: () => h.p.class("notice", "error").children(strings.errors.generic),
             onSuccess: ({ value }) => {
               const highlight = value.highlights[0]
@@ -144,10 +153,11 @@ export const ShufflePage = Html.component({
                   h.blockquote.children(highlight.quote),
                   highlight.note !== "" && h.p.class("shuffle-note").children(highlight.note),
                   h.figcaption.children(
+                    typeMark(h, highlight.item.type),
                     h.a.attr("href", AppRoute.Item.href({ params: { id: highlight.itemId } })).children(itemTitle(highlight.item))
                   )
                 ),
-                h.div.class("shuffle-actions").children(actionButton(h, t.another, "N", ShuffleMessage.Next(), "shuffle"))
+                h.div.class("shuffle-actions").children(actionButton(h, t.another, "S", ShuffleMessage.Next(), "shuffle"))
               ]
             }
           })
@@ -174,7 +184,9 @@ const actionButton = (h: H, label: string, key: string, message: typeof ShuffleM
 const itemCard = (h: H, item: Item) => {
   const site = siteOf(item)
   const text = item.summary ?? (item.note.trim() === "" ? null : item.note)
+  const image = pictureOf(item)
   return h.div.class("shuffle-card").children(
+    image !== null && h.div.class("shuffle-picture").children(picture(h, image)),
     h.p.class("shuffle-source", "muted").children(
       item.type === "link" && favicon(h, item),
       site,

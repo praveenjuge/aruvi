@@ -118,9 +118,9 @@ const de: Translation = {
     types: { link: "Link", note: "Notiz", image: "Bild", pdf: "PDF" },
     typesPlural: { link: "Links", note: "Notizen", image: "Bilder", pdf: "PDFs" },
     allTypes: "Alle",
+    layout: "Layout",
     filterByType: "Typ",
     searchLabel: "Deine Bibliothek durchsuchen",
-    searchPlaceholder: "Suchen",
     searchIn: (place) => `In ${place} suchen`,
     view: "Ansicht",
     grid: "Raster",
@@ -308,6 +308,13 @@ const de: Translation = {
       create: "Erstellen"
     }
   },
+  folders: {
+    find: "Ordner finden",
+    sorts: { used: "Meistgenutzt", name: "Name", newest: "Neueste" },
+    smart: "Intelligenter Ordner",
+    empty: "Noch keine Ordner",
+    emptyHint: "Lege hier einen an und ziehe dann in der Seitenleiste Einträge darauf."
+  },
   tags: {
     empty: "Noch keine Tags",
     emptyHint: "Tags, die du oder die KI vergeben, erscheinen hier.",
@@ -323,6 +330,7 @@ const de: Translation = {
     tag: "Tag",
     itemsColumn: "Einträge",
     addedBy: "Vergeben von",
+    anyone: "Alle",
     ai: "KI",
     items: (n) => n === 1 ? "1 Eintrag" : `${n.toLocaleString()} Einträge`,
     byAi: "von der KI",
@@ -374,6 +382,7 @@ const de: Translation = {
     aiSaved: "Anweisungen gespeichert"
   },
   shuffle: {
+    show: "Anzeigen",
     title: "Zufall",
     items: "Alte Einträge",
     highlights: "Markierungen",
@@ -471,7 +480,6 @@ const de: Translation = {
       account: "Konto",
       connections: "Verbindungen",
       automation: "Automatisierung",
-      tags: "Tags & Ordner",
       data: "Daten",
       activity: "Aktivität",
       people: "Personen",
@@ -481,7 +489,6 @@ const de: Translation = {
       account: "Deine Anmeldung, deine Geräte und wie Aruvi aussieht.",
       connections: "Alles außerhalb von Aruvi, das deine Bibliothek erreichen kann.",
       automation: "Was Aruvi für dich speichert, ordnet und schreibt.",
-      tags: "Räum auf, was sich angesammelt hat.",
       data: "Was deine Bibliothek enthält und wie du sie hinein- oder herausbringst.",
       activity: "Jede Änderung, von dir, deinen Agenten und Aruvi.",
       people: "Wer dieses Aruvi nutzen kann, und wie viel.",

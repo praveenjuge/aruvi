@@ -1,6 +1,7 @@
 import { Effect, Layer, Schema } from "effect"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { loading } from "../components/Loading.ts"
 import { logo } from "../components/Logo.ts"
 import { AuthClient } from "../services/AuthClient.ts"
 import { strings } from "../strings.ts"
@@ -90,7 +91,7 @@ export const ConsentPage = Html.component({
         logo(h),
         model.info === null
           ? model.error === null
-            ? h.p.class("muted").attr("aria-busy", "true").children(strings.loading)
+            ? loading(h)
             : h.p.class("notice", "error").attr("role", "alert").children(model.error)
           : [
             h.header(

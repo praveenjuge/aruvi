@@ -3,6 +3,7 @@ import { Effect, Layer, Schema } from "effect"
 import { AsyncResult, Reactivity } from "effect/reactivity"
 import { Command, Component, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { browserBrand } from "../../components/Brands.ts"
 import { timeView } from "../../components/Time.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
@@ -65,6 +66,7 @@ const deviceRow = (h: Html.H<typeof DevicesMessage.Type>, session: ActiveSession
     session.id,
     {
       icon: isPhone(session.device) ? "smartphone" : "laptop",
+      brand: browserBrand(session.device),
       title: h.span.attr("title", session.ipAddress ?? "").children(session.device),
       ...(session.current
         ? { tag: h.span.class("pill", "accent").children(t.thisDevice) }

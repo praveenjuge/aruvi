@@ -120,9 +120,9 @@ export const strings = {
     types: { link: "Link", note: "Note", image: "Image", pdf: "PDF" },
     typesPlural: { link: "Links", note: "Notes", image: "Images", pdf: "PDFs" },
     allTypes: "All",
+    layout: "Layout",
     filterByType: "Type",
     searchLabel: "Search your library",
-    searchPlaceholder: "Search",
     searchIn: (place: string) => `Search ${place}`,
     view: "View",
     grid: "Grid",
@@ -310,6 +310,13 @@ export const strings = {
       create: "Create"
     }
   },
+  folders: {
+    find: "Find a folder",
+    sorts: { used: "Most used", name: "Name", newest: "Newest" },
+    smart: "Smart folder",
+    empty: "No folders yet",
+    emptyHint: "Make one here, then drag items onto it in the sidebar."
+  },
   tags: {
     empty: "No tags yet",
     emptyHint: "Tags you or AI add to items show here.",
@@ -325,6 +332,7 @@ export const strings = {
     tag: "Tag",
     itemsColumn: "Items",
     addedBy: "Added by",
+    anyone: "Anyone",
     ai: "AI",
     items: (n: number) => n === 1 ? "1 item" : `${n.toLocaleString()} items`,
     byAi: "by AI",
@@ -376,6 +384,7 @@ export const strings = {
     aiSaved: "Instructions saved"
   },
   shuffle: {
+    show: "Show",
     title: "Shuffle",
     items: "Old saves",
     highlights: "Highlights",
@@ -473,7 +482,6 @@ export const strings = {
       account: "Account",
       connections: "Connections",
       automation: "Automation",
-      tags: "Tags & folders",
       data: "Data",
       activity: "Activity",
       people: "People",
@@ -483,7 +491,6 @@ export const strings = {
       account: "Your sign-in, your devices and how Aruvi looks.",
       connections: "Everything outside Aruvi that can reach your library.",
       automation: "What Aruvi saves, sorts and writes for you.",
-      tags: "Tidy up what has piled up.",
       data: "What your library holds, and how to move it in or out.",
       activity: "Every change, by you, your agents and Aruvi.",
       people: "Who can use this Aruvi, and how much.",

@@ -7,6 +7,7 @@ import { Html, HtmlHead } from "effect/ui/html"
 import { AppRoute } from "./routes.ts"
 import { ApiClient, Keys } from "./services/ApiClient.ts"
 import { applyTheme } from "./services/Commands.ts"
+import { loading } from "./components/Loading.ts"
 import { currentLanguage } from "./i18n.ts"
 import { GetSession } from "./services/Session.ts"
 import { awaitPage, lazyFallback } from "./shell/LazyPages.ts"
@@ -107,7 +108,7 @@ export const App = Html.component({
   ],
   view: (h, model) =>
     AsyncResult.match(h.queries.session, {
-      onInitial: () => h.div.class("splash").attr("aria-busy", "true").children(strings.loading),
+      onInitial: () => loading(h, "splash"),
       onFailure: () => h.div.class("splash").attr("role", "alert").children(strings.errors.generic),
       onSuccess: ({ value }) =>
         model.route._tag === "Password"

@@ -118,9 +118,9 @@ const es: Translation = {
     types: { link: "Enlace", note: "Nota", image: "Imagen", pdf: "PDF" },
     typesPlural: { link: "Enlaces", note: "Notas", image: "Imágenes", pdf: "PDF" },
     allTypes: "Todo",
+    layout: "Diseño",
     filterByType: "Tipo",
     searchLabel: "Busca en tu biblioteca",
-    searchPlaceholder: "Buscar",
     searchIn: (place) => `Buscar en ${place}`,
     view: "Vista",
     grid: "Cuadrícula",
@@ -308,6 +308,13 @@ const es: Translation = {
       create: "Crear"
     }
   },
+  folders: {
+    find: "Buscar una carpeta",
+    sorts: { used: "Más usadas", name: "Nombre", newest: "Más recientes" },
+    smart: "Carpeta inteligente",
+    empty: "Aún no hay carpetas",
+    emptyHint: "Crea una aquí y arrastra elementos a ella en la barra lateral."
+  },
   tags: {
     empty: "Aún no hay etiquetas",
     emptyHint: "Aquí aparecen las etiquetas que tú o la IA añadís a los elementos.",
@@ -323,6 +330,7 @@ const es: Translation = {
     tag: "Etiqueta",
     itemsColumn: "Elementos",
     addedBy: "Añadida por",
+    anyone: "Cualquiera",
     ai: "IA",
     items: (n) => n === 1 ? "1 elemento" : `${n.toLocaleString()} elementos`,
     byAi: "por IA",
@@ -374,6 +382,7 @@ const es: Translation = {
     aiSaved: "Instrucciones guardadas"
   },
   shuffle: {
+    show: "Mostrar",
     title: "Al azar",
     items: "Guardados antiguos",
     highlights: "Subrayados",
@@ -471,7 +480,6 @@ const es: Translation = {
       account: "Cuenta",
       connections: "Conexiones",
       automation: "Automatización",
-      tags: "Etiquetas y carpetas",
       data: "Datos",
       activity: "Actividad",
       people: "Personas",
@@ -481,7 +489,6 @@ const es: Translation = {
       account: "Tu inicio de sesión, tus dispositivos y el aspecto de Aruvi.",
       connections: "Todo lo que puede llegar a tu biblioteca desde fuera de Aruvi.",
       automation: "Lo que Aruvi guarda, ordena y escribe por ti.",
-      tags: "Ordena lo que se ha ido acumulando.",
       data: "Qué contiene tu biblioteca y cómo traerla o llevártela.",
       activity: "Cada cambio, tuyo, de tus agentes y de Aruvi.",
       people: "Quién puede usar este Aruvi, y cuánto.",

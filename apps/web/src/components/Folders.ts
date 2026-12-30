@@ -33,6 +33,13 @@ export const folderOptions = (folders: ReadonlyArray<Folder>, options: { readonl
   return out
 }
 
+const tones = ["tone-blue", "tone-violet", "tone-amber", "tone-teal", "tone-rose", "tone-orange"] as const
+
+/** A folder keeps its colour for good, since it comes from its id. */
+export const folderTone = (id: string) => tones[Array.from(id).reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) >>> 0, 0) % tones.length]!
+
+export const folderIcon = (folder: Folder) => folder.query === null ? "folder" as const : "folderSearch" as const
+
 export const folderPath = (folders: ReadonlyArray<Folder>, id: string) => (folderPaths(folders).get(id) ?? []).join(" / ")
 
 /** Every folder items can be moved to, for a `SelectMenu` where an empty value means none. */

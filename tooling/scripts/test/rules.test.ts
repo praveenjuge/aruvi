@@ -84,8 +84,25 @@ describe("the look of the app", () => {
     expect(wrong).toEqual([])
   })
 
-  it("has no shadows: a box-shadow only draws a ring", () => {
-    const wrong = styles.flatMap((file) => lines(file, /box-shadow: (?!none|(?:inset )?0 0 0 )/)).filter((line) => !line.includes("transition"))
+  it("casts only the shadows in styles.css: any other box-shadow draws a ring", () => {
+    const wrong = styles.flatMap((file) => lines(file, /box-shadow: (?!none|(?:inset )?0 0 0 |var\(--shadow-)/)).filter((line) => !line.includes("transition"))
+    expect(wrong).toEqual([])
+  })
+
+  it("no page's key repeats one that works everywhere, since the page would never get it", () => {
+    const bare = (file: string) => Array.from(read(file).matchAll(/\{ key: "([^"]+)", (?!mod|.*whileTyping)/g), ([, key]) => key!)
+    const shell = "apps/web/src/shell/Workspace.ts"
+    const everywhere = [...bare(shell), ...Array.from(read(shell).matchAll(/\{ keys: \["([^"]+)"/g), ([, key]) => key!)].filter((key) => key !== "Escape")
+    expect(everywhere).toContain("n")
+    const wrong = files("apps/web/src/pages/*.ts", "apps/web/src/components/*.ts").flatMap((file) =>
+      bare(file).filter((key) => everywhere.includes(key)).map((key) => `${file} uses ${key}`))
+    expect(wrong).toEqual([])
+  })
+
+  it("a menu's button that also has a tooltip has an id, or the menu opens in the corner of the window", () => {
+    const wrong = files("apps/web/src/*.ts").flatMap((file) =>
+      Array.from(read(file).matchAll(/menu\.trigger\([\s\S]{0,240}?tooltip\.trigger\((.*)/g), ([, button]) => button!)
+        .filter((button) => !button.includes(".id(")).map((button) => `${file}: ${button}`))
     expect(wrong).toEqual([])
   })
 })

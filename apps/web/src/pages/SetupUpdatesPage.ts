@@ -3,6 +3,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { icon } from "../components/Icons.ts"
+import { loading } from "../components/Loading.ts"
 import { setupSteps } from "../components/SetupSteps.ts"
 import { AppRoute } from "../routes.ts"
 import { GetAdminSettings } from "../services/AdminSettings.ts"
@@ -33,7 +34,7 @@ export const SetupUpdatesPage = Html.component({
     const library = (text: string, primary: boolean) =>
       h.a.class("button", ...(primary ? ["primary"] : [])).attr("href", AppRoute.Library.href({ search: {} })).children(text)
     const body = AsyncResult.match(h.queries.settings, {
-      onInitial: () => [h.p.class("muted").children(strings.loading)],
+      onInitial: () => [loading(h)],
       onFailure: () => [h.p.class("notice", "error").children(strings.errors.generic), h.div.class("setup-actions").children(library(t.finish, true))],
       onSuccess: ({ value: { automaticUpdates: automatic } }) =>
         automatic === null

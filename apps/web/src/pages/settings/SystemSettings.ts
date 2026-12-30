@@ -124,6 +124,7 @@ const versionCard = (h: H, { version, automaticUpdates }: typeof AdminSettings.T
   h.div.class("settings-card").children(
     settingRow(h, {
       icon: "cloud",
+      brand: "cloudflare",
       title: t.version(version),
       ...(hosting === undefined ? {} : { hint: hosting.backedUpAt === null ? t.noBackup : [t.backedUp, " ", timeView(h, hosting.backedUpAt)] })
     }),

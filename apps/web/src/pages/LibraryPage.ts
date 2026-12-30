@@ -5,15 +5,16 @@ import { Effect, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, UiSchema, type View } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
-import { Button, ContextMenu, Input, Toggle, Toolbar, VirtualList } from "effect/ui/kit"
-import { appBar } from "../components/AppBar.ts"
+import { Button, ContextMenu, Toggle, Toolbar, VirtualList } from "effect/ui/kit"
+import { appBar, searchField } from "../components/AppBar.ts"
 import { emptyState } from "../components/EmptyState.ts"
 import { DragType, encodeDraggedItems } from "../components/Folders.ts"
 import { icon, type IconName } from "../components/Icons.ts"
-import { itemCard, itemRow, itemTitle } from "../components/ItemViews.ts"
-import { SelectMenu } from "../components/SelectMenu.ts"
+import { itemCard, itemRow, itemTitle, typeIcon, typeTone } from "../components/ItemViews.ts"
+import { loading } from "../components/Loading.ts"
+import { FocusSearch } from "../components/SearchKey.ts"
 import { ShareDialog } from "../components/ShareDialog.ts"
-import { IconButton, IconToggle } from "../components/Tooltip.ts"
+import { ViewMenu } from "../components/ViewMenu.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
@@ -52,9 +53,7 @@ const BulkAction = Schema.Literals(["pin", "unpin", "readLater", "markRead", "ar
 const LibraryMessage = UiSchema.TaggedEnum({
   UpdatedSearch: { text: Schema.String },
   ClickedRemoveFilter: { key: Schema.String, value: Schema.String },
-  ClickedTypeFilter: { type: Schema.NullOr(Schema.Literals(["link", "note", "image", "pdf"])) },
-  ClickedView: { mode: Schema.Literals(["grid", "list"]) },
-  PickedSort: { value: Schema.String },
+  PickedView: { group: Schema.String, value: Schema.String },
   Scrolled: { last: Schema.Finite },
   ClickedItem: { id: Schema.String, shift: Schema.Boolean, toggle: Schema.Boolean },
   ToggledItem: { id: Schema.String },
@@ -109,16 +108,6 @@ class ListItemIds extends Command.Service<ListItemIds>()("aruvi/ListItemIds", {
         Effect.catch(() => changes.notify(strings.errors.generic, "error").pipe(Effect.as([])))
       )
   }))
-}
-
-class FocusSearch extends Command.Service<FocusSearch>()("aruvi/FocusSearch", {}) {
-  static readonly layer = this.toLayer(() =>
-    Effect.sync(() => {
-      const input = document.getElementById("library-search") as HTMLInputElement | null
-      input?.focus()
-      input?.select()
-    })
-  )
 }
 
 const scopeOf = (route: LibraryRoute) =>
@@ -250,15 +239,17 @@ export const LibraryPage = Html.component({
         const next = removeFilter(queryOf($.props.route), key, value)
         return $.run(Router.patchSearch(AppRoute, $.props.route, { q: next === "" ? undefined : next }).pipe(Command.asNoop))
       },
-      ClickedTypeFilter: ({ type }) => {
-        const next = setFilter(queryOf($.props.route), "type", type ?? undefined).trim()
-        return $.run(Router.patchSearch(AppRoute, $.props.route, { q: next === "" ? undefined : next }).pipe(Command.asNoop))
-      },
-      ClickedView: ({ mode }) =>
-        $.run(UpdateSettings.make({ patch: { view: { scope: scopeOf($.props.route).viewKey, mode } } })),
-      PickedSort: ({ value }) => {
-        const sort = ItemSort.literals.find((s) => s === value) ?? null
-        return $.run(UpdateSettings.make({ patch: { sort: { scope: scopeOf($.props.route).viewKey, sort } } }))
+      PickedView: ({ group, value }) => {
+        const scope = scopeOf($.props.route).viewKey
+        if (group === "type") {
+          const next = setFilter(queryOf($.props.route), "type", value === ALL ? undefined : value).trim()
+          return $.run(Router.patchSearch(AppRoute, $.props.route, { q: next === "" ? undefined : next }).pipe(Command.asNoop))
+        }
+        if (group === "sort") {
+          const sort = ItemSort.literals.find((s) => s === value) ?? null
+          return $.run(UpdateSettings.make({ patch: { sort: { scope, sort } } }))
+        }
+        return $.run(UpdateSettings.make({ patch: { view: { scope, mode: value === "list" ? "list" : "grid" } } }))
       },
       Scrolled: ({ last }) => {
         const result = $.queries.items
@@ -325,7 +316,7 @@ export const LibraryPage = Html.component({
       ReceivedAllIds: ({ ids }) => ids.length === 0 ? $.model : select(ids),
       DroppedItems: () => $.model.selected.length === 0 ? $.model : select([]),
       PressedEscape: () => $.model.selected.length === 0 ? $.model : select([]),
-      PressedSearch: () => $.run(FocusSearch.make()),
+      PressedSearch: () => $.run(FocusSearch.make({ id: "library-search" })),
       ClickedBulk: ({ action }) => targets.length === 0 ? $.model : bulk(action, targets, true),
       // Each item is its own trigger, named by its id.
       OpenedItemMenu: ({ triggerId }) => {
@@ -401,18 +392,8 @@ export const LibraryPage = Html.component({
     return h.div.class("screen").children(appBar(h, {
       title,
       titleId: "library-title",
-      search: searchBar(h, q, title, route._tag === "Library"),
-      actions: [
-        route._tag === "Trash" &&
-          Button(h, { element: h.button.class("button", "danger", "small"), onPress: LibraryMessage.ClickedEmptyTrash() }).children(t.emptyTrashButton),
-        sharing !== undefined && IconButton(h, {
-          key: "share",
-          props: { label: strings.shareLinks.share, icon: "share" },
-          onEmit: { Pressed: () => LibraryMessage.OpenedShare() }
-        }),
-        sortMenu(h, sort, parseSearch(searchOf(route)).words.length > 0),
-        viewToggle(h, mode)
-      ]
+      search: searchField(h, { id: "library-search", value: q, label: t.searchLabel, placeholder: t.searchIn(title), onUpdate: (text) => LibraryMessage.UpdatedSearch({ text }) }),
+      actions: [viewMenu(h, route, { q, sort, mode, sharing: sharing !== undefined })]
     }), sharing !== undefined && ShareDialog(h, {
       key: `share-${sharing.kind}-${sharing.target}`,
       props: { ...sharing, open: model.shareOpen },
@@ -421,7 +402,7 @@ export const LibraryPage = Html.component({
       smart !== undefined && h.p.class("smart-query").children(icon(h, "folderSearch"), t.smartQuery(smart)),
       filterChips(h, q),
       AsyncResult.match(h.queries.items, {
-        onInitial: () => h.p.class("muted", "pad").attr("aria-busy", "true").children(strings.loading),
+        onInitial: () => loading(h),
         onFailure: () => h.p.class("notice", "error").attr("role", "alert").children(strings.errors.generic),
         onSuccess: ({ value, waiting }) => {
           const stale = waiting && value.pages[0] !== undefined && value.pages[0].q !== searchOf(route)
@@ -502,67 +483,72 @@ const hasLinks = (items: ReadonlyArray<Item>, ids: ReadonlyArray<string>) => {
   })
 }
 
-const searchBar = (h: H, q: string, place: string, canSave: boolean) => {
-  const types = parseSearch(q).types
-  return h.div.class("header-search").children(
-    SelectMenu(h, {
-      key: "type",
-      props: {
-        label: t.filterByType,
-        hideLabel: true,
-        quiet: true,
-        value: types.length === 1 ? types[0]! : "all",
-        items: [{ value: "all", label: t.allTypes }, ...itemTypes.map((type) => ({ value: type, label: t.typesPlural[type] }))]
-      },
-      onEmit: { Picked: ({ value }) => LibraryMessage.ClickedTypeFilter({ type: itemTypes.find((type) => type === value) ?? null }) }
-    }),
-    h.span.class("header-search-sep").attr("aria-hidden", "true"),
-    icon(h, "search"),
-    h.label.class("visually-hidden").attr("for", "library-search").children(t.searchLabel),
-    Input(h, {
-      element: h.input.class("header-search-input").id("library-search"),
-      props: { value: q },
-      onUpdate: ({ value }) => LibraryMessage.UpdatedSearch({ text: value })
-    }).attrs({ type: "search", placeholder: t.searchIn(place), autocomplete: "off", spellcheck: "false", "aria-keyshortcuts": "/" }),
-    canSave && q.trim() !== "" && IconButton(h, {
-      key: "save-search",
-      props: { label: t.saveSmartFolder, icon: "folderPlus", small: true },
-      onEmit: { Pressed: () => LibraryMessage.ClickedSaveSmartFolder() }
-    }),
-    h.kbd.class("keycap", "search-key").attr("aria-hidden", "true").children("/")
-  )
-}
+/** The kit's menus don't take an empty value. */
+const ALL = "all"
 
-/**
- * The view's order. The default lists newest first, or the best matches
- * first while searching with words, so it's named for what it does now.
- */
-const sortMenu = (h: H, sort: ItemSort | null, searching: boolean) => {
-  const items = [
-    { value: "default", label: searching ? t.sorts.bestMatch : t.sorts.newest },
-    ...ItemSort.literals.filter((value) => searching || value !== "newest").map((value) => ({ value, label: t.sorts[value] }))
-  ]
-  return SelectMenu(h, {
-    key: "sort",
-    props: { label: t.sort, hideLabel: true, quiet: true, value: sort === null || (!searching && sort === "newest") ? "default" : sort, items },
-    onEmit: { Picked: ({ value }) => LibraryMessage.PickedSort({ value }) }
-  })
-}
-
-const viewToggle = (h: H, mode: "grid" | "list") =>
-  IconToggle(h, {
+const viewMenu = (h: H, route: LibraryRoute, { q, sort, mode, sharing }: {
+  readonly q: string
+  readonly sort: ItemSort | null
+  readonly mode: "grid" | "list"
+  readonly sharing: boolean
+}) => {
+  const { types, words } = parseSearch(searchOf(route))
+  const searching = words.length > 0
+  // The usual order is newest first, or the best matches while searching with words, so it's named for what it does now.
+  const usual = sort === null || (!searching && sort === "newest")
+  return ViewMenu(h, {
     key: "view",
     props: {
-      label: t.view,
-      value: mode,
-      options: [{ value: "grid", label: t.grid, icon: "grid" }, { value: "list", label: t.list, icon: "list" }]
+      changed: types.length > 0 || !usual,
+      groups: [
+        {
+          name: "layout",
+          label: t.layout,
+          tiles: true,
+          value: mode,
+          options: [{ value: "grid", label: t.grid, icon: "grid" }, { value: "list", label: t.list, icon: "list" }]
+        },
+        {
+          name: "type",
+          label: t.filterByType,
+          value: types.length === 0 ? ALL : types.length === 1 ? types[0]! : "",
+          options: [
+            { value: ALL, label: t.allTypes, icon: "inbox" },
+            ...itemTypes.map((type) => ({ value: type, label: t.typesPlural[type], icon: typeIcon[type], tone: typeTone[type] }))
+          ]
+        },
+        {
+          name: "sort",
+          label: t.sort,
+          value: usual ? "default" : sort,
+          options: [
+            { value: "default", label: searching ? t.sorts.bestMatch : t.sorts.newest },
+            ...ItemSort.literals.filter((value) => searching || value !== "newest").map((value) => ({ value, label: t.sorts[value] }))
+          ]
+        }
+      ],
+      actions: [
+        ...(sharing ? [{ value: "share", label: strings.shareLinks.share, icon: "share" as const }] : []),
+        ...(route._tag === "Library" && q.trim() !== "" ? [{ value: "smartFolder", label: t.saveSmartFolder, icon: "folderSearch" as const }] : []),
+        ...(route._tag === "Trash" ? [{ value: "emptyTrash", label: t.emptyTrashButton, icon: "trash" as const, danger: true }] : [])
+      ]
     },
-    onEmit: { Picked: ({ value }) => LibraryMessage.ClickedView({ mode: value === "list" ? "list" : "grid" }) }
+    onEmit: {
+      Picked: (picked) => LibraryMessage.PickedView(picked),
+      Chose: ({ action }) =>
+        action === "share"
+          ? LibraryMessage.OpenedShare()
+          : action === "smartFolder"
+          ? LibraryMessage.ClickedSaveSmartFolder()
+          : LibraryMessage.ClickedEmptyTrash()
+    }
   })
+}
 
 const filterChips = (h: H, q: string) => {
   const filters = parseSearch(q)
   const chips: Array<[string, string]> = [
+    ...filters.types.map((v): [string, string] => ["type", v]),
     ...filters.tags.map((v): [string, string] => ["tag", v]),
     ...filters.folders.map((v): [string, string] => ["folder", v]),
     ...filters.sites.map((v): [string, string] => ["site", v]),

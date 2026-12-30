@@ -30,6 +30,8 @@ import ExternalLink from "vadivam/icons/external-link"
 import File from "vadivam/icons/file"
 import FileText from "vadivam/icons/file-text"
 import Hash from "vadivam/icons/hash"
+import SlidersHorizontal from "vadivam/icons/sliders-horizontal"
+import Folders from "vadivam/icons/folders"
 import Folder from "vadivam/icons/folder"
 import FolderPlus from "vadivam/icons/folder-plus"
 import FolderSearch from "vadivam/icons/folder-search"
@@ -125,6 +127,8 @@ const icons = {
   file: File,
   fileText: FileText,
   folder: Folder,
+  folders: Folders,
+  sliders: SlidersHorizontal,
   hash: Hash,
   folderPlus: FolderPlus,
   folderSearch: FolderSearch,

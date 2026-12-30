@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { dialogWindow, formDialog, segmented, textField } from "../../components/Controls.ts"
+import { agentBrand, type BrandName, brandMark } from "../../components/Brands.ts"
 import { CopyBox } from "../../components/CopyBox.ts"
 import { emptyState } from "../../components/EmptyState.ts"
 import { icon, type IconName } from "../../components/Icons.ts"
@@ -173,6 +174,7 @@ const agentRow = (h: H, agent: ConnectedAgent) => {
     agent.clientId,
     {
       icon: extension ? "puzzle" : "bot",
+      brand: agentBrand(agent.name),
       title: agent.name,
       hint: about(h, extension ? t.extension : t.agent, accessLabel(agent.access), lastUsed(h, agent.lastUsedAt))
     },
@@ -253,6 +255,8 @@ const webhookRow = (h: H, hook: Webhook) => {
   )
 }
 
+const anyAgents: ReadonlyArray<BrandName> = ["openai", "cursor", "copilot", "gemini"]
+
 const choiceText = (h: H, name: IconName, title: string, hint: string) => [
   h.span.class("row-icon").children(icon(h, name)),
   h.span.class("setting-text").children(h.span.class("setting-title").children(title), h.span.class("setting-hint").children(hint)),
@@ -283,12 +287,12 @@ const connectDialog = (h: H, model: typeof ConnectionModel.Type, busy: boolean) 
         h,
         { ...shared, title: t.agentTitle, hint: t.agentHint, className: "wide" },
         h.div.class("field").children(
-          h.h3("Claude Code"),
+          h.h3.class("with-brand").children(brandMark(h, "claude"), "Claude Code"),
           CopyBox(h, { key: "claude", props: { text: `claude mcp add --transport http aruvi ${address}` } }),
           h.p.class("setting-hint").children(t.claudeCodeHint)
         ),
         h.div.class("field").children(
-          h.h3(t.anyAgent),
+          h.h3.class("with-brand").children(t.anyAgent, anyAgents.map((name) => brandMark(h, name))),
           CopyBox(h, { key: "any", props: { text: address } }),
           h.p.class("setting-hint").children(
             t.anyAgentHint,

@@ -2,6 +2,8 @@ import { AsyncResult } from "effect/reactivity"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { icon, type IconName } from "../../components/Icons.ts"
+import { type BrandName, brandMark } from "../../components/Brands.ts"
+import { loading } from "../../components/Loading.ts"
 import type { SettingsSection } from "../../routes.ts"
 import { strings } from "../../strings.ts"
 
@@ -45,6 +47,8 @@ export const settingsSection = <M, R = never>(h: Html.H<M>, options: {
 
 type RowText<M> = {
   readonly icon?: IconName
+  /** Shown in place of the icon. */
+  readonly brand?: BrandName | undefined
   readonly title: Content<M>
   /** Shown beside the title, such as a badge. */
   readonly tag?: Content<M>
@@ -53,7 +57,8 @@ type RowText<M> = {
 }
 
 const rowText = <M>(h: Html.H<M>, row: RowText<M>) => [
-  row.icon !== undefined && h.span.class("row-icon").children(icon(h, row.icon)),
+  (row.brand !== undefined || row.icon !== undefined) &&
+    h.span.class("row-icon").children(row.brand !== undefined ? brandMark(h, row.brand) : icon(h, row.icon!)),
   h.div.class("setting-text").children(
     h.span.class("setting-title").children(row.title, row.tag),
     row.hint !== undefined && h.span.class("setting-hint").children(...(Array.isArray(row.hint) ? row.hint : [row.hint]) as Array<Content<M>>),
@@ -70,7 +75,7 @@ export const settingItem = <M, R = never>(h: Html.H<M>, key: string, row: RowTex
 
 export const loaded = <M, A, E, R = never>(h: Html.H<M>, result: AsyncResult.AsyncResult<A, E>, view: (value: A) => View.Content<M, R>): View.Content<M, R> =>
   AsyncResult.match(result, {
-    onInitial: () => h.p.class("muted").children(strings.loading),
+    onInitial: () => loading(h),
     onFailure: () => h.p.class("notice", "error").attr("role", "alert").children(strings.errors.generic),
     onSuccess: ({ value }): View.Content<M, R> => view(value)
   })

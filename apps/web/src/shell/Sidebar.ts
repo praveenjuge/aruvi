@@ -3,13 +3,16 @@ import { Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema, type View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Button, Dialog, Field, Form, Input, Menu, NavigationLinks, Tooltip } from "effect/ui/kit"
+import { Menu, NavigationLinks, Tooltip } from "effect/ui/kit"
 import { icon, type IconName } from "../components/Icons.ts"
-import { decodeDraggedItems, DragType, folderOptions } from "../components/Folders.ts"
+import { editingFor, folderActions, folderDialog, FolderEditing, newFolder, notEditing, saveFolder } from "../components/FolderEditor.ts"
+import { decodeDraggedItems, DragType, folderIcon, folderTone } from "../components/Folders.ts"
 import { AppRoute } from "../routes.ts"
 import { ApiClient } from "../services/ApiClient.ts"
 import { ChangeLog } from "../services/ChangeLog.ts"
 import { CreateFolder, DeleteFolder, UpdateFolder, UpdateItems } from "../services/Commands.ts"
+import { loading } from "../components/Loading.ts"
+import { usesOf } from "../components/Tags.ts"
 import { ListFolders, ListTags } from "../services/Library.ts"
 import { IconButton, tooltipContent, tooltipProps } from "../components/Tooltip.ts"
 import { strings } from "../strings.ts"
@@ -20,13 +23,11 @@ const AppNavigation = Router.navigable(AppRoute)
 
 const SidebarEvents = UiSchema.TaggedEnum({ Navigated: {} })
 
-const Editing = Schema.Union([
-  Schema.TaggedStruct("None", {}),
-  Schema.TaggedStruct("New", { parentId: Schema.NullOr(Schema.String), name: Schema.String }),
-  Schema.TaggedStruct("Rename", { id: Schema.String, name: Schema.String }),
-  Schema.TaggedStruct("Search", { id: Schema.String, name: Schema.String })
-])
-type Editing = typeof Editing.Type
+/** The sidebar holds what's used most. The Folders and Tags pages have the rest. */
+const SHOWN = 5
+
+const mostUsed = <T extends { readonly name: string }>(all: ReadonlyArray<T>, count: (one: T) => number) =>
+  [...all].sort((a, b) => count(b) - count(a) || a.name.localeCompare(b.name)).slice(0, SHOWN)
 
 const SidebarMessage = UiSchema.TaggedEnum({
   ClickedNewFolder: { parentId: Schema.NullOr(Schema.String) },
@@ -56,7 +57,7 @@ type SidebarMessage = typeof SidebarMessage.Type
  * folder a drag is over, `"top"` for the Folders heading.
  */
 const SidebarModel = Schema.Struct({
-  editing: Editing,
+  editing: FolderEditing,
   menuFor: Schema.NullOr(Schema.String),
   tip: Schema.NullOr(Schema.String),
   dropOn: Schema.NullOr(Schema.String)
@@ -75,38 +76,25 @@ export const Sidebar = Html.component({
     tags: { query: ListTags, args: () => ({}) }
   }
 }).make({
-  init: () => ({ editing: { _tag: "None" as const }, menuFor: null, tip: null, dropOn: null }),
+  init: () => ({ editing: notEditing, menuFor: null, tip: null, dropOn: null }),
   update: ($, message) =>
     SidebarMessage.match(message, {
-      ClickedNewFolder: ({ parentId }) => $.evolve({ editing: { _tag: "New", parentId, name: "" }, menuFor: null }),
-      UpdatedFolderName: ({ name }) =>
-        $.evolve({ editing: (editing) => editing._tag === "None" ? editing : { ...editing, name } }),
+      ClickedNewFolder: ({ parentId }) => $.evolve({ editing: newFolder(parentId), menuFor: null }),
+      UpdatedFolderName: ({ name }) => $.evolve({ editing: (editing) => ({ ...editing, text: name }) }),
       SubmittedFolder: () => {
-        const editing = $.model.editing
-        if (editing._tag === "None") return $.model
-        const name = editing.name.trim()
-        const done = $.evolve({ editing: { _tag: "None" } })
-        if (name === "") return done
-        switch (editing._tag) {
-          case "New":
-            return done.run(
-              CreateFolder.make({ name, parentId: editing.parentId }).pipe(Command.map((id) => SidebarMessage.CreatedFolder({ id })))
-            )
-          case "Rename":
-            return done.run(UpdateFolder.make({ id: editing.id, name }).pipe(Command.asNoop))
-          case "Search":
-            return done.run(UpdateFolder.make({ id: editing.id, query: name }).pipe(Command.asNoop))
-        }
+        const { editing } = $.model
+        return editing.text.trim() === ""
+          ? $.model
+          : $.evolve({ editing: { ...editing, open: false } }).run(saveFolder(editing, (id) => SidebarMessage.CreatedFolder({ id })))
       },
       CreatedFolder: ({ id }) =>
         id === null ? $.model : $.run(AppNavigation.Folder.push({ params: { id }, search: {} }).pipe(Command.asNoop)),
-      CancelledFolder: () => $.evolve({ editing: { _tag: "None" } }),
+      CancelledFolder: () => $.evolve({ editing: (editing) => ({ ...editing, open: false }) }),
       OpenedFolderMenu: ({ id }) => $.evolve({ menuFor: id }),
       ClosedFolderMenu: () => $.evolve({ menuFor: null }),
       PickedFolderAction: ({ id, name, query, current, action }) => {
-        if (action === "rename") return $.evolve({ editing: { _tag: "Rename", id, name }, menuFor: null })
-        if (action === "search") return $.evolve({ editing: { _tag: "Search", id, name: query ?? "" }, menuFor: null })
-        if (action === "subfolder") return $.evolve({ editing: { _tag: "New", parentId: id, name: "" }, menuFor: null })
+        const editing = editingFor(action, { id, name, query })
+        if (editing !== undefined) return $.evolve({ editing, menuFor: null })
         const step = $.evolve({ menuFor: null }).run(DeleteFolder.make({ id }).pipe(Command.asNoop))
         return current ? step.run(AppNavigation.Library.push({ search: {} }).pipe(Command.asNoop)) : step
       },
@@ -140,23 +128,26 @@ export const Sidebar = Html.component({
     return NavigationLinks(h, {
       props: { orientation: "vertical" },
       view: (nav) => {
-        const anchor: Anchor = (href, iconName, label, current, folder) => {
-          const counted = folder !== undefined && folder.itemCount > 0
-          const link = h.a.class("nav-link").attr("href", href)
+        const anchor: Anchor = (href, iconName, label, current, { folder, count = 0 } = {}) => {
+          const link = h.a.class("nav-link", folder !== undefined && folderTone(folder.id)).attr("href", href)
+          const countId = `count-${folder?.id ?? label}`
           return nav.link({
-            element: folder === undefined
-              ? link
-              : link.draggable({ [DragType.folder]: folder.id }, { effectAllowed: "move" })
-                .attrs(counted ? { "aria-describedby": `count-${folder.id}` } : {}),
+            element: (folder === undefined ? link : link.draggable({ [DragType.folder]: folder.id }, { effectAllowed: "move" }))
+              .attrs(count > 0 ? { "aria-describedby": countId } : {}),
             active: current
           })
             .on("click", SidebarMessage.ClickedLink()).children(
               icon(h, iconName),
               h.span.class("nav-label").children(label),
-              counted && h.span.class("nav-count").attr("aria-hidden", "true").children(folder.itemCount.toLocaleString()),
-              counted && h.span.id(`count-${folder.id}`).attr("hidden", "").children(t.itemCount(folder.itemCount))
+              count > 0 && h.span.class("nav-count").attr("aria-hidden", "true").children(count.toLocaleString()),
+              count > 0 && h.span.id(countId).attr("hidden", "").children(t.itemCount(count))
             )
         }
+        const heading = (id: string, href: string, label: string, current: boolean) =>
+          h.h2.id(id).children(
+            nav.link({ element: h.a.class("nav-heading-link").attr("href", href), active: current }).on("click", SidebarMessage.ClickedLink())
+              .children(label, icon(h, "chevronRight"))
+          )
         const link: Anchor = (href, iconName, label, current) => nav.item(h.li.key(href)).children(anchor(href, iconName, label, current))
         return nav.root(h.nav.class("sidebar-nav").attr("aria-label", s.label)).children(
           nav.list(h.ul.class("nav-list")).children(
@@ -175,7 +166,7 @@ export const Sidebar = Html.component({
               .on("dragenter", SidebarMessage.DraggedOver({ target: null }))
               .on("dragleave", SidebarMessage.DraggedOut({ target: null }))
               .children(
-              h.h2.id("nav-folders").children(t.folders),
+              heading("nav-folders", AppRoute.Folders.href(), t.folders, route._tag === "Folders"),
               IconButton(h, {
                 key: "new-folder",
                 props: { label: t.newFolder, icon: "plus", small: true, side: "right" },
@@ -185,16 +176,21 @@ export const Sidebar = Html.component({
             nav.list(h.ul.class("nav-list")).children(folderItems(h, folders, route, model, anchor))
           ),
           tags.length > 0 && h.div.class("nav-section").attrs({ role: "group", "aria-labelledby": "nav-tags" }).children(
-            h.div.class("nav-heading").children(h.h2.id("nav-tags").children(t.tags)),
+            h.div.class("nav-heading").children(heading("nav-tags", AppRoute.Tags.href(), t.tags, route._tag === "Tags")),
             nav.list(h.ul.class("nav-list")).children(
-              tagTree(tags).map(({ tag, label, depth }) =>
-                nav.item(h.li.key(`tag:${tag.name}`).class("folder").style({ "--depth": String(depth) })).children(
-                  anchor(AppRoute.Library.href({ search: { q: `tag:${tag.name}` } }), tag.personCount > 0 ? "hash" : "sparkles", label, q === `tag:${tag.name}`)
+              mostUsed(tags, usesOf).map((tag) =>
+                nav.item(h.li.key(`tag:${tag.name}`)).children(
+                  anchor(AppRoute.Library.href({ search: { q: `tag:${tag.name}` } }), tag.personCount > 0 ? "hash" : "sparkles", tag.name, q === `tag:${tag.name}`, { count: usesOf(tag) })
                 )
               )
             )
           ),
-          folderDialog(h, model.editing)
+          (AsyncResult.isInitial(h.queries.folders) || AsyncResult.isInitial(h.queries.tags)) && loading(h, "sidebar-loading"),
+          folderDialog(h, model.editing, {
+            text: (name) => SidebarMessage.UpdatedFolderName({ name }),
+            submit: SidebarMessage.SubmittedFolder(),
+            close: SidebarMessage.CancelledFolder()
+          })
         )
       }
     })
@@ -208,98 +204,17 @@ export const Sidebar = Html.component({
   )
 )
 
-const tagTree = <T extends { readonly name: string }>(tags: ReadonlyArray<T>) => {
-  const names = new Set(tags.map((tag) => tag.name))
-  const sorted = [...tags].sort((a, b) => {
-    const left = a.name.split("/")
-    const right = b.name.split("/")
-    for (let i = 0; i < Math.min(left.length, right.length); i++) {
-      if (left[i] !== right[i]) return left[i]!.localeCompare(right[i]!)
-    }
-    return left.length - right.length
-  })
-  return sorted.map((tag) => {
-    const parts = tag.name.split("/")
-    let depth = 0
-    let parent = ""
-    for (let i = 1; i < parts.length; i++) {
-      const prefix = parts.slice(0, i).join("/")
-      if (names.has(prefix)) {
-        depth++
-        parent = prefix
-      }
-    }
-    return { tag, label: parent === "" ? tag.name : tag.name.slice(parent.length + 1), depth }
-  })
-}
-
 type H = Html.H<SidebarMessage>
 type Model = typeof SidebarModel.Type
 
-const dialogText = (editing: Editing) => {
-  switch (editing._tag) {
-    case "New":
-      return { title: editing.parentId === null ? t.newFolder : s.newSubfolder, label: t.folderName, placeholder: "", save: s.create }
-    case "Rename":
-      return { title: s.renameFolder, label: t.folderName, placeholder: "", save: strings.save }
-    case "Search":
-      return { title: s.editSearch, label: s.smartSearch, placeholder: t.searchPlaceholder, save: strings.save }
-    case "None":
-      return null
-  }
-}
-
-const folderDialog = (h: H, editing: Editing) => {
-  const text = dialogText(editing)
-  const value = editing._tag === "None" ? "" : editing.name
-  return Dialog(h, {
-    props: { open: text !== null },
-    onEmit: {
-      RequestedOpen: () => undefined,
-      RequestedClose: () => SidebarMessage.CancelledFolder(),
-      Settled: () => undefined
-    },
-    view: (dialog) =>
-      h.div.class("dialog-root").children(dialog.portal(h.div)?.children(
-        dialog.backdrop(h.div.class("dialog-backdrop")),
-        dialog.viewport(h.div.class("dialog-viewport")).children(
-          dialog.popup(h.div.class("dialog", "small")).children(
-            dialog.title(h.h2).children(text?.title ?? ""),
-            Form(h, {
-              onEmit: { Submitted: () => SidebarMessage.SubmittedFolder() },
-              view: (form) =>
-                form.root(h.form.class("stack")).children(
-                  Field(h, {
-                    view: (field) =>
-                      field.root(h.div.class("field")).children(
-                        field.label(h.label.class("visually-hidden")).children(text?.label ?? ""),
-                        Input(h, {
-                          element: dialog.initialFocus(field.control(h.input.class("input").attrs({ placeholder: text?.placeholder || (text?.label ?? ""), autocomplete: "off" }))),
-                          props: { value },
-                          onUpdate: ({ value }) => SidebarMessage.UpdatedFolderName({ name: value })
-                        })
-                      )
-                  }),
-                  h.div.class("dialog-actions").children(
-                    Button(h, { element: dialog.close(h.button.class("button")) }).children(strings.cancel),
-                    Button(h, { element: h.button.class("button", "primary"), props: { type: "submit", disabled: value.trim() === "", focusableWhenDisabled: true } }).children(text?.save ?? "")
-                  )
-                )
-            })
-          )
-        )
-      ))
-  })
-}
-
-type Anchor = (href: string, iconName: IconName, label: string, current: boolean, folder?: Folder) => View.Content<SidebarMessage>
+type Anchor = (href: string, iconName: IconName, label: string, current: boolean, extra?: { readonly folder?: Folder; readonly count?: number }) => View.Content<SidebarMessage>
 
 const folderItems = (h: H, folders: ReadonlyArray<Folder>, route: AppRoute, model: Model, anchor: Anchor) => {
   const currentId = route._tag === "Folder" ? route.params.id : null
-  return folderOptions(folders).map(({ folder, depth }) => {
+  return mostUsed(folders, (folder) => folder.itemCount).map((folder) => {
     const current = folder.id === currentId
-    const row = anchor(AppRoute.Folder.href({ params: { id: folder.id } }), folder.query === null ? "folder" : "folderSearch", folder.name, current, folder)
-    const li = h.li.key(folder.id).class("folder", model.dropOn === folder.id && "drop-here").style({ "--depth": String(depth) })
+    const row = anchor(AppRoute.Folder.href({ params: { id: folder.id } }), folderIcon(folder), folder.name, current, { folder, count: folder.itemCount })
+    const li = h.li.key(folder.id).class(model.dropOn === folder.id && "drop-here")
     const target = folder.query !== null ? li : li
       .dropTarget({ accepts: [DragType.items, DragType.folder], dropEffect: "move" })
       .on("drop", ({ data }) => SidebarMessage.Dropped({ target: folder.id, data }))
@@ -311,20 +226,8 @@ const folderItems = (h: H, folders: ReadonlyArray<Folder>, route: AppRoute, mode
   })
 }
 
-const folderActions = [
-  { value: "rename", label: s.rename, icon: "pencil" },
-  { value: "subfolder", label: s.newSubfolder, icon: "folderPlus" },
-  { value: "delete", label: s.deleteFolder, icon: "trash" }
-] as const
-
-const smartFolderActions = [
-  { value: "rename", label: s.rename, icon: "pencil" },
-  { value: "search", label: s.editSearch, icon: "search" },
-  { value: "delete", label: s.deleteFolder, icon: "trash" }
-] as const
-
 const folderMenu = (h: H, folder: Folder, row: View.Content<SidebarMessage>, current: boolean, open: boolean, tip: boolean) => {
-  const actions = folder.query === null ? folderActions : smartFolderActions
+  const actions = folderActions(folder)
   return Menu(h, {
     key: folder.id,
     props: { open, items: actions.map(({ value, label }) => ({ value, label })), side: "bottom", align: "end" },
@@ -351,7 +254,8 @@ const folderMenu = (h: H, folder: Folder, row: View.Content<SidebarMessage>, cur
           view: (tooltip) =>
             h.span.class("tooltip-root").children(
               menu.trigger({
-                element: tooltip.trigger(h.button.class("icon-button", "small", "row-menu").attrs({ "aria-label": s.folderActions(folder.name) }))
+                // An id of its own: the kit numbers the rest by how often they're drawn, and a tooltip draws again.
+                element: tooltip.trigger(h.button.id(`folder-menu-${folder.id}`).class("icon-button", "small", "row-menu").attrs({ "aria-label": s.folderActions(folder.name) }))
               }).children(icon(h, "ellipsis")),
               tooltip.positioner(h.div.class("tooltip-positioner")).children(
                 tooltip.popup(h.div.class("tooltip")).children(tooltipContent(h, s.more))
@@ -360,8 +264,8 @@ const folderMenu = (h: H, folder: Folder, row: View.Content<SidebarMessage>, cur
         }),
         menu.positioner(h.div.class("menu-positioner")).children(
           menu.popup(h.div.class("menu")).children(
-            actions.map(({ value, label, icon: name }) =>
-              menu.item({ element: h.div.class("menu-item", value === "delete" && "danger"), value }).children(icon(h, name), label)
+            actions.map(({ value, label, icon: name, danger }) =>
+              menu.item({ element: h.div.class("menu-item", danger === true && "danger"), value }).children(icon(h, name), label)
             )
           )
         )

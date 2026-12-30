@@ -118,9 +118,9 @@ const fr: Translation = {
     types: { link: "Lien", note: "Note", image: "Image", pdf: "PDF" },
     typesPlural: { link: "Liens", note: "Notes", image: "Images", pdf: "PDF" },
     allTypes: "Tout",
+    layout: "Disposition",
     filterByType: "Type",
     searchLabel: "Rechercher dans votre bibliothèque",
-    searchPlaceholder: "Rechercher",
     searchIn: (place) => `Rechercher dans ${place}`,
     view: "Affichage",
     grid: "Grille",
@@ -308,6 +308,13 @@ const fr: Translation = {
       create: "Créer"
     }
   },
+  folders: {
+    find: "Trouver un dossier",
+    sorts: { used: "Les plus utilisés", name: "Nom", newest: "Plus récents" },
+    smart: "Dossier intelligent",
+    empty: "Aucun dossier pour l’instant",
+    emptyHint: "Créez-en un ici, puis faites-y glisser des éléments dans la barre latérale."
+  },
   tags: {
     empty: "Pas encore de tags",
     emptyHint: "Les tags que vous ou l’IA ajoutez aux éléments apparaissent ici.",
@@ -323,6 +330,7 @@ const fr: Translation = {
     tag: "Tag",
     itemsColumn: "Éléments",
     addedBy: "Ajouté par",
+    anyone: "Tout le monde",
     ai: "IA",
     items: (n) => n === 1 ? "1 élément" : `${n.toLocaleString()} éléments`,
     byAi: "par l’IA",
@@ -374,6 +382,7 @@ const fr: Translation = {
     aiSaved: "Instructions enregistrées"
   },
   shuffle: {
+    show: "Afficher",
     title: "Au hasard",
     items: "Anciens enregistrements",
     highlights: "Surlignages",
@@ -471,7 +480,6 @@ const fr: Translation = {
       account: "Compte",
       connections: "Connexions",
       automation: "Automatisation",
-      tags: "Tags et dossiers",
       data: "Données",
       activity: "Activité",
       people: "Personnes",
@@ -481,7 +489,6 @@ const fr: Translation = {
       account: "Votre connexion, vos appareils et l’apparence d’Aruvi.",
       connections: "Tout ce qui, hors d’Aruvi, peut accéder à votre bibliothèque.",
       automation: "Ce qu’Aruvi enregistre, range et écrit pour vous.",
-      tags: "Faites le tri dans ce qui s’est accumulé.",
       data: "Ce que contient votre bibliothèque, et comment l’importer ou l’exporter.",
       activity: "Chaque changement, par vous, vos agents et Aruvi.",
       people: "Qui peut utiliser cet Aruvi, et dans quelle mesure.",

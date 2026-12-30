@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Button, ToggleGroup, Tooltip } from "effect/ui/kit"
+import { Button, Tooltip } from "effect/ui/kit"
 import { icon, type IconName, iconNames } from "./Icons.ts"
 
 export const tooltipContent = <M>(h: Html.H<M>, label: string, keys: ReadonlyArray<string> = []) => [
@@ -70,58 +70,4 @@ export const IconButton = Html.component({
         )
     })
   }
-})
-
-const IconToggleMessage = UiSchema.TaggedEnum({
-  RequestedTip: { value: Schema.NullOr(Schema.String) },
-  Picked: { value: Schema.String }
-})
-
-const IconToggleEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } })
-
-export const IconToggle = Html.component({
-  name: "IconToggle",
-  props: Schema.Struct({
-    label: Schema.String,
-    value: Schema.String,
-    options: Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String, icon: Schema.Literals(iconNames) }))
-  }),
-  model: Schema.Struct({ tip: Schema.NullOr(Schema.String) }),
-  message: IconToggleMessage,
-  events: IconToggleEvents
-}).make({
-  init: () => ({ tip: null }),
-  update: {
-    // A close for a button whose tooltip isn't open leaves the one that is.
-    RequestedTip: ($, { value }) => value === null || $.model.tip !== value ? $.evolve({ tip: value }) : $.model,
-    Picked: ($, { value }) => $.emit(IconToggleEvents.Picked({ value }))
-  },
-  view: (h, model) =>
-    ToggleGroup(h, {
-      props: { value: [h.props.value], items: h.props.options.map(({ value }) => ({ value })) },
-      onEmit: ({ value: [picked] }) => picked === undefined ? undefined : IconToggleMessage.Picked({ value: picked }),
-      view: (group) =>
-        group.root(h.div.class("segmented").attr("aria-label", h.props.label)).children(
-          h.props.options.map((option) =>
-            Tooltip(h, {
-              key: option.value,
-              props: { ...tooltipProps, open: model.tip === option.value, side: "bottom" },
-              onEmit: {
-                RequestedOpen: () => IconToggleMessage.RequestedTip({ value: option.value }),
-                RequestedClose: () => model.tip === option.value ? IconToggleMessage.RequestedTip({ value: null }) : undefined
-              },
-              view: (tooltip) =>
-                h.span.class("tooltip-root").children(
-                  group.item({
-                    element: tooltip.trigger(h.button.class("icon-button").attr("aria-label", option.label)),
-                    value: option.value
-                  }).children(icon(h, option.icon as IconName)),
-                  tooltip.positioner(h.div.class("tooltip-positioner")).children(
-                    tooltip.popup(h.div.class("tooltip")).children(tooltipContent(h, option.label))
-                  )
-                )
-            })
-          )
-        )
-    })
 })

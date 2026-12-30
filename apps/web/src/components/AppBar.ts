@@ -1,5 +1,6 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
+import { Input } from "effect/ui/kit"
 import { strings } from "../strings.ts"
 import { icon } from "./Icons.ts"
 
@@ -31,3 +32,22 @@ export const appBar = <M>(h: Html.H<M>, options: {
     options.actions !== undefined && h.div.class("app-bar-actions").children(...options.actions)
   )
 }
+
+/** The search that fills a page's header. */
+export const searchField = <M>(h: Html.H<M>, options: {
+  readonly id: string
+  readonly value: string
+  readonly label: string
+  readonly placeholder: string
+  readonly onUpdate: (value: string) => M
+}) =>
+  h.div.class("header-search").children(
+    icon(h, "search"),
+    h.label.class("visually-hidden").attr("for", options.id).children(options.label),
+    Input(h, {
+      element: h.input.class("header-search-input").id(options.id),
+      props: { value: options.value },
+      onUpdate: ({ value }) => options.onUpdate(value)
+    }).attrs({ type: "search", placeholder: options.placeholder, autocomplete: "off", spellcheck: "false", "aria-keyshortcuts": "/" }),
+    h.kbd.class("keycap", "search-key").attr("aria-hidden", "true").children("/")
+  )

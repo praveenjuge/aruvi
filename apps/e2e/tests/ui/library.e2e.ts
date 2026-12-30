@@ -24,6 +24,13 @@ const rightClick = (browser: Browser, title: string) =>
     return heading.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: box.x + 4, clientY: box.y + 4 }))
   }, title)
 
+const pickView = async (browser: Browser, screen: Screen, label: string) => {
+  await screen.getByRole("button", { name: "View", exact: true }).click()
+  await screen.getByRole("menuitemradio", { name: label, exact: true }).click()
+  await browser.keyboard.press("Escape")
+  await expect(screen.getByRole("menu")).toHaveCount(0)
+}
+
 describe("the library", () => {
   signedIn("what's saved or changed elsewhere shows up on an open page by itself", web, async ({ app, browser, me }) => {
     await app.open("/")
@@ -78,24 +85,18 @@ describe("the library", () => {
     await me.json("/api/v1/items/notes", { method: "POST", body: { title: "A note", note: "Text" } })
     await expect(titles(browser)).toHaveCount(2)
 
-    const pickType = async (label: string) => {
-      await screen.getByRole("combobox", { name: "Type" }).click()
-      await screen.getByRole("option", { name: label, exact: true }).click()
-    }
-    await pickType("Notes")
+    await pickView(browser, screen, "Notes")
     await expect(titles(browser)).toHaveText(["A note"])
-    await pickType("Links")
+    await pickView(browser, screen, "Links")
     await expect(titles(browser)).toHaveCount(1)
     await expect(titles(browser)).not.toHaveText(["A note"])
-    await pickType("All")
+    await pickView(browser, screen, "All")
     await expect(titles(browser)).toHaveCount(2)
 
-    const list = screen.getByRole("group", { name: "View" }).getByRole("button", { name: "List" })
-    await list.click()
+    await pickView(browser, screen, "List")
     await expect(browser.locator(".item-list")).toBeVisible()
     await browser.reload()
     await expect(browser.locator(".item-list")).toBeVisible()
-    await expect(list).toHaveAttribute("aria-pressed", "true")
   })
 
   test("folders are made, filled with the keyboard, renamed and deleted", web, async ({ app, screen, browser, me }) => {
@@ -144,6 +145,45 @@ describe("the library", () => {
     await expect(sidebar.getByRole("link", { name: "Trips" })).toBeVisible()
   })
 
+  test("a menu opens beside its button, the first time and the next", web, async ({ app, screen, browser, me }) => {
+    await me.json("/api/v1/folders", { method: "POST", body: { name: "Plans" } })
+    await app.open("/folders")
+    const sidebar = screen.getByRole("navigation", { name: "Library" })
+    const page = screen.getByRole("main")
+    const buttons = [
+      sidebar.getByRole("button", { name: "Actions for Plans" }),
+      page.getByRole("button", { name: "Actions for Plans" }),
+      page.getByRole("button", { name: "View", exact: true })
+    ]
+    for (const button of [...buttons, ...buttons]) {
+      await button.hover()
+      const from = (await button.boundingBox())!
+      await button.click()
+      const menu = screen.getByRole("menu")
+      await expect(menu).toBeVisible()
+      const to = (await menu.boundingBox())!
+      const gap = Math.max(to.x - (from.x + from.width), from.x - (to.x + to.width), to.y - (from.y + from.height), from.y - (to.y + to.height))
+      expect(gap).toBeLessThan(12)
+      await browser.keyboard.press("Escape")
+      await expect(menu).toHaveCount(0)
+    }
+  })
+
+  test("the sidebar has the five most used folders and tags, and their pages have them all", web, async ({ app, screen, me }) => {
+    for (const n of [1, 2, 3, 4, 5, 6]) {
+      const { body } = await me.json("/api/v1/folders", { method: "POST", body: { name: `Folder ${n}` } })
+      for (let i = 0; i < n; i++) await me.json("/api/v1/items/notes", { method: "POST", body: { note: `${n} ${i}`, folderId: body.folder.id, tags: [`tag${n}`] } })
+    }
+    await app.open("/")
+    const sidebar = screen.getByRole("navigation", { name: "Library" })
+    await expect(sidebar.getByRole("link", { name: /^Folder \d/ })).toHaveText([/Folder 6/, /Folder 5/, /Folder 4/, /Folder 3/, /Folder 2/])
+    await expect(sidebar.getByRole("link", { name: /^tag\d/ })).toHaveText([/tag6/, /tag5/, /tag4/, /tag3/, /tag2/])
+    await sidebar.getByRole("link", { name: "Folders" }).click()
+    await expect(screen.getByRole("main").getByRole("link", { name: "Folder 1" })).toBeVisible()
+    await sidebar.getByRole("link", { name: "Tags" }).click()
+    await expect(screen.getByRole("region", { name: "All tags" }).getByRole("link", { name: "tag1" })).toBeVisible()
+  })
+
   test("a search is saved as a smart folder that keeps up and can be edited", web, async ({ app, screen, browser, me }) => {
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Kerning", tags: ["type"] } })
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Groceries" } })
@@ -155,7 +195,8 @@ describe("the library", () => {
     await expect(titles(browser)).toHaveText(["Groceries"])
     await app.open("/?q=tag:type")
     await expect(titles(browser)).toHaveText(["Kerning"])
-    await screen.getByRole("button", { name: "Save as smart folder" }).click()
+    await screen.getByRole("button", { name: "View", exact: true }).click()
+    await screen.getByRole("menuitem", { name: "Save as smart folder" }).click()
     await expect(browser).toHaveURL(/\/folders\//)
     await expect(screen.getByRole("heading", { level: 1 })).toHaveText("tag:type")
     await expect(screen.getByText("Shows tag:type")).toBeVisible()
@@ -271,16 +312,14 @@ describe("the library", () => {
     for (const title of ["banana", "Apple", "cherry"]) await me.json("/api/v1/items/notes", { method: "POST", body: { title, note: title } })
     await app.open("/")
     await expect(titles(browser)).toHaveText(["cherry", "Apple", "banana"])
-    await screen.getByRole("combobox", { name: "Sort" }).click()
-    await screen.getByRole("option", { name: "Title" }).click()
+    await pickView(browser, screen, "Title")
     await expect(titles(browser)).toHaveText(["Apple", "banana", "cherry"])
-    await screen.getByRole("combobox", { name: "Sort" }).click()
-    await screen.getByRole("option", { name: "Oldest" }).click()
+    await pickView(browser, screen, "Oldest")
     await expect(titles(browser)).toHaveText(["banana", "Apple", "cherry"])
     await app.open("/archive")
-    await expect(screen.getByRole("combobox", { name: "Sort" })).toHaveText(/Newest/)
+    await screen.getByRole("button", { name: "View", exact: true }).click()
+    await expect(screen.getByRole("menuitemradio", { name: "Newest" })).toBeChecked()
     await app.open("/")
-    await expect(screen.getByRole("combobox", { name: "Sort" })).toHaveText(/Oldest/)
     await expect(titles(browser)).toHaveText(["banana", "Apple", "cherry"])
   })
 

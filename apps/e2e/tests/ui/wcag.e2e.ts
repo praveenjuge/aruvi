@@ -40,9 +40,11 @@ describe("accessibility", () => {
       await app.open("/")
       await expect(screen.getByText("Trip notes").first()).toBeVisible()
       await check(browser, "library grid")
-      await screen.getByRole("group", { name: "View" }).getByRole("button", { name: "List" }).click()
+      await screen.getByRole("button", { name: "View", exact: true }).click()
+      await check(browser, "library, with its menu open")
+      await screen.getByRole("menuitemradio", { name: "List" }).click()
+      await browser.keyboard.press("Escape")
       await check(browser, "library list")
-      await screen.getByRole("group", { name: "View" }).getByRole("button", { name: "Grid" }).click()
       await browser.keyboard.press("ControlOrMeta+k")
       await expect(screen.getByRole("dialog")).toBeVisible()
       await check(browser, "command palette")
@@ -64,7 +66,7 @@ describe("accessibility", () => {
       await check(browser, "item, with its details open on a phone")
       await browser.keyboard.press("Escape")
       await browser.setViewport({ width: 1280, height: 720 })
-      for (const path of ["/add", "/later", "/archive", "/trash", "/settings", "/settings/connections", "/settings/automation", "/settings/tags", "/settings/data", "/settings/activity", "/settings/people", "/settings/system", "/device", "/nowhere"]) {
+      for (const path of ["/add", "/later", "/archive", "/trash", "/settings", "/settings/connections", "/settings/automation", "/folders", "/tags", "/settings/data", "/settings/activity", "/settings/people", "/settings/system", "/device", "/nowhere"]) {
         await app.open(path)
         await expect(screen.getByRole("heading", { level: 1 })).toBeVisible()
         await check(browser, path)

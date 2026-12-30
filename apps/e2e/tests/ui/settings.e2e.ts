@@ -43,6 +43,7 @@ describe("settings", () => {
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Grids", tags: ["design", "layout"] } })
     await me.json("/api/v1/items/notes", { method: "POST", body: { note: "Colour", tags: ["designs"] } })
     await app.open("/settings/tags")
+    await expect(browser).toHaveURL(/\/tags$/)
     const suggestions = screen.getByRole("region", { name: "Suggestions" })
     await suggestions.getByRole("button", { name: "Merge into design" }).click()
     await expect(browser.locator(".toast").filter({ hasText: "Renamed the tag “designs” to “design”" })).toBeVisible()

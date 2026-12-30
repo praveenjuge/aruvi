@@ -15,6 +15,13 @@ export const typeIcon: Record<Item["type"], IconName> = {
   pdf: "fileText"
 }
 
+export const typeTone: Record<Item["type"], string> = {
+  link: "tone-blue",
+  note: "tone-amber",
+  image: "tone-violet",
+  pdf: "tone-rose"
+}
+
 const typeLabel = strings.item.types
 
 export const itemTitle = (item: Pick<Item, "title" | "url">) => item.title.trim() || item.url || strings.library.untitled
@@ -43,9 +50,12 @@ const tagList = <M>(h: Html.H<M>, item: Item, limit: number) =>
       )
     )
 
+export const typeMark = <M>(h: Html.H<M>, type: Item["type"]) =>
+  h.span.class("favicon", "favicon-fallback", typeTone[type]).children(icon(h, typeIcon[type]))
+
 export const favicon = <M>(h: Html.H<M>, item: Item) =>
   item.faviconUrl === null
-    ? h.span.class("favicon", "favicon-fallback").children(icon(h, typeIcon[item.type]))
+    ? typeMark(h, item.type)
     : h.img.class("favicon").attrs({
       src: item.faviconUrl,
       alt: "",
@@ -72,13 +82,13 @@ const readingTime = <M>(h: Html.H<M>, item: Item) => {
 
 export const coverOf = (item: Item) => item.coverUrl ?? item.previewImageUrl
 
-const pictureOf = (item: Item) => {
+export const pictureOf = (item: Item) => {
   if (item.type === "image" && item.file !== null) return { src: fileUrl(item.file.id), remote: false }
   const cover = coverOf(item)
   return cover === null ? null : { src: cover, remote: !cover.startsWith("/") }
 }
 
-const picture = <M>(h: Html.H<M>, src: { src: string; remote: boolean }, alt = "") =>
+export const picture = <M>(h: Html.H<M>, src: { src: string; remote: boolean }, alt = "") =>
   h.img.attrs({ src: src.src, alt, loading: "lazy", decoding: "async", ...(src.remote ? { referrerpolicy: "no-referrer" } : {}) })
 
 const laterMark = <M>(h: Html.H<M>, item: Item) =>
@@ -97,12 +107,12 @@ export const itemCard = <M>(h: Html.H<M>, item: Item) => {
   const image = pictureOf(item)
   const text = item.type === "note" ? "" : blurb(item)
   return h.article.class("card").children(
-    h.div.class("card-media").children(
+    h.div.class("card-media", image === null && item.type === "note" && "is-note").children(
       image !== null
         ? picture(h, image, item.type === "image" ? item.summary ?? "" : "")
         : item.type === "note"
         ? h.p.class("card-note").children(blurb(item))
-        : h.span.class("card-placeholder").children(
+        : h.span.class("card-placeholder", typeTone[item.type]).children(
           item.faviconUrl === null
             ? icon(h, typeIcon[item.type])
             : h.img.class("favicon-large").attrs({

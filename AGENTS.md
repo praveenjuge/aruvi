@@ -11,6 +11,7 @@ Each folder below with rules of its own has an `AGENTS.md`. Read it before chang
 - `apps/worker`: the server. `src/server` is HTTP, MCP and Better Auth; the rest puts it on Cloudflare, configured by the root `wrangler.jsonc`.
 - `apps/web`: Effect UI app.
 - `apps/extension`: the browser extension, one codebase for Chromium and Firefox (no Safari).
+- `apps/ios`: the iPhone, iPad and Mac app, in Swift. Not in the pnpm workspace.
 - `apps/cli`: the `aruvi` command, on npm as `aruvi-cli`.
 - `apps/demo`: the app at `/demo` on the docs site, running wholly in the visitor's browser.
 - `apps/docs`: Blume docs site. The landing page is `pages/index.astro`. Every push to main deploys it, so never deploy it by hand.

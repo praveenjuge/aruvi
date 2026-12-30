@@ -1,0 +1,6 @@
+# Made by generate.sh.
+Aruvi.xcodeproj/
+Info.plist
+*.entitlements
+Local.xcconfig
+build/

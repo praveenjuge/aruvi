@@ -1,0 +1,156 @@
+name: Aruvi
+options:
+  bundleIdPrefix: com.praveenjuge
+  deploymentTarget: { iOS: "27.0" }
+  developmentLanguage: en
+  createIntermediateGroups: true
+  groupSortPosition: top
+configFiles:
+  Debug: Signing.xcconfig
+  Release: Signing.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    # From the root package.json, by generate.sh. Never write a version here.
+    MARKETING_VERSION: ${APP_VERSION}
+    CURRENT_PROJECT_VERSION: ${APP_BUILD}
+    SUPPORTS_MACCATALYST: YES
+    DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+    TARGETED_DEVICE_FAMILY: "1,2,6"
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    SWIFT_EMIT_LOC_STRINGS: YES
+    CODE_SIGN_STYLE: Automatic
+targets:
+  AruviKit:
+    type: framework
+    platform: iOS
+    sources: [Kit]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi.kit
+        GENERATE_INFOPLIST_FILE: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  Aruvi:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    dependencies:
+      - target: AruviKit
+      - target: AruviShare
+      - target: AruviWidget
+    preBuildScripts:
+      - name: Check the version
+        script: ./scripts/check-version.sh "$MARKETING_VERSION"
+        basedOnDependencyAnalysis: false
+    info:
+      path: App/Info.plist
+      properties: &info
+        CFBundleDisplayName: Aruvi
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, es, de, fr, pt, ja, ta]
+        # Only for an Aruvi on this machine, in debug builds: Address.swift refuses it in the others.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        LSApplicationCategoryType: public.app-category.productivity
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: { }
+        UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: true }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSCameraUsageDescription: Aruvi uses the camera to scan documents and take photos you save.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.praveenjuge.aruvi
+            CFBundleURLSchemes: [aruvi]
+    entitlements: &entitlements
+      path: App/Aruvi.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.praveenjuge.aruvi]
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-only: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+  AruviShare:
+    type: app-extension
+    platform: iOS
+    sources: [Share, Shared]
+    dependencies: [{ target: AruviKit, embed: false }]
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: Aruvi
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionJavaScriptPreprocessingFile: Page
+            NSExtensionActivationRule:
+              NSExtensionActivationDictionaryVersion: 2
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsImageWithMaxCount: 20
+              NSExtensionActivationSupportsFileWithMaxCount: 20
+    entitlements:
+      path: Share/Share.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.praveenjuge.aruvi]
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi.share
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks @executable_path/../../Frameworks @executable_path/../../../../Frameworks"
+  AruviWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    dependencies: [{ target: AruviKit, embed: false }]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Aruvi
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+    entitlements:
+      path: Widget/Widget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.praveenjuge.aruvi]
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi.widget
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks @executable_path/../../Frameworks @executable_path/../../../../Frameworks"
+  AruviKitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: AruviKit }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi.tests } }
+  AruviUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: Aruvi }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi.uitests } }
+schemes:
+  Aruvi:
+    build: { targets: { Aruvi: all, AruviKitTests: [test], AruviUITests: [test] } }
+    test: { targets: [AruviKitTests, AruviUITests] }
+  AruviKit:
+    build: { targets: { AruviKit: all, AruviKitTests: [test] } }
+    test: { targets: [AruviKitTests] }

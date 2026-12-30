@@ -1,0 +1,24 @@
+# The iPhone, iPad and Mac app
+
+Swift 6 and SwiftUI, iOS 27 and later, Apple's own frameworks only. The Mac app is the iPad one, through Mac Catalyst.
+
+- `Kit`: everything without a screen: the API, the outbox, what's kept on the device, the reader's text. Tested by `Tests`.
+- `App`, `Share`, `Widget`: the app, its share sheet and its widget. `Shared` is in all three.
+- `project.yml` makes the Xcode project. Run `generate.sh` after changing it, adding a file or changing the version. Never commit `Aruvi.xcodeproj` or a team id: yours goes in `Local.xcconfig`.
+
+## Rules
+
+- It should look like one of Apple's own apps. Use the system's lists, bars, sheets, menus and colours, with green only as the tint. No drawn backgrounds, fields or buttons.
+- A change shows at once, goes through the outbox (`Store.make`) and can be undone. The outbox sends in order, and survives the app being closed.
+- What a page says is untrusted. It's drawn as native text, never as HTML.
+- Never keep the password. The session lives in the Keychain, shared with the share sheet and widget.
+- An older Aruvi has to keep working: read what's new as optional, and check `api` before sending something new.
+- Icons come from Vadivam, by the list in `scripts/icons.txt`. Run `scripts/icons.sh` after changing it (`brew install swiftdraw`). Give what's in a menu `.inMenu()`, which draws them at the size menus need.
+- Look at each screen in light, dark and the largest text before calling it done.
+
+## Tests
+
+- `./test.sh unit` needs nothing else.
+- `./test.sh flows` signs in, saves, undoes and goes offline against a local Aruvi: `pnpm dev`, then `pnpm seed`. `PORT` says where it is.
+- `./test.sh tour` and `./test.sh signin` take pictures of every screen into `PICTURES`.
+- `./test.sh build` builds once. `BUILT=1` runs on that, so several simulators can go at the same time.

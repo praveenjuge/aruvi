@@ -29,6 +29,7 @@ describe("signing in", () => {
     await asNewVisitor(browser)
     await app.open(`/signup?invite=${await invite(app.baseUrl!)}`)
     await expect(screen.getByRole("heading", { name: "Create your account" })).toBeVisible()
+    await expect(screen.getByText("Use at least 10 characters")).toBeVisible()
 
     await screen.getByRole("button", { name: "Create account" }).click()
     await expect(screen.getByText("Enter your email")).toBeVisible()

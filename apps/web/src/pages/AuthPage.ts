@@ -234,6 +234,8 @@ export const AuthPage = Html.component({
                 textField(h, {
                   key: "password",
                   label: t.password,
+                  // Said before it's needed, and not twice once it is.
+                  hint: signingUp && fields.password._tag !== "Invalid" ? t.passwordTooShort : undefined,
                   type: "password",
                   value: Redacted.value(fields.password.value),
                   check: fields.password,

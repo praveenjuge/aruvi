@@ -25,10 +25,19 @@ const bySa4 = { licence: "CC BY-SA 4.0", licenceUrl: "https://creativecommons.or
 const bySa3 = { licence: "CC BY-SA 3.0", licenceUrl: "https://creativecommons.org/licenses/by-sa/3.0/" }
 const by4 = { licence: "CC BY 4.0", licenceUrl: "https://creativecommons.org/licenses/by/4.0/" }
 const publicDomain = (licenceUrl: string) => ({ licence: "public domain", licenceUrl })
+const cc0 = { licence: "CC0", licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/" }
 const commons = (file: string) => `https://commons.wikimedia.org/wiki/File:${file}`
 
 const wikipedia = (page: string, title: string) => ({ url: `https://en.wikipedia.org/wiki/${page}`, title, site: "Wikipedia", by: "Wikipedia contributors", ...bySa4 })
 const wikivoyage = (page: string, title: string) => ({ url: `https://en.wikivoyage.org/wiki/${page}`, title, site: "Wikivoyage", by: "Wikivoyage contributors", ...bySa4 })
+
+const MUSEUM = "the Art Institute of Chicago"
+/** The museum's own text about a work out of copyright, and its photograph of it. */
+const artwork = (id: number, title: string) => {
+  const url = `https://www.artic.edu/artworks/${id}`
+  return { url, title, site: "Art Institute of Chicago", by: MUSEUM, ...by4, picture: { by: MUSEUM, ...cc0, from: url } }
+}
+const standardEbook = (path: string, title: string) => ({ url: `https://standardebooks.org/ebooks/${path}`, title, site: "Standard Ebooks", by: "Standard Ebooks", ...cc0 })
 
 export const pages = {
   waterfall: {
@@ -220,6 +229,149 @@ export const pages = {
     licenceUrl: "https://github.com/praveenjuge/aruvi/blob/main/LICENSE",
     summary: "Let Claude Code, Codex and other agents read and tidy your library over MCP, with ideas for what to ask them.",
     tags: ["agents", "aruvi"]
+  },
+  "great-wave": {
+    ...artwork(24645, "The Great Wave, Katsushika Hokusai"),
+    summary: "Hokusai's print of boats under a towering wave, with Mount Fuji small in the distance. It was made for a series of views of the mountain.",
+    tags: ["art", "print", "japan", "water"]
+  },
+  "shower-below-the-summit": {
+    ...artwork(87008, "Shower Below the Summit, Katsushika Hokusai"),
+    summary: "Mount Fuji in clear light while lightning breaks over its dark foot. One of the boldest prints in Hokusai's series.",
+    tags: ["art", "print", "japan", "weather"]
+  },
+  "paris-street": {
+    ...artwork(20684, "Paris Street; Rainy Day, Gustave Caillebotte"),
+    summary: "Umbrellas on a wide new boulevard, painted almost life-size and cropped like a photograph.",
+    tags: ["art", "painting", "paris"]
+  },
+  "grande-jatte": {
+    ...artwork(27992, "A Sunday on La Grande Jatte, Georges Seurat"),
+    summary: "Seurat's park on the Seine, built from small touches of colour that mix in the eye.",
+    tags: ["art", "painting", "paris", "color"]
+  },
+  "the-bedroom": {
+    ...artwork(28560, "The Bedroom, Vincent van Gogh"),
+    summary: "The second of three paintings Van Gogh made of his room in Arles, meant to say rest through colour alone.",
+    tags: ["art", "painting", "color"]
+  },
+  "water-lilies": {
+    ...artwork(16568, "Water Lilies, Claude Monet"),
+    summary: "The pond at Giverny with no horizon left: only lilies, water, and the sky reflected in it.",
+    tags: ["art", "painting", "water", "garden"]
+  },
+  "stacks-of-wheat": {
+    ...artwork(64818, "Stacks of Wheat (End of Summer), Claude Monet"),
+    summary: "One of Monet's paintings of the same stacks beside his house, each at its own hour and season.",
+    tags: ["art", "painting", "light"]
+  },
+  "hand-of-man": {
+    ...artwork(66303, "The Hand of Man, Alfred Stieglitz"),
+    summary: "A lone locomotive pulls into the yards under its own smoke. Stieglitz's case that a machine could be a fit subject for art.",
+    tags: ["photography", "trains", "light"]
+  },
+  "trading-room": {
+    ...artwork(156538, "Chicago Stock Exchange Trading Room, Adler & Sullivan"),
+    summary: "Louis Sullivan's stencilled trading room, saved from a demolished building and put back together inside the museum.",
+    tags: ["architecture", "chicago", "craft"]
+  },
+  "elevator-ornament": {
+    ...artwork(36536, "Elevator Grille Ornament, Louis Sullivan"),
+    summary: "An ornament from a Chicago department store's lift, where strict geometry grows into leaves.",
+    tags: ["architecture", "chicago", "craft"]
+  },
+  "cherry-and-maples": {
+    ...artwork(127643, "Flowering Cherry and Autumn Maples with Poem Slips, Tosa Mitsuoki"),
+    summary: "A pair of gold screens where slips of old poetry hang from the branches, as if guests had just left them.",
+    tags: ["art", "painting", "japan", "garden"]
+  },
+  "flower-clouds": {
+    ...artwork(76395, "Flower Clouds, Odilon Redon"),
+    summary: "Two figures drift in a sailing boat below a sky that dissolves into pastel colour.",
+    tags: ["art", "color", "water"]
+  },
+  "tea-bowl": {
+    ...artwork(20392, "Tea Bowl, Fujian, Song dynasty"),
+    summary: "A dark bowl with a hare's fur glaze, made to show off the white froth of whisked tea.",
+    tags: ["craft", "tea", "china"]
+  },
+  "basket-of-apples": {
+    ...artwork(111436, "The Basket of Apples, Paul Cezanne"),
+    summary: "A table whose edges refuse to line up. Cezanne paints how looking feels, not how a camera sees.",
+    tags: ["art", "painting"]
+  },
+  "cloudy-sky": {
+    ...artwork(126485, "Cloudy Sky, Mediterranean Sea, Gustave Le Gray"),
+    summary: "An 1857 seascape printed from two negatives, one for the sea and one for the sky, because no single one could hold both.",
+    tags: ["photography", "water", "light"]
+  },
+  kintsugi: {
+    ...wikipedia("Kintsugi", "Kintsugi"),
+    summary: "Mending broken pottery with lacquer and gold, so the repair becomes part of the object's story instead of something to hide.",
+    tags: ["craft", "japan", "philosophy"],
+    picture: { by: "Daderot", ...cc0, from: commons("Tea_bowl,_Korea,_Joseon_dynasty,_16th_century_AD,_Mishima-hakeme_type,_buncheong_ware,_stoneware_with_white_engobe_and_translucent,_greenish-gray_glaze,_gold_lacquer_-_Ethnological_Museum,_Berlin_-_DSC02061.JPG") }
+  },
+  "barcelona-pavilion": {
+    ...wikipedia("Barcelona_Pavilion", "Barcelona Pavilion"),
+    summary: "Mies van der Rohe and Lilly Reich's 1929 pavilion of marble, onyx and water: taken down within a year, rebuilt in 1986, and copied ever since.",
+    tags: ["architecture", "design"],
+    picture: { by: "Ashley Pomeroy", licence: "CC BY 3.0", licenceUrl: "https://creativecommons.org/licenses/by/3.0/", from: commons("The_Barcelona_Pavilion,_Barcelona,_2010.jpg") }
+  },
+  "ryoan-ji": {
+    ...wikipedia("Ryōan-ji", "Ryōan-ji"),
+    summary: "The Zen temple in Kyoto whose garden is fifteen stones on raked gravel, set so that you can never see all of them at once.",
+    tags: ["japan", "garden", "architecture"],
+    picture: { by: "DXR", ...bySa4, from: commons("Kare-sansui_zen_garden,_Ryōan-ji,_Kyoto_20190416_1.jpg") }
+  },
+  "big-temple": {
+    ...wikipedia("Brihadisvara_Temple,_Thanjavur", "Brihadisvara Temple, Thanjavur"),
+    summary: "The Chola temple Rajaraja I finished in 1010, all in granite, with a tower that still stands over Thanjavur.",
+    tags: ["architecture", "india", "history"],
+    picture: { by: "Rainer Halama and UnpetitproleX", ...bySa4, from: commons("Brihadisvara_Temple_during_Maha_Shivaratri-WUS03611_(edit).jpg") }
+  },
+  ikebana: {
+    ...wikipedia("Ikebana", "Ikebana"),
+    summary: "The Japanese way of arranging flowers, from temple offerings to modern schools, where empty space matters as much as the stems.",
+    tags: ["craft", "japan", "garden"],
+    picture: { by: "Ikenobō Senjō", ...publicDomain(commons("挿花百規-11.jpg")), from: commons("挿花百規-11.jpg") }
+  },
+  "book-of-tea": {
+    ...standardEbook("okakura-kakuzo/the-book-of-tea", "The Book of Tea, Okakura Kakuzō"),
+    summary: "A 1906 essay on tea as a way to find beauty in ordinary things, and on what East and West miss in each other.",
+    tags: ["books", "tea", "japan", "philosophy"],
+    picture: { by: "Standard Ebooks", ...cc0, from: "https://standardebooks.org/ebooks/okakura-kakuzo/the-book-of-tea" }
+  },
+  meditations: {
+    ...standardEbook("marcus-aurelius/meditations/george-long", "Meditations, Marcus Aurelius"),
+    summary: "A Roman emperor's notes to himself. The second book starts with how to meet difficult people before breakfast.",
+    tags: ["books", "philosophy", "history"],
+    picture: { by: "Standard Ebooks", ...cc0, from: "https://standardebooks.org/ebooks/marcus-aurelius/meditations/george-long" }
+  },
+  walden: {
+    ...standardEbook("henry-david-thoreau/walden", "Walden, Henry David Thoreau"),
+    summary: "Why Thoreau went to live by a pond, and his advice to keep your accounts on your thumbnail: simplify, simplify.",
+    tags: ["books", "philosophy", "nature"],
+    picture: { by: "Standard Ebooks", ...cc0, from: "https://standardebooks.org/ebooks/henry-david-thoreau/walden" }
+  },
+  "alpine-architecture": {
+    url: "https://publicdomainreview.org/collection/alpine-architecture/",
+    title: "Bruno Taut’s Alpine Architektur (1919)",
+    site: "The Public Domain Review",
+    by: "The Public Domain Review",
+    ...bySa4,
+    summary: "As the First World War ended, Bruno Taut drew crystal palaces across the Alps, as something for Europe to build together instead of weapons.",
+    tags: ["architecture", "books", "history"],
+    picture: { by: "Bruno Taut", ...publicDomain("https://publicdomainreview.org/collection/alpine-architecture/"), from: "https://publicdomainreview.org/collection/alpine-architecture/" }
+  },
+  earthrise: {
+    url: "https://www.nasa.gov/image-article/apollo-8-earthrise/",
+    title: "Apollo 8: Earthrise",
+    site: "NASA",
+    by: "NASA",
+    ...publicDomain("https://www.nasa.gov/nasa-brand-center/images-and-media/"),
+    summary: "Bill Anders' photograph of Earth coming up over the Moon, taken on Christmas Eve 1968.",
+    tags: ["photography", "space"],
+    picture: { by: "NASA/Bill Anders", ...publicDomain("https://www.nasa.gov/nasa-brand-center/images-and-media/"), from: "https://www.nasa.gov/image-article/apollo-8-earthrise/" }
   }
 } as const satisfies Record<string, SamplePage>
 
@@ -232,8 +384,22 @@ const keyOf = (url: string) => normalizeUrl(url)?.key ?? url
 const byUrl = new Map<string, readonly [PageName, SamplePage]>((Object.entries(pages) as Array<[PageName, SamplePage]>).map((entry) => [keyOf(entry[1].url), entry]))
 export const pageAt = (url: string) => byUrl.get(keyOf(url))
 
+/** Pictures saved on their own, all from the museum and free of any rights. */
+export const images = {
+  mishima: { id: 10926, title: "Mishima: Morning Mist, Utagawa Hiroshige", note: "Travellers set out before sunrise, and everything behind them is only a grey shape in the mist." },
+  hamamatsu: { id: 4371, title: "Hamamatsu, Utagawa Hiroshige", note: "Horses and hats pass through a post town below its castle, on the old road from Edo to Kyoto." },
+  "lamp-shade": { id: 197548, title: "Lamp shade, Tiffany", note: "Leaded glass from Tiffany's New York studio, made around 1900. The green to use for the study shelves." },
+  procession: { id: 49336, title: "A procession with musicians, Mughal court", note: "Riders, an elephant and rows of courtiers, with musicians playing above the gate. Painted around 1650." },
+  "swan-house-carpet": { id: 47947, title: "“Swan House” carpet, William Morris", note: "Woven in 1887 and laid in the hall of a house in Chicago. The border is as busy as the middle, but calmer." },
+  cranes: { id: 21720, title: "Cranes on snow-covered pine, Katsushika Hokusai", note: "Two cranes on a pine heavy with snow, from around 1834. In Japan both of them stand for a long life." },
+  "normandy-train": { id: 16571, title: "Arrival of the Normandy Train, Claude Monet", note: "Gare Saint-Lazare in 1877, where Monet painted the steam and the light more than the trains themselves." }
+} as const
+export type ImageName = keyof typeof images
+
+export const noteOf = (name: ImageName) => `${images[name].note}\n\nFrom [${MUSEUM}](https://www.artic.edu/artworks/${images[name].id}), [${cc0.licence}](${cc0.licenceUrl}).`
+
 export const pageFile = (name: PageName) => `/demo-files/pages/${name}.md`
-export const pictureFile = (name: PageName) => `/demo-files/pictures/${name}.webp`
+export const pictureFile = (name: PageName | ImageName) => `/demo-files/pictures/${name}.webp`
 
 const credit = ({ by, licence, licenceUrl }: Credit) => `${by}, [${licence}](${licenceUrl})`
 

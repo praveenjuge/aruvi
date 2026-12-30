@@ -13,7 +13,8 @@ const refusals: ReadonlyArray<readonly [RegExp, string]> = [
 ]
 const refuse = (message: string) => Response.json({ _tag: "BadRequest", message }, { status: 400 })
 
-const isForServer = (path: string) => /^\/(?:api|mcp|opds|health)(?:\/|$)/.test(path)
+/** The pictures in the library are files of this site, at the server's addresses for them. */
+const isForServer = (path: string) => /^\/(?:api(?!\/v1\/files\/)|mcp|opds|health)(?:\/|$)/.test(path)
 
 /** A tab's line to the server for live updates. The demo's never drops. */
 class Line extends EventTarget {

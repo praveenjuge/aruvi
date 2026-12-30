@@ -1,0 +1,1 @@
+Taken aboard Apollo 8 by Bill Anders, this iconic picture shows Earth peeking out from beyond the lunar surface as the first crewed spacecraft circumnavigated the Moon, with astronauts Anders, Frank Borman, and Jim Lovell aboard.

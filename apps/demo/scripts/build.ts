@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { appendFile, cp } from "node:fs/promises"
+import { appendFile, cp, mkdir, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { gzipSync } from "node:zlib"
@@ -10,14 +10,15 @@ import { demo, standIns } from "./vite.ts"
 /**
  * Builds the demo, and with `--into <site>` adds it to a built docs site: the
  * page as `demo.html`, what it loads in `demo-files`, and a rule that answers
- * any address under `/demo/` with the page.
+ * any address under `/demo/` with the page, and the library's own address for
+ * a picture with the picture.
  */
 const out = join(demo, "dist")
 const { into } = parseArgs({ options: { into: { type: "string" } } }).values
 const site = into === undefined ? undefined : resolve(into)
 
 process.chdir(demo)
-const { module } = await runnerImport<{ seedLibrary: () => Promise<Saved> }>(join(demo, "scripts/seed.ts"), { root: demo, configFile: false, plugins: [standIns] })
+const { module } = await runnerImport<{ seedLibrary: () => Promise<Saved & { readonly files: ReadonlyMap<string, Uint8Array> }> }>(join(demo, "scripts/seed.ts"), { root: demo, configFile: false, plugins: [standIns] })
 const saved = await module.seedLibrary()
 
 const SAMPLE = "virtual:sample-library"
@@ -71,9 +72,12 @@ await build({
   }
 })
 
+await mkdir(join(out, "demo-files/saved"))
+for (const [name, bytes] of saved.files) await writeFile(join(out, "demo-files/saved", name), bytes)
+
 if (site !== undefined) {
   await cp(out, site, { recursive: true })
-  await appendFile(join(site, "_redirects"), "\n/demo/* /demo 200\n")
+  await appendFile(join(site, "_redirects"), "\n/demo/* /demo 200\n/api/v1/files/* /demo-files/saved/:splat.webp 200\n")
 }
 console.log("demo: built")
 process.exit(0)

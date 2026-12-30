@@ -3,7 +3,7 @@ import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { extname, join } from "node:path"
 import { type BrowserContext, chromium, expect, type Page } from "@playwright/test"
-import { type PageName, pageFile, pages, pictureFile } from "../sample/pages.ts"
+import { type ImageName, images, type PageName, pageFile, pages, pictureFile } from "../sample/pages.ts"
 import { strings } from "../src/strings.ts"
 import { demo } from "./vite.ts"
 
@@ -18,7 +18,7 @@ const kinds: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 /** Answers the way the published site does, with the page for any address under `/demo`. */
 const server = createServer((request, response) => {
   const { pathname } = new URL(request.url!, "http://demo")
-  const file = /^\/demo(?:\/|$)/.test(pathname) ? join(dist, "demo.html") : join(dist, pathname)
+  const file = /^\/demo(?:\/|$)/.test(pathname) ? join(dist, "demo.html") : join(dist, pathname.replace(/^\/api\/v1\/files\/(.*)$/, "/demo-files/saved/$1.webp"))
   if (!file.startsWith(dist) || !existsSync(file) || !statSync(file).isFile()) return void response.writeHead(404).end()
   response.writeHead(200, { "content-type": kinds[extname(file)] ?? "application/octet-stream" })
   createReadStream(file).pipe(response)
@@ -34,10 +34,13 @@ for (const [name, page] of Object.entries(pages)) {
     if (!existsSync(join(dist, file))) wrong.push(`${name}: ${file} is missing`)
   }
 }
+for (const name of Object.keys(images) as Array<ImageName>) {
+  if (!existsSync(join(dist, pictureFile(name)))) wrong.push(`${name}: its picture is missing`)
+}
 const code = readdirSync(join(dist, "demo-files")).filter((file) => /\.(?:js|wasm)$/.test(file)).reduce((size, file) => size + statSync(join(dist, "demo-files", file)).size, 0)
 if (code > 3_500_000) wrong.push(`The demo's code is ${code} bytes. Look at what grew: a part of the server may have slipped in.`)
 
-const allowed = /^\/(?:demo(?:\/|$)|demo-files\/)/
+const allowed = /^\/(?:demo(?:\/|$)|demo-files\/|api\/v1\/files\/)/
 
 /** What Cloudflare adds to a published page on its own. The page's policy keeps its analytics from running. */
 const fromCloudflare = /static\.cloudflareinsights\.com|\/cdn-cgi\//
@@ -82,6 +85,11 @@ const everyScreen = async (context: BrowserContext) => {
     const page = await open(context, `/demo${path}`)
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeAttached()
     await expect(page.getByRole("alert")).toHaveCount(0)
+    // Pictures load as they come into view, so go past them all.
+    for (const picture of await page.locator("main img").all()) {
+      await picture.scrollIntoViewIfNeeded()
+      await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth), { message: `a picture on ${path}` }).toBeGreaterThan(0)
+    }
     await page.waitForLoadState("networkidle")
     await page.close()
   }

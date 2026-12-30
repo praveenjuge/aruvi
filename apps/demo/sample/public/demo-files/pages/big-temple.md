@@ -1,0 +1,23 @@
+**Brihadisvara Temple**, called **Rajarajesvaram** (lit. 'Lord of Rajaraja') by its builder, and known locally as ***Thanjai Periya Kovil*** (lit. 'Thanjavur Big Temple') and ***Peruvudaiyar Kovil*** (lit. 'Temple of the great lord'), is a Shaivite Hindu temple built in a Chola architectural style located on the south bank of the Cauvery river in Thanjavur, Tamil Nadu, India. It is one of the largest Hindu temples and an exemplar of Tamil architecture. It is also called *Dakshina Meru* (Meru of the South). Built by Chola emperor Rajaraja I between 1003 and 1010 CE, the temple is a part of the UNESCO World Heritage Site known as the "Great Living Chola Temples", along with the Chola-era Gangaikonda Cholapuram temple and Airavatesvara temple, which are about 70 kilometres (43 mi) and 40 kilometres (25 mi) to its northeast respectively.
+
+The original monuments of this 11th-century temple were built around a moat. It included *gopura*, the main temple, its massive tower, inscriptions, frescoes, and sculptures predominantly related to Shaivism, but also of Vaishnavism and Shaktism. The temple was damaged in its history and some artwork is now missing. Additional mandapam and monuments were added in the centuries that followed. The temple now stands amidst fortified walls that were added after the 16th century.
+
+Built using granite, the *vimana* tower above the shrine is one of the tallest in South India. The temple has a massive colonnaded *prakara* (corridor) and one of the largest Shiva lingas in India. It is also famed for the quality of its sculpture, as well as being the location that commissioned the brass Nataraja, Shiva as the lord of dance, in the 11th century. The complex includes shrines for Nandi, Parvati, Murugan, Ganesha, Sabhapati, Dakshinamurti, Chandeshvara, Varahi, Thiyagarajar of Thiruvarur, Siddhar Karuvoorar and others. The temple is one of the most visited tourist attractions in Tamil Nadu.
+
+## Nomenclature
+
+Rajaraja Chola, who commissioned the temple, called it Rajarajeshvaram (Rajarājeśvaram), literally "the temple of the god of Rajaraja". A later inscription in the Brihannayaki shrine calls the temple's deity Periya Udaiya Nayanar, which appears to be the source of the modern names Brihadisvara and Peruvudaiyar Kovil.
+
+## Location
+
+The Peruvudaiyar Temple is located in the city of Thanjavur, about 350 kilometres (220 mi) southwest of Chennai. The city is connected daily to other major cities by the network of Indian Railways, Tamil Nadu bus services and the National Highways 67, 45C, 226 and 226 Extn. The nearest airport with regular services is Tiruchirappalli International Airport (IATA: TRZ), about 55 kilometres (34 mi) away.
+
+The city and the temple though inland, are at the start of the Kaveri River delta, thus with access to the Bay of Bengal and through it to the Indian Ocean. Along with the temples, the Tamil people completed the first major irrigation network in the 11th century for agriculture, for movement of goods and to control the water flow through the urban center.
+
+## History
+
+A spectrum of tamil temple styles continued to develop from the fifth to the ninth century over the Chalukya era rule as evidenced in Aihole, Badami and Pattadakal, and then with the Pallava era as witnessed at Mamallapuram and other monuments. Thereafter, between 850 and 1280, Cholas emerged as the dominant dynasty. The early Chola period saw a greater emphasis on securing their geopolitical boundaries and less emphasis on architecture. In the tenth century, within the Chola empire emerged features such as the multifaceted columns with projecting square capitals. This, states George Michell, signaled the start of the new Chola style. This South Indian style is most fully realized both in scale and detail in the Brihadeshwara temple built between 1003 and 1010 by the Chola king Rajaraja I.
+
+### Additions, renovations and repairs
+
+The main temple along with its gopurams is from the early 11th century. The temple also saw additions, renovations, and repairs over the next 1,000 years. The raids and wars, particularly between Muslim Sultans who controlled Madurai and Hindu kings who controlled Thanjavur caused damage. These were repaired by Hindu dynasties that regained control. In some cases, the rulers attempted to renovate the temple with faded paintings, by ordering new murals on top of the older ones. In other cases, they sponsored the addition of shrines. The significant shrines of Kartikeya (Murugan), Parvati (Amman) and Nandi are from the 16th and 17th-century Nayaka era. Similarly the Dakshinamurti shrine was built later. It was well maintained by Marathas of Thanjavur.

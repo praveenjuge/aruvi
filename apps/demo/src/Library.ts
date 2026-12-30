@@ -20,14 +20,17 @@ const terms: Terms = {
   rowsUpTo: Number.MAX_SAFE_INTEGER
 }
 
-const noFiles = {
-  put: async () => null,
+/** Pictures come with the demo, at the address the build gives them, so nothing here needs to be read back. */
+const makeFiles = (keep: KeepFile) => ({
+  put: async (key: string, bytes: Uint8Array) => keep(key, bytes.slice()),
   get: async () => null,
   head: async () => null,
   delete: async () => undefined,
   list: async () => ({ objects: [], truncated: false }),
   createMultipartUpload: async () => ({ uploadPart: async () => ({}), complete: async () => null, abort: async () => undefined })
-} as unknown as R2Bucket
+}) as unknown as R2Bucket
+
+type KeepFile = (key: string, bytes: Uint8Array) => void
 
 export interface Saved {
   readonly bytes: Uint8Array
@@ -39,7 +42,7 @@ export interface Saved {
  * was made earlier: its times move along, so what was saved yesterday then
  * was saved yesterday now.
  */
-export const openLibrary = async ({ saved, ringTabs = () => undefined }: { readonly saved?: Saved; readonly ringTabs?: (message: string) => void } = {}) => {
+export const openLibrary = async ({ saved, ringTabs = () => undefined, keepFile = () => undefined }: { readonly saved?: Saved; readonly keepFile?: KeepFile; readonly ringTabs?: (message: string) => void } = {}) => {
   const sqlite = await sqlite3InitModule()
   const db = new sqlite.oo1.DB(":memory:")
   if (saved !== undefined) {
@@ -71,7 +74,7 @@ export const openLibrary = async ({ saved, ringTabs = () => undefined }: { reado
   const library = await startLibrary({
     owner: you.id,
     storage: makeStorage(db, () => void work()),
-    files: noFiles,
+    files: makeFiles(keepFile),
     ai: { run: async (_model, input) => answerAi(input) },
     checkIn: async () => terms,
     ringTabs: async (message) => ringTabs(message)

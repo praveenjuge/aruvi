@@ -14,10 +14,9 @@
 
 * a calmer page for each item, with its details beside the text and out of the way once you close them ([527bd51](https://github.com/praveenjuge/aruvi/commit/527bd51c36ed21d69f0b3a3a8d7bd99d75fce972))
 * each person's library is a database of its own, so one person's never slows or reaches another's ([56a0a18](https://github.com/praveenjuge/aruvi/commit/56a0a188f410cecca5fb727b9e96e0a511210331))
-* let anyone join, up to a number of accounts you choose, and give each person the same room for files and daily AI ([576ca0b](https://github.com/praveenjuge/aruvi/commit/576ca0b49840f2c72e0f59d0c9e01c114e0910ab))
-* one password for the owner, the one chosen on Cloudflare, and one personal link for everyone else, to join with or when they forget their password ([330772f](https://github.com/praveenjuge/aruvi/commit/330772f3f6d65a1dbe73cee37776947983149e4e))
+* let anyone join if you want, and give each person the same room for files and daily AI ([576ca0b](https://github.com/praveenjuge/aruvi/commit/576ca0b49840f2c72e0f59d0c9e01c114e0910ab))
 * redesign Settings around what you want to do ([8f0172b](https://github.com/praveenjuge/aruvi/commit/8f0172b994b8ba7dc320c34bd3fe6ac82c0249d6))
-* remove two-step sign-in, the cap on accounts and the admin's new password button ([18983ae](https://github.com/praveenjuge/aruvi/commit/18983aed1c9460def806b4d56e20a377cd184788))
+* remove two-step sign-in ([18983ae](https://github.com/praveenjuge/aruvi/commit/18983aed1c9460def806b4d56e20a377cd184788))
 * set up email from Aruvi's first page, instead of typing addresses you can't see while deploying ([94eafa3](https://github.com/praveenjuge/aruvi/commit/94eafa34e87a6951801d72c90f981d877283b5b6))
 * sign in with an email you've confirmed, and let people create their own accounts ([b0b5933](https://github.com/praveenjuge/aruvi/commit/b0b593353cd329351484d69f2b6e357ce67b220a))
 * the API and agents rename and delete tags with one call each, for one tag or many ([6a02b29](https://github.com/praveenjuge/aruvi/commit/6a02b29eec9827807763c36db56d63084e0cd42d))
@@ -33,9 +32,7 @@
 * **security:** only the admin themselves can do the admin's work, never their agents or API tokens, and open tabs disconnect as soon as you sign out ([e82cced](https://github.com/praveenjuge/aruvi/commit/e82cced84e98a18982acd1b5cb44e92c18a70adf))
 * **security:** only the sign-in endpoints Aruvi uses are open, deleting an account always asks for its password, made-up tokens can't lock agents out, and a wrong password doesn't tell who has an account ([4658bd2](https://github.com/praveenjuge/aruvi/commit/4658bd2f6b4203295b6309d7877a028d2acedbb0))
 * Settings says where to run the command that connects Claude Code, and how to connect other agents ([ba8abcc](https://github.com/praveenjuge/aruvi/commit/ba8abccdeb10925d6937c4db6a28714b359c3f91))
-* signing in with a new password from Cloudflare and a mistyped email never shows the owner's email ([e3771ed](https://github.com/praveenjuge/aruvi/commit/e3771ed9b71a2f518132d8c819a6224cdd1e52a4))
 * someone who leaves gives back none of the day's writing and AI, so joining again and again can't use up everyone's ([47b4e06](https://github.com/praveenjuge/aruvi/commit/47b4e06d1480d3fbc9a4bf3f9c9c96e571d919fc))
-* the first page asks for your email and password, and nothing else ([4e57d4f](https://github.com/praveenjuge/aruvi/commit/4e57d4f5e760ab8aead6f12943116ec750259344))
 * the sign-in page says when Cloudflare refused an email, instead of that email isn't set up ([0e9ab7c](https://github.com/praveenjuge/aruvi/commit/0e9ab7c86126d6701ee1374369278ed9c294a0eb))
 * the sign-up form says how long a password must be before you send it ([44f1180](https://github.com/praveenjuge/aruvi/commit/44f1180e2c3ba87e34275c138d776f320478fb84))
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, layer } from "@effect/vitest"
-import { Effect, Stream } from "effect"
+import { Clock, Effect, Stream } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { Storage } from "../src/account/Storage.ts"
 import { sniffFile } from "../src/files/FileTypes.ts"
@@ -138,6 +138,23 @@ describe("files", () => {
         yield* library.deleteForever(person, [item.id])
         expect(yield* files.purgeOrphans).toBe(1)
         expect((yield* Effect.flip(files.find(item.file!.id)))._tag).toBe("NotFound")
+      }))
+
+    it.effect("a file nothing knows goes after a day, since a new one may still be on its way in", () =>
+      Effect.gen(function*() {
+        const files = yield* Files
+        const { item } = yield* save(person, { file: png, name: "falls.png" })
+        yield* (yield* FileStorage).put("alice/stray.png", png, "image/png")
+        const clock = yield* Clock.Clock
+        // The bucket keeps real time, and moving the test's clock there would set off years of waiting jobs.
+        const now = Date.now()
+        const sweepIn = (hours: number) =>
+          files.sweepStrays.pipe(Effect.provideService(Clock.Clock, Object.assign(Object.create(clock) as Clock.Clock, { currentTimeMillis: Effect.succeed(now + hours * 3_600_000) })))
+        expect(yield* sweepIn(23)).toBe(0)
+        // Other tests here left some too.
+        expect(yield* sweepIn(25)).toBeGreaterThan(0)
+        expect((yield* Effect.flip((yield* FileStorage).get("alice/stray.png")))._tag).toBe("StorageError")
+        expect(yield* stored(item.file!.id)).toEqual(png)
       }))
   })
 })

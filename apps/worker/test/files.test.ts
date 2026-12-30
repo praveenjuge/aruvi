@@ -1,4 +1,4 @@
-import { abortAllDurableObjects, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { beforeAll, expect, it, vi } from "vitest"
 import { reopenWith, setUp, visitor } from "./visitor.ts"
@@ -200,20 +200,15 @@ it("removes old files that nothing in the library knows, and nobody else's", asy
   await env.FILES.put(`${user.id}/stray.png`, "stray")
   await env.FILES.put("holidays/beach.png", "not ours")
   const keys = async () => (await env.FILES.list()).objects.map(({ key }) => key)
-  /** The first Sunday that's at least this many days from now, on which today's backup is still to be made. */
-  const sunday = async (days: number) => {
-    const ahead = (days + (7 - new Date(Date.now() + days * 86_400_000).getUTCDay()) % 7) * 86_400_000
-    for (const { key } of (await env.FILES.list({ prefix: "aruvi/backups/" })).objects) await env.FILES.delete(key)
-    await abortAllDurableObjects()
-    await owner.json("/api/v1/items")
-    const now = Date.now
-    const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + ahead)
+  /** Runs a backup, and the clean-up that follows it, as if it were this much later. */
+  const later = async (ahead: number) => {
+    await owner.send("/api/v1/items/notes", { note: "A change, so there's something to copy" })
+    const real = Date.now
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + ahead)
     await runDurableObjectAlarm(env.LIBRARIES.getByName(ownerId))
     clock.mockRestore()
   }
-  await sunday(10)
-  expect(await keys()).toContain(`${user.id}/stray.png`)
-  await sunday(40)
+  await later(2 * 86_400_000)
   expect(await keys()).not.toContain(`${user.id}/stray.png`)
   expect(await keys()).toContain("holidays/beach.png")
   expect((await keys()).some((key) => key.includes(item.file.id))).toBe(true)

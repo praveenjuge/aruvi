@@ -4,7 +4,8 @@
   "ignoreExportsUsedInFile": true,
   "workspaces": {
     // Lint runs both, through `effect-tsgo`. The language service is that tool's name in tsconfig.
-    ".": { "ignoreDependencies": ["oxlint", "oxlint-tsgolint", "@effect/language-service"] },
+    // `Page.js` is run by Safari, for the app's share sheet.
+    ".": { "entry": ["apps/ios/Share/Page.js"], "ignoreDependencies": ["oxlint", "oxlint-tsgolint", "@effect/language-service"] },
     // Everything in them can be imported, but only by this repository.
     "packages/api": { "includeEntryExports": true },
     // The tests' stand-in for `@effect/vitest`, and the Worker they run in, are named in `vitest.config.ts`.

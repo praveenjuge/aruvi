@@ -47,6 +47,7 @@ const pt: Translation = {
     verify: "Continuar",
     verifying: "Verificando…",
     codeBack: "Usar outra conta",
+    wrongSignIn: "E-mail ou senha incorretos",
     genericError: "Algo deu errado. Tente de novo.",
     signOut: "Sair",
     emailRequired: "Digite seu e-mail",

@@ -81,11 +81,7 @@ const takeSetupPassword = async (options: MakeAuthOptions, { internalAdapter, pa
   const used = await options.usedSetupPassword()
   if (used !== undefined && await hasher.verify({ hash: used, password })) return
   const admin = await options.admin()
-  if (admin === undefined) return
-  if (stringIn(body, "email").toLowerCase() !== admin.email) {
-    // This page is open to anyone, so it never says whose Aruvi this is.
-    throw new APIError("FORBIDDEN", { message: "The password is right, but that isn't the email you set Aruvi up with. Check it for a typo." })
-  }
+  if (admin === undefined || stringIn(body, "email").toLowerCase() !== admin.email) return
   await internalAdapter.updatePassword(admin.id, await hasher.hash(password))
   await internalAdapter.deleteUserSessions(admin.id)
   await options.ownerBack(admin.id, userAgent)

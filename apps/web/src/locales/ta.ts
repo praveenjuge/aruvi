@@ -47,6 +47,7 @@ const ta: Translation = {
     verify: "தொடர்",
     verifying: "சரிபார்க்கிறது…",
     codeBack: "வேறு கணக்கைப் பயன்படுத்து",
+    wrongSignIn: "மின்னஞ்சல் அல்லது கடவுச்சொல் தவறு",
     genericError: "ஏதோ தவறு நடந்தது. மீண்டும் முயலுங்கள்.",
     signOut: "வெளியேறு",
     emailRequired: "உங்கள் மின்னஞ்சலை உள்ளிடுங்கள்",

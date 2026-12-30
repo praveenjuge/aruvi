@@ -47,6 +47,7 @@ const de: Translation = {
     verify: "Weiter",
     verifying: "Wird geprüft…",
     codeBack: "Anderes Konto verwenden",
+    wrongSignIn: "E-Mail oder Passwort ist falsch",
     genericError: "Etwas ist schiefgelaufen. Bitte versuche es noch einmal.",
     signOut: "Abmelden",
     emailRequired: "Gib deine E-Mail-Adresse ein",

@@ -40,11 +40,12 @@ describe("the owner's password", () => {
     // Until then nothing changed, and nobody else can use it.
     expect((await before.fetch("/api/v1/items")).status).toBe(200)
     expect(await can(ownerEmail, "a guess at the new one")).toBe(false)
-    const mistyped = await browser().send("/api/auth/sign-in/email", { email: "ownr@example.com", password: "new-on-cloudflare" })
-    expect(mistyped.status).toBe(403)
-    const answer = await mistyped.text()
-    expect(answer).toContain("that isn't the email")
-    expect(answer).not.toContain(ownerEmail)
+    // The right password with another email gets the same answer as any wrong one, so it gives nothing away.
+    const answer = async (email: string, password: string) => {
+      const refused = await browser().send("/api/auth/sign-in/email", { email, password })
+      return [refused.status, await refused.text()]
+    }
+    expect(await answer("ownr@example.com", "new-on-cloudflare")).toEqual(await answer("ownr@example.com", "any wrong password"))
     expect((await before.fetch("/api/v1/items")).status).toBe(200)
 
     expect(await signIn(owner, ownerEmail.toUpperCase(), "new-on-cloudflare")).toBe(200)

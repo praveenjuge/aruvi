@@ -47,6 +47,7 @@ const es: Translation = {
     verify: "Continuar",
     verifying: "Comprobando…",
     codeBack: "Usar otra cuenta",
+    wrongSignIn: "Correo o contraseña incorrectos",
     genericError: "Algo salió mal. Inténtalo de nuevo.",
     signOut: "Cerrar sesión",
     emailRequired: "Escribe tu correo",

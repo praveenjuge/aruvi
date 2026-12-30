@@ -18,8 +18,8 @@ const signedQuery = () => {
   return new URLSearchParams([...params].filter(([name]) => name === "sig" || name === "ba_param" || names.has(name))).toString()
 }
 
-const messageOf = ({ message, error_description }: Json) =>
-  typeof message === "string" ? message : typeof error_description === "string" ? error_description : strings.auth.genericError
+const messageOf = ({ code, message, error_description }: Json) =>
+  code === "INVALID_EMAIL_OR_PASSWORD" ? strings.auth.wrongSignIn : typeof message === "string" ? message : typeof error_description === "string" ? error_description : strings.auth.genericError
 
 /** Goes where the answer says. Only to a site or an app, never to something that runs here. */
 const follow = (url: unknown) => {

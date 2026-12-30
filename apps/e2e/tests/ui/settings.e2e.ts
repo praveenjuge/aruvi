@@ -99,7 +99,7 @@ describe("settings", () => {
     await screen.getByLabel("Email").fill(me.email)
     await screen.getByLabel("Password").fill(password)
     await screen.getByRole("button", { name: "Sign in", exact: true }).click()
-    await expect(screen.getByRole("alert")).toContainText("Invalid email or password")
+    await expect(screen.getByRole("alert")).toContainText("Wrong email or password")
   })
 
   signedIn("a person changes their password, which signs out their other devices and not this one", web, async ({ app, screen, browser, person }) => {

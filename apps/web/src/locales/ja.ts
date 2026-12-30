@@ -47,6 +47,7 @@ const ja: Translation = {
     verify: "続ける",
     verifying: "確認中…",
     codeBack: "別のアカウントを使う",
+    wrongSignIn: "メールアドレスまたはパスワードが違います",
     genericError: "問題が発生しました。もう一度お試しください。",
     signOut: "サインアウト",
     emailRequired: "メールアドレスを入力してください",

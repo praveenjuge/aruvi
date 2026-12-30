@@ -20,7 +20,7 @@ describe("signing in", () => {
     await screen.getByLabel("Email").fill(adminEmail)
     await screen.getByLabel("Password").fill("not-the-password")
     await screen.getByRole("button", { name: "Sign in", exact: true }).click()
-    await expect(screen.getByRole("alert")).toContainText("Invalid email or password")
+    await expect(screen.getByRole("alert")).toContainText("Wrong email or password")
 
     await screen.getByLabel("Password").fill(password)
     await screen.getByRole("button", { name: "Sign in", exact: true }).click()

@@ -48,6 +48,7 @@ export const strings = {
     verify: "Continue",
     verifying: "Checking…",
     codeBack: "Use a different account",
+    wrongSignIn: "Wrong email or password",
     genericError: "Something went wrong. Please try again.",
     signOut: "Sign out",
     emailRequired: "Enter your email",

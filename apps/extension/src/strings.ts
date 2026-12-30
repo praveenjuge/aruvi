@@ -1,6 +1,6 @@
 export const strings = {
-  appName: "Aruvi",
-  description: "Save the page you're on to your Aruvi.",
+  name: "Aruvi",
+  description: "Save pages, links, images and text to your own Aruvi, the self-hosted bookmarking app.",
   menu: {
     page: "Save page to Aruvi",
     link: "Save link to Aruvi",
@@ -19,7 +19,7 @@ export const strings = {
     placeholder: "aruvi.example.com",
     button: "Connect",
     waitingTitle: "Approve in Aruvi",
-    waiting: (code: string) => `Check the tab that opened shows ${code}, then choose Connect.`,
+    waiting: "Check the tab that opened shows this code, then choose Connect.",
     cancel: "Cancel"
   },
   saved: {
@@ -63,7 +63,7 @@ export const strings = {
     unreachable: (url: string) => `Couldn't reach ${url}. Check the address and your connection.`,
     notAruvi: (url: string) => `${url} doesn't look like an Aruvi.`,
     refused: (error: string) => `Aruvi turned the sign-in down: ${error}`,
-    badAddress: "That doesn't look like a web address.",
+    badAddress: "That doesn't look like an https:// address.",
     expired: "The code ran out. Connect again.",
     denied: "The sign-in was turned down.",
     signedOut: "The extension was disconnected. Connect again to keep saving.",

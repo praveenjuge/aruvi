@@ -3,16 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.ts",
-    "dev": "node scripts/build.ts --watch"
-  },
-  "dependencies": {
-    "@aruvi/api": "workspace:*",
-    "effect": "4.2.0",
-    "vadivam": "0.0.83"
+    "build": "node build.ts",
+    "dev": "node build.ts --watch",
+    "check": "node check.ts"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.2.0",
-    "vite": "8.4.6"
+    "@aruvi/api": "workspace:*",
+    "@playwright/test": "1.65.2"
   }
 }

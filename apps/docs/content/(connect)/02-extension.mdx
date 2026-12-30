@@ -12,13 +12,13 @@ The extension saves the page you're on with one click, and lets you file, tag an
 It isn't in the stores yet, so you add it by hand. Get the zip for your browser from the [latest release](https://github.com/praveenjuge/aruvi/releases/latest), under **Assets**.
 
 - **Chrome, Edge, Brave, Arc and Vivaldi:** unzip `aruvi-extension-chromium` and keep the folder, because the browser runs it from there. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick the folder.
-- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick the `aruvi-extension-firefox` zip. Firefox forgets temporary add-ons when it quits.
+- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick the `aruvi-extension-firefox` zip. Firefox forgets temporary add-ons when it quits. It needs Firefox 140 or later.
 
 It doesn't update itself this way. For a newer one, get the zip again and replace the folder.
 
 ## Connect
 
-Click the button, type your Aruvi's address and choose **Connect**. A tab opens on your Aruvi: check it shows the same code as the extension, then choose **Connect**. The tab closes and the page you were on is saved.
+Click the button, type your Aruvi's address, which has to start with `https://`, and choose **Connect**. A tab opens on your Aruvi: check it shows the same code as the extension, then choose **Connect**. The tab closes and the page you were on is saved.
 
 Like the [CLI](/cli), the extension signs in with a device code, so it never sees your password. Each browser shows up under **Settings › Connections** as *Aruvi for Chrome* or *Aruvi for Firefox*, where you can disconnect it.
 
@@ -41,4 +41,4 @@ When you save the page you're on, with the button or by right-clicking the page,
 | `storage` | Keep your Aruvi's address and the sign-in in the browser. |
 | `bookmarks` (optional) | Read your bookmarks when you choose **Import bookmarks**. The browser asks first. |
 
-The extension asks for no access to websites. Aruvi answers the extension's requests because they come with its sign-in.
+The extension asks for no access to websites. Aruvi answers the extension's requests because they come with its sign-in. What it sends, and where, is in [Privacy and security](/privacy#browser-extension).

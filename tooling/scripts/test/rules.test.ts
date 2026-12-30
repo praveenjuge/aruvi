@@ -88,7 +88,7 @@ describe("the look of the app", () => {
   const styles = files("apps/web/src/*.css", "apps/extension/src/*.css")
 
   it("takes its colours from the tokens in styles.css", () => {
-    const wrong = [...styles, ...files("apps/web/src/*.ts", "apps/extension/src/*.ts", ":!apps/extension/src/Badge.ts")].flatMap((file) =>
+    const wrong = [...styles, ...files("apps/web/src/*.ts", "apps/extension/src/*.ts", ":!apps/extension/src/badge.ts")].flatMap((file) =>
       lines(file, /(?:^|[\s"'(,:])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?=[\s"'),;]|$)|\b(?:rgb|hsl|oklch)a?\(/))
       .filter((line) => !/^\S*styles\.css:\d+ --[\w-]+: light-dark\(/.test(line) && !/--tp-/.test(line))
     expect(wrong).toEqual([])

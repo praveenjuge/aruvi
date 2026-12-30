@@ -1,0 +1,63 @@
+@layer components {
+  body { min-height: 0; width: 22rem; }
+
+  .icon {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .popup { display: grid; justify-items: start; gap: var(--space-4); padding: var(--space-4); }
+  .popup > :is(header, footer, form, .popup-page, .popup-fields, .notice) { justify-self: stretch; }
+
+  .popup-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    & img { width: var(--space-5); height: var(--space-5); }
+    & h1 { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-lg); }
+    & h1 .icon { width: var(--text-lg); height: var(--text-lg); color: var(--accent); }
+    & .button { margin-inline-start: auto; }
+  }
+
+  .popup-code { font-family: var(--font-mono); font-size: var(--text-xl); font-weight: 600; letter-spacing: 0.1em; }
+
+  .popup-page {
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    & .muted { font-size: var(--text-xs); }
+  }
+  .popup-page-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-weight: 600;
+  }
+
+  .popup-fields { display: grid; gap: var(--space-3); & .button:not(.block) { justify-self: end; } }
+  .popup-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); &:empty { display: none; } }
+  .tag.ai { background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); }
+  .popup-note { resize: vertical; }
+  :is(.field-error, .field-hint):empty { display: none; }
+
+  .popup-open { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 500; text-decoration: none; &:hover { text-decoration: underline; } }
+
+  .popup-footer {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding-block-start: var(--space-3);
+    border-top: 1px solid var(--border);
+    & span { flex: 1; overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; text-overflow: ellipsis; }
+  }
+}
+
+/* The app grows fields on narrow screens for iPhones, and the popup is always narrow. */
+@layer utilities {
+  .popup :is(input, textarea) { font-size: var(--text-md); }
+}

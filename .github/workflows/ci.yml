@@ -80,6 +80,8 @@ jobs:
         working-directory: apps/demo
       - name: Try the home page's demo
         run: pnpm --dir apps/demo build && pnpm --dir apps/demo check
+      - name: Try the browser extension
+        run: pnpm --dir apps/extension build && pnpm --dir apps/extension check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:

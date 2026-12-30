@@ -6,6 +6,9 @@ importers:
   .:
     configDependencies: {}
     packageManagerDependencies:
+      '@pnpm/exe':
+        specifier: 12.31.0
+        version: 12.31.0
       pnpm:
         specifier: 12.31.0
         version: 12.31.0
@@ -100,6 +103,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@pnpm/exe@12.31.0':
+    resolution: {integrity: sha512-UzJ37gTxuKqONKxhGvHzemygRX+fEqCY3tgU6E+qSIOyYXRJcxa64K2ZE5IJz7Z8mB+NuNPARAD8ZTMZZ0Sp1Q==}
+    engines: {node: '>=18'}
+    hasBin: true
+
   pnpm@12.31.0:
     resolution: {integrity: sha512-kM3+6MZe+YIIFSUmk7DKFNFrsVKD+1cp2Cs33DPEb2mg3CU5wMyop/c3paHiCjUdYwYRzggJUE+CTap+NvS50A==}
     engines: {node: '>=18'}
@@ -154,6 +162,25 @@ snapshots:
 
   '@pnpm/exe.win32-x64@12.31.0':
     optional: true
+
+  '@pnpm/exe@12.31.0':
+    optionalDependencies:
+      '@pnpm/exe.android-arm64': 12.31.0
+      '@pnpm/exe.android-x64': 12.31.0
+      '@pnpm/exe.darwin-arm64': 12.31.0
+      '@pnpm/exe.darwin-x64': 12.31.0
+      '@pnpm/exe.freebsd-x64': 12.31.0
+      '@pnpm/exe.linux-arm64': 12.31.0
+      '@pnpm/exe.linux-arm64-musl': 12.31.0
+      '@pnpm/exe.linux-loong64': 12.31.0
+      '@pnpm/exe.linux-ppc64': 12.31.0
+      '@pnpm/exe.linux-riscv64': 12.31.0
+      '@pnpm/exe.linux-s390x': 12.31.0
+      '@pnpm/exe.linux-x64': 12.31.0
+      '@pnpm/exe.linux-x64-musl': 12.31.0
+      '@pnpm/exe.netbsd-x64': 12.31.0
+      '@pnpm/exe.win32-arm64': 12.31.0
+      '@pnpm/exe.win32-x64': 12.31.0
 
   pnpm@12.31.0:
     optionalDependencies:
@@ -288,23 +315,13 @@ importers:
         version: 0.26.1(ai@7.1.21(zod@4.6.7))
 
   apps/extension:
-    dependencies:
+    devDependencies:
       '@aruvi/api':
         specifier: workspace:*
         version: link:../../packages/api
-      effect:
-        specifier: 4.2.0
-        version: 4.2.0
-      vadivam:
-        specifier: 0.0.83
-        version: 0.0.83
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)(redis@6.4.0)
-      vite:
-        specifier: 8.4.6
-        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+      '@playwright/test':
+        specifier: 1.65.2
+        version: 1.65.2
 
   apps/web:
     dependencies:

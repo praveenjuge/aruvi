@@ -14,7 +14,7 @@ const code = (...patterns: ReadonlyArray<string>) => files(...patterns).map(read
 
 describe("nothing is left behind", () => {
   it.each(["web", "extension"])("every text of the %s app is shown somewhere", (app) => {
-    const source = code(`apps/${app}/src/*.ts`, `apps/${app}/scripts/*.ts`, `:!apps/${app}/src/strings.ts`, `:!apps/${app}/src/locales`)
+    const source = code(`apps/${app}/src/*.ts`, `apps/${app}/scripts/*.ts`, `apps/${app}/*.ts`, `:!apps/${app}/src/strings.ts`, `:!apps/${app}/src/locales`)
     const used = new Set(source.match(/\w+/g))
     const keys = Array.from(read(`apps/${app}/src/strings.ts`).matchAll(/^ +(\w+):/gm), ([, key]) => key!)
     expect(keys.length).toBeGreaterThan(20)

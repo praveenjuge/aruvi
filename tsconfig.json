@@ -10,7 +10,7 @@
     { "path": "apps/web/scripts" },
     { "path": "apps/demo" },
     { "path": "apps/extension" },
-    { "path": "apps/extension/scripts" },
+    { "path": "apps/extension/tsconfig.scripts.json" },
     { "path": "apps/docs/scripts" },
     { "path": "apps/e2e" },
     { "path": "tooling/scripts" }

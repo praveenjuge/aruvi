@@ -23,7 +23,7 @@ describe("on a phone", () => {
         await expect(screen.getByRole("heading", { level: 1 })).toHaveCount(1)
         await expect(browser.locator("[aria-busy=true]")).toHaveCount(0)
         const problems = await browser.evaluate(() => {
-          const name = (element: Element) => element.getAttribute("aria-label") ?? element.id ?? element.textContent
+          const name = (element: Element) => element.getAttribute("aria-label") || element.id || element.textContent
           const page = document.documentElement
           const shown = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((element) => element.checkVisibility({ visibilityProperty: true }))
           const controls = shown(":is(.app-bar, .mobile-bar, .settings-page) :is(a, button, input)")
@@ -36,6 +36,10 @@ describe("on a phone", () => {
             ...controls.filter((one) => one.getBoundingClientRect().right > innerWidth).map((one) => `${name(one)} is cut off`),
             ...covered,
             ...shown("input:not([type=checkbox], [type=radio], [type=file]), textarea").filter((field) => parseFloat(getComputedStyle(field).fontSize) < 16).map((field) => `${name(field)} zooms in`),
+            ...shown(".empty-state > .row-actions").filter((row) => {
+              const [box, buttons] = [row.getBoundingClientRect(), [...row.children].map((button) => button.getBoundingClientRect())]
+              return Math.abs(Math.min(...buttons.map(({ left }) => left)) - box.left - (box.right - Math.max(...buttons.map(({ right }) => right)))) > 2
+            }).map((row) => `${name(row)} isn't in the middle`),
             ...shown(".sidebar a, .sidebar button").length > 0 ? ["the closed menu can be reached with a keyboard"] : []
           ]
         })

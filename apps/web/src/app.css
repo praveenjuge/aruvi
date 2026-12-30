@@ -363,6 +363,7 @@
   .empty-title { font-size: var(--text-md); font-weight: 600; color: var(--text); }
   .empty-hint { max-width: 22rem; font-size: var(--text-md); }
   .empty-state > :last-child:not(.empty-hint, .empty-title) { margin-top: var(--space-3); }
+  .empty-state > .row-actions { justify-content: center; }
   .settings-card .empty-state { padding: var(--space-6) var(--space-4); }
   .first-steps {
     display: grid;

@@ -24,8 +24,8 @@ You need a GitHub account, and a Cloudflare account with a domain that's [set up
 
 | | |
 | --- | --- |
-| ![The library in a grid, with folders and tags in the sidebar](apps/docs/public/screenshots/library.webp) | ![A note with its Markdown rendered beside it](apps/docs/public/screenshots/note.webp) |
-| ![The library in the dark theme](apps/docs/public/screenshots/library-dark.webp) | ![The activity log in the dark theme](apps/docs/public/screenshots/activity-dark.webp) |
+| ![The library in a grid, with folders and tags in the sidebar](apps/docs/public/screenshots/library.webp) | ![A chapter saved to read, with a highlight, a summary and related saves beside it](apps/docs/public/screenshots/page.webp) |
+| ![The library in the dark theme](apps/docs/public/screenshots/library-dark.webp) | ![What an agent changed and why, each with an undo, in the dark theme](apps/docs/public/screenshots/activity-dark.webp) |
 
 ## Develop
 

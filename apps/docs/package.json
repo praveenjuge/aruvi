@@ -6,8 +6,7 @@
     "dev": "blume dev",
     "build": "blume build && node ../demo/scripts/build.ts --into dist",
     "deploy": "pnpm build && cf deploy dist",
-    "recording": "node scripts/recording.ts",
-    "screenshots": "node scripts/screenshots.ts"
+    "pictures": "node scripts/screenshots.ts && node scripts/recording.ts"
   },
   "devDependencies": {
     "blume": "2.3.2",

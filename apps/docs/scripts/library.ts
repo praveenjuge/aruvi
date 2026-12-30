@@ -1,88 +1,59 @@
 import { type Browser, chromium, type Page } from "@playwright/test"
-import * as NodeFs from "node:fs"
-import * as NodeOs from "node:os"
+import { spawnSync } from "node:child_process"
 import * as NodePath from "node:path"
-import { spawn, spawnSync } from "node:child_process"
-import { setTimeout as sleep } from "node:timers/promises"
-import { createAccount, localAruvi, localPassword } from "../../../tooling/scripts/local.ts"
+import { serveDemo } from "../../demo/scripts/serve.ts"
 
-export const root = NodePath.resolve(import.meta.dirname, "../../..")
-export const out = NodePath.join(root, "apps/docs/public/screenshots")
+const root = NodePath.resolve(import.meta.dirname, "../../..")
+export const publicDir = NodePath.join(root, "apps/docs/public")
+export const out = NodePath.join(publicDir, "screenshots")
 
 export interface Sample {
   readonly browser: Browser
   readonly page: Page
-  readonly origin: string
+  /** Opens a page of the app with the library as it was, without what only the demo has. */
+  readonly open: (path?: string) => Promise<void>
 }
 
+/** Saves a note the way an agent does. */
+export const saveAsAgent = (page: Page, note: { readonly note: string; readonly tags: ReadonlyArray<string>; readonly reason: string }) =>
+  page.evaluate(async (note) => {
+    const response = await fetch("/api/v1/items/notes", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer agent" }, body: JSON.stringify(note) })
+    if (!response.ok) throw new Error(`The agent couldn't save: ${response.status} ${await response.text()}`)
+  }, note)
+
+/** Opens the demo's library, built from the source as it is now. */
 export const withSampleLibrary = async (
-  { port, width, height, scale }: { readonly port: number; readonly width: number; readonly height: number; readonly scale: number },
+  { width, height, scale }: { readonly width: number; readonly height: number; readonly scale: number },
   use: (sample: Sample) => Promise<void>
 ) => {
-  const origin = `http://localhost:${port}`
-  const dataDir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-shots-"))
-  NodeFs.mkdirSync(out, { recursive: true })
-
-  if (spawnSync("node", ["apps/web/scripts/build.ts"], { cwd: root, stdio: "inherit" }).status !== 0) {
-    throw new Error("Couldn't build the web app.")
-  }
-  const [command, args, options] = localAruvi(root, { port, dataDir, adminEmail: "me@example.com" })
-  const server = spawn(command, args, { ...options, stdio: ["ignore", "ignore", "inherit"] })
-  for (let i = 0; i < 60; i++) {
-    if (await fetch(`${origin}/api/v1/session`).then(() => true, () => false)) break
-    await sleep(250)
-  }
-
-  let browser: Browser | undefined
+  if (spawnSync("node", ["apps/demo/scripts/build.ts", "--without-welcome"], { cwd: root, stdio: "inherit" }).status !== 0) throw new Error("Couldn't build the demo.")
+  const server = await serveDemo()
+  const executablePath = process.env.CHROMIUM_PATH
+  const browser = await chromium.launch(executablePath === undefined ? {} : { executablePath })
   try {
-    const executablePath = process.env.CHROMIUM_PATH
-    browser = await chromium.launch(executablePath === undefined ? {} : { executablePath })
-    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale })
-    const page = await context.newPage()
-    await createAccount(origin, "me@example.com", localPassword)
-    await page.goto(`${origin}/login`)
-    await page.getByLabel("Email").fill("me@example.com")
-    await page.getByLabel("Password", { exact: true }).fill(localPassword)
-    await page.getByRole("button", { name: "Sign in", exact: true }).click()
-    await page.getByRole("heading", { level: 1, name: "Everything" }).waitFor()
-
-    const api = async (path: string, data: unknown) => {
-      const response = await page.request.post(`${origin}${path}`, { headers: { origin }, data })
-      if (!response.ok()) throw new Error(`${path}: ${response.status()} ${await response.text()}`)
-      return response.json()
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale })
+    const open = async (path = "") => {
+      await page.goto(`${server.at}/demo${path}`)
+      await page.addStyleTag({ content: ".demo-bar { display: none; } :root:root { --demo-bar: 0px; }" })
+      await page.getByRole("heading", { level: 1 }).first().waitFor({ state: "attached" })
+      await settled(page)
     }
-    const folder = async (name: string, parentId?: string) => (await api("/api/v1/folders", { name, parentId })).folder.id as string
-    const design = await folder("Design")
-    const typeFolder = await folder("Type", design)
-    const reading = await folder("Reading")
-    await folder("Recipes")
-
-    const links: Array<[string, Array<string>, string?]> = [
-      ["https://vite.dev/guide/", ["tools", "javascript"]],
-      ["https://effect.website/docs", ["typescript", "tools"]],
-      ["https://www.w3.org/WAI/standards-guidelines/wcag/", ["accessibility"], design],
-      ["https://en.wikipedia.org/wiki/Waterfall", ["nature"], reading],
-      ["https://sqlite.org/fts5.html", ["databases", "search"]],
-      ["https://fonts.google.com/knowledge", ["type"], typeFolder],
-      ["https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout", ["css", "layout"], design],
-      ["https://modelcontextprotocol.io/specification/2025-11-25", ["agents", "mcp"]]
-    ]
-    for (const [url, tags, folderId] of links) await api("/api/v1/items/links", { url, tags, folderId })
-    await api("/api/v1/items/notes", {
-      note: "# Dosa batter\n\nSoak 3 cups rice and 1 cup urad dal for 6 hours. Grind smooth, add salt, and leave it overnight to ferment.\n\n- A pinch of fenugreek helps it rise\n- Thin it with water before each dosa",
-      tags: ["food"]
-    })
-    await api("/api/v1/items/notes", {
-      note: "# Reading list for the trip\n\n1. The Overstory\n2. A Pattern Language\n3. Ponniyin Selvan, part one",
-      tags: ["books"],
-      folderId: reading
-    })
-
-    await page.waitForTimeout(12_000)
-    await use({ browser, page, origin })
+    await use({ browser, page, open })
   } finally {
-    await browser?.close()
-    server.kill()
-    NodeFs.rmSync(dataDir, { recursive: true, force: true })
+    await browser.close()
+    server.close()
   }
+}
+
+/** Waits for every picture in view, and fails if one is broken. */
+export const settled = async (page: Page) => {
+  await page.waitForLoadState("networkidle")
+  await page.evaluate(() => document.fonts.ready)
+  const broken = await page.evaluate(async () => {
+    const inView = [...document.images].filter((image) => image.getBoundingClientRect().top < innerHeight)
+    const loaded = await Promise.all(inView.map((image) => image.decode().then(() => undefined, () => image.currentSrc)))
+    return loaded.filter((src) => src !== undefined)
+  })
+  if (broken.length > 0) throw new Error(`Pictures didn't load: ${broken.join(", ")}`)
+  await page.waitForTimeout(300)
 }

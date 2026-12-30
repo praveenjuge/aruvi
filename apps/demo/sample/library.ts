@@ -7,6 +7,8 @@ import { type ImageName, images, type PageName, pages, pictureFile, noteOf } fro
 export type Ask = (method: "POST" | "PATCH", path: string, body: unknown, actor?: Actor) => Promise<unknown>
 
 export interface Teller {
+  /** Whether the newest thing saved is a note about the demo. */
+  readonly welcome: boolean
   readonly ask: Ask
   /** What one of the demo's own files holds. */
   readonly read: (path: string) => Promise<Uint8Array<ArrayBuffer>>
@@ -15,10 +17,10 @@ export interface Teller {
 }
 
 export const agent = { clientId: "https://claude.ai/oauth/claude-code-client-metadata", clientName: "Claude Code" }
-const theAgent: Actor = { _tag: "Agent", ...agent, source: "mcp" }
+export const theAgent: Actor = { _tag: "Agent", ...agent, source: "mcp" }
 
 /** Fills an empty library with two months of one made-up person's saving, oldest first. */
-export const fillLibrary = async ({ ask, on, read }: Teller) => {
+export const fillLibrary = async ({ welcome, ask, on, read }: Teller) => {
   const folder = async (name: string, parentId?: string) =>
     (await ask("POST", "/folders", { name, ...(parentId === undefined ? {} : { parentId }) }) as typeof SavedFolder.Type).folder.id
   const save = async (page: PageName, more: { readonly folderId?: string; readonly tags?: ReadonlyArray<string>; readonly note?: string } = {}, actor?: Actor, reason?: string) =>
@@ -167,7 +169,7 @@ export const fillLibrary = async ({ ask, on, read }: Teller) => {
   const pavilion = await save("barcelona-pavilion", { folderId: architecture })
   await on(1)
   await save("great-wave", { folderId: art })
-  await write("# Welcome\n\nThis is a demo library. Everything in it works: search, tags, folders, highlights and undo. Change what you like, and it all comes back when you reload.\n\nTo see what an AI agent changed, and why, open **Settings › Activity**.", { tags: ["aruvi"] })
+  if (welcome) await write("# Welcome\n\nThis is a demo library. Everything in it works: search, tags, folders, highlights and undo. Change what you like, and it all comes back when you reload.\n\nTo see what an AI agent changed, and why, open **Settings › Activity**.", { tags: ["aruvi"] })
 
   await ask("POST", "/items/bulk", { ids: [plan, kyotoPlan, lamp], pinned: true })
   await ask("POST", "/items/bulk", { ids: [webb, sqlite, pavilion, tea], readLater: true })

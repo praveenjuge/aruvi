@@ -1,4 +1,5 @@
 import { type PageName, pageFile } from "../sample/pages.ts"
+import { theAgent } from "../sample/library.ts"
 import { version } from "../../../package.json"
 import { isForAccounts } from "../../worker/src/Visit.ts"
 import { startAccounts } from "./Accounts.ts"
@@ -38,6 +39,7 @@ export const startServer = async (saved: Saved) => {
   const web = makeWeb(async (name: PageName) => (await realFetch(pageFile(name))).text())
   const accounts = startAccounts(version)
 
+  /** As on the server, what comes with a token is an agent's doing. */
   const answer = async (request: Request) => {
     const path = new URL(request.url).pathname
     if (path === "/api/auth/sign-out") {
@@ -47,7 +49,7 @@ export const startServer = async (saved: Saved) => {
     if (path.startsWith("/api/auth/")) return refuse(strings.noAccount)
     if (isForAccounts(path)) return accounts(request)
     const refusal = request.method === "GET" ? undefined : refusals.find(([refused]) => refused.test(path))
-    return refusal === undefined ? library.handle(request) : refuse(refusal[1])
+    return refusal === undefined ? library.handle(request, request.headers.has("authorization") ? theAgent : undefined) : refuse(refusal[1])
   }
 
   window.fetch = async (input, init) => {

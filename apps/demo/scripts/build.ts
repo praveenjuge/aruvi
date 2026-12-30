@@ -11,15 +11,16 @@ import { demo, standIns } from "./vite.ts"
  * Builds the demo, and with `--into <site>` adds it to a built docs site: the
  * page as `demo.html`, what it loads in `demo-files`, and a rule that answers
  * any address under `/demo/` with the page, and the library's own address for
- * a picture with the picture.
+ * a picture with the picture. `--without-welcome` leaves out the note about
+ * the demo, for pictures of the app.
  */
 const out = join(demo, "dist")
-const { into } = parseArgs({ options: { into: { type: "string" } } }).values
+const { into, "without-welcome": withoutWelcome } = parseArgs({ options: { into: { type: "string" }, "without-welcome": { type: "boolean" } } }).values
 const site = into === undefined ? undefined : resolve(into)
 
 process.chdir(demo)
-const { module } = await runnerImport<{ seedLibrary: () => Promise<Saved & { readonly files: ReadonlyMap<string, Uint8Array> }> }>(join(demo, "scripts/seed.ts"), { root: demo, configFile: false, plugins: [standIns] })
-const saved = await module.seedLibrary()
+const { module } = await runnerImport<{ seedLibrary: (options: { readonly welcome: boolean }) => Promise<Saved & { readonly files: ReadonlyMap<string, Uint8Array> }> }>(join(demo, "scripts/seed.ts"), { root: demo, configFile: false, plugins: [standIns] })
+const saved = await module.seedLibrary({ welcome: withoutWelcome !== true })
 
 const SAMPLE = "virtual:sample-library"
 const sampleLibrary: Plugin = {

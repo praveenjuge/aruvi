@@ -14,7 +14,7 @@ const ours = (path: string) => join(process.cwd(), "sample/public", path)
  * opens it. It goes through the real API with the clock set back, so each
  * change is in the activity log with its own date, and can be undone.
  */
-export const seedLibrary = async (): Promise<Saved & { readonly files: ReadonlyMap<string, Uint8Array> }> => {
+export const seedLibrary = async ({ welcome }: { readonly welcome: boolean }): Promise<Saved & { readonly files: ReadonlyMap<string, Uint8Array> }> => {
   const files = new Map<string, Uint8Array>()
   const realNow = Date.now
   const realFetch = globalThis.fetch
@@ -44,7 +44,7 @@ export const seedLibrary = async (): Promise<Saved & { readonly files: ReadonlyM
       set = realNow()
     }
     await ask("PATCH", "/me/settings", { snapshots: false })
-    await fillLibrary({ ask, on, read: async (path) => new Uint8Array(await readFile(ours(path))) })
+    await fillLibrary({ welcome, ask, on, read: async (path) => new Uint8Array(await readFile(ours(path))) })
     await library.work()
     return { bytes: library.save(), at, files }
   } finally {

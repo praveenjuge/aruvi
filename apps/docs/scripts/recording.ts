@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
-import { out, withSampleLibrary } from "./library.ts"
+import { out, saveAsAgent, withSampleLibrary } from "./library.ts"
 
 const width = 1200
 const height = 720
@@ -19,21 +19,12 @@ const timeline = (pictures: ReadonlyArray<Picture>, end: number) =>
     `file '${file}'`, `duration ${Math.max(0.001, (pictures[i + 1]?.at ?? end) - at).toFixed(3)}`
   ]), `file '${pictures.at(-1)!.file}'`].join("\n")
 
-await withSampleLibrary({ port: 4191, width, height, scale: 1 }, async ({ browser, origin, page }) => {
+await withSampleLibrary({ width, height, scale: 1 }, async ({ browser, page, open }) => {
   const dir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "aruvi-recording-"))
   const save = (name: string, bytes: Buffer) => {
     NodeFs.writeFileSync(NodePath.join(dir, name), bytes)
     return name
   }
-
-  const post = async (path: string, fields: Record<string, string>) =>
-    (await fetch(origin + path, { method: "POST", body: new URLSearchParams(fields) })).json() as Promise<Record<string, string>>
-  const code = await post("/api/auth/device/code", { client_id: "aruvi-cli", scope: "openid profile email offline_access", resource: `${origin}/api/v1` })
-  await page.request.get(`${origin}/api/auth/device?user_code=${code.user_code}`)
-  await page.request.post(`${origin}/api/auth/device/approve`, { headers: { origin }, data: { userCode: code.user_code } })
-  const { access_token } = await post("/api/auth/oauth2/token", {
-    grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: code.device_code!, client_id: "aruvi-cli", resource: `${origin}/api/v1`
-  })
 
   await page.addInitScript(() => {
     addEventListener("DOMContentLoaded", () => {
@@ -44,8 +35,7 @@ await withSampleLibrary({ port: 4191, width, height, scale: 1 }, async ({ browse
       addEventListener("mousemove", ({ clientX, clientY }) => { cursor.style.transform = `translate(${clientX}px,${clientY}px)` })
     })
   })
-  await page.goto(origin)
-  await page.getByText("Dosa batter").first().waitFor()
+  await open()
   await page.mouse.move(700, 420)
   await page.waitForTimeout(1000)
 
@@ -76,30 +66,25 @@ await withSampleLibrary({ port: 4191, width, height, scale: 1 }, async ({ browse
   await pause(1300)
   await page.evaluate(() => {
     const clipboardData = new DataTransfer()
-    clipboardData.setData("text/plain", "https://developers.cloudflare.com/durable-objects/")
+    clipboardData.setData("text/plain", "https://en.wikivoyage.org/wiki/Kyoto")
     document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }))
   })
-  await page.getByRole("link", { name: "Cloudflare Durable Objects" }).first().waitFor()
+  await page.getByRole("link", { name: "Kyoto" }).first().waitFor()
   await pause(2200)
 
   await say("Search the full text of every page")
   await click(page.getByRole("searchbox").first())
-  await page.keyboard.type("tokenizer", { delay: 90 })
+  await page.keyboard.type("everyday existence", { delay: 90 })
   await pause(1500)
-  await click(page.getByRole("link", { name: "SQLite FTS5 Extension" }).first())
-  await page.getByRole("heading", { level: 1, name: "SQLite FTS5 Extension" }).waitFor()
+  await click(page.getByRole("link", { name: "The Book of Tea" }).first())
+  await page.getByRole("heading", { level: 1, name: "The Book of Tea" }).waitFor()
   await pause(1800)
 
   await say("Your AI agents save here too")
   await click(page.getByRole("link", { name: "Everything" }).first())
   await pause(1000)
   const title = "Waterfalls near Coimbatore"
-  const response = await fetch(`${origin}/api/v1/items/notes`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${access_token}`, "content-type": "application/json" },
-    body: JSON.stringify({ note: `# ${title}\n\nSiruvani, Vaideki and Monkey Falls make a good weekend.`, tags: ["travel"], reason: "You asked me to keep the weekend trip research" })
-  })
-  if (!response.ok) throw new Error(`The agent couldn't save: ${response.status} ${await response.text()}`)
+  await saveAsAgent(page, { note: `# ${title}\n\nSiruvani, Vaideki and Monkey Falls make a good weekend.`, tags: ["trip"], reason: "You asked me to keep the weekend trip research" })
   await page.getByText(title).first().waitFor()
   await pause(2400)
 

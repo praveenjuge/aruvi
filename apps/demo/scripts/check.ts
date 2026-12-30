@@ -1,30 +1,17 @@
-import { createReadStream, existsSync, readdirSync, statSync } from "node:fs"
-import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
-import { extname, join } from "node:path"
+import { existsSync, readdirSync, statSync } from "node:fs"
+import { join } from "node:path"
 import { type BrowserContext, chromium, expect, type Page } from "@playwright/test"
 import { type ImageName, images, type PageName, pageFile, pages, pictureFile } from "../sample/pages.ts"
 import { strings } from "../src/strings.ts"
-import { demo } from "./vite.ts"
+import { dist, serveDemo } from "./serve.ts"
 
 /**
  * Tries the built demo in a real browser: every page opens, changes work and
  * go away on a reload, and nothing is asked of a server but the demo's own files.
  * `AT=https://…` checks a published one instead.
  */
-const dist = join(demo, "dist")
-const kinds: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".webp": "image/webp", ".svg": "image/svg+xml", ".md": "text/plain; charset=utf-8" }
-
-/** Answers the way the published site does, with the page for any address under `/demo`. */
-const server = createServer((request, response) => {
-  const { pathname } = new URL(request.url!, "http://demo")
-  const file = /^\/demo(?:\/|$)/.test(pathname) ? join(dist, "demo.html") : join(dist, pathname.replace(/^\/api\/v1\/files\/(.*)$/, "/demo-files/saved/$1.webp"))
-  if (!file.startsWith(dist) || !existsSync(file) || !statSync(file).isFile()) return void response.writeHead(404).end()
-  response.writeHead(200, { "content-type": kinds[extname(file)] ?? "application/octet-stream" })
-  createReadStream(file).pipe(response)
-})
-await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready))
-const at = process.env.AT ?? `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+const server = await serveDemo()
+const at = process.env.AT ?? server.at
 
 const wrong: Array<string> = []
 

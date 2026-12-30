@@ -2,7 +2,8 @@ const own = "This is a demo in your browser."
 
 export const strings = {
   title: "Demo · Aruvi",
-  bar: "You're trying Aruvi. Changes last until you reload.",
+  hello: "You're trying Aruvi.",
+  lasts: "Changes last until you reload.",
   install: "Get your own",
   tryLink: "Try saving:",
   failed: "The demo couldn't start in this browser. Try a newer one, or look around the home page.",

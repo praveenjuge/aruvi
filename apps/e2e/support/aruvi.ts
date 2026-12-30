@@ -82,9 +82,10 @@ export const signIn = async (origin: string, email: string): Promise<Person> => 
 
 export const admin = async (origin: string): Promise<Person> => {
   const { registration } = (await visitor(origin).json("/api/v1/session")).body
-  if (registration !== "admin") return signIn(origin, adminEmail)
-  // Another worker may be doing the same at this moment; then the account is there.
-  const made = await signUp(origin, adminEmail).catch(() => signIn(origin, adminEmail))
+  // Another worker may be doing the same at this moment. Then the account is there, but registration may not be open yet.
+  const made = registration === "admin"
+    ? await signUp(origin, adminEmail).catch(() => signIn(origin, adminEmail))
+    : await signIn(origin, adminEmail)
   await openRegistration(made)
   return made
 }

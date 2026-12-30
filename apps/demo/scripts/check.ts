@@ -39,16 +39,19 @@ if (code > 3_500_000) wrong.push(`The demo's code is ${code} bytes. Look at what
 
 const allowed = /^\/(?:demo(?:\/|$)|demo-files\/)/
 
+/** What Cloudflare adds to a published page on its own. The page's policy keeps its analytics from running. */
+const fromCloudflare = /static\.cloudflareinsights\.com|\/cdn-cgi\//
+
 const open = async (context: BrowserContext, path: string) => {
   const page = await context.newPage()
   page.setDefaultTimeout(10_000)
   page.on("pageerror", (error) => wrong.push(`${path}: ${error.message}`))
   page.on("console", (message) => {
-    if (message.type() === "error") wrong.push(`${path}: ${message.text()}`)
+    if (message.type() === "error" && !fromCloudflare.test(message.text())) wrong.push(`${path}: ${message.text()}`)
   })
   page.on("request", (request) => {
     const url = new URL(request.url())
-    if (/^(?:data|blob):$/.test(url.protocol)) return
+    if (/^(?:data|blob):$/.test(url.protocol) || fromCloudflare.test(url.href)) return
     if (url.origin !== at || !allowed.test(url.pathname)) wrong.push(`${path}: asked for ${request.url()}`)
   })
   await page.goto(at + path)

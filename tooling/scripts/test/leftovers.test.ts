@@ -48,6 +48,8 @@ describe("nothing is left behind", () => {
     const landing = files("apps/docs/pages/*.astro")
     expect(landing.length).toBeGreaterThan(0)
     pages.set("", new Set())
+    // Not a page of the docs, but its build adds the demo beside them.
+    if (read("apps/docs/package.json").includes("demo/scripts/build.ts --into dist")) pages.set("demo", new Set())
     const moved = Array.from(read("apps/docs/blume.config.ts").matchAll(/from: "\/([\w-]+)", to: "\/([\w-]+)(?:#([\w-]+))?"/g))
     expect(moved.filter(([, , page, heading]) => !pages.has(page!) || (heading !== undefined && !pages.get(page!)!.has(heading))).map(([to]) => to)).toEqual([])
     for (const [, from] of moved) pages.set(from!, new Set())

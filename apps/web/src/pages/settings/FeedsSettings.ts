@@ -1,3 +1,4 @@
+import { hostOf } from "@aruvi/api/urls"
 import type { Folder } from "@aruvi/api/domain/Item"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -29,14 +30,6 @@ const folderPath = (folders: ReadonlyArray<Folder>, id: string) => {
     names.unshift(folder.name)
   }
   return names.join(" / ")
-}
-
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "")
-  } catch {
-    return url
-  }
 }
 
 const FeedsMessage = UiSchema.TaggedEnum({
@@ -116,7 +109,7 @@ export const FeedsSettings = Html.component({
                     h.span.class("setting-title").children(feed.title),
                     h.span.class("setting-hint").children(
                       [
-                        hostOf(feed.url),
+                        hostOf(feed.url) ?? feed.url,
                         t.saved(feed.saved),
                         feed.folderId === null ? null : folderPath(folders, feed.folderId),
                         feed.readLater ? t.readLater : null

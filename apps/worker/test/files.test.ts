@@ -95,13 +95,12 @@ it("sends a part of a file, and nothing when the browser has it already", async 
 })
 
 it("keeps snapshots zipped, and sends them as they are to a browser that can unzip", async () => {
-  const { user } = await owner.json("/api/auth/get-session")
   const html = "<!doctype html><p>The Kaveri runs low in summer.</p>".repeat(50)
   const keep = async (name: string, body: BodyInit) => {
     // It belongs to an item, or the clean-up could take it away in the middle of a test.
     const { item } = await (await owner.send("/api/v1/items/notes", { note: name })).json() as any
-    await env.FILES.put(`${user.id}/${name}`, await new Response(body).arrayBuffer())
-    await exec("INSERT INTO files (id, item_id, storage_key, mime_type, size, created_at) VALUES (?, ?, ?, 'text/html', ?, 1)", name, item.id, `${user.id}/${name}`, html.length)
+    await env.FILES.put(`${ownerId}/${name}`, await new Response(body).arrayBuffer())
+    await exec("INSERT INTO files (id, item_id, storage_key, mime_type, size, created_at) VALUES (?, ?, ?, 'text/html', ?, 1)", name, item.id, `${ownerId}/${name}`, html.length)
   }
   await keep("new.html.gz", new Blob([html]).stream().pipeThrough(new CompressionStream("gzip")))
   await keep("old.html", html)
@@ -188,8 +187,7 @@ it("saves a large PDF from a link as it comes in, and reads its text", async () 
 
 it("removes old files that nothing in the library knows, and nobody else's", async () => {
   const { item } = await (await upload(picture(2500))).json() as any
-  const { user } = await owner.json("/api/auth/get-session")
-  await env.FILES.put(`${user.id}/stray.png`, "stray")
+  await env.FILES.put(`${ownerId}/stray.png`, "stray")
   await env.FILES.put("holidays/beach.png", "not ours")
   const keys = async () => (await env.FILES.list()).objects.map(({ key }) => key)
   const later = async (ahead: number) => {
@@ -202,7 +200,7 @@ it("removes old files that nothing in the library knows, and nobody else's", asy
   // The library's own alarm can go off first, at today's time, and then there's none left to run.
   await vi.waitFor(async () => {
     await later(2 * 86_400_000)
-    expect(await keys()).not.toContain(`${user.id}/stray.png`)
+    expect(await keys()).not.toContain(`${ownerId}/stray.png`)
   }, { timeout: 30_000, interval: 250 })
   expect(await keys()).toContain("holidays/beach.png")
   expect((await keys()).some((key) => key.includes(item.file.id))).toBe(true)

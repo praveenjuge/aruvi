@@ -1,20 +1,11 @@
+import { escapeHtml } from "@aruvi/api/html"
+import { hostOf } from "@aruvi/api/urls"
 import { Address } from "@aruvi/core/Address"
 import { type SharedLink, type SharedView, Shares } from "@aruvi/core/shares/Shares"
 import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
 
-const escape = (text: string) =>
-  text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char]!)
-
 const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" })
-
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "")
-  } catch {
-    return url
-  }
-}
 
 /**
  * Shared pages hold other sites' titles and the person's notes, so nothing
@@ -59,8 +50,8 @@ const page = (title: string, body: string, feedUrl?: string) => `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>${escape(title)}</title>
-${feedUrl === undefined ? "" : `<link rel="alternate" type="application/rss+xml" title="${escape(title)}" href="${escape(feedUrl)}">`}
+<title>${escapeHtml(title)}</title>
+${feedUrl === undefined ? "" : `<link rel="alternate" type="application/rss+xml" title="${escapeHtml(title)}" href="${escapeHtml(feedUrl)}">`}
 <style>${style}</style>
 </head>
 <body><main>
@@ -69,37 +60,37 @@ ${body}
 </main></body>
 </html>`
 
-const outbound = (url: string, text: string) => `<a href="${escape(url)}" rel="noopener noreferrer nofollow ugc">${escape(text)}</a>`
+const outbound = (url: string, text: string) => `<a href="${escapeHtml(url)}" rel="noopener noreferrer nofollow ugc">${escapeHtml(text)}</a>`
 
 const itemBody = (view: Extract<SharedView, { _tag: "Item" }>) => [
-  `<h1>${view.url === null ? escape(view.title) : outbound(view.url, view.title)}</h1>`,
-  `<p class="muted">${[view.url === null ? null : escape(view.siteName ?? hostOf(view.url)), `Saved ${day.format(view.savedAt)}`].filter((part) => part !== null).join(" · ")}</p>`,
-  view.note.trim() === "" ? "" : `<div class="note">${escape(view.note.trim())}</div>`,
+  `<h1>${view.url === null ? escapeHtml(view.title) : outbound(view.url, view.title)}</h1>`,
+  `<p class="muted">${[view.url === null ? null : escapeHtml(view.siteName ?? hostOf(view.url) ?? view.url), `Saved ${day.format(view.savedAt)}`].filter((part) => part !== null).join(" · ")}</p>`,
+  view.note.trim() === "" ? "" : `<div class="note">${escapeHtml(view.note.trim())}</div>`,
   ...view.highlights.map((highlight) =>
-    `<blockquote><p>${escape(highlight.quote)}</p>${highlight.note.trim() === "" ? "" : `<p class="muted">${escape(highlight.note.trim())}</p>`}</blockquote>`
+    `<blockquote><p>${escapeHtml(highlight.quote)}</p>${highlight.note.trim() === "" ? "" : `<p class="muted">${escapeHtml(highlight.note.trim())}</p>`}</blockquote>`
   )
 ].join("\n")
 
 const linkRow = (link: SharedLink) =>
-  `<li>${link.url === null ? escape(link.title) : outbound(link.url, link.title)}<br><span class="muted">${
-    [link.url === null ? null : escape(link.siteName ?? hostOf(link.url)), day.format(link.savedAt)].filter((part) => part !== null).join(" · ")
+  `<li>${link.url === null ? escapeHtml(link.title) : outbound(link.url, link.title)}<br><span class="muted">${
+    [link.url === null ? null : escapeHtml(link.siteName ?? hostOf(link.url) ?? link.url), day.format(link.savedAt)].filter((part) => part !== null).join(" · ")
   }</span></li>`
 
 const listBody = (view: Extract<SharedView, { _tag: "List" }>, feedUrl: string) => [
-  `<h1>${view.kind === "tag" ? "#" : ""}${escape(view.title)}</h1>`,
+  `<h1>${view.kind === "tag" ? "#" : ""}${escapeHtml(view.title)}</h1>`,
   `<p class="muted">${view.items.length === 1 ? "1 link" : `${view.items.length} links`}</p>`,
   view.items.length === 0 ? `<p class="muted">Nothing here yet.</p>` : `<ul>${view.items.map(linkRow).join("")}</ul>`,
-  `<footer class="muted"><a href="${escape(feedUrl)}">Follow with RSS</a></footer>`
+  `<footer class="muted"><a href="${escapeHtml(feedUrl)}">Follow with RSS</a></footer>`
 ].join("\n")
 
 const rss = (view: Extract<SharedView, { _tag: "List" }>, pageUrl: string, feedUrl: string) => `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
-<title>${escape(view.kind === "tag" ? `#${view.title}` : view.title)}</title>
-<link>${escape(pageUrl)}</link>
-<atom:link href="${escape(feedUrl)}" rel="self" type="application/rss+xml"/>
+<title>${escapeHtml(view.kind === "tag" ? `#${view.title}` : view.title)}</title>
+<link>${escapeHtml(pageUrl)}</link>
+<atom:link href="${escapeHtml(feedUrl)}" rel="self" type="application/rss+xml"/>
 <description>Links shared from Aruvi</description>
 <lastBuildDate>${new Date(view.updatedAt).toUTCString()}</lastBuildDate>
-${view.items.filter((link) => link.url !== null).map((link) => `<item><title>${escape(link.title)}</title><link>${escape(link.url!)}</link><guid isPermaLink="true">${escape(link.url!)}</guid><pubDate>${new Date(link.savedAt).toUTCString()}</pubDate></item>`).join("\n")}
+${view.items.filter((link) => link.url !== null).map((link) => `<item><title>${escapeHtml(link.title)}</title><link>${escapeHtml(link.url!)}</link><guid isPermaLink="true">${escapeHtml(link.url!)}</guid><pubDate>${new Date(link.savedAt).toUTCString()}</pubDate></item>`).join("\n")}
 </channel></rss>`
 
 export const notFoundPage = HttpServerResponse.text(

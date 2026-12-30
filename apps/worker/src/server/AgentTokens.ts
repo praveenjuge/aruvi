@@ -2,7 +2,7 @@ import { Address } from "@aruvi/core/Address"
 import { Libraries } from "@aruvi/core/account/Libraries"
 import { securityNotes } from "@aruvi/core/account/SecurityLog"
 import { decodeRows } from "@aruvi/core/Database"
-import type { Actor, User } from "@aruvi/api/domain/User"
+import { type Actor, roleOf, type User } from "@aruvi/api/domain/User"
 import { Clock, Context, Effect, Layer, Ref, Schema } from "effect"
 import { SecureRandom, Signature } from "effect/crypto"
 import { Jwks, Jwt } from "effect/jose"
@@ -112,7 +112,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
             }
           }
           return {
-            user: { id: row.id, email: row.email, role: row.role === "admin" ? "admin" : "member" },
+            user: { id: row.id, email: row.email, role: roleOf(row.role) },
             actor: { _tag: "Agent", clientId, clientName: row.client_name ?? clientId, source: "mcp", readOnly: row.access === "read" }
           } satisfies AgentIdentity
         })
@@ -137,7 +137,7 @@ export class AgentTokens extends Context.Service<AgentTokens, {
       const user = (userId: string) =>
         sql`SELECT id, email, role FROM user WHERE id = ${userId}`.pipe(
           Effect.flatMap(decodeUsers),
-          Effect.map(([row]): User | undefined => row === undefined ? undefined : { id: row.id, email: row.email, role: row.role === "admin" ? "admin" : "member" }),
+          Effect.map(([row]): User | undefined => row === undefined ? undefined : { id: row.id, email: row.email, role: roleOf(row.role) }),
           Effect.orDie
         )
 

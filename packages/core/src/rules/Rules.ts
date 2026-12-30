@@ -1,14 +1,14 @@
 import type { Rule, RuleActions, RuleInput, RulePatch, RuleRun } from "@aruvi/api/domain/Rule"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
-import { Clock, Context, Effect, Layer, Schema } from "effect"
+import { Array as Arr, Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { RuleActions as RuleActionsSchema } from "@aruvi/api/domain/Rule"
 import { decodeRows, inList, newId } from "../Database.ts"
 import { type Caller, orDie, quote } from "../library/Changes.ts"
 import { type BulkPatch, Library } from "../library/Library.ts"
+import { CHUNK } from "./Queue.ts"
 
 const MAX_RULES = 50
-const CHUNK = 500
 
 const RuleRow = Schema.Struct({
   id: Schema.String,
@@ -157,14 +157,11 @@ export class Rules extends Context.Service<Rules, {
         return fresh.length
       })
 
-      const chunks = <A>(all: ReadonlyArray<A>) =>
-        Array.from({ length: Math.ceil(all.length / CHUNK) }, (_, n) => all.slice(n * CHUNK, (n + 1) * CHUNK))
-
       const run = Effect.fn("Rules.run")(function*(id: string) {
         const rule = yield* one(id)
         const ids = yield* library.searchIds({ query: rule.query })
         let items = 0
-        for (const chunk of chunks(ids)) {
+        for (const chunk of Arr.chunksOf(ids, CHUNK)) {
           items += yield* library.matching(rule.query, chunk).pipe(Effect.flatMap((matched) => act(rule, matched)))
         }
         return { items }
@@ -174,7 +171,7 @@ export class Rules extends Context.Service<Rules, {
         const rules = (yield* select()).filter((rule) => rule.enabled)
         // One rule at a time, in the order they were made, so a later rule sees what an earlier one did.
         for (const rule of rules) {
-          for (const chunk of chunks(itemIds)) {
+          for (const chunk of Arr.chunksOf(itemIds, CHUNK)) {
             yield* library.matching(rule.query, chunk).pipe(
               Effect.flatMap((matched) => act(rule, matched)),
               Effect.catch((error) => Effect.logWarning(`Rule ${quote(rule.name)} was skipped: ${error.message}`))

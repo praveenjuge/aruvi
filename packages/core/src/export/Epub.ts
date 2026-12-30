@@ -1,3 +1,4 @@
+import { escapeHtml } from "@aruvi/api/html"
 import { Marked } from "marked"
 import { Effect } from "effect"
 import { zip } from "./Zip.ts"
@@ -19,9 +20,6 @@ export interface EpubBook {
   readonly at: Date
 }
 
-const escape = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
-
 /**
  * Markdown as XHTML an e-reader takes. Raw HTML in the text is dropped,
  * images become their description (a reader can't fetch them), and only web
@@ -31,10 +29,10 @@ const markdown = new Marked({
   gfm: true,
   renderer: {
     html: () => "",
-    image: ({ text }) => text === "" ? "" : `<span class="image">${escape(text)}</span>`,
+    image: ({ text }) => text === "" ? "" : `<span class="image">${escapeHtml(text)}</span>`,
     link({ href, tokens }) {
       const text = this.parser.parseInline(tokens)
-      return /^https?:\/\//i.test(href) ? `<a href="${escape(href)}">${text}</a>` : text
+      return /^https?:\/\//i.test(href) ? `<a href="${escapeHtml(href)}">${text}</a>` : text
     }
   }
 })
@@ -53,7 +51,7 @@ const page = (title: string, body: string) =>
   `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">
-<head><meta charset="utf-8" /><title>${escape(title)}</title><link rel="stylesheet" href="style.css" /></head>
+<head><meta charset="utf-8" /><title>${escapeHtml(title)}</title><link rel="stylesheet" href="style.css" /></head>
 <body>
 ${body}
 </body>
@@ -62,15 +60,15 @@ ${body}
 
 const chapterBody = (chapter: EpubChapter) =>
   [
-    `<h1>${escape(chapter.title)}</h1>`,
+    `<h1>${escapeHtml(chapter.title)}</h1>`,
     chapter.url !== null && /^https?:\/\//i.test(chapter.url)
-      ? `<p class="source"><a href="${escape(chapter.url)}">${escape(chapter.site ?? new URL(chapter.url).host)}</a></p>`
+      ? `<p class="source"><a href="${escapeHtml(chapter.url)}">${escapeHtml(chapter.site ?? new URL(chapter.url).host)}</a></p>`
       : "",
     chapter.note.trim() === "" ? "" : `<div class="note">${render(chapter.note)}</div>`,
     chapter.highlights.length === 0 ? "" : [
       "<h2>Highlights</h2>",
       ...chapter.highlights.map((highlight) =>
-        `<blockquote><p>${escape(highlight.quote)}</p>${highlight.note.trim() === "" ? "" : `<p class="note">${escape(highlight.note)}</p>`}</blockquote>`
+        `<blockquote><p>${escapeHtml(highlight.quote)}</p>${highlight.note.trim() === "" ? "" : `<p class="note">${escapeHtml(highlight.note)}</p>`}</blockquote>`
       )
     ].join("\n"),
     render(chapter.markdown)
@@ -89,24 +87,24 @@ export const epub = (book: EpubBook): Effect.Effect<Uint8Array> => {
   const modified = book.at.toISOString().replace(/\.\d+Z$/, "Z")
   const files = book.chapters.map((chapter, n) => ({ chapter, file: `c${String(n + 1).padStart(4, "0")}.xhtml` }))
   const nav = page(book.title, [
-    `<nav epub:type="toc" id="toc"><h1>${escape(book.title)}</h1><ol>`,
-    ...files.map(({ chapter, file }) => `<li><a href="${file}">${escape(chapter.title)}</a></li>`),
+    `<nav epub:type="toc" id="toc"><h1>${escapeHtml(book.title)}</h1><ol>`,
+    ...files.map(({ chapter, file }) => `<li><a href="${file}">${escapeHtml(chapter.title)}</a></li>`),
     "</ol></nav>"
   ].join("\n"))
   const ncx = `<?xml version="1.0" encoding="utf-8"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
-<head><meta name="dtb:uid" content="${escape(book.id)}" /></head>
-<docTitle><text>${escape(book.title)}</text></docTitle>
+<head><meta name="dtb:uid" content="${escapeHtml(book.id)}" /></head>
+<docTitle><text>${escapeHtml(book.title)}</text></docTitle>
 <navMap>
-${files.map(({ chapter, file }, n) => `<navPoint id="p${n + 1}" playOrder="${n + 1}"><navLabel><text>${escape(chapter.title)}</text></navLabel><content src="${file}" /></navPoint>`).join("\n")}
+${files.map(({ chapter, file }, n) => `<navPoint id="p${n + 1}" playOrder="${n + 1}"><navLabel><text>${escapeHtml(chapter.title)}</text></navLabel><content src="${file}" /></navPoint>`).join("\n")}
 </navMap>
 </ncx>
 `
   const opf = `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-<dc:identifier id="book-id">${escape(book.id)}</dc:identifier>
-<dc:title>${escape(book.title)}</dc:title>
+<dc:identifier id="book-id">${escapeHtml(book.id)}</dc:identifier>
+<dc:title>${escapeHtml(book.title)}</dc:title>
 <dc:language>en</dc:language>
 <dc:creator>Aruvi</dc:creator>
 <meta property="dcterms:modified">${modified}</meta>

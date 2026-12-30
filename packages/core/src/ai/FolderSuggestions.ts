@@ -1,3 +1,4 @@
+import { hostOf } from "@aruvi/api/urls"
 import { BadRequest } from "@aruvi/api/Errors"
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
@@ -24,15 +25,6 @@ const decodeLoose = decodeRows(Schema.Struct({
   tags: Schema.NullOr(Schema.String)
 }))
 
-const hostOf = (url: string | null) => {
-  if (url === null) return null
-  try {
-    return new URL(url).hostname.replace(/^www\./, "")
-  } catch {
-    return null
-  }
-}
-
 export const suggestFolders = Effect.fn("FolderSuggestions.suggest")(function*(library: Library["Service"]) {
   if ((yield* LibraryTerms).current().ai === null) return yield* new BadRequest({ message: "Folder suggestions need AI. An admin can switch it on in Settings › Admin." })
   const sql = yield* SqlClient.SqlClient
@@ -48,7 +40,7 @@ export const suggestFolders = Effect.fn("FolderSuggestions.suggest")(function*(l
   const result = yield* service.group({
     items: rows.map((row) => ({
       title: row.title || row.url || "Untitled",
-      site: row.site_name ?? hostOf(row.url),
+      site: row.site_name ?? (row.url === null ? null : hostOf(row.url) ?? null),
       tags: row.tags === null ? [] : row.tags.split(",")
     })),
     folders: folders.map((folder) => folder.name)

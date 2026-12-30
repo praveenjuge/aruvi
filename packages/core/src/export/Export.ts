@@ -1,3 +1,4 @@
+import { escapeHtml } from "@aruvi/api/html"
 import { Clock, Context, DateTime, Effect, Layer, Option, Schema, Stream } from "effect"
 import { Tar } from "effect/encoding"
 import { SqlClient } from "effect/sql"
@@ -144,9 +145,6 @@ const displayTitle = (row: { title: string; url: string | null }) => {
     return row.url
   }
 }
-
-const escapeHtml = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 
 const pageSize = 200
 

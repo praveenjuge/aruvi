@@ -3,6 +3,9 @@ import { Schema } from "effect"
 export const Role = Schema.Literals(["admin", "member"])
 export type Role = typeof Role.Type
 
+/** The role a stored value stands for. Anything unknown is a member, so a mistake never makes an admin. */
+export const roleOf = (stored: string | null | undefined): Role => stored === "admin" ? "admin" : "member"
+
 export const User = Schema.Struct({
   id: Schema.String,
   email: Schema.String,

@@ -1,13 +1,11 @@
 import { folderPaths } from "@aruvi/api/domain/Item"
+import { escapeHtml } from "@aruvi/api/html"
 import { Address } from "@aruvi/core/Address"
 import { Exporter } from "@aruvi/core/export/Export"
 import { Library } from "@aruvi/core/library/Library"
 import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
 import { Owner } from "@aruvi/core/Owner"
-
-const escape = (text: string) =>
-  text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char]!)
 
 const EPUB = "application/epub+zip"
 const CATALOG = "application/atom+xml;profile=opds-catalog;kind=acquisition"
@@ -35,15 +33,15 @@ export const OpdsRoute = Layer.unwrap(Effect.gen(function*() {
         const paths = folderPaths(folders)
         const updated = new Date().toISOString()
         const entry = (id: string, title: string, href: string, summary: string) =>
-          `<entry><title>${escape(title)}</title><id>urn:aruvi:${escape(id)}</id><updated>${updated}</updated><content type="text">${escape(summary)}</content><link rel="http://opds-spec.org/acquisition" href="${escape(href)}" type="${EPUB}"/></entry>`
+          `<entry><title>${escapeHtml(title)}</title><id>urn:aruvi:${escapeHtml(id)}</id><updated>${updated}</updated><content type="text">${escapeHtml(summary)}</content><link rel="http://opds-spec.org/acquisition" href="${escapeHtml(href)}" type="${EPUB}"/></entry>`
         const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xmlns:opds="http://opds-spec.org/2010/catalog">
-<id>urn:aruvi:opds:${escape(userId)}</id>
+<id>urn:aruvi:opds:${escapeHtml(userId)}</id>
 <title>Aruvi</title>
 <updated>${updated}</updated>
 <author><name>Aruvi</name></author>
-<link rel="self" href="${escape(address.publicUrl)}/opds" type="${CATALOG}"/>
-<link rel="start" href="${escape(address.publicUrl)}/opds" type="${CATALOG}"/>
+<link rel="self" href="${escapeHtml(address.publicUrl)}/opds" type="${CATALOG}"/>
+<link rel="start" href="${escapeHtml(address.publicUrl)}/opds" type="${CATALOG}"/>
 ${entry("read-later", "Read later", `${address.publicUrl}/opds/read-later.epub`, "Your Read later list as a book.")}
 ${folders.map((folder) => entry(`folder:${folder.id}`, paths.get(folder.id)?.join(" / ") ?? folder.name, `${address.publicUrl}/opds/folders/${encodeURIComponent(folder.id)}.epub`, folder.itemCount === 1 ? "1 item" : `${folder.itemCount} items`)).join("\n")}
 </feed>`

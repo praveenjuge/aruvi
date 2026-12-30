@@ -1,5 +1,5 @@
 import { itemSource } from "@aruvi/api/domain/User"
-import { Clock, Context, Effect, Layer, Schema } from "effect"
+import { Array as Arr, Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
 import { decodeRows, inList, newId } from "../Database.ts"
@@ -459,7 +459,7 @@ export class Library extends Context.Service<Library, {
 
     /** Works through ids a batch at a time, each in its own transaction, so a run cut short keeps what it did. */
     const inBatches = <E, R>(ids: ReadonlyArray<string>, run: (ids: ReadonlyArray<string>) => Effect.Effect<unknown, E, R>) =>
-      Effect.forEach(Array.from({ length: Math.ceil(ids.length / MAX_BULK) }, (_, n) => ids.slice(n * MAX_BULK, (n + 1) * MAX_BULK)), run, { discard: true })
+      Effect.forEach(Arr.chunksOf(ids, MAX_BULK), run, { discard: true })
 
     const deleteRows = (ids: ReadonlyArray<string>) =>
       Effect.gen(function*() {

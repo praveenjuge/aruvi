@@ -1,12 +1,11 @@
+import { escapeHtml } from "@aruvi/api/html"
+
 export interface BookmarkNode {
   readonly title: string
   readonly url?: string
   readonly dateAdded?: number
   readonly children?: ReadonlyArray<BookmarkNode>
 }
-
-const escape = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 
 export const bookmarksFile = (roots: ReadonlyArray<BookmarkNode>): { readonly html: string; readonly links: number } => {
   let links = 0
@@ -18,13 +17,13 @@ export const bookmarksFile = (roots: ReadonlyArray<BookmarkNode>): { readonly ht
         if (!/^https?:/i.test(node.url)) continue
         links++
         const added = node.dateAdded === undefined ? "" : ` ADD_DATE="${Math.floor(node.dateAdded / 1000)}"`
-        lines.push(`${pad}<DT><A HREF="${escape(node.url)}"${added}>${escape(node.title)}</A>`)
+        lines.push(`${pad}<DT><A HREF="${escapeHtml(node.url)}"${added}>${escapeHtml(node.title)}</A>`)
       } else if (node.children !== undefined) {
         if (node.title === "") {
           walk(node.children, depth)
           continue
         }
-        lines.push(`${pad}<DT><H3>${escape(node.title)}</H3>`, `${pad}<DL><p>`)
+        lines.push(`${pad}<DT><H3>${escapeHtml(node.title)}</H3>`, `${pad}<DL><p>`)
         walk(node.children, depth + 1)
         lines.push(`${pad}</DL><p>`)
       }

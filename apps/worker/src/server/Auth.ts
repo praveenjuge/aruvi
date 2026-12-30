@@ -1,3 +1,4 @@
+import { type Role, roleOf } from "@aruvi/api/domain/User"
 import { cimd } from "@better-auth/cimd"
 import { fetchClientMetadataResource } from "@better-auth/cimd/node"
 import { mcp } from "@better-auth/mcp"
@@ -263,7 +264,7 @@ export interface SessionUser {
   readonly sessionId: string
   readonly id: string
   readonly email: string
-  readonly role: "admin" | "member"
+  readonly role: Role
 }
 
 export class Auth extends Context.Service<Auth, {
@@ -394,7 +395,7 @@ export class Auth extends Context.Service<Auth, {
                 sessionId: session.session.id,
                 id: session.user.id,
                 email: session.user.email,
-                role: session.user.role === "admin" ? "admin" : "member"
+                role: roleOf(session.user.role)
               }
           ),
           Effect.orElseSucceed(() => undefined)

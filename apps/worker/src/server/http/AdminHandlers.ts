@@ -1,5 +1,6 @@
 import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { Api } from "@aruvi/api/Api"
+import { roleOf } from "@aruvi/api/domain/User"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
 import { InstanceSettings } from "@aruvi/core/account/InstanceSettings"
 import type { Limits } from "@aruvi/api/domain/Limits"
@@ -56,7 +57,7 @@ export const AdminHandlers = HttpApiBuilder.group(
             rows.map((row) => ({
               id: row.id,
               email: row.email,
-              role: row.role === "admin" ? "admin" as const : "member" as const,
+              role: roleOf(row.role),
               createdAt: DateTime.toEpochMillis(DateTime.makeUnsafe(row.createdAt)),
               filesBytes: used.get(row.id)?.filesBytes ?? 0,
               aiToday: Math.round(used.get(row.id)?.aiUnits ?? 0)

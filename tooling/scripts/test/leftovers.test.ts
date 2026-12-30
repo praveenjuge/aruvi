@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"
+import { FREE_PLAN } from "../../../packages/core/src/ops/Hosting.ts"
 
 /** What `pnpm unused` can't see: leftovers inside objects, comments and settings. */
 const root = join(import.meta.dirname, "../../..")
@@ -63,6 +64,13 @@ describe("nothing is left behind", () => {
         .filter((rest) => !pages.some((page) => rest.startsWith(page)))
         .map((rest) => `${file} names Settings › ${rest}`))
     expect(wrong).toEqual([])
+  })
+
+  it("the docs promise what the app counts on from the free plan", () => {
+    const promised = (what: string) => new RegExp(`^\\| ${what} \\| ([^|]+?) \\|$`, "m").exec(read("apps/docs/content/01-install.mdx"))?.[1]
+    expect(promised("Database")).toBe(`${FREE_PLAN.database / 1e9} GB`)
+    expect(promised("Images, PDFs and snapshots")).toBe(`${FREE_PLAN.files / 1e9} GB`)
+    expect(promised("Changes written")).toMatch(new RegExp(`^${FREE_PLAN.writesADay.toLocaleString("en")} rows a day`))
   })
 
   it("every ARUVI_ setting that's given is read", () => {

@@ -11,7 +11,7 @@
     "packages/core": { "includeEntryExports": true, "ignore": ["test/cloudflare/*.ts"] },
     "apps/web": { "entry": ["src/main.ts", "src/sw.ts", "scripts/*.ts"] },
     "apps/extension": { "entry": ["src/background.ts", "src/popup/main.ts", "scripts/*.ts"] },
-    "apps/docs": { "entry": ["blume.config.ts", "scripts/*.ts"] },
+    "apps/docs": { "entry": ["blume.config.ts", "scripts/*.ts"], "ignoreBinaries": ["ffmpeg"] },
     "apps/e2e": { "entry": ["e2e.config.ts", "tests/**/*.ts", "support/serve.ts"] },
     // `update.ts` runs in people's own copies, from the workflow in `UpdateWorkflow.ts`.
     "tooling/scripts": { "entry": ["*.ts"], "ignoreUnresolved": ["./github.js"], "ignoreBinaries": ["devtools"] }

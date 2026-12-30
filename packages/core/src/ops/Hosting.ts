@@ -28,8 +28,12 @@ export class Hosting extends Context.Service<Hosting, {
 }>()("aruvi/Hosting") {}
 
 const GB = 1_000_000_000
-/** A day's Workers AI on every plan. More costs money on the paid one, and has to wait on the free one. */
-const AI_A_DAY = 10_000
+/**
+ * What Cloudflare's free plan gives. A Durable Object holds 1 GB there, and the
+ * library is one, though the account's total is 5 GB. A day's Workers AI is the
+ * same on every plan: more costs money on the paid one, and waits on the free one.
+ */
+export const FREE_PLAN = { database: GB, files: 10 * GB, writesADay: 100_000, aiADay: 10_000 }
 /** Cloudflare's price list in its AI unit, per token. Summaries are about nine parts reading to one part writing. */
 const AI_PER_TOKEN = { chat: (0.9 * 9091 + 0.1 * 27273) / 1e6, embedding: 154 / 1e6 }
 
@@ -64,10 +68,10 @@ export const hostingStatus = Effect.gen(function*() {
   return {
     paid,
     resetsAt: quota.resetsAt(),
-    database: { used: hosting.databaseBytes(), limit: paid ? 10 * GB : GB },
-    files: { used: files, limit: 10 * GB },
-    writes: { used: hosting.rowsWritten(), limit: 100_000 },
-    ai: { used: Math.round(chat * AI_PER_TOKEN.chat + embedding * AI_PER_TOKEN.embedding), limit: AI_A_DAY },
+    database: { used: hosting.databaseBytes(), limit: paid ? 10 * GB : FREE_PLAN.database },
+    files: { used: files, limit: FREE_PLAN.files },
+    writes: { used: hosting.rowsWritten(), limit: FREE_PLAN.writesADay },
+    ai: { used: Math.round(chat * AI_PER_TOKEN.chat + embedding * AI_PER_TOKEN.embedding), limit: FREE_PLAN.aiADay },
     backedUpAt: yield* Effect.promise(hosting.backedUpAt),
     restore: {
       from,

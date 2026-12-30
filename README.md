@@ -1,25 +1,31 @@
 # Aruvi
 
-Aruvi (அருவி, "waterfall") is a self-hosted bookmarking app where you and your AI agents share one library. It runs in your own Cloudflare account, and the free plan is enough. No telemetry. MIT licensed.
+**One library for everything you save, shared with your AI agents.** Aruvi (அருவி, "waterfall") is a bookmarking app that runs in your own Cloudflare account, where the free plan is enough. No telemetry. MIT licensed.
 
-![The library in a grid, with folders and tags in the sidebar](apps/docs/public/screenshots/library.webp)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/praveenjuge/aruvi) &nbsp; [Docs](https://aruvi.praveenjuge.com)
 
-- Save links, Markdown notes, images and PDFs, and search their full text.
-- Agents use the same library through MCP, a REST API or the CLI. Every change is logged and can be undone.
-- AI summaries, tags and search by meaning, from Cloudflare's AI in your own account. No keys, and you can switch it off.
+![Pasting a link to save it, searching inside a page, an agent saving a note, and undoing that](apps/docs/public/screenshots/demo.webp)
 
-| | |
-| --- | --- |
-| ![A note with its Markdown rendered beside it](apps/docs/public/screenshots/note.webp) | ![The command palette searching for "design"](apps/docs/public/screenshots/command-palette.webp) |
-| ![The library in the dark theme](apps/docs/public/screenshots/library-dark.webp) | ![The activity log in the dark theme](apps/docs/public/screenshots/activity-dark.webp) |
+- **Save** links, Markdown notes, images and PDFs, and search their full text.
+- **Share it with your agents** through MCP, a REST API or the CLI. Every change is logged and can be undone.
+- **Let AI file it.** Summaries, tags and search by meaning come from Cloudflare's AI in your own account. No keys, and you can switch it off.
 
 ## Run it
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/praveenjuge/aruvi)
+You need a Cloudflare account and a GitHub account; both can be free.
 
-This makes a copy of the code in your GitHub account and puts Aruvi on your Cloudflare account. Choose a setup password on that page, leave the rest as it is, and use the password to create your account when it's ready.
+1. Press **Deploy to Cloudflare** above, and choose your GitHub account. Cloudflare puts a copy of the code there.
+2. Choose a setup password and keep it. Leave the rest as it is, and press **Deploy**.
+3. In a few minutes, open the address Cloudflare shows, and create your account with the setup password.
 
-Then open **Settings › Admin** to turn on automatic updates and invite others. The [docs](https://aruvi.praveenjuge.com) cover [your own domain](https://aruvi.praveenjuge.com/domain), [backups](https://aruvi.praveenjuge.com/install#backups), [agents](https://aruvi.praveenjuge.com/agents) and the [`aruvi` command](https://aruvi.praveenjuge.com/cli).
+Then open **Settings › Admin** to turn on automatic updates and invite others. [Install](https://aruvi.praveenjuge.com/install) has each step in detail, and what fits in the free plan. After that: [your own domain](https://aruvi.praveenjuge.com/domain), [backups](https://aruvi.praveenjuge.com/install#backups), [agents](https://aruvi.praveenjuge.com/agents), the [browser extension](https://aruvi.praveenjuge.com/extension) and the [`aruvi` command](https://aruvi.praveenjuge.com/cli).
+
+## More pictures
+
+| | |
+| --- | --- |
+| ![The library in a grid, with folders and tags in the sidebar](apps/docs/public/screenshots/library.webp) | ![A note with its Markdown rendered beside it](apps/docs/public/screenshots/note.webp) |
+| ![The library in the dark theme](apps/docs/public/screenshots/library-dark.webp) | ![The activity log in the dark theme](apps/docs/public/screenshots/activity-dark.webp) |
 
 ## Develop
 

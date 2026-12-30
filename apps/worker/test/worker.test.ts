@@ -28,6 +28,9 @@ describe("addresses", () => {
     for (const origin of [workersDev, ownDomain]) {
       const discovery = await visitor(origin).json("/.well-known/oauth-protected-resource/mcp")
       expect(discovery).toMatchObject({ resource: `${origin}/mcp`, authorization_servers: [`${origin}/api/auth`] })
+      const challenged = await visitor(origin).send("/mcp", {}, { authorization: "Bearer not-a-token" })
+      expect(challenged.status).toBe(401)
+      expect(challenged.headers.get("www-authenticate")).toContain(`resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`)
       const device = await visitor(origin).fetch("/api/auth/device/code", {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },

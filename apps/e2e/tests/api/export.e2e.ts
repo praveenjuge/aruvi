@@ -209,20 +209,3 @@ describe("page snapshots", () => {
     }
   })
 })
-
-describe("deleting accounts", () => {
-  test("the admin deletes someone else's account, and nobody else can", api, async ({ app, admin }) => {
-    const member = await signUp(app.baseUrl!)
-    await member.json("/api/v1/items/notes", { method: "POST", body: { note: "Mine" } })
-    const users = (await admin.json("/api/v1/admin/users")).body as Array<{ id: string; email: string }>
-    const memberId = users.find((user) => user.email === member.email)!.id
-    const adminId = users.find((user) => user.email === adminEmail)!.id
-
-    expect((await member.json(`/api/v1/admin/users/${adminId}`, { method: "DELETE" })).status).toBe(403)
-    expect((await admin.json(`/api/v1/admin/users/${adminId}`, { method: "DELETE" })).status).toBe(400)
-    expect((await admin.json(`/api/v1/admin/users/${memberId}`, { method: "DELETE" })).status).toBe(204)
-    expect((await admin.json("/api/v1/admin/users")).body.map((user: { email: string }) => user.email)).not.toContain(member.email)
-    // Their session ended with the account.
-    expect((await member.json("/api/v1/items")).status).toBe(401)
-  })
-})

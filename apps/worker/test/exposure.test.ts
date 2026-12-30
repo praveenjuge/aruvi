@@ -46,6 +46,11 @@ describe("Better Auth", () => {
     }
   })
 
+  it("lets no agent register itself; they identify with a metadata document", async () => {
+    const client = { client_name: "Unknown", redirect_uris: ["http://127.0.0.1:9/callback"], token_endpoint_auth_method: "none" }
+    expect((await stranger.send("/api/auth/oauth2/register", client)).status).toBe(403)
+  })
+
   it("deletes no account without its password, however recent the sign-in", async () => {
     expect((await owner.send("/api/auth/delete-user", {})).status).toBe(400)
     expect((await owner.json("/api/v1/session")).user).toMatchObject({ email })

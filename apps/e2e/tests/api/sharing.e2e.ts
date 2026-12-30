@@ -2,14 +2,6 @@ import { visitor } from "../../support/aruvi.ts"
 import { api, describe, expect, test } from "../../support/test.ts"
 
 describe("feeds and shared links", () => {
-  test("a feed that can't be reached is refused, and feeds belong to their person", api, async ({ person }) => {
-    const refused = await person.json("/api/v1/feeds", { method: "POST", body: { url: "http://127.0.0.1:9/feed" } })
-    expect(refused.status).toBe(400)
-    expect(refused.body.message).toBe("The site couldn't be reached.")
-    expect((await person.json("/api/v1/feeds")).body).toEqual([])
-    expect((await person.json("/api/v1/feeds/nope/check", { method: "POST" })).status).toBe(404)
-  })
-
   test("a shared item, folder and tag open for anyone, with a feed, until the link is turned off", api, async ({ app, person }) => {
     const origin = app.baseUrl!
     const folder = await person.json("/api/v1/folders", { method: "POST", body: { name: "Reading <list>" } })

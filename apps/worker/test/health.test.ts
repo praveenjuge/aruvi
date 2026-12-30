@@ -7,7 +7,6 @@ import { HealthRoute } from "../src/server/http/HealthRoute.ts"
 import { env } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
 
-// A healthy /health is checked end to end in apps/e2e/tests/api; a database that fails needs a fake.
 describe("/health without a database", () => {
   it("answers 503 when the database doesn't", () =>
     Effect.gen(function*() {

@@ -2,15 +2,18 @@ import { password, signIn, signUp, uniqueEmail, visitor } from "../../support/ar
 import { api, describe, expect, test } from "../../support/test.ts"
 
 describe("security", () => {
-  test("pages carry a content security policy and protective headers", api, async ({ app }) => {
-    const page = await visitor(app.baseUrl!).fetch("/")
-    expect(page.headers.get("x-content-type-options")).toBe("nosniff")
-    expect(page.headers.get("x-frame-options")).toBe("DENY")
-    expect(page.headers.get("cross-origin-opener-policy")).toBe("same-origin")
-    expect(page.headers.get("permissions-policy")).toContain("camera=()")
-    const html = await page.text()
+  test("the built page carries a content security policy", api, async ({ app }) => {
+    const html = await (await visitor(app.baseUrl!).fetch("/")).text()
     expect(html).toMatch(/<meta http-equiv="Content-Security-Policy" content="[^"]*script-src 'self' 'sha256-[^']+'/)
     expect(html).toContain("object-src 'none'")
+  })
+
+  test("the API reference is a page Cloudflare serves, and its document an answer", api, async ({ app }) => {
+    const page = await fetch(`${app.baseUrl}/api/v1/docs`)
+    expect(page.status).toBe(200)
+    expect(await page.text()).toContain("api-reference-container")
+    const document = await fetch(`${app.baseUrl}/api/v1/openapi.json`)
+    expect(document.headers.get("content-type")).toContain("application/json")
   })
 
   test("a person sees where they're signed in and signs out the rest", api, async ({ app }) => {

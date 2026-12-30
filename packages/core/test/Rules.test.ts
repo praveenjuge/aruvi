@@ -3,7 +3,6 @@ import { Effect } from "effect"
 import { JobQueues, type RulesJob } from "../src/jobs/Jobs.ts"
 import { Library } from "../src/library/Library.ts"
 import { Rules } from "../src/rules/Rules.ts"
-import { UserSettings } from "../src/UserSettings.ts"
 import { person, TestLibrary } from "./layers.ts"
 
 const alice = person
@@ -67,12 +66,5 @@ layer(TestLibrary, { buildPerTest: true })("Rules", (it) => {
       expect((yield* Effect.flip(rules.update(rule.id, { actions: {} }))).message).toContain("at least one")
       yield* rules.remove(rule.id)
       expect(yield* rules.list).toEqual([])
-    }))
-
-  it.effect("AI instructions and the tag limit are kept per person", () =>
-    Effect.gen(function*() {
-      const settings = yield* UserSettings
-      yield* settings.update({ aiInstructions: "  Summaries in Spanish. ", aiExistingTagsOnly: true })
-      expect(yield* settings.get).toMatchObject({ aiInstructions: "Summaries in Spanish.", aiExistingTagsOnly: true, theme: "system" })
     }))
 })

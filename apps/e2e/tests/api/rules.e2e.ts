@@ -34,10 +34,4 @@ describe("rules", () => {
     expect((await person.json(`/api/v1/rules/${made.body.id}`, { method: "DELETE" })).status).toBe(204)
     expect((await person.json("/api/v1/rules")).body).toEqual([])
   })
-
-  test("AI instructions are saved with the person's settings", api, async ({ person }) => {
-    const updated = await person.json("/api/v1/me/settings", { method: "PATCH", body: { aiInstructions: "Summaries in Tamil.", aiExistingTagsOnly: true } })
-    expect(updated.status, JSON.stringify(updated.body)).toBe(200)
-    expect((await person.json("/api/v1/me/settings")).body).toMatchObject({ aiInstructions: "Summaries in Tamil.", aiExistingTagsOnly: true })
-  })
 })

@@ -41,28 +41,6 @@ const mcpClient = (origin: string, token: string) => {
 }
 
 describe("agents", () => {
-  test("discovery documents are published, and requests without a token are challenged", api, async ({ app }) => {
-    const origin = app.baseUrl!
-    const anonymous = visitor(origin)
-    expect((await anonymous.json("/.well-known/oauth-protected-resource/mcp")).body)
-      .toMatchObject({ resource: `${origin}/mcp`, authorization_servers: [`${origin}/api/auth`] })
-    const server = (await anonymous.json("/.well-known/oauth-authorization-server/api/auth")).body
-    expect(server.issuer).toBe(`${origin}/api/auth`)
-    expect(server.device_authorization_endpoint).toContain("/device/code")
-    expect(server.client_id_metadata_document_supported).toBe(true)
-
-    const denied = await mcpClient(origin, "not-a-token").post({ jsonrpc: "2.0", id: 1, method: "tools/list" })
-    expect(denied.status).toBe(401)
-    expect(denied.headers.get("www-authenticate")).toContain(`resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`)
-
-    // Signing in agents with their own registration is off; they identify with a metadata URL instead.
-    const registration = await anonymous.json("/api/auth/oauth2/register", {
-      method: "POST",
-      body: { client_name: "Unknown", redirect_uris: ["http://127.0.0.1:9/callback"], token_endpoint_auth_method: "none" }
-    })
-    expect(registration.status).not.toBe(200)
-  })
-
   test("a device code shows what's asking, and can't be used before it's approved", api, async ({ app, person }) => {
     const code = await requestDeviceCode(app.baseUrl!)
     expect(code.verification_uri).toBe(`${app.baseUrl}/device`)

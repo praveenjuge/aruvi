@@ -116,6 +116,7 @@ describe("the headers Aruvi's own parts talk in", () => {
   it("mean nothing when they come from outside", async () => {
     for (const path of paths()) {
       const response = await stranger.fetch(path, { headers: forged() })
+      if (path === "/health") expect(response.headers.get("cache-control")).toBe("no-store")
       if (["/api/v1/session", "/api/v1/openapi.json", "/health"].includes(path)) expect(response.status, path).toBe(200)
       else expect([401, 404], path).toContain(response.status)
       expect(await response.text(), path).not.toContain("alice@example.com")
@@ -169,6 +170,7 @@ it("deleting one leaves nothing of theirs, and everything of the other's", async
   expect((await stranger.fetch(new URL(url).pathname)).status).toBe(200)
   const before = await savedIn(ids.alice)
 
+  expect((await alice.fetch(`/api/v1/admin/users/${ids.alice}`, { method: "DELETE" })).status).toBe(400)
   expect((await alice.fetch(`/api/v1/admin/users/${ids.bob}`, { method: "DELETE" })).status).toBe(204)
   expect((await bob.fetch("/api/v1/items")).status).toBe(401)
   expect((await stranger.fetch("/api/v1/items", { headers: { authorization: `Bearer ${token}` } })).status).toBe(401)

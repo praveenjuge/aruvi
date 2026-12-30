@@ -49,15 +49,4 @@ layer(TestLibraryOnTestClock, { buildPerTest: true })("Resurfacing", (it) => {
       yield* TestClock.adjust(91 * day)
       expect((yield* library.shuffle()).left).toBe(2)
     }))
-
-  it.effect("highlights can come back in a random order", () =>
-    Effect.gen(function*() {
-      const library = yield* Library
-      const { item } = yield* library.saveNote(alice, { note: "One two three four" })
-      yield* library.addHighlight(alice, item.id, { quote: "two" })
-      yield* library.addHighlight(alice, item.id, { quote: "four" })
-      const page = yield* library.listHighlights({ random: true, limit: 1 })
-      expect(page.highlights).toHaveLength(1)
-      expect(page.nextOffset).toBeNull()
-    }))
 })

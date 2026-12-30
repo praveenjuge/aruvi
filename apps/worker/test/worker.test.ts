@@ -84,6 +84,27 @@ it("counts sign-in tries by the address Cloudflare saw, whatever the client clai
   expect(statuses.at(-1)).toBe(429)
 })
 
+it("changes a password with the old one, which ends other sessions and unused reset links", async () => {
+  const next = "a-brand-new-password"
+  const elsewhere = visitor(ownDomain, "203.0.113.8")
+  expect((await elsewhere.send("/api/auth/sign-in/email", { email, password })).status).toBe(200)
+  const reset: any = await (await visitor(ownDomain, "203.0.113.9").send("/api/auth/reset-owner", { setupPassword })).json()
+  const entries = async () => (await owner.json("/api/v1/activity")).entries.filter(({ action }: { action: string }) => action === "change-password")
+
+  const change = (currentPassword: string, newPassword: string) =>
+    owner.send("/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: true })
+  expect((await change("not-the-password", next)).status).toBe(400)
+  expect(await entries()).toEqual([])
+  expect((await elsewhere.fetch("/api/v1/items")).status).toBe(200)
+
+  expect((await change(password, next)).status).toBe(200)
+  expect(await entries()).toHaveLength(1)
+  expect((await owner.fetch("/api/v1/items")).status).toBe(200)
+  expect((await elsewhere.fetch("/api/v1/items")).status).toBe(401)
+  expect((await elsewhere.send("/api/auth/reset-password", { token: reset.token, newPassword: "chosen-with-an-old-link" })).status).toBe(400)
+  expect((await change(next, password)).status).toBe(200)
+})
+
 it("deletes an account with its whole library, files included", async () => {
   const form = new FormData()
   form.set("file", new File(["\x89PNG\r\n\x1a\n0000"].map((text) => Uint8Array.from(text, (c) => c.charCodeAt(0))), "falls.png"))

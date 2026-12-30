@@ -1,4 +1,4 @@
-import { deviceTokens, password, requestDeviceCode } from "../../support/aruvi.ts"
+import { deviceTokens, password, requestDeviceCode, signIn } from "../../support/aruvi.ts"
 import { asNewVisitor, describe, expect, signedIn, test, web } from "../../support/test.ts"
 
 describe("settings", () => {
@@ -100,6 +100,30 @@ describe("settings", () => {
     await screen.getByLabel("Password").fill(password)
     await screen.getByRole("button", { name: "Sign in", exact: true }).click()
     await expect(screen.getByRole("alert")).toContainText("Invalid email or password")
+  })
+
+  signedIn("a person changes their password, which signs out their other devices and not this one", web, async ({ app, screen, browser, person }) => {
+    await asNewVisitor(browser)
+    const elsewhere = await signIn(app.baseUrl!, person.email)
+    await app.open("/settings/connections")
+    const section = screen.getByRole("region", { name: "Password" })
+    await section.getByRole("button", { name: "Change password" }).click()
+    await section.getByLabel("Current password").fill("not-the-password")
+    await section.getByLabel("New password").fill("short")
+    await section.getByRole("button", { name: "Save password" }).click()
+    await expect(section.getByText("Use at least 10 characters")).toBeVisible()
+    await section.getByLabel("New password").fill("a-brand-new-password")
+    await section.getByRole("button", { name: "Save password" }).click()
+    await expect(section.getByText("That isn't your current password")).toBeVisible()
+    expect((await elsewhere.fetch("/api/v1/items")).status).toBe(200)
+
+    await section.getByLabel("Current password").fill(password)
+    await section.getByRole("button", { name: "Save password" }).click()
+    await expect(browser.locator(".toast").filter({ hasText: "Your password is changed" })).toBeVisible()
+    await expect(section.getByLabel("New password")).toHaveCount(0)
+    expect((await elsewhere.fetch("/api/v1/items")).status).toBe(401)
+    await browser.reload()
+    await expect(section.getByRole("button", { name: "Change password" })).toBeVisible()
   })
 
   signedIn("the theme follows the person's choice", web, async ({ app, screen, browser, person }) => {

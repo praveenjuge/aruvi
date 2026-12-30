@@ -79,6 +79,9 @@ const auth = {
   /** Chooses a new password with a reset link's token. */
   resetPassword: ({ token, password }: { token: string; password: Redacted.Redacted<string> }) =>
     post("/reset-password", { token, newPassword: Redacted.value(password) }),
+  /** Chooses a new password with the old one. Every other browser is signed out; this one stays. */
+  changePassword: ({ current, next }: { current: Redacted.Redacted<string>; next: Redacted.Redacted<string> }) =>
+    post("/change-password", { currentPassword: Redacted.value(current), newPassword: Redacted.value(next), revokeOtherSessions: true }),
   /** The setup password answers with a token to reset the owner's own password. */
   resetOwner: (setupPassword: Redacted.Redacted<string>) =>
     Effect.map(post("/reset-owner", { setupPassword: Redacted.value(setupPassword) }), ({ data }) => (data as { token: string }).token),

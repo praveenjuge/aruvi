@@ -41,6 +41,8 @@ interface MakeAuthOptions {
   /** Holds an invite link for a sign-up, and settles it once the sign-up is done. */
   readonly claimInvite: (token: string) => Promise<boolean>
   readonly settleInvite: (token: string, userId: string | undefined) => Promise<void>
+  /** Turns off a person's reset links once they've changed their password, and notes it in their activity log. */
+  readonly passwordChanged: (userId: string, userAgent: string | null) => Promise<void>
   /** Makes the earliest account the admin when no admin exists yet. */
   readonly ensureAdmin: () => Promise<void>
   /** Erases a person's library before their account is deleted. */
@@ -203,6 +205,10 @@ const makeAuth = (options: MakeAuthOptions) => {
         if (created != null && signInPaths.has(ctx.path) && !waitingForCode && !settingUp) {
           await options.signedIn(created.user.id, created.session.userAgent ?? null)
         }
+        if (ctx.path === "/change-password" && !(ctx.context.returned instanceof APIError)) {
+          const { user } = ctx.context.returned as { readonly user: { readonly id: string } }
+          await options.passwordChanged(user.id, ctx.headers?.get("user-agent") ?? null)
+        }
         const body: Record<string, unknown> = ctx.body ?? {}
         if (ctx.path === "/sign-in/email" && ctx.context.returned instanceof APIError && typeof body.email === "string") {
           await options.failedSignIn(body.email, ctx.headers?.get("user-agent") ?? null)
@@ -330,6 +336,7 @@ export class Auth extends Context.Service<Auth, {
             return yield* createReset(admin.id, "15 minutes")
           })),
         passwordReset: (userId, userAgent) => run(Effect.andThen(forgetResets(userId), log.passwordReset(userId, userAgent))),
+        passwordChanged: (userId, userAgent) => run(Effect.andThen(forgetResets(userId), log.passwordChanged(userId, userAgent))),
         claimInvite: (token) => run(invites.claim(token)),
         settleInvite: (token, userId) => run(invites.settle(token, userId)),
         ensureAdmin: () =>

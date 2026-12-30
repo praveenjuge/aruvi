@@ -11,6 +11,7 @@ import { ListAgents } from "../../services/Library.ts"
 import { strings } from "../../strings.ts"
 import { SelectMenu } from "../../components/SelectMenu.ts"
 import { TokensSection, WebhooksSection } from "./AccessSections.ts"
+import { PasswordSection } from "./PasswordSection.ts"
 import { SessionsSection } from "./SessionsSection.ts"
 import { TwoStepSection } from "./TwoStepSection.ts"
 
@@ -104,6 +105,7 @@ export const ConnectionSettings = Html.component({
         h.pre.class("code-block").children(h.code(`claude mcp add --transport http aruvi ${location.origin}/mcp`)),
         h.p.class("setting-hint").children(h.a.attr("href", "/api/v1/docs").children(t.apiDocs))
       ),
+      PasswordSection(h, {}),
       TwoStepSection(h, {}),
       TokensSection(h, {}),
       WebhooksSection(h, {}),

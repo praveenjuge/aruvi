@@ -102,7 +102,7 @@ export const EmailLinkPage = Html.component({
         onEmit: () => EmailLinkMessage.Submitted(),
         view: (form) =>
           form.root(h.form).children(
-            h.p.class("muted").children(registering ? registration === "admin" ? t.adminFirst : t.registerHint : t.forgotHint),
+            h.p.class("muted").children(registering ? t.registerHint : t.forgotHint),
             textField(h, {
               key: "email",
               label: t.email,

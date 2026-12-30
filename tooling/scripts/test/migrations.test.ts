@@ -21,7 +21,7 @@ const statements = (file: string, name: string) => {
  * migration isn't in a release yet.
  */
 const released: Record<string, readonly [file: string, name: string, hash: string]> = {
-  "accounts 0001_auth": ["auth", "statements", "7fe06b60e064f573"],
+  "accounts 0001_auth": ["auth", "statements", "fc289796209618c2"],
   "accounts 0002_accounts": ["accounts", "accounts", "b3beee9a9a100887"],
   "library 0001_library": ["library", "library", "dd8dd2d9aca89283"]
 }

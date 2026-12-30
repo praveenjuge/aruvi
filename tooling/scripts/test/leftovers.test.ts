@@ -76,9 +76,9 @@ describe("nothing is left behind", () => {
     expect(promised("Changes written")).toMatch(new RegExp(`^${FREE_PLAN.writesADay.toLocaleString("en")} rows a day`))
   })
 
-  it("signing in goes by email alone, with no setup password, personal links or people added by hand", () => {
-    const old = /SETUP_PASSWORD|setup.?password|personal.?link|invit(?:e|ation)s?.?link|add.?person|open.?signup|signup.?open|createLink|newLink/i
-    const named = files(":!CHANGELOG.md", ":!tooling/scripts/test/leftovers.test.ts", ":!*.webp", ":!*.png", ":!*.woff2", ":!packages/core/test/fixtures")
+  it("signing in goes by email alone, with no setup password, personal links, codes from an app or people added by hand", () => {
+    const old = /SETUP_PASSWORD|setup.?password|personal.?link|invit(?:e|ation)s?.?link|add.?person|open.?signup|signup.?open|createLink|newLink|two.?factor|two.?step|totp|authenticator|accountLimit/i
+    const named = files(":!CHANGELOG.md", ":!tooling/scripts/test/leftovers.test.ts", ":!*.webp", ":!*.png", ":!*.woff2", ":!packages/core/test/fixtures", ":!pnpm-lock.yaml")
       .filter((file) => old.test(file) || old.test(read(file)))
     expect(named).toEqual([])
   })

@@ -72,7 +72,7 @@ describe("an open tab", () => {
     await script.hungUp()
 
     const beforeReset = await tab(guest)
-    await owner.send(`/api/v1/admin/users/${guestId}/password`, {})
+    await phone.send("/api/auth/request-password-reset", { email: "guest@example.com" })
     await phone.send("/api/auth/reset-password", { token: tokenOf(await mailTo("guest@example.com")), newPassword: "another-password-1" })
     await beforeReset.hungUp()
 

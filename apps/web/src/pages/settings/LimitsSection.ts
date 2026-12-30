@@ -62,7 +62,7 @@ export const LimitsSection = Html.component({
   view: (h) => {
     if (!AsyncResult.isSuccess(h.queries.limits)) return h.section.attr("hidden", "")
     const limits = h.queries.limits.value
-    const { accountLimit, aiLimit, filesLimit, signup } = limits
+    const { aiLimit, filesLimit, signup } = limits
     const row = (key: string, text: { readonly title: string; readonly hint: string }, value: string, items: ReadonlyArray<{ value: string; label: string }>, change: (value: string) => Partial<Limits>) =>
       h.div.class("setting-row").children(
         h.div.class("setting-text").children(h.span.class("setting-title").children(text.title), h.span.class("setting-hint").children(text.hint)),
@@ -83,13 +83,6 @@ export const LimitsSection = Html.component({
           checked: signup === "open",
           onToggle: (on) => LimitsMessage.Picked({ limits: { ...limits, signup: on ? "open" : "closed" } })
         }),
-        signup === "open" && row(
-          "accounts",
-          { title: t.most, hint: t.mostHint },
-          `${accountLimit}`,
-          choices([10, 25, 50, 100, 250, 500, 1000], accountLimit, (people) => number.format(people)),
-          (value) => ({ accountLimit: Number(value) })
-        ),
         row(
           "files",
           { title: t.files, hint: t.filesHint },

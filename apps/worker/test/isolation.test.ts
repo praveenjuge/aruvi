@@ -66,7 +66,6 @@ describe("two people here", () => {
     expect((await bob.fetch(`/api/v1/account/sessions/${session.id}`, { method: "DELETE" })).status).toBe(404)
     for (const path of ["settings", "hosting", "users", "ai"]) expect((await bob.fetch(`/api/v1/admin/${path}`)).status).toBe(403)
     expect((await bob.fetch(`/api/v1/admin/users/${ids.alice}`, { method: "DELETE" })).status).toBe(403)
-    expect((await bob.send(`/api/v1/admin/users/${ids.alice}/password`, {})).status).toBe(403)
   })
 })
 
@@ -77,7 +76,6 @@ describe("being the admin", () => {
       stranger.fetch(path, { method, headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, ...method === "GET" || method === "DELETE" ? {} : { body: JSON.stringify({ email: "x@example.com" }) } })
     expect((await asToken("/api/v1/items")).status).toBe(200)
     for (const path of ["settings", "hosting", "limits", "users", "ai"]) expect((await asToken(`/api/v1/admin/${path}`)).status).toBe(403)
-    expect((await asToken(`/api/v1/admin/users/${ids.bob}/password`, "POST")).status).toBe(403)
     expect((await asToken("/api/v1/admin/limits", "PATCH")).status).toBe(403)
     expect((await asToken(`/api/v1/admin/users/${ids.bob}`, "DELETE")).status).toBe(403)
     // Nor can one manage what else is signed in.
@@ -148,7 +146,7 @@ it("a read-only token changes nothing, in the library or the account", async () 
 })
 
 it("a page of another site changes nothing with someone's cookie", async () => {
-  for (const path of ["/api/v1/items/notes", "/api/v1/account/tokens", `/api/v1/admin/users/${ids.bob}/password`]) {
+  for (const path of ["/api/v1/items/notes", "/api/v1/account/tokens", "/api/v1/admin/ai/backfill"]) {
     expect((await alice.send(path, { note: "x", name: "x", access: "read", email: "x@example.com" }, { origin: "https://evil.example" })).status, path).toBe(403)
   }
 })

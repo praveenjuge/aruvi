@@ -13,7 +13,6 @@ import { SelectMenu } from "../../components/SelectMenu.ts"
 import { TokensSection, WebhooksSection } from "./AccessSections.ts"
 import { PasswordSection } from "./PasswordSection.ts"
 import { SessionsSection } from "./SessionsSection.ts"
-import { TwoStepSection } from "./TwoStepSection.ts"
 
 const t = strings.settings
 
@@ -110,7 +109,6 @@ export const ConnectionSettings = Html.component({
         )
       ),
       PasswordSection(h, {}),
-      TwoStepSection(h, {}),
       TokensSection(h, {}),
       WebhooksSection(h, {}),
       SessionsSection(h, {})

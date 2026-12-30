@@ -20,13 +20,7 @@ const UserRow = Schema.Struct({
   createdAt: Schema.Union([Schema.Finite, Schema.String])
 })
 
-const notSent = {
-  setup: "Cloudflare didn't send the email. Check that email is set up for this Aruvi.",
-  tooMany: "They already got a few emails this hour. Try again later.",
-  failed: "The email didn't go out. Try again in a few minutes."
-}
-
-const limitsOf = ({ accountLimit, aiLimit, filesLimit, signup }: Limits): Limits => ({ accountLimit, aiLimit, filesLimit, signup })
+const limitsOf = ({ aiLimit, filesLimit, signup }: Limits): Limits => ({ aiLimit, filesLimit, signup })
 
 export const AdminHandlers = HttpApiBuilder.group(
   Api,
@@ -81,16 +75,6 @@ export const AdminHandlers = HttpApiBuilder.group(
           const [row] = yield* sql<{ id: string }>`SELECT id FROM user WHERE id = ${params.id}`.pipe(Effect.orDie)
           if (row === undefined) return yield* new NotFound({ message: "That account doesn't exist." })
           yield* auth.deleteAccount(params.id)
-        }))
-      .handle("newPassword", ({ params, request }) =>
-        Effect.gen(function*() {
-          const admin = yield* requireAdmin
-          if (params.id === admin.id) return yield* new BadRequest({ message: "Change your own password in Settings." })
-          const [row] = yield* sql<{ id: string; email: string }>`SELECT id, email FROM user WHERE id = ${params.id}`.pipe(Effect.orDie)
-          if (row === undefined) return yield* new NotFound({ message: "That account doesn't exist." })
-          yield* auth.emailNewPassword(row, new Headers(request.headers)).pipe(
-            Effect.mapError(({ reason }) => new BadRequest({ message: notSent[reason] }))
-          )
         }))
       .handle("ai", () => withAi(Effect.void))
       .handle("setAiJobs", ({ payload }) => withAi(ai.update(payload)))

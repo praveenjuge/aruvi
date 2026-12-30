@@ -6,12 +6,11 @@ import { Libraries } from "@aruvi/core/account/Libraries"
 import { Address, type AgentUrls } from "@aruvi/core/Address"
 import { Secrets } from "@aruvi/core/Secrets"
 import { securityNotes } from "@aruvi/core/account/SecurityLog"
-import { Email, type EmailNotSent, isEmail } from "@aruvi/core/account/Email"
+import { Email, isEmail } from "@aruvi/core/account/Email"
 import { Registration } from "@aruvi/core/account/Registration"
 import { betterAuth } from "better-auth"
 import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api"
 import { jwt } from "better-auth/plugins/jwt"
-import { twoFactor } from "better-auth/plugins/two-factor"
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Base64Url } from "effect/encoding"
@@ -57,13 +56,6 @@ interface MakeAuthOptions {
   readonly signedIn: (userId: string, userAgent: string | null) => Promise<void>
   readonly failedSignIn: (email: string, userAgent: string | null) => Promise<void>
 }
-
-/** The ways a person starts a browser session. */
-const signInPaths = new Set([
-  "/sign-in/email",
-  "/two-factor/verify-totp",
-  "/two-factor/verify-backup-code"
-])
 
 const stringIn = (body: unknown, field: string) => {
   const value = (body as Record<string, unknown> | undefined)?.[field]
@@ -195,12 +187,7 @@ const makeAuth = (options: MakeAuthOptions) => {
     },
     // Session JWTs aren't used; JWTs are only OAuth access tokens for agents. The others are Better Auth's own way to make an account.
     disabledPaths: ["/token", "/sign-up/email", "/verify-email", "/send-verification-email"],
-    plugins: [
-      registration(options),
-      // Two-step sign-in with an authenticator app's codes, and backup codes for a lost phone.
-      twoFactor({ issuer: "Aruvi", backupCodeOptions: { amount: 10 } }),
-      ...agentPlugins(options.agents)
-    ],
+    plugins: [registration(options), ...agentPlugins(options.agents)],
     // Runs after the session is gone, however it ended: signing out, a new password or a deleted account.
     databaseHooks: { session: { delete: { after: ({ userId }) => options.sessionEnded(userId) } } },
     // These hooks run outside Better Auth's own transactions, so they can use
@@ -215,11 +202,7 @@ const makeAuth = (options: MakeAuthOptions) => {
       // Every sign-in shows in the activity log.
       after: createAuthMiddleware(async (ctx) => {
         const created = ctx.context.newSession
-        // With two-step sign-in, a password alone doesn't sign in; the code does. A code
-        // checked while signed in, to turn two-step sign-in on, isn't a sign-in either.
-        const waitingForCode = ctx.path === "/sign-in/email" && created?.user.twoFactorEnabled === true
-        const settingUp = ctx.path.startsWith("/two-factor/") && !/(?:^|;\s*)(?:__Secure-)?aruvi\.two_factor=/.test(ctx.headers?.get("cookie") ?? "")
-        if (created != null && signInPaths.has(ctx.path) && !waitingForCode && !settingUp) {
+        if (created != null && ctx.path === "/sign-in/email") {
           await options.signedIn(created.user.id, created.session.userAgent ?? null)
         }
         if (ctx.path === "/change-password" && !(ctx.context.returned instanceof APIError)) {
@@ -297,8 +280,6 @@ export class Auth extends Context.Service<Auth, {
   readonly auth: BetterAuth
   /** Deletes an account and its library, for an admin removing someone. */
   readonly deleteAccount: (userId: string) => Effect.Effect<void>
-  /** Emails someone who has an account the link for a new password. */
-  readonly emailNewPassword: (user: { readonly id: string; readonly email: string }, headers: Headers) => Effect.Effect<void, EmailNotSent>
   /** Whose password a link's token chooses, while it works, and whether that makes their account. */
   readonly linkFor: (token: string) => Effect.Effect<{ readonly email: string; readonly joining: boolean } | undefined>
   readonly handler: (request: Request) => Effect.Effect<Response>
@@ -328,17 +309,14 @@ export class Auth extends Context.Service<Auth, {
         yield* Effect.promise(() => db.createVerificationValue({ identifier: `${identifier}:${token}`, value, expiresAt: new Date(Date.now() + LINK_LASTS) }))
         return token
       })
-      // Links are found by whose they are. Two-step sign-in keeps the same kind of row, so only hashed ones go.
+      // Links are found by whose they are.
       const forgetLinks = (userId: string, address: string) =>
-        sql`DELETE FROM verification WHERE value IN (${userId}, ${address}) AND identifier NOT LIKE '2fa-%'`.pipe(Effect.asVoid, Effect.orDie)
+        sql`DELETE FROM verification WHERE value IN (${userId}, ${address})`.pipe(Effect.asVoid, Effect.orDie)
 
       const findUser = (address: string) => Effect.flatMap(adapter, (db) => Effect.promise(async () => (await db.findUserByEmail(address))?.user))
-      const emailNewPassword = Effect.fn("Auth.emailNewPassword")(function*(user: { readonly id: string; readonly email: string }, headers: Headers | undefined) {
-        yield* sendLink(user.email, yield* makeLink("reset-password", user.id), "reset", headers)
-      })
       const offerAccount = Effect.fn("Auth.offerAccount")(function*(address: string, headers: Headers | undefined) {
         const user = yield* findUser(address)
-        if (user !== undefined) return yield* emailNewPassword(user, headers)
+        if (user !== undefined) return yield* sendLink(user.email, yield* makeLink("reset-password", user.id), "reset", headers)
         if (yield* registration.allows(address)) yield* sendLink(address, yield* makeLink("join", address), "join", headers)
       })
       const offerAdminAccount = Effect.fnUntraced(function*(address: string, headers: Headers | undefined) {
@@ -444,7 +422,7 @@ export class Auth extends Context.Service<Auth, {
           yield* Effect.promise(() => context.internalAdapter.deleteUser(userId))
         })
 
-      return Auth.of({ auth, deleteAccount, emailNewPassword, linkFor, handler, sessionUser })
+      return Auth.of({ auth, deleteAccount, linkFor, handler, sessionUser })
     })
   )
 }

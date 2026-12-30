@@ -36,8 +36,6 @@ export class AdminApi extends HttpApiGroup.make("admin")
     }),
     HttpApiEndpoint.get("users", "/users", { success: Schema.Array(AdminUser), error: Forbidden }),
     HttpApiEndpoint.delete("deleteUser", "/users/:id", { params: { id: Schema.String }, error: [Forbidden, BadRequest, NotFound] }),
-    // Emails them the same link as "Forgot your password?". Their old password works until they choose a new one.
-    HttpApiEndpoint.post("newPassword", "/users/:id/password", { params: { id: Schema.String }, error: [Forbidden, BadRequest, NotFound] }),
     HttpApiEndpoint.get("ai", "/ai", { success: InstanceAi, error: Forbidden }),
     HttpApiEndpoint.patch("setAiJobs", "/ai/jobs", {
       payload: Schema.Struct({

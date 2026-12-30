@@ -3,7 +3,7 @@ import { SecureRandom } from "effect/crypto"
 import { Base64Url } from "effect/encoding"
 import { installSecret } from "./Platform.ts"
 
-/** The install's secret, created on first run. It signs sessions and locks two-step secrets. */
+/** The install's secret, created on first run. It signs sessions. */
 export class Secrets extends Context.Service<Secrets, {
   readonly installSecret: Redacted.Redacted<string>
 }>()("aruvi/Secrets") {

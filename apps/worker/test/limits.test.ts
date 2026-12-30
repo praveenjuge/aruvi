@@ -30,38 +30,30 @@ beforeAll(async () => {
 it("only the admin sets limits, and only ones that make sense", async () => {
   expect((await setLimits(guest, { filesLimit: 1 })).status).toBe(403)
   expect((await guest.fetch("/api/v1/admin/limits")).status).toBe(403)
-  for (const wrong of [{ filesLimit: -1 }, { accountLimit: 0 }, { aiLimit: 0.5 }, { signup: "anyone" }]) expect((await setLimits(owner, wrong)).status).toBe(400)
-  expect(await owner.json("/api/v1/admin/limits")).toEqual({ signup: "closed", accountLimit: 100, filesLimit: null, aiLimit: null })
+  for (const wrong of [{ filesLimit: -1 }, { aiLimit: 0.5 }, { signup: "anyone" }]) expect((await setLimits(owner, wrong)).status).toBe(400)
+  expect(await owner.json("/api/v1/admin/limits")).toEqual({ signup: "closed", filesLimit: null, aiLimit: null })
 })
 
-it("anyone can register only once the admin allows it, and never more than there's room for, even all at once", async () => {
+it("anyone can register only while the admin allows it, and nobody becomes an admin that way, even all at once", async () => {
   const who = (n: number) => visitor(origin, `198.51.100.${n}`)
   const email = (n: number) => `person-${n}@example.com`
   const register = async (n: number) => (await who(n).send("/api/auth/register", { email: email(n) })).status
   const registration = async () => (await visitor(origin).json("/api/v1/session")).registration
   expect(await register(1)).toBe(403)
   expect(await registration()).toBe("closed")
-  await setLimits(owner, { signup: "open", accountLimit: 5 })
+  await setLimits(owner, { signup: "open" })
   expect(await registration()).toBe("open")
 
-  const people = Array.from({ length: 8 }, (_, n) => n + 1)
-  const tokens = await Promise.all(people.map(async (n) => {
+  const statuses = await Promise.all(Array.from({ length: 8 }, async (_, n) => {
     expect(await register(n)).toBe(200)
-    return tokenOf(await mailTo(email(n)))
+    return (await who(n).send("/api/auth/join", { token: tokenOf(await mailTo(email(n))), newPassword: password })).status
   }))
-  const statuses = await Promise.all(tokens.map(async (token, n) => (await who(n + 1).send("/api/auth/join", { token, newPassword: password })).status))
-  expect(statuses.filter((status) => status === 200)).toHaveLength(3)
-  expect(statuses.filter((status) => status === 400)).toHaveLength(5)
+  expect(statuses).toEqual(statuses.map(() => 200))
   const users = await owner.json("/api/v1/admin/users")
-  expect(users).toHaveLength(5)
+  expect(users).toHaveLength(10)
   expect(users.filter(({ role }: { role: string }) => role === "admin")).toHaveLength(1)
-  expect(await registration()).toBe("closed")
-  expect(await register(20)).toBe(403)
-  // With more room, someone who was too late still gets in with the same link.
-  await setLimits(owner, { accountLimit: 6 })
-  const late = statuses.indexOf(400)
-  expect((await who(late + 1).send("/api/auth/join", { token: tokens[late], newPassword: password })).status).toBe(200)
   await setLimits(owner, { signup: "closed" })
+  expect(await register(20)).toBe(403)
 })
 
 it("once someone's room for files is used up, links and notes still save, and files don't", async () => {

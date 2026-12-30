@@ -39,7 +39,7 @@ const SAVE_EVERY = 500
 const ROWS_WRITTEN = "rows-written"
 /** When the first change since the last backup was made. */
 const CHANGED_AT = "changed-at"
-/** Signs sessions and locks two-step secrets. */
+/** Signs sessions. */
 export const INSTALL_SECRET = "install-secret"
 
 /**

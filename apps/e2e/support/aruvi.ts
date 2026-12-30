@@ -103,7 +103,7 @@ export const admin = async (origin: string): Promise<Person> => {
 }
 
 export const openRegistration = async (admin: Person) => {
-  const { status } = await admin.json("/api/v1/admin/limits", { method: "PATCH", body: { signup: "open", accountLimit: 10_000 } })
+  const { status } = await admin.json("/api/v1/admin/limits", { method: "PATCH", body: { signup: "open" } })
   if (status !== 200) throw new Error(`Opening registration failed: ${status}`)
 }
 

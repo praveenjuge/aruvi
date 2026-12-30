@@ -44,9 +44,7 @@ const AdminMessage = UiSchema.TaggedEnum({
   ClickedDelete: { id: Schema.String },
   CancelledDelete: {},
   ConfirmedDelete: { id: Schema.String, email: Schema.String },
-  FinishedDelete: {},
-  ClickedNewPassword: { id: Schema.String, email: Schema.String },
-  FinishedNewPassword: {}
+  FinishedDelete: {}
 })
 
 class DeleteUser extends Command.Service<DeleteUser>()("aruvi/DeleteUser", {
@@ -63,23 +61,6 @@ class DeleteUser extends Command.Service<DeleteUser>()("aruvi/DeleteUser", {
         Effect.andThen(changes.notify(t.deleted(email))),
         Effect.catch(() => changes.notify(strings.errors.generic, "error")),
         Effect.as(AdminMessage.FinishedDelete())
-      )
-  }))
-}
-
-class SendNewPassword extends Command.Service<SendNewPassword>()("aruvi/SendNewPassword", {
-  args: { id: Schema.String, email: Schema.String },
-  success: AdminMessage
-}) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const api = yield* ApiClient
-    const changes = yield* ChangeLog
-    return ({ id, email }) =>
-      api.admin.newPassword({ params: { id } }).pipe(
-        Effect.andThen(changes.notify(t.newPasswordSent(email))),
-        Effect.catchTag("BadRequest", ({ message }) => changes.notify(message, "error")),
-        Effect.catch(() => changes.notify(strings.errors.generic, "error")),
-        Effect.as(AdminMessage.FinishedNewPassword())
       )
   }))
 }
@@ -121,9 +102,7 @@ export const AdminSettings = Html.component({
       ClickedDelete: ({ id }) => $.evolve({ confirming: id }),
       CancelledDelete: () => $.model.deleting ? $.model : $.evolve({ confirming: null }),
       ConfirmedDelete: ({ id, email }) => $.model.deleting ? $.model : $.evolve({ deleting: true }).run(DeleteUser.make({ id, email })),
-      FinishedDelete: () => $.evolve({ confirming: null, deleting: false }),
-      ClickedNewPassword: ({ id, email }) => $.run(SendNewPassword.make({ id, email })),
-      FinishedNewPassword: () => $.model
+      FinishedDelete: () => $.evolve({ confirming: null, deleting: false })
     }),
   view: (h, model) =>
     h.div.class("stack").children(
@@ -158,9 +137,6 @@ export const AdminSettings = Html.component({
                   h.td(number.format(user.aiToday)),
                   h.td(
                     user.role === "admin" ? null : h.div.class("row-actions").children(
-                      h.button.class("button", "small").attrs({ type: "button", "aria-label": t.newPasswordFor(user.email) })
-                        .disabled(h.isRunning(SendNewPassword)).on("click", AdminMessage.ClickedNewPassword({ id: user.id, email: user.email }))
-                        .children(t.newPassword),
                       confirmDialog(h, {
                         key: user.id,
                         open: model.confirming === user.id,
@@ -187,7 +163,7 @@ export const AdminSettings = Html.component({
     )
 }).pipe(
   Component.provide(
-    Layer.mergeAll(GetAdminSettings.layer, ListUsers.layer, DeleteUser.layer, SendNewPassword.layer).pipe(
+    Layer.mergeAll(GetAdminSettings.layer, ListUsers.layer, DeleteUser.layer).pipe(
       Layer.provide(ChangeLog.layer),
       Layer.provide(ApiClient.layer)
     )

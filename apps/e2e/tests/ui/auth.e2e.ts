@@ -6,7 +6,7 @@ describe("signing in", () => {
   test("the admin creates their account from an email, signs out and back in", web, async ({ app, screen, browser, fresh }) => {
     await app.open(`${fresh.origin}/`)
     await expect(screen.getByRole("heading", { name: "Create your account" })).toBeVisible()
-    await expect(screen.getByText(/Use the email you gave on Cloudflare/)).toBeVisible()
+    await expect(screen.getByText("We'll email you a link to choose your password.")).toBeVisible()
     await screen.getByLabel("Email").fill("not an email")
     await screen.getByRole("button", { name: "Email me a link" }).click()
     await expect(screen.getByText("That doesn't look like an email address")).toBeVisible()
@@ -99,16 +99,6 @@ describe("a forgotten password", () => {
     await screen.getByRole("button", { name: "Save password" }).click()
     await expect(screen.getByRole("heading", { level: 1, name: "Everything" })).toBeVisible()
     expect((await member.fetch("/api/v1/items")).status).toBe(401)
-  })
-
-  test("the admin can send someone the link", web, async ({ app, screen, browser, admin }) => {
-    const member = await signUp(admin.origin, uniqueEmail("helped"))
-    await inBrowser(browser, admin)
-    await app.open("/settings/admin")
-    const since = Date.now()
-    await screen.getByRole("region", { name: "Accounts" }).getByRole("button", { name: `New password for ${member.email}` }).click()
-    await expect(browser.locator(".toast").filter({ hasText: `We emailed ${member.email} a link to choose a new password.` })).toBeVisible()
-    expect(await emailedLink(admin.origin, member.email, since)).toContain("/password?token=")
   })
 
   test("a link opened where someone else is signed in ends in the right library", web, async ({ app, screen, browser, admin, person }) => {

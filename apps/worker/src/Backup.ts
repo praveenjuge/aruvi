@@ -24,7 +24,7 @@ interface Table {
   readonly columns: ReadonlyArray<string>
 }
 interface Header {
-  /** Without it nobody with two-step sign-in could get back in. */
+  /** Without it every browser and agent would have to sign in again. */
   readonly secret: string | undefined
   readonly tables: ReadonlyArray<Table>
   /** Made after the rows are in. */

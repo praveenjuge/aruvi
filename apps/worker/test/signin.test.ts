@@ -245,61 +245,24 @@ describe("a link", () => {
 })
 
 describe("the admin", () => {
-  it("emails someone a link for a new password, and until it's used the old one works", async () => {
-    await accountsWith({ ADMIN_EMAIL: ownerEmail })
-    const { id } = await listed("sam@example.com")
-    const send = (who: Browser, id: string) => who.send(`/api/v1/admin/users/${id}/password`, {})
-    const sent = await send(owner, id)
-    expect([sent.status, await sent.text()]).toEqual([204, ""])
-    expect(await can("sam@example.com")).toBe(true)
-    expect(await resetWith(tokenOf(await mailTo("sam@example.com")), "sams-new-password")).toBe(200)
-    expect(await can("sam@example.com")).toBe(false)
-
-    const sam = browser()
-    await signIn(sam, "sam@example.com", "sams-new-password")
-    expect((await send(sam, id)).status).toBe(403)
-    // Someone at the admin's open browser mustn't be able to take the account over.
-    expect((await send(owner, (await listed(ownerEmail)).id)).status).toBe(400)
-    expect((await send(owner, "nobody")).status).toBe(404)
-    await noMail()
-  })
-
-  it("hears it when the email doesn't go out", async () => {
-    const { id } = await listed("sam@example.com")
+  it("can't touch anyone's password, and whoever has one still gets in while emails don't go out", async () => {
     await accountsWith({ ADMIN_EMAIL: ownerEmail, EMAIL: { send: async () => { throw Object.assign(new Error("No."), { code: "E_RECIPIENT_PLAN_RESTRICTED" }) } } as unknown as SendEmail })
-    const refused = await owner.send(`/api/v1/admin/users/${id}/password`, {})
-    expect(refused.status).toBe(400)
-    expect(await refused.text()).toContain("email is set up")
-    expect((await session()).email).toBe("refused")
-    // Whoever has a password still gets in.
-    expect(await can(ownerEmail)).toBe(true)
-  })
-
-  it("still has two-step sign-in after a new password", async () => {
-    await accountsWith({ ADMIN_EMAIL: ownerEmail })
-    const started = await (await owner.send("/api/auth/two-factor/enable", { password })).json<{ totpURI: string; backupCodes: Array<string> }>()
-    const secret = new URL(started.totpURI).searchParams.get("secret")!
-    expect((await owner.send("/api/auth/two-factor/verify-totp", { code: await totp(secret) })).status).toBe(200)
-    await forgot(ownerEmail)
-    expect(await resetWith(tokenOf(await mailTo(ownerEmail)), "after-forgetting-it")).toBe(200)
-
-    const response = await owner.send("/api/auth/sign-in/email", { email: ownerEmail, password: "after-forgetting-it" })
-    expect(await response.json()).toMatchObject({ twoFactorRedirect: true })
-    expect((await owner.fetch("/api/v1/items")).status).toBe(401)
-    expect((await owner.send("/api/auth/two-factor/verify-backup-code", { code: started.backupCodes[0] })).status).toBe(200)
-    expect((await owner.fetch("/api/v1/items")).status).toBe(200)
-    expect((await owner.send("/api/auth/two-factor/disable", { password: "after-forgetting-it" })).status).toBe(200)
+    const { id } = await listed("sam@example.com")
+    expect((await owner.send(`/api/v1/admin/users/${id}/password`, {})).status).toBe(404)
+    expect((await forgot("sam@example.com")).status).toBe(200)
+    await vi.waitFor(async () => expect((await session()).email).toBe("refused"))
+    for (const email of [ownerEmail, "sam@example.com"]) expect(await can(email)).toBe(true)
   })
 
   it("moves to another email on Cloudflare with their library, only once a link there is used", async () => {
-    await signIn(owner, ownerEmail, "after-forgetting-it")
+    await signIn(owner, ownerEmail, password)
     expect((await owner.send("/api/v1/items/notes", { note: "Mine before and after" })).status).toBe(200)
     await setLimits(owner, { signup: "closed" })
     const next = "owner@new.example.com"
     await accountsWith({ ADMIN_EMAIL: next })
     const before = await listed(ownerEmail)
     expect(before.role).toBe("admin")
-    expect(await can(ownerEmail, "after-forgetting-it")).toBe(true)
+    expect(await can(ownerEmail)).toBe(true)
 
     // Registration is off, so this is the way in. It says as little as ever.
     expect(await answer(forgot(next))).toEqual(await answer(forgot("nobody@example.com")))
@@ -308,7 +271,7 @@ describe("the admin", () => {
     expect(await joinWith(token, "at-the-new-address")).toBe(200)
 
     expect((await owner.fetch("/api/v1/items")).status).toBe(401)
-    expect(await can(ownerEmail, "after-forgetting-it")).toBe(false)
+    expect(await can(ownerEmail)).toBe(false)
     expect(await signIn(owner, next, "at-the-new-address")).toBe(200)
     expect((await owner.json("/api/v1/session")).user).toEqual({ id: before.id, email: next, role: "admin" })
     expect((await owner.json("/api/v1/items")).items).toMatchObject([{ note: "Mine before and after" }])
@@ -341,19 +304,9 @@ describe("the admin", () => {
     expect((await session()).registration).toBe("admin")
     await register("quick@example.com")
     await noMail()
-    expect(await can("sam@example.com", "sams-new-password")).toBe(true)
+    expect(await can("sam@example.com")).toBe(true)
     const back = browser()
     await signUp(back, "pat@example.com")
     expect((await back.json("/api/v1/session")).user.role).toBe("admin")
   })
 })
-
-/** The code an authenticator app shows now. */
-const totp = async (secret: string) => {
-  const bits = Array.from(secret.replace(/=+$/, "").toUpperCase(), (char) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(char).toString(2).padStart(5, "0")).join("")
-  const key = await crypto.subtle.importKey("raw", Uint8Array.from(bits.match(/.{8}/g)!, (byte) => parseInt(byte, 2)), { name: "HMAC", hash: "SHA-1" }, false, ["sign"])
-  const counter = new DataView(new ArrayBuffer(8))
-  counter.setBigUint64(0, BigInt(Math.floor(Date.now() / 30_000)))
-  const mac = new DataView(await crypto.subtle.sign("HMAC", key, counter.buffer))
-  return `${(mac.getUint32(mac.getUint8(19) & 0xf) & 0x7fffffff) % 1_000_000}`.padStart(6, "0")
-}

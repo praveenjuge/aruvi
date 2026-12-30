@@ -30,7 +30,7 @@ const PasswordMessage = UiSchema.TaggedEnum({
   Submitted: {},
   /** They're signed in, and their library is opening. */
   Entering: {},
-  /** The password is theirs, but signing in takes one more step. */
+  /** The password is theirs, but signing in with it didn't work right away. */
   Saved: {},
   Failed: { message: Schema.String }
 })
@@ -42,10 +42,8 @@ class ChoosePassword extends Command.Service<ChoosePassword>()("aruvi/ChoosePass
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const auth = yield* AuthClient
     const reactivity = yield* Reactivity.Reactivity
-    // A code from their authenticator app is asked for on the sign-in page.
     const enter = (email: string, password: Redacted.Redacted<string>) =>
       auth.signIn({ email, password }).pipe(
-        Effect.filterOrFail(({ needsCode }) => !needsCode),
         // Someone else may have used this browser, so nothing it kept for them stays.
         Effect.tap(() => Effect.sync(() => {
           navigator.serviceWorker?.controller?.postMessage({ type: "signed-out" })

@@ -68,11 +68,8 @@ const get = (path: string, query: Record<string, string>) => send("GET", `${path
 
 const auth = {
   // Passwords stay redacted until they're handed to Better Auth.
-  // With two-step sign-in on, the password alone answers `needsCode` and no session yet.
   signIn: ({ email, password }: { email: string; password: Redacted.Redacted<string> }) =>
-    post("/sign-in/email", { email, password: Redacted.value(password) }).pipe(
-      Effect.map((result) => ({ ...result, needsCode: result.data?.["twoFactorRedirect"] === true }))
-    ),
+    post("/sign-in/email", { email, password: Redacted.value(password) }),
   /** Asks for an email with a link that creates an account. */
   register: (email: string) => post("/register", { email }),
   /** Asks for an email with a link to choose a new password. */
@@ -83,21 +80,6 @@ const auth = {
   /** Chooses a new password with the old one. Every other browser is signed out; this one stays. */
   changePassword: ({ current, next }: { current: Redacted.Redacted<string>; next: Redacted.Redacted<string> }) =>
     post("/change-password", { currentPassword: Redacted.value(current), newPassword: Redacted.value(next), revokeOtherSessions: true }),
-  /** The second step of signing in: a 6-digit code from the app, or a backup code. */
-  verifyCode: (code: string) => {
-    const clean = code.replace(/\s/g, "")
-    return post(/^\d{6}$/.test(clean) ? "/two-factor/verify-totp" : "/two-factor/verify-backup-code", { code: clean })
-  },
-  /** Whether this account asks for a code after the password. */
-  hasTwoStep: Effect.map(get("/get-session", { disableCookieCache: "true" }), ({ data }) =>
-    (data?.["user"] as { twoFactorEnabled?: boolean | null } | undefined)?.twoFactorEnabled === true),
-  /** Starts two-step sign-in: the app's secret and backup codes. It's on once a code from the app is checked. */
-  enableTwoStep: (password: Redacted.Redacted<string>) =>
-    Effect.map(post("/two-factor/enable", { password: Redacted.value(password) }), ({ data }) => data as { totpURI: string; backupCodes: Array<string> }),
-  confirmTwoStep: (code: string) => post("/two-factor/verify-totp", { code: code.replace(/\s/g, "") }),
-  disableTwoStep: (password: Redacted.Redacted<string>) => post("/two-factor/disable", { password: Redacted.value(password) }),
-  newBackupCodes: (password: Redacted.Redacted<string>) =>
-    Effect.map(post("/two-factor/generate-backup-codes", { password: Redacted.value(password) }), ({ data }) => (data as { backupCodes: Array<string> }).backupCodes),
   /** Accepts or denies an OAuth client's request. The response redirects back to the agent. */
   consent: (accept: boolean) => post("/oauth2/consent", { accept }),
   publicClient: (clientId: string) =>

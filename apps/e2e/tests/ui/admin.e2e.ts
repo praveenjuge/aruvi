@@ -55,7 +55,6 @@ describe("admin", () => {
     await choose("Room for files, each person", "500 MB")
     await registration.click()
     await expect(registration).toBeChecked()
-    await choose("Accounts at most", "10")
 
     await screen.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "General" }).click()
     await screen.getByRole("button", { name: "Sign out" }).click()

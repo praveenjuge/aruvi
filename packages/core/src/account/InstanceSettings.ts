@@ -16,7 +16,7 @@ const InstanceSettingsData = Schema.Struct({
 })
 type InstanceSettingsData = typeof InstanceSettingsData.Type
 
-const defaults: InstanceSettingsData = { paid: false, ai: true, aiJobs: defaultAiJobs, emailRefused: false, signup: "closed", accountLimit: 100, filesLimit: null, aiLimit: null }
+const defaults: InstanceSettingsData = { paid: false, ai: true, aiJobs: defaultAiJobs, emailRefused: false, signup: "closed", filesLimit: null, aiLimit: null }
 
 const decode = Schema.decodeUnknownEffect(InstanceSettingsData)
 

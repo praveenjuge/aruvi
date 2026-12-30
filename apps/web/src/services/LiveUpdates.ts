@@ -37,7 +37,7 @@ export const LiveUpdates = Layer.effectDiscard(Effect.gen(function*() {
           retryIn = FIRST_RETRY
           if (opened) {
             reactivity.invalidateUnsafe([Keys.items, Keys.folders, Keys.tags, Keys.activity])
-            // An update cuts every connection, so this is often the first sign of one.
+            // The server may have restarted into a newer version.
             lookForUpdate(look)
           }
           opened = true

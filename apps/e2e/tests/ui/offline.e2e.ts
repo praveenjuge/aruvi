@@ -44,6 +44,16 @@ describe("a new version", () => {
     await expect.poll(() => browser.evaluate(() => document.documentElement.dataset["before"] ?? null)).toBeNull()
     await expect(screen.getByRole("heading", { level: 1, name: "Read later" })).toBeVisible()
   })
+
+  // Its connection outlives an update, and nobody comes back to it.
+  signedIn("reaches a tab that's only left open, within minutes", web, async ({ app, browser, screen }) => {
+    await browser.clock.install()
+    await app.open("/later")
+    await expect(screen.getByRole("heading", { level: 1, name: "Read later" })).toBeVisible()
+    await browser.route(`${app.baseUrl}/`, (route) => route.fulfill({ contentType: "text/html", body: `<script type="module" src="/assets/index-newer.js"></script>` }))
+    await browser.clock.runFor("05:01")
+    await expect(browser.locator(".toast").filter({ hasText: "A new version of Aruvi is ready." })).toBeVisible()
+  })
 })
 
 describe("offline reading", () => {

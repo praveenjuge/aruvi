@@ -10,7 +10,6 @@ import { admin, bundleDir, type Person, root, startAruvi } from "../e2e/support/
 export interface TestChrome {
   readonly tabs: { query(query: object): Promise<Array<object>> }
   readonly contextMenus: { readonly onClicked: { dispatch(click: object, tab: object): void } }
-  readonly bookmarks: { create(bookmark: object): Promise<unknown> }
 }
 
 interface Running {
@@ -39,10 +38,10 @@ export const withExtension = async (html: string, run: (running: Running) => Pro
   const temporary = mkdtempSync(join(tmpdir(), "aruvi-extension-"))
   const extension = join(temporary, "extension")
   cpSync(join(import.meta.dirname, "dist/chromium"), extension, { recursive: true })
-  // Only a person can click the toolbar, which grants `activeTab`, or allow bookmarks.
+  // Only a person can click the toolbar, which grants `activeTab`.
   const manifestFile = join(extension, "manifest.json")
   const manifest = JSON.parse(readFileSync(manifestFile, "utf8"))
-  writeFileSync(manifestFile, JSON.stringify({ ...manifest, permissions: [...manifest.permissions, "bookmarks"], host_permissions: ["http://localhost/*"] }))
+  writeFileSync(manifestFile, JSON.stringify({ ...manifest, host_permissions: ["http://localhost/*"] }))
 
   setup()
   if (!existsSync(join(bundleDir, "index.js"))) bundleWorker(root, bundleDir)

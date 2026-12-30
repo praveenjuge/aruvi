@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { chromium, type Page } from "@playwright/test"
 import { eventually } from "../e2e/support/aruvi.ts"
-import { connect, type TestChrome, withExtension } from "./running.ts"
+import { connect, withExtension } from "./running.ts"
 import { strings as t } from "./src/strings.ts"
 
 /** Takes the pictures the stores ask for, into `store/`, from the built extension. */
@@ -25,7 +25,7 @@ const keep = async (name: string, popup: Page) => {
 }
 
 await withExtension(article, async (running) => {
-  const { background, openPopup, person } = running
+  const { openPopup, person } = running
   for (const name of ["Art/Prints", "Art/Architecture", "Reading"]) await person.json("/api/v1/folders", { method: "POST", body: { name } })
   await connect(running)
   // Gone, so the popup's own save is the first.
@@ -43,26 +43,15 @@ await withExtension(article, async (running) => {
   await popup.getByLabel(t.saved.note, { exact: true }).fill("For the talk on drawing water")
   await popup.getByRole("button", { name: t.saved.saveNote }).click()
   await popup.getByText(t.saved.noteSaved).waitFor()
-  // An address and a person like anyone's, in place of this test's.
   const tidy = () =>
     popup.evaluate(() => {
-      const account = document.querySelector("footer span")
-      if (account !== null) account.textContent = "me@example.com"
       for (const line of document.querySelectorAll(".popup-page .muted")) line.textContent = "The Print Room"
       document.querySelector<HTMLElement>(":focus")?.blur()
     })
   await tidy()
   await keep("saved", popup)
 
-  await background.evaluate(async () => {
-    const { bookmarks } = (globalThis as unknown as { chrome: TestChrome }).chrome
-    for (let number = 1; number <= 48; number++) await bookmarks.create({ title: `Page ${number}`, url: `https://example.com/${number}` })
-  })
-  await popup.getByRole("button", { name: t.imports.button }).click()
-  await popup.getByText(t.imports.title).waitFor()
-  await tidy()
-  await keep("imported", popup)
-
+  await popup.getByRole("button", { name: t.account.menu }).click()
   await popup.getByRole("button", { name: t.account.disconnect }).click()
   await popup.getByLabel(t.connect.address).fill("aruvi.example.com")
   await tidy()
@@ -90,7 +79,6 @@ const draw = async (name: string, width: number, height: number, html: string) =
 }
 await draw("1-save", 1280, 800, frame("Save any page in one click", popups.saved!))
 await draw("2-connect", 1280, 800, frame("Connect to your own Aruvi", popups.connect!))
-await draw("3-import", 1280, 800, frame("Bring your bookmarks along", popups.imported!))
 await draw("promo-440x280", 440, 280, `<style>*{margin:0}body{display:grid;place-content:center;justify-items:center;gap:18px;height:280px;background:#ecf6ee;color:#0a0a0a;font-family:Inter,system-ui,sans-serif}svg{width:84px;height:84px}p{font-size:27px;font-weight:700;letter-spacing:-.03em}</style>${logo}<p>Save pages to your Aruvi</p>`)
 await browser.close()
 console.log("Saved the pictures to apps/extension/store")

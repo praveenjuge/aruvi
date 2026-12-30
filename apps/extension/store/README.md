@@ -19,7 +19,6 @@ What to type into the [Chrome Web Store dashboard](https://chrome.google.com/web
 > • Click the button to save the page. Pick a folder, add tags, write a note, or undo.
 > • Right-click a page, a link, an image or selected text to save it.
 > • Pages behind a sign-in come through as you see them.
-> • Import this browser's bookmarks, folders and all, in one change you can undo.
 >
 > What it sends: when you save, the page's address, title and content go to the Aruvi you connected, and nowhere else. There are no analytics and no ads. It has no access to pages you don't save.
 >
@@ -31,7 +30,7 @@ What to type into the [Chrome Web Store dashboard](https://chrome.google.com/web
 
 **Privacy policy:** https://aruvi.praveenjuge.com/privacy#browser-extension
 
-**Pictures:** `1-save.png`, `2-connect.png`, `3-import.png`
+**Pictures:** `1-save.png`, `2-connect.png`
 
 ## Chrome Web Store
 
@@ -39,7 +38,7 @@ Upload `aruvi-extension-chromium`. The icon is `../icons/icon-128.png` and the s
 
 **Category:** Tools. **Language:** English. **Visibility:** Public, in all regions. Free.
 
-**Single purpose:** Save web pages, links, images, selected text and bookmarks to the person's own Aruvi, a self-hosted bookmarking app.
+**Single purpose:** Save web pages, links, images and selected text to the person's own Aruvi, a self-hosted bookmarking app.
 
 **Why each permission:**
 
@@ -47,7 +46,6 @@ Upload `aruvi-extension-chromium`. The icon is `../icons/icon-128.png` and the s
 - `contextMenus`: Adds the right-click items that save a page, link, image or selected text.
 - `scripting`: Copies the HTML of the page being saved, so a page behind a sign-in is saved as the person sees it. It runs one packaged function, only on the tab `activeTab` granted.
 - `storage`: Keeps the address of the person's Aruvi and their sign-in on this device.
-- `bookmarks` (optional): Reads the browser's bookmarks when the person chooses Import bookmarks. The browser asks first.
 
 **Remote code:** No, it uses none.
 
@@ -65,6 +63,6 @@ Upload `aruvi-extension-firefox`, listed on this site, for Firefox on desktop on
 >
 > To test: open any web page, click the button, type the address of the test Aruvi, choose Connect, sign in on the tab that opens with the test account, and choose Connect there. The tab closes and the page is saved.
 >
-> The extension only sends data to the Aruvi the person connects, when they save something. `authenticationInfo` is that sign-in, `browsingActivity` the address of a saved page, `websiteContent` the saved page, and the optional `bookmarksInfo` is asked for on Import bookmarks.
+> The extension only sends data to the Aruvi the person connects, when they save something. `authenticationInfo` is that sign-in, `browsingActivity` the address of a saved page, and `websiteContent` the saved page.
 
 Both stores need a test account. Type its address, email and password only into the store's form, never here.

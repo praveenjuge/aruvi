@@ -10,7 +10,7 @@
   }
 
   .popup { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-4); padding: var(--space-4); }
-  .popup > :is(header, footer, form, .popup-page, .popup-fields, .notice) { justify-self: stretch; }
+  .popup > :is(header, form, .popup-page, .popup-fields, .notice) { justify-self: stretch; }
 
   .popup-header {
     display: flex;
@@ -18,9 +18,8 @@
     gap: var(--space-2);
     min-height: var(--control-height);
     & img { width: var(--space-5); height: var(--space-5); }
-    & h1 { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-lg); }
+    & h1 { flex: 1; display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-lg); }
     & h1 .icon { width: var(--text-lg); height: var(--text-lg); color: var(--accent); }
-    & .button { margin-inline-start: auto; }
   }
 
   .popup-code { font-family: var(--font-mono); font-size: var(--text-xl); font-weight: 600; letter-spacing: 0.1em; }
@@ -47,14 +46,18 @@
 
   .popup-open { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 500; text-decoration: none; &:hover { text-decoration: underline; } }
 
-  .popup-footer {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    padding-block-start: var(--space-3);
-    border-top: 1px solid var(--border);
-    & span { flex: 1; overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; text-overflow: ellipsis; }
+  .popup-menu {
+    /* Below its button. The top layer places it from the popup's edges, not the header's. */
+    position: absolute;
+    inset: calc(var(--space-4) + var(--control-height) + var(--space-1)) var(--space-4) auto auto;
+    max-width: calc(100% - 2 * var(--space-4));
+    margin: 0;
+    &:not(:popover-open) { display: none; }
+    & p { overflow: hidden; padding: var(--space-1) var(--space-3); color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; text-overflow: ellipsis; }
+    & .menu-item:is(:hover, :focus-visible) { background: var(--bg-hover); }
   }
+  /* The browser makes the popup as tall as its page, and an open menu doesn't count. */
+  body:has(.popup-menu:popover-open) { min-height: 9rem; }
 }
 
 /* The app grows fields on narrow screens for iPhones, and the popup is always narrow. */

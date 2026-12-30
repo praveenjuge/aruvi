@@ -18,13 +18,6 @@ export interface MenuClick {
   readonly selectionText?: string
 }
 
-export interface BookmarkNode {
-  readonly title: string
-  readonly url?: string
-  readonly dateAdded?: number
-  readonly children?: ReadonlyArray<BookmarkNode>
-}
-
 interface Chrome {
   readonly runtime: {
     getURL(path: string): string
@@ -54,11 +47,6 @@ interface Chrome {
     setTitle(details: { title: string; tabId?: number }): Promise<void>
     openPopup?(): Promise<void>
   }
-  readonly permissions: {
-    request(wanted: { permissions: ReadonlyArray<string>; data_collection?: ReadonlyArray<string> }): Promise<boolean>
-  }
-  /** There once the person allows it. */
-  readonly bookmarks?: { getTree(): Promise<Array<BookmarkNode>> }
   readonly scripting: {
     executeScript(injection: { target: { tabId: number }; func: () => unknown }): Promise<Array<{ result?: unknown }>>
   }

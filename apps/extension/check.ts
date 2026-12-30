@@ -15,7 +15,7 @@ const html = `<title>${article}</title><h1>${article}</h1><p id="members"></p><s
 const step = async (name: string, popup?: Page) => {
   if (popup !== undefined) {
     const outside = await popup.evaluate(() => {
-      const account = document.querySelector("footer span")
+      const account = document.querySelector("#account p")
       if (account !== null) account.textContent = "someone.with.a.long.address@example.com"
       return Array.from(document.querySelectorAll("main *")).filter((element) => element.getBoundingClientRect().right > document.body.clientWidth - 16 + 0.5).map((element) => element.outerHTML)
     })
@@ -76,19 +76,15 @@ await withExtension(html, async (running) => {
     const { chrome } = globalThis as unknown as { chrome: TestChrome }
     const [tab] = await chrome.tabs.query({ url })
     chrome.contextMenus.onClicked.dispatch({ menuItemId: "selection", selectionText: "Two\nlines", pageUrl: url }, tab!)
-    await chrome.bookmarks.create({ title: "Fish & chips", url: "https://example.com/?a=1&b=2" })
   }, page)
   const note = await eventually(async () => (await items(person)).find((item) => item.note.startsWith(">")))
   expect(note).toMatchObject({ title: article, note: `> Two\n> lines\n\n[${article}](${page})` })
   await step("saves selected text as a note")
 
-  await popup.getByRole("button", { name: t.imports.button }).click()
-  await expect(popup.getByRole("heading")).toHaveText(t.imports.title)
-  expect((await items(person)).map(({ title }) => title)).toContain("Fish & chips")
-  await step("imports bookmarks", popup)
-  await popup.getByRole("button", { name: t.saved.undo }).click()
-  await expect(popup.getByRole("heading")).toHaveText(t.imports.undone)
-
+  await popup.setViewportSize({ width: 352, height: 144 })
+  await popup.getByRole("button", { name: t.account.menu }).click()
+  await expect(popup.getByRole("button", { name: t.account.disconnect })).toBeInViewport({ ratio: 1 })
+  await step("opens the account menu", popup)
   await popup.getByRole("button", { name: t.account.disconnect }).click()
   await expect(popup.getByLabel(t.connect.address)).toHaveValue(person.origin)
   await step("disconnects", popup)

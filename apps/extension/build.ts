@@ -31,7 +31,6 @@ const manifest = {
   action: { default_popup: "popup.html", default_title: strings.menu.page, default_icon: icons },
   // `activeTab` lets the extension read the tab it was clicked on, and no other.
   permissions: ["activeTab", "contextMenus", "scripting", "storage"],
-  optional_permissions: ["bookmarks"],
   commands: { _execute_action: { description: strings.menu.page } }
 }
 
@@ -52,8 +51,7 @@ const manifests = {
         // The first with the install prompt that says what an extension sends.
         strict_min_version: "140.0",
         data_collection_permissions: {
-          required: ["authenticationInfo", "browsingActivity", "websiteContent"],
-          optional: ["bookmarksInfo"]
+          required: ["authenticationInfo", "browsingActivity", "websiteContent"]
         }
       }
     }

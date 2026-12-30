@@ -1,8 +1,8 @@
 import type { BackgroundReply, BackgroundRequest } from "./background.ts"
 import { clearBadge } from "./badge.ts"
-import { activeTab, isFirefox, isWebPage, pageHtml } from "./browser.ts"
+import { activeTab, isWebPage, pageHtml } from "./browser.ts"
 import { type Connected, disconnect, getConnection, onConnectionChange, parseAddress } from "./connection.ts"
-import { importBookmarks, type Item, type ItemChanges, listFolders, listTags, savePage, type SavedPage, undo, updateItem } from "./library.ts"
+import { type Item, type ItemChanges, listFolders, listTags, savePage, type SavedPage, undo, updateItem } from "./library.ts"
 import { strings as t } from "./strings.ts"
 
 type Child = Node | string | false | null | undefined
@@ -18,6 +18,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Readonly<Record
 /** Icons from Vadivam. */
 const icons = {
   check: "M21 6c-5.097 2.22-9.297 6.137-11.907 11.108L8.625 18l-.485-.862A9.35 9.35 0 0 0 3 12.858",
+  more: "M5 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0m8 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0m8 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0",
   open: "M9 6c-2.049 0-3.073 0-3.89.308a4.8 4.8 0 0 0-2.802 2.801C2 9.927 2 10.951 2 13v1.32c0 2.688 0 4.032.523 5.06a4.8 4.8 0 0 0 2.098 2.097C5.648 22 6.99 22 9.68 22H11c2.049 0 3.073 0 3.89-.308a4.8 4.8 0 0 0 2.802-2.801C18 18.073 18 17.049 18 15M8 16 20.707 3.293M21 12.366a12.8 12.8 0 0 1-.678-6.924l.385-2.15-2.15.387A12.8 12.8 0 0 1 11.635 3",
   remove: "m18.5 5.5-13 13m13 0-13-13",
   undo: "M8.695 3A13.14 13.14 0 0 1 3 8.625a13.14 13.14 0 0 1 5.695 5.625M3 8.625h11.96c8.054 0 8.054 12.375 0 12.375H8.4"
@@ -40,8 +41,28 @@ const button = (className: string, onclick: () => unknown, ...children: Readonly
 const field = (label: string, id: string, ...children: ReadonlyArray<Child>) =>
   h("div", { className: "field" }, h("label", { htmlFor: id }, label), ...children)
 
-const header = (title: string, done = false, action: Child = null) =>
-  h("header", { className: "popup-header" }, h("img", { src: "logo.svg", alt: "" }), h("h1", {}, done && icon("check"), title), action)
+/** Who's signed in and the way out, behind the button at the end of the header. */
+const accountMenu = ({ email, url }: Connected) => {
+  const host = new URL(url).host
+  const menu = h(
+    "div",
+    { className: "menu popup-menu", id: "account", popover: "auto" },
+    h("p", { title: t.account.signedInAs(email, host) }, email || host),
+    h("button", { type: "button", className: "menu-item", onclick: () => disconnect().then(start) }, t.account.disconnect)
+  )
+  const toggle = h("button", { type: "button", className: "icon-button", ariaLabel: t.account.menu, popoverTargetElement: menu }, icon("more"))
+  return [toggle, menu]
+}
+
+const header = (title: string, { action, connection, done = false }: { action?: Child; connection?: Connected; done?: boolean } = {}) =>
+  h(
+    "header",
+    { className: "popup-header" },
+    h("img", { src: "logo.svg", alt: "" }),
+    h("h1", {}, done && icon("check"), title),
+    action,
+    ...(connection === undefined ? [] : accountMenu(connection))
+  )
 
 /** Whether a sign-in in the background should change what's showing. */
 let connecting = false
@@ -54,17 +75,6 @@ const show = (...children: ReadonlyArray<Child>) => {
 const messageOf = (error: unknown) => error instanceof Error ? error.message : t.errors.unknown
 
 const askBackground = (request: BackgroundRequest) => chrome.runtime.sendMessage(request) as Promise<BackgroundReply>
-
-const footer = ({ email, url }: Connected) => {
-  const host = new URL(url).host
-  return h(
-    "footer",
-    { className: "popup-footer" },
-    h("span", { title: t.account.signedInAs(email, host) }, email || host),
-    button("quiet small", importAll, t.imports.button),
-    button("quiet small", () => disconnect().then(start), t.account.disconnect)
-  )
-}
 
 const showConnect = (address: string, notice = "") => {
   const error = h("p", { className: "field-error", role: "alert" }, notice)
@@ -110,37 +120,14 @@ const showFailure = async (error: unknown) => {
   const connection = await getConnection()
   if (connection._tag !== "Connected") return start()
   show(
-    header(t.errors.title),
+    header(t.errors.title, { connection }),
     h("p", { className: "notice error", role: "alert" }, messageOf(error)),
-    button("small", start, t.errors.retry),
-    footer(connection)
+    button("small", start, t.errors.retry)
   )
 }
 
 const undoButton = (activityId: string | null, then: () => unknown) =>
   activityId !== null && button("quiet small", () => undo(activityId).then(then, showFailure), icon("undo"), t.saved.undo)
-
-const importAll = async () => {
-  // Browsers only take this question straight from a click, so nothing may wait before it.
-  const allowed = await chrome.permissions.request({
-    permissions: ["bookmarks"],
-    ...(isFirefox() ? { data_collection: ["bookmarksInfo"] } : {})
-  }).catch(() => false)
-  const connection = await getConnection()
-  if (connection._tag !== "Connected") return start()
-  try {
-    if (!allowed || chrome.bookmarks === undefined) throw new Error(t.imports.denied)
-    show(header(t.imports.importing))
-    const { activityId, summary } = await importBookmarks(await chrome.bookmarks.getTree())
-    show(
-      header(t.imports.title, true, undoButton(activityId, () => show(header(t.imports.undone), footer(connection)))),
-      h("p", { className: "muted", role: "status" }, summary),
-      footer(connection)
-    )
-  } catch (error) {
-    await showFailure(error)
-  }
-}
 
 const showSaved = (connection: Connected, { change, item: savedItem, merged }: SavedPage) => {
   let item: Item = savedItem
@@ -211,12 +198,11 @@ const showSaved = (connection: Connected, { change, item: savedItem, merged }: S
   )
   const undone = () =>
     show(
-      header(merged ? t.saved.undoneAgain : t.saved.undone, false, button("small", start, t.saved.saveAgain)),
-      page,
-      footer(connection)
+      header(merged ? t.saved.undoneAgain : t.saved.undone, { action: button("small", start, t.saved.saveAgain), connection }),
+      page
     )
   show(
-    header(merged ? t.saved.savedAgain : t.saved.saved, true, undoButton(change.activityId, undone)),
+    header(merged ? t.saved.savedAgain : t.saved.saved, { action: undoButton(change.activityId, undone), connection, done: true }),
     page,
     h(
       "div",
@@ -226,8 +212,7 @@ const showSaved = (connection: Connected, { change, item: savedItem, merged }: S
       field(t.saved.note, "note", note, saveNote, noteSaved),
       problem
     ),
-    h("a", { className: "popup-open", href: `${connection.url}/items/${encodeURIComponent(item.id)}`, target: "_blank", rel: "noopener" }, t.saved.open, icon("open")),
-    footer(connection)
+    h("a", { className: "popup-open", href: `${connection.url}/items/${encodeURIComponent(item.id)}`, target: "_blank", rel: "noopener" }, t.saved.open, icon("open"))
   )
 }
 
@@ -238,9 +223,9 @@ const start = async (): Promise<void> => {
   if (connection._tag === "Connecting") return showWaiting(connection.userCode)
   const tab = await activeTab()
   if (!isWebPage(tab?.url)) {
-    return show(header(t.cantSave.title), h("p", { className: "muted" }, t.cantSave.hint), footer(connection))
+    return show(header(t.cantSave.title, { connection }), h("p", { className: "muted" }, t.cantSave.hint))
   }
-  show(header(t.saved.saving), footer(connection))
+  show(header(t.saved.saving, { connection }))
   try {
     const saved = await savePage({ url: tab.url, title: tab.title, html: await pageHtml(tab.id) })
     showSaved(connection, saved)

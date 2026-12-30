@@ -1,5 +1,5 @@
 import type { ChangeResult, Folder, Item, TagSummary } from "@aruvi/api/domain/Item"
-import { type BookmarkNode, isWebPage } from "./browser.ts"
+import { isWebPage } from "./browser.ts"
 import { callApi } from "./connection.ts"
 import { strings } from "./strings.ts"
 
@@ -55,27 +55,4 @@ export const listFolders = async () => {
   return folders.filter((folder) => folder.query === null)
     .map((folder) => ({ id: folder.id, path: pathOf(folder) }))
     .sort((a, b) => a.path.localeCompare(b.path))
-}
-
-const entities: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }
-const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (char) => entities[char]!)
-
-/** Bookmarks as the file every browser exports, which Aruvi knows how to import. */
-const bookmarksFile = (nodes: ReadonlyArray<BookmarkNode>): string =>
-  nodes.map(({ children, dateAdded, title, url }) => {
-    if (url !== undefined) {
-      const added = dateAdded === undefined ? "" : ` ADD_DATE="${Math.floor(dateAdded / 1000)}"`
-      return isWebPage(url) ? `<DT><A HREF="${escapeHtml(url)}"${added}>${escapeHtml(title)}</A>\n` : ""
-    }
-    const inside = bookmarksFile(children ?? [])
-    return title === "" ? inside : `<DT><H3>${escapeHtml(title)}</H3>\n<DL><p>\n${inside}</DL><p>\n`
-  }).join("")
-
-export const importBookmarks = async (tree: ReadonlyArray<BookmarkNode>) => {
-  const links = bookmarksFile(tree)
-  if (!links.includes("<A ")) throw new Error(strings.imports.none)
-  const file = `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<TITLE>Bookmarks</TITLE>\n<DL><p>\n${links}</DL><p>\n`
-  const form = new FormData()
-  form.append("file", new Blob([file], { type: "text/html" }), "bookmarks.html")
-  return (await callApi<{ readonly change: ChangeResult }>("POST", "/items/import", form)).change
 }

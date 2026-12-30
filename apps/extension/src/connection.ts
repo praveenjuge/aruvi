@@ -165,14 +165,13 @@ export const disconnect = async () => {
     .catch(() => undefined)
 }
 
-/** Calls the connected Aruvi. JSON goes as JSON, and a form as a form. */
+/** Calls the connected Aruvi. */
 export const callApi = async <A>(method: "GET" | "POST" | "PATCH", path: string, body?: object): Promise<A> => {
   const { accessToken, url } = await current()
-  const json = body !== undefined && !(body instanceof FormData)
   const response = await send(url, `/api/v1${path}`, {
     method,
-    headers: { authorization: `Bearer ${accessToken}`, ...(json ? { "content-type": "application/json" } : {}) },
-    ...(body === undefined ? {} : { body: json ? JSON.stringify(body) : body })
+    headers: { authorization: `Bearer ${accessToken}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
   })
   if (response.status === 401) return signOut(url)
   const answer: unknown = await response.json().catch(() => undefined)

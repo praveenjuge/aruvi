@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -75,6 +76,15 @@ describe("our workflows", () => {
 })
 
 describe("the look of the app", () => {
+  it("every icon is drawn from the logo as it is now (run `pnpm --dir apps/web brand`)", () => {
+    const logo = read("apps/web/src/favicon.svg")
+    const mark = createHash("sha256").update(logo).digest("hex")
+    const icons = files("apps/*/icon-*.png", "apps/*/apple-touch-icon.png")
+    expect(icons.length).toBeGreaterThanOrEqual(9)
+    expect(icons.filter((file) => !readFileSync(join(root, file)).includes(`Logo\0${mark}`))).toEqual([])
+    expect(["apps/docs/public/logo.svg", "apps/docs/public/favicon.svg"].filter((file) => read(file) !== logo)).toEqual([])
+  })
+
   const styles = files("apps/web/src/*.css", "apps/extension/src/*.css")
 
   it("takes its colours from the tokens in styles.css", () => {

@@ -31,8 +31,11 @@ export default defineConfig({
     site: "https://aruvi.praveenjuge.com"
   },
   redirects: [
-    { from: "/https", to: "/domain" },
-    { from: "/configuration", to: "/admin" }
+    { from: "/https", to: "/email#give-aruvi-its-own-address" },
+    { from: "/domain", to: "/email#give-aruvi-its-own-address" },
+    { from: "/configuration", to: "/admin" },
+    { from: "/ai", to: "/organize#ai" },
+    { from: "/agent-recipes", to: "/agents#things-to-ask" }
   ],
   footer: {
     copyright: "MIT licensed"

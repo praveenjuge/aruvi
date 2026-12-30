@@ -18,7 +18,7 @@ You need a GitHub account, and a Cloudflare account with a domain that's [set up
 2. Leave the rest as it is, and press **Deploy**. In a minute or two, press **Visit** to open your Aruvi.
 3. Follow the four steps there: let a domain send email, add two addresses on Cloudflare, create your account, and turn on automatic updates.
 
-[Install](https://aruvi.praveenjuge.com/install) has each step in detail, and what fits in the free plan. After that: [your own domain](https://aruvi.praveenjuge.com/domain), [backups](https://aruvi.praveenjuge.com/install#backups), [agents](https://aruvi.praveenjuge.com/agents), the [browser extension](https://aruvi.praveenjuge.com/extension) and the [`aruvi` command](https://aruvi.praveenjuge.com/cli).
+[Install](https://aruvi.praveenjuge.com/install) has each step in detail, and what fits in the free plan. After that: [your own domain](https://aruvi.praveenjuge.com/email#give-aruvi-its-own-address), [backups](https://aruvi.praveenjuge.com/install#backups), [agents](https://aruvi.praveenjuge.com/agents), the [browser extension](https://aruvi.praveenjuge.com/extension) and the [`aruvi` command](https://aruvi.praveenjuge.com/cli).
 
 ## More pictures
 

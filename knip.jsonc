@@ -12,7 +12,7 @@
     "apps/web": { "entry": ["src/main.ts", "src/sw.ts", "scripts/*.ts"] },
     "apps/extension": { "entry": ["src/background.ts", "src/popup/main.ts", "scripts/*.ts"] },
     // Knip doesn't read the `.astro` files that import what's in `pages`.
-    "apps/docs": { "entry": ["blume.config.ts", "scripts/*.ts", "pages/**/*.ts"], "ignoreBinaries": ["ffmpeg"] },
+    "apps/docs": { "entry": ["blume.config.ts", "scripts/*.ts", "pages/**/*.ts", "content/**/meta.ts"], "ignoreBinaries": ["ffmpeg"] },
     "apps/e2e": { "entry": ["e2e.config.ts", "tests/**/*.ts", "support/serve.ts"] },
     // `update.ts` runs in people's own copies, from the workflow in `UpdateWorkflow.ts`.
     "tooling/scripts": { "entry": ["*.ts"], "ignoreBinaries": ["devtools"] }

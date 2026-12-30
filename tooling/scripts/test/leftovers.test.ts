@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
-import { basename, join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { FREE_PLAN } from "../../../packages/core/src/ops/Hosting.ts"
 
 /** What `pnpm unused` can't see: leftovers inside objects, comments and settings. */
@@ -48,14 +48,24 @@ describe("nothing is left behind", () => {
     const landing = files("apps/docs/pages/*.astro")
     expect(landing.length).toBeGreaterThan(0)
     pages.set("", new Set())
-    const lost = [...docs, ...landing, "README.md", "SECURITY.md", ...files(".github/ISSUE_TEMPLATE/*.yml")].flatMap((file) =>
-      Array.from(read(file).matchAll(/(?:\]\(|href="|url: )(?:https:\/\/aruvi\.praveenjuge\.com)?(\/[\w-]*|(?=#))(?:#([\w-]+))?(?:[")]|$)/gm))
+    const moved = Array.from(read("apps/docs/blume.config.ts").matchAll(/from: "\/([\w-]+)", to: "\/([\w-]+)(?:#([\w-]+))?"/g))
+    expect(moved.filter(([, , page, heading]) => !pages.has(page!) || (heading !== undefined && !pages.get(page!)!.has(heading))).map(([to]) => to)).toEqual([])
+    for (const [, from] of moved) pages.set(from!, new Set())
+    const lost = [...docs, ...landing, "README.md", "SECURITY.md", ...files(".github/ISSUE_TEMPLATE/*.yml", "apps/*/src/*.ts", "apps/e2e/tests/*.ts")].flatMap((file) =>
+      Array.from(read(file).matchAll(/(?:\]\(|href="|url: |"(?=https:))(?:https:\/\/aruvi\.praveenjuge\.com)?(\/[\w-]*|(?=#))(?:#([\w-]+))?(?:[")]|$)/gm))
         .filter(([, page, heading]) => {
           const headings = pages.get(page === "" ? basename(file, ".mdx").replace(/^\d+-/, "") : page!.slice(1))
           return headings === undefined || (heading !== undefined && !headings.has(heading))
         })
         .map(([link]) => `${file} links to ${link}`))
     expect(lost).toEqual([])
+  })
+
+  it("every page of the docs has an icon of its own and a group in the menu", () => {
+    const docs = files("apps/docs/content/*.mdx").filter((file) => basename(file) !== "index.mdx")
+    const icons = docs.map((file) => /^---\n[^]*?^ {2}icon: ([\w-]+)$[^]*?^---$/m.exec(read(file))?.[1])
+    expect(docs.filter((_, at) => icons[at] === undefined || icons.indexOf(icons[at]) !== at)).toEqual([])
+    expect(docs.filter((file) => !existsSync(join(root, dirname(file), "meta.ts")))).toEqual([])
   })
 
   it("names places in the app one way, as Settings › Admin", () => {
@@ -70,7 +80,7 @@ describe("nothing is left behind", () => {
   })
 
   it("the docs promise what the app counts on from the free plan", () => {
-    const promised = (what: string) => new RegExp(`^\\| ${what} \\| ([^|]+?) \\|$`, "m").exec(read("apps/docs/content/01-install.mdx"))?.[1]
+    const promised = (what: string) => new RegExp(`^\\| ${what} \\| ([^|]+?) \\|$`, "m").exec(read("apps/docs/content/(set-up)/01-install.mdx"))?.[1]
     expect(promised("Database")).toBe(`${FREE_PLAN.database / 1e9} GB`)
     expect(promised("Images, PDFs and snapshots")).toBe(`${FREE_PLAN.files / 1e9} GB`)
     expect(promised("Changes written")).toMatch(new RegExp(`^${FREE_PLAN.writesADay.toLocaleString("en")} rows a day`))

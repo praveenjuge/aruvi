@@ -1,6 +1,8 @@
 ---
 title: Bring your bookmarks
 description: Move your saved links into Aruvi from a browser or another bookmarking or read-later app, with their folders, tags and notes.
+sidebar:
+  icon: import
 ---
 
 Everything comes in through **Settings › Storage & data › Import bookmarks**, or `aruvi import <file>`. Aruvi works out the format from the file, so the steps below are only about getting the file out of where your links are now. One import takes up to 50,000 links and 64 MB, and it's one change you can undo.
@@ -39,15 +41,9 @@ Most apps have an export in their settings. Pick whichever of these it offers:
 
 If an export comes as a `.zip`, unzip it and import the file inside. If an app splits its export into several files, import each one.
 
-## Keep pulling in
-
-Some places keep getting new links after you move. Aruvi can follow them instead:
-
-- **Blogs and news sites:** follow their feed in **Settings › Feeds & sharing**.
-- **GitHub stars and Hacker News favourites:** follow `github.com/you?tab=stars` or `news.ycombinator.com/favorites?id=you` the same way, and new ones are saved each hour.
-
 ## Afterwards
 
 - **Settings › Tags** finds tags that are spelled two ways and ones used once, now that two libraries are one.
+- [Feeds](/using#feeds) keep pulling in blogs, GitHub stars and Hacker News favourites.
 - [Rules](/organize#rules) file and tag what you save from here on.
-- `is:untagged` and `is:unfiled` find what came in bare. An [agent](/agent-recipes#file-what-came-in-bare) can sort them for you.
+- `is:untagged` and `is:unfiled` find what came in bare. An [agent](/agents#things-to-ask) can sort them for you.

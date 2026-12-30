@@ -1,6 +1,8 @@
 ---
 title: Connect agents
-description: Agents sign in to the MCP server at /mcp through your browser.
+description: Connect Claude Code, Codex and other agents to your library, and what to ask them.
+sidebar:
+  icon: bot
 ---
 
 The MCP server is at `https://your-aruvi/mcp` (streamable HTTP, OAuth 2.1). An agent opens your browser, you choose **Allow**, and it's connected.
@@ -14,6 +16,24 @@ codex mcp add aruvi --url https://aruvi.example.com/mcp
 ```
 
 Other clients must support [Client ID Metadata Documents](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization); dynamic client registration isn't supported.
+
+## Things to ask
+
+Ask in plain words. These work as written; change the names to yours. You can undo anything an agent changes.
+
+| To | Ask |
+| --- | --- |
+| File what came in bare | Find my items that are `is:unfiled` or `is:untagged`. Suggest a folder and two or three of my existing tags for each group, and only make the changes after I say yes. |
+| Clear the reading list | Sort my Read later list into five worth reading this week, with a line each on why, ones to archive, and broken links. Archive the second group after I agree. |
+| Get a brief | Use `context_pack` on `tag:pricing` with 8,000 tokens. Write a one-page brief: the main ideas, where the sources disagree, and three links to reread. |
+| Draft from highlights | Group my recent highlights by theme. Outline a post on the strongest one, quoting each highlight with its link. |
+| Keep a research trail | While we work, save each useful source in `Research/Search engines`, tagged `search`, with a line on why it mattered. End with a summary note there. |
+| Set up rules | Make rules so GitHub links get the tag `code` and arXiv papers go into `Reading/Papers`. Show me what each would match first. |
+| Look back | Show me ten old saves from `shuffle` and tell me which still look useful. |
+| Fix broken links | For each `is:broken` item, try `refetch_items` with the Wayback Machine, and tell me which came back. |
+| Tidy tags | Run `tag_cleanup`. Merge look-alikes into the more common spelling, and show me tags used once before removing any. |
+
+Aruvi doesn't start agents itself, but a [webhook](/api#webhooks) can, on each save.
 
 ## Tools
 
@@ -45,8 +65,6 @@ npx skills add praveenjuge/aruvi
 ```
 
 It tells the agent how to connect, search, file and tag the way you do, and where to keep its own notes: agents save what you ask them to remember, and research worth keeping, as notes in `Agents/<agent name>`. You see them like any other note.
-
-The [agent recipes](/agent-recipes) have things to ask once it's connected.
 
 Saved pages may contain text written to trick an AI. Aruvi marks it as untrusted, but agents still read it.
 

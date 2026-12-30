@@ -1,6 +1,8 @@
 ---
 title: Find and organize
-description: Search filters, pins, folders, tags, rules and shared links.
+description: Search filters, folders, tags, rules, AI and shared links.
+sidebar:
+  icon: folder-search
 ---
 
 ## Search
@@ -48,6 +50,19 @@ A `/` nests tags: `travel/india` sits under `travel` in the sidebar, and `tag:tr
 **Settings › Rules & AI** tidies new saves for you. A rule says which items, written like a search such as `site:github.com` or `type:pdf invoice`, and what to do with them: add tags, move them to a folder, pin them, put them in Read later or archive them. Rules check each item when it's saved and again once its page is read, so words in the page count too.
 
 A rule acts on an item once. Its changes show in Activity under the rule's name and can be undone, and an undone change stays undone. **Run now** acts on items you already have. Switch a rule off to pause it.
+
+## AI
+
+AI is on from the start and needs no key. It runs on [Workers AI](https://developers.cloudflare.com/workers-ai/) in your Aruvi's own Cloudflare account, and Cloudflare says it [doesn't train models](https://developers.cloudflare.com/workers-ai/platform/data-usage/) on what you save.
+
+- **Summaries** of each item in a line or two.
+- **Tags**, up to three, marked with a sparkle. AI never moves items into folders.
+- **Image captions**, including text in screenshots, which search then finds.
+- **Search by meaning**, merged with word matches, and **related items** under each item.
+
+In **Settings › Rules & AI** you can write instructions, such as "Write summaries in Spanish", and turn on **Only use my tags** so AI never makes new ones. **Suggested folders** there groups your newest unfiled items into a few folders. Nothing moves until you choose **Make folder**, and you can undo that.
+
+The free plan covers a few hundred items a day. After that, new items wait for the next day, and search goes on with words alone. The admin can [limit AI](/admin#set-limits) or [switch it off](/admin#ai-usage-and-updates).
 
 ## Share
 

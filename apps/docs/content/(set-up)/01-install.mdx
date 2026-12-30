@@ -1,6 +1,8 @@
 ---
 title: Install
 description: Put Aruvi on your own Cloudflare account with one button. You need a domain there too.
+sidebar:
+  icon: rocket
 ---
 
 Aruvi runs on Cloudflare, in your own account. There's no server to look after, and your library stays yours.
@@ -24,7 +26,7 @@ For just yourself, Cloudflare's free plan is enough. To let others in, you need 
 
 That account is the admin's. Nobody else can create one until you [let people in](/admin#let-people-in).
 
-Worth doing next: give it [your own domain](/domain).
+Worth doing next: give it [an address on your own domain](/email#give-aruvi-its-own-address).
 
 ## What fits in the free plan
 
@@ -37,7 +39,7 @@ One person fits comfortably. Letting others in needs Workers Paid, since the fre
 | Changes written | 100,000 rows a day, a few thousand saves |
 | AI | A few hundred items a day |
 
-Everyone here shares this, and one person's library can take 1 GB of the database. When a day's allowance runs out, Aruvi waits and carries on by itself the next day, so a big import can take a few days to fill in. The numbers are Cloudflare's and [can change](https://developers.cloudflare.com/workers/platform/pricing/).
+Everyone here shares this, and one library can take 1 GB of the database. When a day's allowance runs out, Aruvi carries on by itself the next day. The numbers are Cloudflare's and [can change](https://developers.cloudflare.com/workers/platform/pricing/).
 
 With Workers Paid, switch on **This account is on Workers Paid** in **Settings › Admin** to lift the daily limits Aruvi keeps to. Cloudflare may then charge for what you use.
 

@@ -1,9 +1,11 @@
 ---
-title: Set up email
-description: Aruvi emails a link before anyone can sign in. Here's how to let it send, from a domain on Cloudflare.
+title: Domain and email
+description: Let Aruvi send its sign-in links from your domain on Cloudflare, and give it an address there.
+sidebar:
+  icon: mail
 ---
 
-Aruvi checks that each person owns their email address before they can sign in, you included. For that it sends a link, through your own Cloudflare account. This page helps with steps 1 and 2 of setting up your Aruvi.
+Aruvi emails everyone a link before their first sign-in, you included, through your own Cloudflare account. This page helps with steps 1 and 2 of the setup.
 
 You need a domain that uses Cloudflare for its DNS. If you don't have one, you can [buy one from Cloudflare](https://dash.cloudflare.com/?to=/:account/domains/register) at cost, or [add one you own](https://dash.cloudflare.com/?to=/:account/add-site).
 
@@ -55,7 +57,18 @@ Change a wrong address in your Worker's **Settings › Runtime variables and sec
 
 ## If the email doesn't come
 
-- Look in your spam folder. Emails with a link to a `workers.dev` address land there more often, so give Aruvi [your own domain](/domain) too.
+- Look in your spam folder. Emails with a link to a `workers.dev` address land there more often, so give Aruvi [its own address](#give-aruvi-its-own-address) too.
 - Check both addresses for typos. For safety, the page looks the same when an email has no account and can't make one.
 - The [Email Sending](https://dash.cloudflare.com/?to=/:account/email-service/sending) page lists every email and what became of it.
 - An address gets at most five emails an hour. Wait a while and try again.
+
+## Give Aruvi its own address
+
+Aruvi works at its `workers.dev` address from the start. To use one on your domain:
+
+1. Open **Workers & Pages** in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages) and choose your Aruvi.
+2. On the **Domains** tab, choose **Add Domain** and type the address, such as `aruvi.example.com`.
+
+Cloudflare makes the DNS record and the certificate, and there's nothing to change in Aruvi. `https://aruvi.example.com/health` answers `{"status":"ok"}` when it's up.
+
+Your library is the same at each address, but sign-ins belong to one. At the new address, sign in again and reconnect your agents, the [extension](/extension) and the [CLI](/cli). Shared links, feeds and e-reader catalogs only work at the old address while it's there, so keep it if you've given any out.

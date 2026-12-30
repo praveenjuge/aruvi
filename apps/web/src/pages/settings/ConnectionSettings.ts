@@ -12,6 +12,7 @@ import { icon, type IconName } from "../../components/Icons.ts"
 import { RowMenu } from "../../components/RowMenu.ts"
 import { SelectMenu } from "../../components/SelectMenu.ts"
 import { timeView } from "../../components/Time.ts"
+import { serverAddress } from "../../services/Address.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
 import {
@@ -277,7 +278,7 @@ const connectDialog = (h: H, model: typeof ConnectionModel.Type, busy: boolean) 
       ))
     }
     case "agent": {
-      const address = `${location.origin}/mcp`
+      const address = `${serverAddress()}/mcp`
       return dialogWindow(
         h,
         { ...shared, title: t.agentTitle, hint: t.agentHint, className: "wide" },

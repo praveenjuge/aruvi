@@ -8,6 +8,7 @@ import { icon } from "../../components/Icons.ts"
 import { RowMenu } from "../../components/RowMenu.ts"
 import { sizeText } from "../../components/Size.ts"
 import { AppRoute } from "../../routes.ts"
+import { serverAddress } from "../../services/Address.ts"
 import { ApiClient } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
 import { CopyText, ImportFile, UpdateSettings } from "../../services/Commands.ts"
@@ -25,7 +26,7 @@ const DataMessage = UiSchema.TaggedEnum({
 })
 type H = Html.H<typeof DataMessage.Type>
 
-const eReaderAddress = () => `${location.origin}/opds`
+const eReaderAddress = () => `${serverAddress()}/opds`
 
 const download = (value: string, label: string, path: string) => ({ value, label, icon: "download" as const, download: `/api/v1/export/${path}` })
 const formats = [

@@ -87,7 +87,13 @@ export class SafeFetch extends Context.Service<SafeFetch, {
             chunks.push(chunk)
             return Effect.void
           }).pipe(Effect.mapError((error) => error instanceof FetchFailed ? error : stopped))
-          return Buffer.concat(chunks)
+          const whole = new Uint8Array(size)
+          let filled = 0
+          for (const chunk of chunks) {
+            whole.set(chunk, filled)
+            filled += chunk.byteLength
+          }
+          return whole
         })
 
       const get = Effect.fn("SafeFetch.get")(function*(input: string, options?: FetchOptions) {

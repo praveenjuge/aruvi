@@ -83,6 +83,8 @@
     border-bottom: 1px solid var(--border);
     background: var(--bg-sunken);
     & .wordmark { font-size: var(--text-md); }
+    /* On whole pixels, and in line with the icons under it. */
+    & .logo { width: 1rem; height: 1rem; margin: 1px 0 0 2px; }
   }
   .app-brand-actions { display: flex; align-items: center; gap: 2px; margin-inline-start: auto; }
   .sidebar {

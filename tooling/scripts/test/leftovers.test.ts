@@ -89,3 +89,13 @@ describe("nothing is left behind", () => {
     expect([...given].filter((name) => !reads.has(name))).toEqual([])
   })
 })
+
+describe("our workflows run only code we chose", () => {
+  const steps = code(".github/*.yml")
+  const actions = Array.from(steps.matchAll(/uses: (\S+)/g), ([, action]) => action!).filter((action) => !action.startsWith("./"))
+
+  it("pins every action to a commit, since a tag can be moved to other code", () => {
+    expect(actions.length).toBeGreaterThan(5)
+    expect(actions.filter((action) => !/@[0-9a-f]{40}$/.test(action))).toEqual([])
+  })
+})

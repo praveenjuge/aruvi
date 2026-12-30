@@ -49,6 +49,8 @@ describe("the page for one item", () => {
     })
     const details = screen.getByRole("complementary", { name: "Details" })
     await app.open(`/items/${item.id}`)
+    // The buttons show before the item does, and E has nothing to edit until then.
+    await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Kaveri")
     await screen.getByRole("button", { name: "Hide details" }).click()
     await expect(details).toHaveCount(0)
 

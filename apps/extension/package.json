@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node build.ts",
     "dev": "node build.ts --watch",
-    "check": "node check.ts"
+    "check": "node check.ts",
+    "pictures": "node pictures.ts"
   },
   "devDependencies": {
     "@aruvi/api": "workspace:*",

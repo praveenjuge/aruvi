@@ -86,7 +86,7 @@ if (process.argv.includes("--zip")) {
   for (const browser of Object.keys(manifests)) {
     execFileSync("zip", ["-qrX", join(dist, `aruvi-extension-${browser}-${version}.zip`), "."], { cwd: join(dist, browser) })
   }
-  const source = ["LICENSE", "package.json", "apps/extension", "apps/web/src/styles.css", "apps/web/src/favicon.svg"]
+  const source = ["LICENSE", "package.json", "apps/extension", ":!apps/extension/store", "apps/web/src/styles.css", "apps/web/src/favicon.svg"]
   execFileSync("git", ["archive", "-o", join(dist, `aruvi-extension-source-${version}.zip`), "HEAD", ...source], { cwd: repository })
 }
 

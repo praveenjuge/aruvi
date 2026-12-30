@@ -9,7 +9,7 @@
     stroke-linejoin: round;
   }
 
-  .popup { display: grid; justify-items: start; gap: var(--space-4); padding: var(--space-4); }
+  .popup { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-4); padding: var(--space-4); }
   .popup > :is(header, footer, form, .popup-page, .popup-fields, .notice) { justify-self: stretch; }
 
   .popup-header {

@@ -1,11 +1,7 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type BrowserContext, chromium, expect, type Page } from "@playwright/test"
-import { bundleWorker, setup } from "../../tooling/scripts/local.ts"
-import { admin, bundleDir, eventually, type Person, root, startAruvi } from "../e2e/support/aruvi.ts"
+import { expect, type Page } from "@playwright/test"
+import { eventually, type Person } from "../e2e/support/aruvi.ts"
+import { connect, type TestChrome, withExtension } from "./running.ts"
 import { strings as t } from "./src/strings.ts"
 
 /**
@@ -14,95 +10,43 @@ import { strings as t } from "./src/strings.ts"
  * `SHOTS=folder` keeps a picture of each step.
  */
 const article = "Rivers of the Western Ghats"
-const site = createServer((_, response) => {
-  response.setHeader("content-type", "text/html")
-  response.end(`<title>${article}</title><h1>${article}</h1><p id="members"></p><script>members.textContent = "Only signed-in readers see this."</script>`)
-})
-await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve))
-// The page is on `localhost` and Aruvi on `127.0.0.1`, so access to one isn't access to the other.
-const page = `http://localhost:${(site.address() as AddressInfo).port}/rivers`
+const html = `<title>${article}</title><h1>${article}</h1><p id="members"></p><script>members.textContent = "Only signed-in readers see this."</script>`
 
-const temporary = mkdtempSync(join(tmpdir(), "aruvi-extension-"))
-const extension = join(temporary, "extension")
-cpSync(join(import.meta.dirname, "dist/chromium"), extension, { recursive: true })
-// Only a person can click the toolbar, which grants `activeTab`, or allow bookmarks.
-const manifestFile = join(extension, "manifest.json")
-const manifest = JSON.parse(readFileSync(manifestFile, "utf8"))
-writeFileSync(manifestFile, JSON.stringify({ ...manifest, permissions: [...manifest.permissions, "bookmarks"], host_permissions: ["http://localhost/*"] }))
-
-setup()
-if (!existsSync(join(bundleDir, "index.js"))) bundleWorker(root, bundleDir)
-const aruvi = await startAruvi()
-
-const wrong: Array<string> = []
 const step = async (name: string, popup?: Page) => {
+  if (popup !== undefined) {
+    const outside = await popup.evaluate(() => {
+      const account = document.querySelector("footer span")
+      if (account !== null) account.textContent = "someone.with.a.long.address@example.com"
+      return Array.from(document.querySelectorAll("main *")).filter((element) => element.getBoundingClientRect().right > document.body.clientWidth - 16 + 0.5).map((element) => element.outerHTML)
+    })
+    expect(outside, "Everything keeps the popup's 16px margin").toEqual([])
+  }
   console.log(`✓ ${name}`)
   if (popup !== undefined && process.env.SHOTS !== undefined) await popup.screenshot({ path: join(process.env.SHOTS, `${name}.png`) })
 }
 
-const background = async (context: BrowserContext) => context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker")
-
-interface TestChrome {
-  readonly tabs: { query(query: object): Promise<Array<object>> }
-  readonly contextMenus: { readonly onClicked: { dispatch(click: object, tab: object): void } }
-  readonly bookmarks: { create(bookmark: object): Promise<unknown> }
-}
-
-/**
- * Playwright can't reach the real popup, so this opens its page in a tab,
- * with the tab it would have been opened on as the active one.
- */
-const openPopup = async (context: BrowserContext) => {
-  const worker = await background(context)
-  const popup = await context.newPage()
-  popup.setDefaultTimeout(10_000)
-  await popup.setViewportSize({ width: 352, height: 560 })
-  await popup.addInitScript((url) => {
-    const { tabs } = (globalThis as unknown as { chrome: { tabs: { query: TestChrome["tabs"]["query"] } } }).chrome
-    const query = tabs.query.bind(tabs)
-    tabs.query = () => query({ url })
-  }, page)
-  popup.on("pageerror", (error) => wrong.push(error.message))
-  popup.on("console", (message) => message.type() === "error" && wrong.push(message.text()))
-  await popup.goto(worker.url().replace("background.js", "popup.html"))
-  return popup
-}
-
 const items = async (person: Person) => (await person.json("/api/v1/items")).body.items as Array<{ id: string; title: string; note: string; folderId: string | null; tags: Array<{ name: string }> }>
 
-const context = await chromium.launchPersistentContext(join(temporary, "profile"), {
-  channel: "chromium",
-  args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]
-})
-try {
-  const person = await admin(aruvi.origin)
+await withExtension(html, async (running) => {
+  const { background, openPopup, page, person } = running
   const { body: { folder } } = await person.json("/api/v1/folders", { method: "POST", body: { name: "work/rivers" } })
-  await context.addCookies(person.cookies.map((cookie) => ({ ...cookie, url: aruvi.origin })))
-  const tab = await context.newPage()
-  await tab.goto(page)
 
-  let popup = await openPopup(context)
+  let popup = await openPopup()
   await popup.getByLabel(t.connect.address).fill("http://aruvi.example.com")
   await popup.getByRole("button", { name: t.connect.button }).click()
   await expect(popup.getByRole("alert")).toHaveText(t.errors.badAddress)
   await step("refuses an address without encryption", popup)
 
-  await popup.getByLabel(t.connect.address).fill(aruvi.origin)
-  const approving = context.waitForEvent("page")
-  await popup.getByRole("button", { name: t.connect.button }).click()
-  const approve = await approving
-  // As the browser does once the person clicks into that tab.
   await popup.close()
-  await approve.getByRole("button", { name: "Connect", exact: true }).click()
+  await connect(running)
   const [saved] = await eventually(async () => {
     const found = await items(person)
     return found.length > 0 ? found : undefined
   }, 30_000)
   expect(saved).toMatchObject({ title: article })
-  await expect.poll(() => approve.isClosed()).toBe(true)
   await step("signs in, closes the tab and saves the page")
 
-  popup = await openPopup(context)
+  popup = await openPopup()
   await expect(popup.getByRole("heading")).toHaveText(t.saved.savedAgain)
   await popup.getByLabel(t.saved.folder).selectOption({ label: "work / rivers" })
   await expect.poll(async () => (await items(person))[0]!.folderId).toBe(folder.id)
@@ -128,8 +72,7 @@ try {
   await expect(popup.getByRole("heading")).toHaveText(t.saved.undoneAgain)
   await step("undoes a save", popup)
 
-  const worker = await background(context)
-  await worker.evaluate(async (url) => {
+  await background.evaluate(async (url) => {
     const { chrome } = globalThis as unknown as { chrome: TestChrome }
     const [tab] = await chrome.tabs.query({ url })
     chrome.contextMenus.onClicked.dispatch({ menuItemId: "selection", selectionText: "Two\nlines", pageUrl: url }, tab!)
@@ -147,16 +90,6 @@ try {
   await expect(popup.getByRole("heading")).toHaveText(t.imports.undone)
 
   await popup.getByRole("button", { name: t.account.disconnect }).click()
-  await expect(popup.getByLabel(t.connect.address)).toHaveValue(aruvi.origin)
+  await expect(popup.getByLabel(t.connect.address)).toHaveValue(person.origin)
   await step("disconnects", popup)
-
-  expect(wrong).toEqual([])
-} catch (error) {
-  console.error(wrong.join("\n"))
-  throw error
-} finally {
-  await context.close()
-  await aruvi.stop()
-  site.close()
-  rmSync(temporary, { recursive: true, force: true })
-}
+})

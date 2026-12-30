@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/praveenjuge/aruvi/compare/v0.4.0...v0.4.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* a deploy starts over once when the connection to Cloudflare drops during the upload ([8a69466](https://github.com/praveenjuge/aruvi/commit/8a694665896d383d51b2cc7d8b4334e5a499048b))
+* links to a page that only forwards to another save the page it forwards to ([08e0f8e](https://github.com/praveenjuge/aruvi/commit/08e0f8e2c51c9a7577ca715b5f35f0708c4f82e6))
+
 ## [0.4.0](https://github.com/praveenjuge/aruvi/compare/v0.3.0...v0.4.0) (2026-12-30)
 
 

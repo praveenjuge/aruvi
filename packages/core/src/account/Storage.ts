@@ -8,7 +8,7 @@ const decodeUsage = decodeRows(Schema.Struct({ count: Schema.Finite, bytes: Sche
 
 /** Reads how much room a person's library takes, for the Storage section in settings. */
 export class Storage extends Context.Service<Storage, {
-  readonly usage: (userId: string) => Effect.Effect<StorageUsage>
+  readonly usage: Effect.Effect<StorageUsage>
 }>()("aruvi/Storage") {
   static readonly layer = Layer.effect(
     Storage,
@@ -19,12 +19,12 @@ export class Storage extends Context.Service<Storage, {
       const one = (rows: ReadonlyArray<unknown>) =>
         decodeUsage(rows).pipe(Effect.map(([row]) => row ?? { count: 0, bytes: 0 }))
 
-      const usage = Effect.fn("Storage.usage")(function*(userId: string) {
+      const usage = Effect.gen(function*() {
         const files = (kind: "original" | "snapshot") =>
           sql`
             SELECT COUNT(*) AS count, COALESCE(SUM(COALESCE(f.stored_size, f.size)), 0) AS bytes
-            FROM files f JOIN items i ON i.id = COALESCE(f.item_id, f.cover_of) AND i.user_id = f.user_id
-            WHERE f.user_id = ${userId} AND f.kind = ${kind}
+            FROM files f JOIN items i ON i.id = COALESCE(f.item_id, f.cover_of)
+            WHERE f.kind = ${kind}
           `.pipe(Effect.flatMap(one))
         const [items, originals, snapshots, text, searchIndex, trash] = yield* Effect.all([
           sql`
@@ -32,18 +32,18 @@ export class Storage extends Context.Service<Storage, {
               LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(note AS BLOB))
               + COALESCE(LENGTH(CAST(summary AS BLOB)), 0) + COALESCE(LENGTH(CAST(url AS BLOB)), 0)
             ), 0) AS bytes
-            FROM items WHERE user_id = ${userId}
+            FROM items
           `.pipe(Effect.flatMap(one)),
           // Files whose items are gone wait for cleanup, so they aren't counted.
           files("original"),
           files("snapshot"),
           sql`
             SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(CAST(markdown AS BLOB))), 0) AS bytes
-            FROM item_content WHERE user_id = ${userId} AND markdown IS NOT NULL
+            FROM item_content WHERE markdown IS NOT NULL
           `.pipe(Effect.flatMap(one)),
           sql`
             SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(embedding)), 0) AS bytes
-            FROM chunks WHERE user_id = ${userId}
+            FROM chunks
           `.pipe(Effect.flatMap(one)),
           sql`
             SELECT COUNT(*) AS count,
@@ -55,13 +55,13 @@ export class Storage extends Context.Service<Storage, {
             FROM items i
             LEFT JOIN (
               SELECT COALESCE(item_id, cover_of) AS item_id, SUM(COALESCE(stored_size, size)) AS size FROM files
-              WHERE user_id = ${userId} AND COALESCE(item_id, cover_of) IS NOT NULL GROUP BY 1
+              WHERE COALESCE(item_id, cover_of) IS NOT NULL GROUP BY 1
             ) f ON f.item_id = i.id
-            LEFT JOIN item_content c ON c.item_id = i.id AND c.user_id = i.user_id
+            LEFT JOIN item_content c ON c.item_id = i.id
             LEFT JOIN (
-              SELECT item_id, SUM(LENGTH(embedding)) AS bytes FROM chunks WHERE user_id = ${userId} GROUP BY item_id
+              SELECT item_id, SUM(LENGTH(embedding)) AS bytes FROM chunks GROUP BY item_id
             ) e ON e.item_id = i.id
-            WHERE i.user_id = ${userId} AND i.state = 'trashed'
+            WHERE i.state = 'trashed'
           `.pipe(Effect.flatMap(one))
         ], { concurrency: "unbounded" })
         return {
@@ -74,7 +74,7 @@ export class Storage extends Context.Service<Storage, {
           total: items.bytes + originals.bytes + snapshots.bytes + text.bytes + searchIndex.bytes,
           room: yield* room
         }
-      }, Effect.orDie)
+      }).pipe(Effect.orDie, Effect.withSpan("Storage.usage"))
 
       return Storage.of({ usage })
     })

@@ -8,7 +8,6 @@ import { reindexItems } from "./SearchIndex.ts"
 
 /** Who is changing the library, for whom, and why. */
 export interface Caller {
-  readonly userId: string
   readonly actor: Actor
   /** The reason an agent gave. Shown in the activity log. */
   readonly reason?: string | undefined
@@ -105,10 +104,10 @@ export interface NewItem {
 }
 
 /**
- * Applies changes to one user's library and remembers what each touched
+ * Applies changes to the library and remembers what each touched
  * looked like before, so the whole set can be undone later.
  */
-export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
+export const makeRecorder = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
   const now = yield* Clock.currentTimeMillis
 
@@ -127,7 +126,7 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
     const columns = Object.keys(fields) as Array<ItemColumn>
     if (columns.length === 0) return
     const [current] = yield* sql<Record<string, string | number | null>>`
-      SELECT ${sql.literal(columns.join(", "))} FROM items WHERE id = ${id} AND user_id = ${userId}
+      SELECT ${sql.literal(columns.join(", "))} FROM items WHERE id = ${id}
     `
     if (current === undefined) return
     const before = items.get(id) ?? {}
@@ -140,12 +139,12 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
     }
     if (!changed) return
     items.set(id, before)
-    yield* sql`UPDATE items SET ${sql.update({ ...fields, updated_at: now })} WHERE id = ${id} AND user_id = ${userId}`
+    yield* sql`UPDATE items SET ${sql.update({ ...fields, updated_at: now })} WHERE id = ${id}`
   })
 
   /** A save time later than any in this library, so the newest save is always first. */
   const nextSavedAt = Effect.fnUntraced(function*() {
-    const [row] = yield* sql<{ latest: number | null }>`SELECT MAX(saved_at) AS latest FROM items WHERE user_id = ${userId}`
+    const [row] = yield* sql<{ latest: number | null }>`SELECT MAX(saved_at) AS latest FROM items`
     return Math.max(now, (row?.latest ?? 0) + 1)
   })
 
@@ -154,7 +153,6 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
     yield* sql`INSERT INTO items ${
       sql.insert({
         id: item.id,
-        user_id: userId,
         type: item.type,
         url: item.url,
         url_key: item.urlKey,
@@ -169,7 +167,7 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
       })
     }`
     yield* sql`INSERT INTO item_content ${
-      sql.insert({ item_id: item.id, user_id: userId, fetch_status: item.type === "link" ? "pending" : "skipped", link_checked_at: item.type === "link" ? now : null })
+      sql.insert({ item_id: item.id, fetch_status: item.type === "link" ? "pending" : "skipped", link_checked_at: item.type === "link" ? now : null })
     }`
     created.add(item.id)
     reworded.add(item.id)
@@ -177,10 +175,10 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
 
   const tagId = Effect.fnUntraced(function*(name: string) {
     yield* sql`
-      INSERT INTO tags (id, user_id, name, created_at) VALUES (${newId()}, ${userId}, ${name}, ${now})
-      ON CONFLICT (user_id, name) DO NOTHING
+      INSERT INTO tags (id, name, created_at) VALUES (${newId()}, ${name}, ${now})
+      ON CONFLICT (name) DO NOTHING
     `
-    const [row] = yield* sql<{ id: string }>`SELECT id FROM tags WHERE user_id = ${userId} AND name = ${name}`
+    const [row] = yield* sql<{ id: string }>`SELECT id FROM tags WHERE name = ${name}`
     return row!.id
   })
 
@@ -188,7 +186,7 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
   const setTag = Effect.fnUntraced(function*(itemId: string, name: string, origin: TagOrigin | null) {
     const [current] = yield* sql<{ added_by: TagOrigin }>`
       SELECT it.added_by FROM item_tags it JOIN tags t ON t.id = it.tag_id
-      WHERE it.item_id = ${itemId} AND t.user_id = ${userId} AND t.name = ${name}
+      WHERE it.item_id = ${itemId} AND t.name = ${name}
     `
     const previous = current?.added_by ?? null
     if (previous === origin) return
@@ -202,8 +200,8 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
       yield* sql`DELETE FROM item_tags WHERE item_id = ${itemId} AND tag_id = ${id}`
     } else {
       yield* sql`
-        INSERT INTO item_tags (item_id, tag_id, user_id, added_by, created_at)
-        VALUES (${itemId}, ${id}, ${userId}, ${origin}, ${now})
+        INSERT INTO item_tags (item_id, tag_id, added_by, created_at)
+        VALUES (${itemId}, ${id}, ${origin}, ${now})
         ON CONFLICT (item_id, tag_id) DO UPDATE SET added_by = excluded.added_by
       `
     }
@@ -212,7 +210,7 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
   })
 
   const folderRow = (id: string) =>
-    sql`SELECT id, name, parent_id, query, created_at FROM folders WHERE id = ${id} AND user_id = ${userId}`.pipe(
+    sql`SELECT id, name, parent_id, query, created_at FROM folders WHERE id = ${id}`.pipe(
       Effect.flatMap(decodeFolderRows),
       Effect.map((rows) => rows[0] ?? null)
     )
@@ -228,7 +226,6 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
     yield* sql`INSERT INTO folders ${
       sql.insert({
         id: folder.id,
-        user_id: userId,
         name: folder.name,
         parent_id: folder.parentId,
         query: folder.query ?? null,
@@ -240,15 +237,15 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
 
   const updateFolder = Effect.fnUntraced(function*(id: string, fields: { name?: string; parent_id?: string | null; query?: string | null }) {
     yield* rememberFolder(id)
-    yield* sql`UPDATE folders SET ${sql.update({ ...fields, updated_at: now })} WHERE id = ${id} AND user_id = ${userId}`
+    yield* sql`UPDATE folders SET ${sql.update({ ...fields, updated_at: now })} WHERE id = ${id}`
   })
 
   /** Puts a folder row back as it was, creating it again if it was deleted. */
   const restoreFolder = Effect.fnUntraced(function*(row: FolderRow) {
     yield* rememberFolder(row.id)
     yield* sql`
-      INSERT INTO folders (id, user_id, name, parent_id, query, created_at, updated_at)
-      VALUES (${row.id}, ${userId}, ${row.name}, ${row.parent_id}, ${row.query ?? null}, ${row.created_at}, ${now})
+      INSERT INTO folders (id, name, parent_id, query, created_at, updated_at)
+      VALUES (${row.id}, ${row.name}, ${row.parent_id}, ${row.query ?? null}, ${row.created_at}, ${now})
       ON CONFLICT (id) DO UPDATE SET name = excluded.name, parent_id = excluded.parent_id, query = excluded.query,
         updated_at = excluded.updated_at
     `
@@ -257,11 +254,11 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
   /** Deletes an empty folder. Callers move its items and subfolders first. */
   const deleteFolder = Effect.fnUntraced(function*(id: string) {
     yield* rememberFolder(id)
-    yield* sql`DELETE FROM folders WHERE id = ${id} AND user_id = ${userId}`
+    yield* sql`DELETE FROM folders WHERE id = ${id}`
   })
 
   const highlightRow = (id: string) =>
-    sql`SELECT id, item_id, quote, prefix, note, created_at FROM highlights WHERE id = ${id} AND user_id = ${userId}`.pipe(
+    sql`SELECT id, item_id, quote, prefix, note, created_at FROM highlights WHERE id = ${id}`.pipe(
       Effect.flatMap(decodeHighlightRows),
       Effect.map((rows) => rows[0] ?? null)
     )
@@ -277,15 +274,15 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
   const setHighlight = Effect.fnUntraced(function*(id: string, itemId: string, row: HighlightRow | null) {
     yield* rememberHighlight(id, itemId)
     if (row === null) {
-      yield* sql`DELETE FROM highlights WHERE id = ${id} AND user_id = ${userId}`
+      yield* sql`DELETE FROM highlights WHERE id = ${id}`
     } else {
       yield* sql`
-        INSERT INTO highlights (id, user_id, item_id, quote, prefix, note, created_at, updated_at)
-        VALUES (${row.id}, ${userId}, ${row.item_id}, ${row.quote}, ${row.prefix}, ${row.note}, ${row.created_at}, ${now})
+        INSERT INTO highlights (id, item_id, quote, prefix, note, created_at, updated_at)
+        VALUES (${row.id}, ${row.item_id}, ${row.quote}, ${row.prefix}, ${row.note}, ${row.created_at}, ${now})
         ON CONFLICT (id) DO UPDATE SET note = excluded.note, quote = excluded.quote, prefix = excluded.prefix, updated_at = excluded.updated_at
       `
     }
-    yield* sql`UPDATE items SET updated_at = ${now} WHERE id = ${itemId} AND user_id = ${userId}`
+    yield* sql`UPDATE items SET updated_at = ${now} WHERE id = ${itemId}`
   })
 
   const plan = (): UndoPlan => ({
@@ -298,7 +295,6 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
 
   return {
     now,
-    userId,
     nextSavedAt,
     updateItem,
     insertItem,
@@ -318,7 +314,7 @@ export const makeRecorder = Effect.fnUntraced(function*(userId: string) {
   }
 })
 
-export type Recorder = Effect.Success<ReturnType<typeof makeRecorder>>
+export type Recorder = Effect.Success<typeof makeRecorder>
 
 /** Applies an undo plan through a recorder, which then holds the plan to redo it. */
 export const applyPlan = Effect.fnUntraced(function*(recorder: Recorder, plan: UndoPlan) {
@@ -345,10 +341,10 @@ export const applyPlan = Effect.fnUntraced(function*(recorder: Recorder, plan: U
   }
   for (const { id, row } of plan.highlights ?? []) {
     // A highlight the change made goes; one it changed or deleted comes back, unless its item is gone for good.
-    const [current] = yield* sql<{ item_id: string }>`SELECT item_id FROM highlights WHERE id = ${id} AND user_id = ${recorder.userId}`
+    const [current] = yield* sql<{ item_id: string }>`SELECT item_id FROM highlights WHERE id = ${id}`
     const itemId = row?.item_id ?? current?.item_id
     if (itemId === undefined) continue
-    const [item] = yield* sql<{ id: string }>`SELECT id FROM items WHERE id = ${itemId} AND user_id = ${recorder.userId}`
+    const [item] = yield* sql<{ id: string }>`SELECT id FROM items WHERE id = ${itemId}`
     if (item === undefined) continue
     yield* recorder.setHighlight(id, itemId, row)
   }
@@ -362,7 +358,7 @@ export const applyPlan = Effect.fnUntraced(function*(recorder: Recorder, plan: U
         + (SELECT COUNT(*) FROM items WHERE folder_id = ${id} AND state != 'trashed') AS n
     `
     if ((children?.n ?? 0) > 0) continue
-    const trashed = yield* sql<{ id: string }>`SELECT id FROM items WHERE folder_id = ${id} AND user_id = ${recorder.userId}`
+    const trashed = yield* sql<{ id: string }>`SELECT id FROM items WHERE folder_id = ${id}`
     for (const item of trashed) yield* recorder.updateItem(item.id, { folder_id: null })
     yield* recorder.deleteFolder(id)
   }
@@ -385,22 +381,21 @@ export const makeChangeRunner = (
   events: LibraryEvents["Service"],
   /** Runs after a logged change commits, such as to tell webhooks, with the items it created. */
   afterLog: (
-    userId: string,
     activityId: string,
     event: "change" | "undo" | "redo",
     created: ReadonlyArray<string>
   ) => Effect.Effect<void> = () => Effect.void
 ) => {
-  const notify = (userId: string, recorder: Recorder) =>
+  const notify = (recorder: Recorder) =>
     Effect.gen(function*() {
       const items = recorder.changedItems()
-      if (items.length > 0) yield* events.publish(userId, { kind: "items", ids: items })
+      if (items.length > 0) yield* events.publish({ kind: "items", ids: items })
       if (recorder.changedFolders().length > 0) {
-        yield* events.publish(userId, { kind: "folders", ids: recorder.changedFolders() })
+        yield* events.publish({ kind: "folders", ids: recorder.changedFolders() })
         // A smart folder's search may have changed, so lists of items refresh too.
-        if (items.length === 0) yield* events.publish(userId, { kind: "items", ids: [] })
+        if (items.length === 0) yield* events.publish({ kind: "items", ids: [] })
       }
-      if (recorder.tagsChanged()) yield* events.publish(userId, { kind: "tags", ids: [] })
+      if (recorder.tagsChanged()) yield* events.publish({ kind: "tags", ids: [] })
     })
 
   const change = <A, E, R>(
@@ -410,7 +405,7 @@ export const makeChangeRunner = (
     options: { undoable?: boolean } = {}
   ) =>
     Effect.gen(function*() {
-      const recorder = yield* makeRecorder(caller.userId)
+      const recorder = yield* makeRecorder
       const { result, summary, itemIds } = yield* body(recorder)
       const plan = recorder.plan()
       const touched = itemIds ?? recorder.changedItems()
@@ -420,7 +415,6 @@ export const makeChangeRunner = (
         yield* sql`INSERT INTO activity ${
           sql.insert({
             id: activityId,
-            user_id: caller.userId,
             ...actorColumns(caller.actor),
             action,
             summary,
@@ -436,8 +430,8 @@ export const makeChangeRunner = (
       return { result, change, recorder, logged: activityId }
     }).pipe(
       sql.withTransaction,
-      Effect.tap(({ recorder }) => notify(caller.userId, recorder)),
-      Effect.tap(({ logged, recorder }) => logged === null ? Effect.void : afterLog(caller.userId, logged, "change", recorder.plan().created)),
+      Effect.tap(({ recorder }) => notify(recorder)),
+      Effect.tap(({ logged, recorder }) => logged === null ? Effect.void : afterLog(logged, "change", recorder.plan().created)),
       Effect.map(({ result, change }) => ({ result, change })),
       orDie
     )
@@ -447,20 +441,20 @@ export const makeChangeRunner = (
    * plan that goes back the other way, so undo and redo toggle one entry
    * instead of piling new ones on top.
    */
-  const flip = (userId: string, activityId: string, plan: UndoPlan, undone: boolean) =>
+  const flip = (activityId: string, plan: UndoPlan, undone: boolean) =>
     Effect.gen(function*() {
-      const recorder = yield* makeRecorder(userId)
+      const recorder = yield* makeRecorder
       yield* applyPlan(recorder, plan)
       yield* sql`
         UPDATE activity SET undo = ${JSON.stringify(recorder.plan())}, undone_at = ${undone ? recorder.now : null}
-        WHERE id = ${activityId} AND user_id = ${userId}
+        WHERE id = ${activityId}
       `
       yield* reindexItems(recorder.rewordedItems())
       return recorder
     }).pipe(
       sql.withTransaction,
-      Effect.tap((recorder) => notify(userId, recorder)),
-      Effect.tap(() => afterLog(userId, activityId, undone ? "undo" : "redo", [])),
+      Effect.tap((recorder) => notify(recorder)),
+      Effect.tap(() => afterLog(activityId, undone ? "undo" : "redo", [])),
       Effect.asVoid,
       orDie
     )

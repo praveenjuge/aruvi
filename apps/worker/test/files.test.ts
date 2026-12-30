@@ -106,7 +106,7 @@ it("keeps snapshots zipped, and sends them as they are to a browser that can unz
   const html = "<!doctype html><p>The Kaveri runs low in summer.</p>".repeat(50)
   const keep = async (name: string, body: BodyInit) => {
     await env.FILES.put(`${user.id}/${name}`, await new Response(body).arrayBuffer())
-    await exec("INSERT INTO files (id, user_id, storage_key, mime_type, size, created_at) VALUES (?, ?, ?, 'text/html', ?, 1)", name, user.id, `${user.id}/${name}`, html.length)
+    await exec("INSERT INTO files (id, storage_key, mime_type, size, created_at) VALUES (?, ?, 'text/html', ?, 1)", name, `${user.id}/${name}`, html.length)
   }
   await keep("new.html.gz", new Blob([html]).stream().pipeThrough(new CompressionStream("gzip")))
   // As they were kept before.

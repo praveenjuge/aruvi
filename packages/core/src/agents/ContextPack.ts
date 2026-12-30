@@ -46,16 +46,16 @@ export interface ContextPackInput {
  * to a token budget. Every item gets its details and note; page content
  * fills what budget is left, in order.
  */
-export const buildContextPack = (library: Library["Service"], userId: string, input: ContextPackInput) =>
+export const buildContextPack = (library: Library["Service"], input: ContextPackInput) =>
   Effect.gen(function*() {
     const maxTokens = Math.min(Math.max(input.maxTokens, 500), 200_000)
-    const page = yield* library.search(userId, { query: input.query, folderId: input.folderId ?? undefined, limit: 200 })
+    const page = yield* library.search({ query: input.query, folderId: input.folderId ?? undefined, limit: 200 })
     const header = [`# Aruvi context pack`, "", UNTRUSTED_NOTICE, ""].join("\n")
     let used = estimateTokens(header)
     const sections: Array<string> = []
     let included = 0
     for (const summary of page.items) {
-      const item = yield* library.getItem(userId, summary.id).pipe(Effect.orDie)
+      const item = yield* library.getItem(summary.id).pipe(Effect.orDie)
       const bare = section(item, null)
       if (used + estimateTokens(bare) > maxTokens) break
       const room = (maxTokens - used - estimateTokens(bare)) * 4 - 64

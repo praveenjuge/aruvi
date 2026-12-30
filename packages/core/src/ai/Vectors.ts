@@ -47,26 +47,26 @@ const MAX_KEPT = 48 * 1024 * 1024
 const PAGE = 1000
 
 /**
- * Vectors by database and person, read on the first search by meaning.
+ * Each library's vectors, read on the first search by meaning.
  * Reading them for each one would use up Cloudflare's daily limit on rows read.
  */
-const caches = new WeakMap<SqlClient.SqlClient, { readonly users: Map<string, Kept>; readonly reading: Semaphore.Semaphore }>()
+const caches = new WeakMap<SqlClient.SqlClient, { kept: Kept | undefined; readonly reading: Semaphore.Semaphore }>()
 const cacheOf = (sql: SqlClient.SqlClient) => {
-  const cache = caches.get(sql) ?? { users: new Map<string, Kept>(), reading: Semaphore.makeUnsafe(1) }
+  const cache = caches.get(sql) ?? { kept: undefined, reading: Semaphore.makeUnsafe(1) }
   caches.set(sql, cache)
   return cache
 }
 
-/** A person's vectors, reading only what isn't in memory yet. */
-const keptVectors = Effect.fnUntraced(function*(userId: string, model: string) {
+/** The library's vectors, reading only what isn't in memory yet. */
+const keptVectors = Effect.fnUntraced(function*(model: string) {
   const sql = yield* SqlClient.SqlClient
-  const { users, reading } = cacheOf(sql)
+  const cache = cacheOf(sql)
   const read = Effect.fnUntraced(function*(kept: Kept, which: Statement.Fragment) {
     let before = Number.MAX_SAFE_INTEGER
     while (kept.bytes < MAX_KEPT) {
       const rows = yield* sql`
         SELECT id, item_id, embedding FROM chunks
-        WHERE user_id = ${userId} AND model = ${model} AND id < ${before} AND ${which}
+        WHERE model = ${model} AND id < ${before} AND ${which}
         ORDER BY id DESC LIMIT ${PAGE}
       `.pipe(Effect.flatMap(decodeVectorRows))
       for (const row of rows) {
@@ -80,14 +80,12 @@ const keptVectors = Effect.fnUntraced(function*(userId: string, model: string) {
       before = rows.at(-1)!.id
     }
   })
-  return yield* reading.withPermit(Effect.gen(function*() {
-    let kept = users.get(userId)
+  return yield* cache.reading.withPermit(Effect.gen(function*() {
+    let kept = cache.kept
     if (kept?.model !== model) {
-      // Room for one large library, or several small ones.
-      if ([...users.values()].reduce((sum, { bytes }) => sum + bytes, 0) > MAX_KEPT / 4) users.clear()
       kept = { model, items: new Map(), changed: new Set(), bytes: 0 }
       // Known before it's read, so a change made meanwhile is noted.
-      users.set(userId, kept)
+      cache.kept = kept
       yield* read(kept, sql`1`)
     }
     while (kept.changed.size > 0) {
@@ -100,23 +98,24 @@ const keptVectors = Effect.fnUntraced(function*(userId: string, model: string) {
       yield* read(kept, inList(sql, "item_id", changed))
     }
     return kept.items
-  }).pipe(Effect.onError(() => Effect.sync(() => users.delete(userId)))))
+  }).pipe(Effect.onError(() => Effect.sync(() => {
+    cache.kept = undefined
+  }))))
 })
 
 /** Replaces an item's passage vectors. */
 export const replaceChunks = Effect.fnUntraced(function*(input: {
-  readonly userId: string
   readonly itemId: string
   readonly model: string
   readonly vectors: ReadonlyArray<ReadonlyArray<number>>
 }) {
   const sql = yield* SqlClient.SqlClient
-  cacheOf(sql).users.get(input.userId)?.changed.add(input.itemId)
+  cacheOf(sql).kept?.changed.add(input.itemId)
   yield* sql`DELETE FROM chunks WHERE item_id = ${input.itemId}`
   for (const vector of input.vectors) {
     yield* sql`
-      INSERT INTO chunks (item_id, user_id, model, embedding)
-      VALUES (${input.itemId}, ${input.userId}, ${input.model}, ${toBlob(vector)})
+      INSERT INTO chunks (item_id, model, embedding)
+      VALUES (${input.itemId}, ${input.model}, ${toBlob(vector)})
     `
   }
 })
@@ -127,10 +126,10 @@ const decodeItemVectorRows = decodeRows(Schema.Struct({ model: Schema.String, em
  * One vector for a whole item: the mean of its passage vectors, so items
  * nearest it share its subject overall. Nothing when it has no embeddings.
  */
-export const itemVector = Effect.fnUntraced(function*(userId: string, itemId: string) {
+export const itemVector = Effect.fnUntraced(function*(itemId: string) {
   const sql = yield* SqlClient.SqlClient
   const rows = yield* sql`
-    SELECT model, embedding FROM chunks WHERE user_id = ${userId} AND item_id = ${itemId} ORDER BY id
+    SELECT model, embedding FROM chunks WHERE item_id = ${itemId} ORDER BY id
   `.pipe(Effect.flatMap(decodeItemVectorRows))
   const model = rows[0]?.model
   if (model === undefined) return undefined
@@ -151,7 +150,6 @@ export const itemVector = Effect.fnUntraced(function*(userId: string, itemId: st
  * library keeps to tens of milliseconds.
  */
 export const nearestItems = Effect.fnUntraced(function*(input: {
-  readonly userId: string
   readonly model: string
   readonly vector: ReadonlyArray<number>
   /** Conditions on the item, written against the alias `i`. */
@@ -163,7 +161,7 @@ export const nearestItems = Effect.fnUntraced(function*(input: {
   const sql = yield* SqlClient.SqlClient
   const query = fromBlob(toBlob(input.vector))
   const near: Array<{ readonly id: string; readonly distance: number }> = []
-  for (const [id, passages] of yield* keptVectors(input.userId, input.model)) {
+  for (const [id, passages] of yield* keptVectors(input.model)) {
     let best = -Infinity
     for (const passage of passages) {
       if (passage.length !== query.length) continue
@@ -180,7 +178,7 @@ export const nearestItems = Effect.fnUntraced(function*(input: {
   for (let from = 0, size = 500; from < near.length && hits.length < input.limit; from += size, size *= 2) {
     const some = near.slice(from, from + size)
     const rows = yield* sql<{ id: string }>`
-      SELECT i.id FROM items i WHERE i.user_id = ${input.userId} AND ${inList(sql, "i.id", some.map(({ id }) => id))} AND ${input.conditions}
+      SELECT i.id FROM items i WHERE ${inList(sql, "i.id", some.map(({ id }) => id))} AND ${input.conditions}
     `
     const matching = new Set(rows.map(({ id }) => id))
     hits.push(...some.filter(({ id }) => matching.has(id)))

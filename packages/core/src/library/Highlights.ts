@@ -56,31 +56,31 @@ export interface NewHighlight {
 export const makeHighlights = (
   sql: SqlClient.SqlClient,
   runner: ChangeRunner,
-  loadOne: (userId: string, id: string) => Effect.Effect<Item, NotFound>
+  loadOne: (id: string) => Effect.Effect<Item, NotFound>
 ) => {
   const { change } = runner
 
-  const forItem = (userId: string, itemId: string) =>
+  const forItem = (itemId: string) =>
     orDie(sql`
       SELECT id, item_id, quote, prefix, note, created_at FROM highlights
-      WHERE user_id = ${userId} AND item_id = ${itemId} ORDER BY created_at, id
+      WHERE item_id = ${itemId} ORDER BY created_at, id
     `.pipe(Effect.flatMap(decodeHighlights), Effect.map((rows) => rows.map(toHighlight))))
 
-  const one = Effect.fnUntraced(function*(userId: string, id: string) {
+  const one = Effect.fnUntraced(function*(id: string) {
     const [row] = yield* orDie(sql`
-      SELECT id, item_id, quote, prefix, note, created_at FROM highlights WHERE user_id = ${userId} AND id = ${id}
+      SELECT id, item_id, quote, prefix, note, created_at FROM highlights WHERE id = ${id}
     `.pipe(Effect.flatMap(decodeHighlights)))
     if (row === undefined) return yield* new NotFound({ message: "That highlight doesn't exist." })
     return row
   })
 
   const add = Effect.fn("Library.addHighlight")(function*(caller: Caller, itemId: string, input: NewHighlight) {
-    const item = yield* loadOne(caller.userId, itemId)
+    const item = yield* loadOne(itemId)
     const text = input.quote.trim()
     if (text === "") return yield* new BadRequest({ message: "Choose some text to highlight." })
     if (text.length > MAX_QUOTE) return yield* new BadRequest({ message: `A highlight can be at most ${MAX_QUOTE} characters.` })
     if ((input.note?.length ?? 0) > MAX_NOTE) return yield* new BadRequest({ message: "That note is too long." })
-    const [count] = yield* orDie(sql<{ n: number }>`SELECT COUNT(*) AS n FROM highlights WHERE item_id = ${item.id} AND user_id = ${caller.userId}`)
+    const [count] = yield* orDie(sql<{ n: number }>`SELECT COUNT(*) AS n FROM highlights WHERE item_id = ${item.id}`)
     if ((count?.n ?? 0) >= MAX_PER_ITEM) return yield* new BadRequest({ message: `An item can have up to ${MAX_PER_ITEM} highlights.` })
     const id = newId()
     const { result, change: changeResult } = yield* change(caller, "highlight", (recorder) =>
@@ -101,7 +101,7 @@ export const makeHighlights = (
 
   const update = Effect.fn("Library.updateHighlight")(function*(caller: Caller, id: string, input: { note: string }) {
     if (input.note.length > MAX_NOTE) return yield* new BadRequest({ message: "That note is too long." })
-    const row = yield* one(caller.userId, id)
+    const row = yield* one(id)
     const note = input.note.trim()
     const { change: changeResult } = yield* change(caller, "highlight", (recorder) =>
       Effect.gen(function*() {
@@ -115,7 +115,7 @@ export const makeHighlights = (
   })
 
   const remove = Effect.fn("Library.deleteHighlight")(function*(caller: Caller, id: string) {
-    const row = yield* one(caller.userId, id)
+    const row = yield* one(id)
     const { change: changeResult } = yield* change(caller, "highlight", (recorder) =>
       recorder.setHighlight(id, row.item_id, null).pipe(
         Effect.as({ result: undefined, summary: `Removed the highlight ${excerpt(row.quote)}` })
@@ -125,16 +125,15 @@ export const makeHighlights = (
 
   /** Highlights across the library, newest first, with their items. Trashed items are left out. */
   const list = Effect.fn("Library.listHighlights")(function*(
-    userId: string,
     input: { itemId?: string | undefined; offset?: number | undefined; limit?: number | undefined; random?: boolean | undefined }
   ) {
     const offset = Math.max(input.offset ?? 0, 0)
     const limit = Math.min(Math.max(input.limit ?? 50, 1), 200)
-    const itemId = input.itemId === undefined ? undefined : (yield* loadOne(userId, input.itemId)).id
+    const itemId = input.itemId === undefined ? undefined : (yield* loadOne(input.itemId)).id
     const rows = yield* orDie(sql`
       SELECT h.id, h.item_id, h.quote, h.prefix, h.note, h.created_at, i.title, i.url, i.type
       FROM highlights h JOIN items i ON i.id = h.item_id
-      WHERE h.user_id = ${userId} AND i.state != 'trashed' ${itemId === undefined ? sql`` : sql`AND h.item_id = ${itemId}`}
+      WHERE i.state != 'trashed' ${itemId === undefined ? sql`` : sql`AND h.item_id = ${itemId}`}
       ORDER BY ${input.random === true ? sql`random()` : sql`h.created_at DESC, h.id`}
       LIMIT ${limit + 1} OFFSET ${input.random === true ? 0 : offset}
     `.pipe(Effect.flatMap(decodeWithItems)))

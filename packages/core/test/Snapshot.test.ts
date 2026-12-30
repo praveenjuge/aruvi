@@ -51,11 +51,11 @@ const serve = fakeServer(Effect.map(HttpServerRequest.HttpServerRequest, (reques
   }
 }))
 
-const snapshotHtml = (userId: string, itemId: string) =>
+const snapshotHtml = (itemId: string) =>
   Effect.gen(function*() {
-    const detail = yield* (yield* Library).getItem(userId, itemId)
+    const detail = yield* (yield* Library).getItem(itemId)
     if (detail.snapshot === null) return undefined
-    const stored = yield* (yield* Files).find(userId, detail.snapshot.fileId)
+    const stored = yield* (yield* Files).find(detail.snapshot.fileId)
     const bucket = yield* FilesBucket
     const bytes = (yield* FileStorage).get(stored.key).pipe(Effect.flatMap(Stream.mkUint8Array))
     const inBucket = yield* Effect.promise(async () => new Response((await bucket.get(stored.key))!.body).arrayBuffer())
@@ -83,12 +83,12 @@ describe("page snapshots", () => {
       Effect.gen(function*() {
         const server = yield* serve
         const library = yield* Library
-        const { item } = yield* library.saveLink(person("alice"), { url: `${server}/coracles` })
-        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
-        expect((yield* library.getItem("alice", item.id)).snapshot).toBeNull()
-        yield* takeSnapshot({ userId: "alice", itemId: item.id }, 1, 3)
+        const { item } = yield* library.saveLink(person, { url: `${server}/coracles` })
+        yield* fetchLink({ itemId: item.id }, 1, 3)
+        expect((yield* library.getItem(item.id)).snapshot).toBeNull()
+        yield* takeSnapshot({ itemId: item.id }, 1, 3)
 
-        const saved = (yield* snapshotHtml("alice", item.id))!
+        const saved = (yield* snapshotHtml(item.id))!
         expect(saved.mimeType).toBe("text/html")
         expect(saved.detail.snapshot!.size).toBe(new TextEncoder().encode(saved.html).byteLength)
         const html = saved.html
@@ -107,20 +107,18 @@ describe("page snapshots", () => {
         expect(html).not.toContain("<link")
         expect(html).toContain(`<a href="${server}/more">More</a>`)
 
-        // Bob can't read Alice's snapshot.
         const fileId = saved.detail.snapshot!.fileId
-        expect((yield* Effect.flip((yield* Files).find("bob", fileId)))._tag).toBe("NotFound")
 
         // Taking it again replaces the copy; the old file goes with the next purge.
-        yield* takeSnapshot({ userId: "alice", itemId: item.id }, 1, 3)
-        const again = (yield* snapshotHtml("alice", item.id))!
+        yield* takeSnapshot({ itemId: item.id }, 1, 3)
+        const again = (yield* snapshotHtml(item.id))!
         expect(again.detail.snapshot!.fileId).not.toBe(fileId)
         expect(again.detail.file).toBeNull()
         expect(yield* (yield* Files).purgeOrphans).toBe(1)
 
         // It's kept zipped, and that's the room it takes.
         expect(again.inBucket).toBeLessThan(again.detail.snapshot!.size)
-        const usage = yield* Storage.use((s) => s.usage("alice")).pipe(Effect.provide(Storage.layer))
+        const usage = yield* Storage.use((s) => s.usage).pipe(Effect.provide(Storage.layer))
         expect(usage.snapshots).toEqual({ count: 1, bytes: again.inBucket })
         expect(usage.files.count).toBe(0)
       }))
@@ -131,24 +129,24 @@ describe("page snapshots", () => {
         const server = yield* fakeServer(Ref.update(asked, (n) => n + 1).pipe(
           Effect.as(HttpServerResponse.text("<!doctype html><title>Falls</title><article><p>Round boats go close to the falls, all day long.</p></article>", { contentType: "text/html" }))
         ))
-        const { item } = yield* (yield* Library).saveLink(person("alice"), { url: `${server}/post` })
-        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
-        yield* takeSnapshot({ userId: "alice", itemId: item.id }, 1, 3)
-        expect((yield* snapshotHtml("alice", item.id))!.html).toContain("Round boats")
+        const { item } = yield* (yield* Library).saveLink(person, { url: `${server}/post` })
+        yield* fetchLink({ itemId: item.id }, 1, 3)
+        yield* takeSnapshot({ itemId: item.id }, 1, 3)
+        expect((yield* snapshotHtml(item.id))!.html).toContain("Round boats")
         expect(yield* Ref.get(asked)).toBe(1)
-        yield* takeSnapshot({ userId: "alice", itemId: item.id }, 1, 3)
+        yield* takeSnapshot({ itemId: item.id }, 1, 3)
         expect(yield* Ref.get(asked)).toBe(2)
       }))
 
     it.effect("takes none when the person turned snapshots off", () =>
       Effect.gen(function*() {
         const server = yield* serve
-        yield* (yield* UserSettings).update("alice", { snapshots: false })
+        yield* (yield* UserSettings).update({ snapshots: false })
         const library = yield* Library
-        const { item } = yield* library.saveLink(person("alice"), { url: `${server}/coracles` })
-        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
-        yield* takeSnapshot({ userId: "alice", itemId: item.id }, 1, 3)
-        expect((yield* library.getItem("alice", item.id)).snapshot).toBeNull()
+        const { item } = yield* library.saveLink(person, { url: `${server}/coracles` })
+        yield* fetchLink({ itemId: item.id }, 1, 3)
+        yield* takeSnapshot({ itemId: item.id }, 1, 3)
+        expect((yield* library.getItem(item.id)).snapshot).toBeNull()
       }))
   })
 })

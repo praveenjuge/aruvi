@@ -105,12 +105,12 @@ export const hydrateItems = Effect.fnUntraced(function*(rows: ReadonlyArray<Item
   return rows.map((row) => toItem(row, byItem.get(row.id) ?? []))
 })
 
-export const selectItems = Effect.fnUntraced(function*(userId: string, ids: ReadonlyArray<string>) {
+export const selectItems = Effect.fnUntraced(function*(ids: ReadonlyArray<string>) {
   if (ids.length === 0) return []
   const sql = yield* SqlClient.SqlClient
   const rows = yield* sql`
     SELECT ${sql.literal(itemColumnsSql)} FROM items i ${sql.literal(itemJoinsSql)}
-    WHERE i.user_id = ${userId} AND ${inList(sql, "i.id", ids)}
+    WHERE ${inList(sql, "i.id", ids)}
   `.pipe(Effect.flatMap(decodeItemRows))
   const items = yield* hydrateItems(rows)
   const order = new Map(ids.map((id, i) => [id, i]))

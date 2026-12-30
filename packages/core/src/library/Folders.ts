@@ -62,11 +62,11 @@ export const folderRootsOf = (folders: ReadonlyArray<Folder>, wanted: ReadonlyAr
  */
 export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["change"]) => {
   /** Every folder, without counting what smart folders match. */
-  const folderRows = Effect.fnUntraced(function*(userId: string) {
+  const folderRows = Effect.gen(function*() {
     const rows = yield* orDie(sql`
       SELECT f.id, f.name, f.parent_id, f.query, f.created_at,
-        (SELECT COUNT(*) FROM items i WHERE i.user_id = f.user_id AND i.folder_id = f.id AND i.state = 'active') AS item_count
-      FROM folders f WHERE f.user_id = ${userId} ORDER BY f.name COLLATE NOCASE
+        (SELECT COUNT(*) FROM items i WHERE i.folder_id = f.id AND i.state = 'active') AS item_count
+      FROM folders f ORDER BY f.name COLLATE NOCASE
     `).pipe(Effect.flatMap(decodeFolderRows))
     return rows.map((row): Folder => ({
       id: row.id,
@@ -78,19 +78,19 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
     }))
   })
 
-  const listFolders = Effect.fn("Library.listFolders")(function*(userId: string) {
-    const folders = yield* folderRows(userId)
+  const listFolders = Effect.gen(function*() {
+    const folders = yield* folderRows
     return yield* Effect.forEach(folders, (folder) =>
       folder.query === null
         ? Effect.succeed(folder)
-        : orDie(countItems(userId, smartSearch(folders, folder.query))).pipe(Effect.map((itemCount) => ({ ...folder, itemCount }))))
-  })
+        : orDie(countItems(smartSearch(folders, folder.query))).pipe(Effect.map((itemCount) => ({ ...folder, itemCount }))))
+  }).pipe(Effect.withSpan("Library.listFolders"))
 
   /** Any folder, smart ones too, by id or path. An empty path or `/` is the top level, `null`. */
-  const findFolder = Effect.fnUntraced(function*(userId: string, ref: string | null | undefined) {
+  const findFolder = Effect.fnUntraced(function*(ref: string | null | undefined) {
     if (ref === undefined || ref === null) return ref
     if (splitFolderPath(ref).length === 0) return null
-    const folders = yield* folderRows(userId)
+    const folders = yield* folderRows
     const id = folders.some((folder) => folder.id === ref) ? ref : findFolderByPath(folders, ref)
     const found = folders.find((folder) => folder.id === id)
     if (found === undefined) return yield* new NotFound({ message: `There's no folder called ${quote(ref)}.` })
@@ -98,8 +98,8 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
   })
 
   /** A folder to put things in. Smart folders fill themselves, so they don't count. */
-  const resolveFolder = Effect.fnUntraced(function*(userId: string, ref: string | null | undefined) {
-    const folder = yield* findFolder(userId, ref)
+  const resolveFolder = Effect.fnUntraced(function*(ref: string | null | undefined) {
+    const folder = yield* findFolder(ref)
     if (folder === null || folder === undefined) return folder
     if (folder.query !== null) {
       return yield* new BadRequest({ message: `${quote(folder.name)} is a smart folder. It shows whatever matches its search, so nothing goes in it.` })
@@ -108,25 +108,25 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
   })
 
   /** A folder's name as a change summary says it. */
-  const folderName = (userId: string, id: string | null | undefined) =>
+  const folderName = (id: string | null | undefined) =>
     id === null || id === undefined
       ? Effect.succeed("no folder")
-      : orDie(sql<{ name: string }>`SELECT name FROM folders WHERE id = ${id} AND user_id = ${userId}`).pipe(
+      : orDie(sql<{ name: string }>`SELECT name FROM folders WHERE id = ${id}`).pipe(
         Effect.map(([row]) => quote(row?.name ?? "folder"))
       )
 
-  const checkFolderName = Effect.fnUntraced(function*(userId: string, name: string, parentId: string | null, exceptId?: string) {
+  const checkFolderName = Effect.fnUntraced(function*(name: string, parentId: string | null, exceptId?: string) {
     if (name === "") return yield* new BadRequest({ message: "A folder needs a name." })
     if (name.includes("/")) return yield* new BadRequest({ message: "Folder names can't have a / in them." })
     const clash = yield* orDie(sql<{ id: string }>`
-      SELECT id FROM folders WHERE user_id = ${userId} AND name = ${name} COLLATE NOCASE
+      SELECT id FROM folders WHERE name = ${name} COLLATE NOCASE
         AND parent_id IS ${parentId} AND id != ${exceptId ?? ""}
     `)
     if (clash.length > 0) return yield* new Conflict({ message: `There's already a folder called ${quote(name)} here.` })
   })
 
-  const getFolder = (userId: string, id: string) =>
-    listFolders(userId).pipe(
+  const getFolder = (id: string) =>
+    listFolders.pipe(
       Effect.flatMap((folders) => {
         const folder = folders.find((f) => f.id === id)
         return folder === undefined ? Effect.fail(new NotFound({ message: "That folder doesn't exist." })) : Effect.succeed(folder)
@@ -150,15 +150,15 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
     }
     if (itemIds.length > MAX_FILED) return yield* new BadRequest({ message: `A new folder can take at most ${MAX_FILED} items at once.` })
     const filed = itemIds.length === 0 ? [] : yield* orDie(sql<{ id: string }>`
-      SELECT id FROM items WHERE user_id = ${caller.userId} AND state != 'trashed' AND ${inList(sql, "id", itemIds)}
+      SELECT id FROM items WHERE state != 'trashed' AND ${inList(sql, "id", itemIds)}
     `)
     if (filed.length < itemIds.length) return yield* new NotFound({ message: "Some of those items aren't in your library." })
     const names = splitFolderPath(input.name).map(cleanFolderName)
     const last = names.pop()
     if (last === undefined) return yield* new BadRequest({ message: "A folder needs a name." })
-    const folders = yield* folderRows(caller.userId)
+    const folders = yield* folderRows
     // Parents that already exist are used as they are; the rest are made with the folder, in one change.
-    let parentId = (yield* resolveFolder(caller.userId, input.parentId)) ?? null
+    let parentId = (yield* resolveFolder(input.parentId)) ?? null
     const missing: Array<string> = []
     for (const name of names) {
       const smart = missing.length > 0
@@ -173,7 +173,7 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
       if (existing !== undefined) parentId = existing.id
       else missing.push(name)
     }
-    if (missing.length === 0) yield* checkFolderName(caller.userId, last, parentId)
+    if (missing.length === 0) yield* checkFolderName(last, parentId)
     const id = newId()
     const { change: result } = yield* change(caller, "create-folder", (recorder) =>
       Effect.gen(function*() {
@@ -188,13 +188,13 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
         const created = `Created the ${kindOf({ query })} ${quote([...missing, last].join("/"))}`
         return { result: undefined, summary: filed.length === 0 ? created : `${created} with ${filed.length === 1 ? "1 item" : `${filed.length} items`}` }
       }))
-    return { folder: yield* getFolder(caller.userId, id), change: result }
+    return { folder: yield* getFolder(id), change: result }
   })
 
-  const descendants = (userId: string, id: string) =>
+  const descendants = (id: string) =>
     orDie(sql<{ id: string }>`
       WITH RECURSIVE tree(id) AS (
-        SELECT id FROM folders WHERE id = ${id} AND user_id = ${userId}
+        SELECT id FROM folders WHERE id = ${id}
         UNION ALL SELECT f.id FROM folders f JOIN tree ON f.parent_id = tree.id
       ) SELECT id FROM tree
     `).pipe(Effect.map((rows) => new Set(rows.map((row) => row.id))))
@@ -204,18 +204,18 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
     id: string,
     input: { name?: string | undefined; parentId?: string | null | undefined; query?: string | undefined }
   ) {
-    const folder = yield* getFolder(caller.userId, id)
+    const folder = yield* getFolder(id)
     if (input.query !== undefined && folder.query === null) {
       return yield* new BadRequest({ message: "Only smart folders have a search." })
     }
     const query = input.query === undefined ? folder.query : yield* cleanQuery(input.query)
     const name = input.name === undefined ? folder.name : cleanFolderName(input.name)
-    const parentId = input.parentId === undefined ? folder.parentId : (yield* resolveFolder(caller.userId, input.parentId)) ?? null
-    if (parentId !== null && (yield* descendants(caller.userId, id)).has(parentId)) {
+    const parentId = input.parentId === undefined ? folder.parentId : (yield* resolveFolder(input.parentId)) ?? null
+    if (parentId !== null && (yield* descendants(id)).has(parentId)) {
       return yield* new BadRequest({ message: "A folder can't go inside itself." })
     }
-    yield* checkFolderName(caller.userId, name, parentId, id)
-    const target = yield* folderName(caller.userId, parentId)
+    yield* checkFolderName(name, parentId, id)
+    const target = yield* folderName(parentId)
     const { change: result } = yield* change(caller, "update-folder", (recorder) =>
       recorder.updateFolder(id, { name, parent_id: parentId, ...(query === folder.query ? {} : { query }) }).pipe(
         Effect.as({
@@ -227,17 +227,17 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
             : `Moved the ${kindOf(folder)} ${quote(folder.name)} into ${parentId === null ? "the top level" : target}`
         })
       ))
-    return { folder: yield* getFolder(caller.userId, id), change: result }
+    return { folder: yield* getFolder(id), change: result }
   })
 
   const deleteFolder = Effect.fn("Library.deleteFolder")(function*(caller: Caller, id: string) {
-    const folder = yield* getFolder(caller.userId, id)
+    const folder = yield* getFolder(id)
     const { change: result } = yield* change(caller, "delete-folder", (recorder) =>
       Effect.gen(function*() {
         // Its items and subfolders move up one level, so nothing is lost.
-        const items = yield* sql<{ id: string }>`SELECT id FROM items WHERE folder_id = ${id} AND user_id = ${caller.userId}`
+        const items = yield* sql<{ id: string }>`SELECT id FROM items WHERE folder_id = ${id}`
         for (const item of items) yield* recorder.updateItem(item.id, { folder_id: folder.parentId })
-        const children = yield* sql<{ id: string }>`SELECT id FROM folders WHERE parent_id = ${id} AND user_id = ${caller.userId}`
+        const children = yield* sql<{ id: string }>`SELECT id FROM folders WHERE parent_id = ${id}`
         for (const child of children) yield* recorder.updateFolder(child.id, { parent_id: folder.parentId })
         yield* recorder.deleteFolder(id)
         return { result: undefined, summary: `Deleted the ${kindOf(folder)} ${quote(folder.name)}` }

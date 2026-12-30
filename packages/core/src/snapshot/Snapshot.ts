@@ -37,11 +37,11 @@ export const takeSnapshot = Effect.fn("Snapshot.take")(function*(job: SnapshotJo
   const sql = yield* SqlClient.SqlClient
   const settings = yield* UserSettings
   const kept = yield* takeKept(job.itemId)
-  if (!(yield* settings.get(job.userId)).snapshots) return
+  if (!(yield* settings.get).snapshots) return
   const { limit, used } = yield* (yield* Files).room
   if (limit !== null && used >= limit) return
   const [item] = yield* sql<{ url: string }>`
-    SELECT url FROM items WHERE id = ${job.itemId} AND user_id = ${job.userId} AND type = 'link' AND url IS NOT NULL
+    SELECT url FROM items WHERE id = ${job.itemId} AND type = 'link' AND url IS NOT NULL
   `
   if (item === undefined) return
 
@@ -54,7 +54,7 @@ export const takeSnapshot = Effect.fn("Snapshot.take")(function*(job: SnapshotJo
 
   const html = yield* archivePage(decodeHtml(page.body, page.contentType), page.url, fetcher.get)
   if (html.byteLength > MAX_SNAPSHOT_SIZE) return yield* Effect.logInfo("A page was too large to keep a snapshot of")
-  if (yield* (yield* Files).saveSnapshot(job.userId, job.itemId, html)) {
-    yield* (yield* Library).itemsChanged(job.userId, [job.itemId])
+  if (yield* (yield* Files).saveSnapshot(job.itemId, html)) {
+    yield* (yield* Library).itemsChanged([job.itemId])
   }
 })

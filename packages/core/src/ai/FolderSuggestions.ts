@@ -41,17 +41,17 @@ const hostOf = (url: string | null) => {
  * Asks AI to group the person's unfiled items into a few folders. Nothing
  * changes: the person creates the ones they like, each one undoable.
  */
-export const suggestFolders = Effect.fn("FolderSuggestions.suggest")(function*(library: Library["Service"], userId: string) {
+export const suggestFolders = Effect.fn("FolderSuggestions.suggest")(function*(library: Library["Service"]) {
   if ((yield* LibraryTerms).current().ai === null) return yield* new BadRequest({ message: "Folder suggestions need AI. An admin can switch it on in Settings › Admin." })
   const sql = yield* SqlClient.SqlClient
   const rows = yield* sql`
     SELECT i.id, i.title, i.url, i.site_name,
       (SELECT group_concat(t.name, ',') FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = i.id) AS tags
-    FROM items i WHERE i.user_id = ${userId} AND i.state = 'active' AND i.folder_id IS NULL
+    FROM items i WHERE i.state = 'active' AND i.folder_id IS NULL
     ORDER BY i.saved_at DESC LIMIT ${SUGGEST_ITEMS}
   `.pipe(Effect.orDie, Effect.flatMap(decodeLoose))
   if (rows.length < MIN_ITEMS * 2) return [] as ReadonlyArray<FolderSuggestion>
-  const folders = (yield* library.listFolders(userId)).filter((folder) => folder.parentId === null && folder.query === null)
+  const folders = (yield* library.listFolders).filter((folder) => folder.parentId === null && folder.query === null)
   const service = yield* Ai
   const result = yield* service.group({
     items: rows.map((row) => ({
@@ -61,7 +61,7 @@ export const suggestFolders = Effect.fn("FolderSuggestions.suggest")(function*(l
     })),
     folders: folders.map((folder) => folder.name)
   }).pipe(Effect.mapError((error) => new BadRequest({ message: error.message })))
-  yield* service.recordUsage(userId, "folders", result.tokens)
+  yield* service.recordUsage("folders", result.tokens)
   // Each item goes in one suggestion at most, and only items that were asked about.
   const taken = new Set<number>()
   const suggestions: Array<FolderSuggestion> = []

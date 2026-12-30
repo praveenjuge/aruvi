@@ -77,13 +77,13 @@ const checkUrl = (input: string) => {
  * gets it later. A retry sends the same delivery id.
  */
 export class Webhooks extends Context.Service<Webhooks, {
-  readonly list: (userId: string) => Effect.Effect<ReadonlyArray<Webhook>>
-  readonly create: (userId: string, url: string) => Effect.Effect<{ webhook: Webhook; secret: string }, BadRequest>
-  readonly remove: (userId: string, id: string) => Effect.Effect<void, NotFound>
+  readonly list: Effect.Effect<ReadonlyArray<Webhook>>
+  readonly create: (url: string) => Effect.Effect<{ webhook: Webhook; secret: string }, BadRequest>
+  readonly remove: (id: string) => Effect.Effect<void, NotFound>
   /** Sends a test delivery now and answers with how it went. */
-  readonly test: (userId: string, id: string) => Effect.Effect<Webhook, NotFound>
+  readonly test: (id: string) => Effect.Effect<Webhook, NotFound>
   /** Queues a change for every webhook the person has. Cheap when they have none. */
-  readonly queue: (userId: string, activityId: string, event: WebhookJob["event"]) => Effect.Effect<void>
+  readonly queue: (activityId: string, event: WebhookJob["event"]) => Effect.Effect<void>
   /** Runs one queued delivery. Fails when the receiver should be tried again. */
   readonly deliver: (job: WebhookJob, lastAttempt: boolean) => Effect.Effect<void, DeliveryFailed>
 }>()("aruvi/Webhooks") {
@@ -97,40 +97,40 @@ export class Webhooks extends Context.Service<Webhooks, {
       const mac = yield* Mac.Mac
       const sign = (secret: string, body: string) => signBody(secret, body).pipe(Effect.provideService(Mac.Mac, mac), Effect.orDie)
 
-      const list = (userId: string) =>
-        sql`SELECT id, url, created_at, last_at, last_status, last_error FROM webhooks WHERE user_id = ${userId} ORDER BY created_at`.pipe(
+      const list =
+        sql`SELECT id, url, created_at, last_at, last_status, last_error FROM webhooks ORDER BY created_at`.pipe(
           Effect.flatMap(decodeWebhookRows),
           Effect.map((rows) => rows.map(toWebhook)),
           Effect.orDie
         )
 
-      const one = (userId: string, id: string) =>
-        sql`SELECT id, url, created_at, last_at, last_status, last_error FROM webhooks WHERE id = ${id} AND user_id = ${userId}`.pipe(
+      const one = (id: string) =>
+        sql`SELECT id, url, created_at, last_at, last_status, last_error FROM webhooks WHERE id = ${id}`.pipe(
           Effect.flatMap(decodeWebhookRows),
           Effect.orDie,
           Effect.flatMap(([row]) => row === undefined ? Effect.fail(new NotFound({ message: "That webhook doesn't exist." })) : Effect.succeed(toWebhook(row)))
         )
 
-      const create = Effect.fn("Webhooks.create")(function*(userId: string, input: string) {
+      const create = Effect.fn("Webhooks.create")(function*(input: string) {
         const url = checkUrl(input)
         if (url === undefined) return yield* new BadRequest({ message: "Use a web address that starts with https://." })
-        const [count] = yield* sql<{ n: number }>`SELECT COUNT(*) AS n FROM webhooks WHERE user_id = ${userId}`.pipe(Effect.orDie)
+        const [count] = yield* sql<{ n: number }>`SELECT COUNT(*) AS n FROM webhooks`.pipe(Effect.orDie)
         if ((count?.n ?? 0) >= MAX_WEBHOOKS) return yield* new BadRequest({ message: `You can have up to ${MAX_WEBHOOKS} webhooks.` })
         const secret = `whsec_${Base64Url.encode(yield* random.randomBytes(24))}`
         const now = yield* Clock.currentTimeMillis
         const id = newId()
-        yield* sql`INSERT INTO webhooks ${sql.insert({ id, user_id: userId, url, secret, created_at: now })}`.pipe(Effect.orDie)
+        yield* sql`INSERT INTO webhooks ${sql.insert({ id, url, secret, created_at: now })}`.pipe(Effect.orDie)
         return { webhook: { id, url, createdAt: now, lastAt: null, lastStatus: null, lastError: null }, secret }
       })
 
-      const remove = Effect.fn("Webhooks.remove")(function*(userId: string, id: string) {
-        const deleted = yield* sql<{ id: string }>`DELETE FROM webhooks WHERE id = ${id} AND user_id = ${userId} RETURNING id`.pipe(Effect.orDie)
+      const remove = Effect.fn("Webhooks.remove")(function*(id: string) {
+        const deleted = yield* sql<{ id: string }>`DELETE FROM webhooks WHERE id = ${id} RETURNING id`.pipe(Effect.orDie)
         if (deleted.length === 0) return yield* new NotFound({ message: "That webhook doesn't exist." })
       })
 
       /** Posts a delivery and records how it went. Answers whether it's worth trying again. */
-      const send = Effect.fnUntraced(function*(userId: string, webhookId: string, delivery: WebhookDelivery) {
-        const [hook] = yield* sql`SELECT url, secret FROM webhooks WHERE id = ${webhookId} AND user_id = ${userId}`.pipe(
+      const send = Effect.fnUntraced(function*(webhookId: string, delivery: WebhookDelivery) {
+        const [hook] = yield* sql`SELECT url, secret FROM webhooks WHERE id = ${webhookId}`.pipe(
           Effect.flatMap(decodeSecrets),
           Effect.orDie
         )
@@ -159,15 +159,15 @@ export class Webhooks extends Context.Service<Webhooks, {
         return { retry }
       })
 
-      const delivery = Effect.fnUntraced(function*(userId: string, activityId: string, event: WebhookDelivery["event"]) {
+      const delivery = Effect.fnUntraced(function*(activityId: string, event: WebhookDelivery["event"]) {
         const [row] = yield* sql`
           SELECT id, actor_kind, client_name, action, summary, reason, item_ids, created_at
-          FROM activity WHERE id = ${activityId} AND user_id = ${userId}
+          FROM activity WHERE id = ${activityId}
         `.pipe(Effect.flatMap(decodeActivityRows))
         if (row === undefined) return undefined
         const ids = row.item_ids.slice(0, MAX_ITEMS)
         const items = ids.length === 0 ? [] : yield* sql`
-          SELECT id, type, title, url, state FROM items WHERE user_id = ${userId} AND ${inList(sql, "id", ids)}
+          SELECT id, type, title, url, state FROM items WHERE ${inList(sql, "id", ids)}
         `.pipe(Effect.flatMap(decodeItemRows))
         return {
           id: row.id,
@@ -181,10 +181,10 @@ export class Webhooks extends Context.Service<Webhooks, {
         } satisfies WebhookDelivery
       }, Effect.orDie)
 
-      const test = Effect.fn("Webhooks.test")(function*(userId: string, id: string) {
-        yield* one(userId, id)
+      const test = Effect.fn("Webhooks.test")(function*(id: string) {
+        yield* one(id)
         const now = yield* Clock.currentTimeMillis
-        yield* send(userId, id, {
+        yield* send(id, {
           id: `test-${newId()}`,
           event: "test",
           action: "test",
@@ -194,15 +194,15 @@ export class Webhooks extends Context.Service<Webhooks, {
           items: [],
           createdAt: now
         })
-        return yield* one(userId, id)
+        return yield* one(id)
       })
 
       const queue = queueWebhooks(sql, jobs)
 
       const deliver = Effect.fn("Webhooks.deliver")(function*(job: WebhookJob, lastAttempt: boolean) {
-        const body = yield* delivery(job.userId, job.activityId, job.event)
+        const body = yield* delivery(job.activityId, job.event)
         if (body === undefined) return
-        const { retry } = yield* send(job.userId, job.webhookId, body)
+        const { retry } = yield* send(job.webhookId, body)
         if (retry && !lastAttempt) return yield* new DeliveryFailed({ webhookId: job.webhookId })
       })
 

@@ -87,17 +87,17 @@ export class Library extends Context.Service<Library, {
     BadRequest | NotFound
   >
   /** The item already saved at this address, in any state, or `null`. */
-  readonly findLink: (userId: string, url: string) => Effect.Effect<Item | null, BadRequest>
+  readonly findLink: (url: string) => Effect.Effect<Item | null, BadRequest>
   readonly saveNote: (caller: Caller, input: SaveNoteInput) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
-  readonly getItem: (userId: string, id: string) => Effect.Effect<ItemDetail, NotFound>
-  readonly getItems: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<Item>>
-  readonly search: (userId: string, input: SearchInput) => Effect.Effect<ItemPage, NotFound>
+  readonly getItem: (id: string) => Effect.Effect<ItemDetail, NotFound>
+  readonly getItems: (ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<Item>>
+  readonly search: (input: SearchInput) => Effect.Effect<ItemPage, NotFound>
   /** The ids of every item a search matches, in its order, up to `MAX_IDS`, to act on them all. */
-  readonly searchIds: (userId: string, input: SearchInput) => Effect.Effect<ReadonlyArray<string>, NotFound>
+  readonly searchIds: (input: SearchInput) => Effect.Effect<ReadonlyArray<string>, NotFound>
   /** Which of these items a search matches by its words and filters, without meaning. */
-  readonly matching: (userId: string, query: string, ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, NotFound>
+  readonly matching: (query: string, ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, NotFound>
   /** Up to `limit` active items about the same thing as this one, closest first. */
-  readonly related: (userId: string, id: string, limit?: number) => Effect.Effect<ReadonlyArray<Item>, NotFound>
+  readonly related: (id: string, limit?: number) => Effect.Effect<ReadonlyArray<Item>, NotFound>
   readonly updateItem: (caller: Caller, id: string, patch: ItemPatch) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound | Conflict>
   /** Fetches links again, to retry a failed fetch or pick up a page that changed. */
   readonly refetchItems: (caller: Caller, ids: ReadonlyArray<string>, from?: "page" | "wayback") => Effect.Effect<ChangeResult, BadRequest | NotFound>
@@ -112,18 +112,18 @@ export class Library extends Context.Service<Library, {
   /** Brings items whose reminder is due back to Read later. Run by the worker; safe to run twice. */
   readonly resurfaceDue: Effect.Effect<number>
   /** A few old items at random, to keep or let go, and how many are left to go through. */
-  readonly shuffle: (userId: string, limit?: number) => Effect.Effect<{ items: ReadonlyArray<Item>; left: number }>
+  readonly shuffle: (limit?: number) => Effect.Effect<{ items: ReadonlyArray<Item>; left: number }>
   /** Marks items as kept in Shuffle, so they don't come up again for three months. */
-  readonly keepItems: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<void, BadRequest | NotFound>
-  readonly listFolders: (userId: string) => Effect.Effect<ReadonlyArray<Folder>>
+  readonly keepItems: (ids: ReadonlyArray<string>) => Effect.Effect<void, BadRequest | NotFound>
+  readonly listFolders: Effect.Effect<ReadonlyArray<Folder>>
   /** Any folder, smart ones too, by id or path. An empty path or `/` is the top level, `null`; `undefined` stays as it is. */
-  readonly findFolder: (userId: string, ref: string | null | undefined) => Effect.Effect<Folder | null | undefined, NotFound>
+  readonly findFolder: (ref: string | null | undefined) => Effect.Effect<Folder | null | undefined, NotFound>
   /**
    * Turns a folder id or a path such as `work/design` into the id of a folder
    * to put things in. Smart folders fill themselves, so they're refused.
    * An empty path or `/` is the top level, `null`; `undefined` stays as it is.
    */
-  readonly resolveFolder: (userId: string, ref: string | null | undefined) => Effect.Effect<string | null | undefined, BadRequest | NotFound>
+  readonly resolveFolder: (ref: string | null | undefined) => Effect.Effect<string | null | undefined, BadRequest | NotFound>
   /**
    * Makes a folder. A name such as `work/design` makes the missing parents too.
    * With a `query` it's a smart folder, which shows every item that search matches.
@@ -132,17 +132,17 @@ export class Library extends Context.Service<Library, {
   /** Renames or moves a folder, or changes a smart folder's search. */
   readonly updateFolder: (caller: Caller, id: string, input: { name?: string | undefined; parentId?: string | null | undefined; query?: string | undefined }) => Effect.Effect<{ folder: Folder; change: ChangeResult }, BadRequest | NotFound | Conflict>
   readonly deleteFolder: (caller: Caller, id: string) => Effect.Effect<ChangeResult, NotFound>
-  readonly listTags: (userId: string) => Effect.Effect<ReadonlyArray<TagSummary>>
+  readonly listTags: Effect.Effect<ReadonlyArray<TagSummary>>
   readonly promoteTag: (caller: Caller, name: string) => Effect.Effect<ChangeResult, NotFound>
   /** Tags that look alike, and tags on a single item. */
-  readonly tagCleanup: (userId: string) => Effect.Effect<TagCleanup>
+  readonly tagCleanup: Effect.Effect<TagCleanup>
   /** Moves tags onto one, as one change. Merging a single tag renames it. */
   readonly mergeTags: (caller: Caller, from: ReadonlyArray<string>, into: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   /** Takes tags off every item, as one change. */
   readonly deleteTags: (caller: Caller, names: ReadonlyArray<string>) => Effect.Effect<ChangeResult, NotFound>
   /** Adds tags by AI to an item. Used by the enrichment job. */
-  readonly addAiTags: (userId: string, itemId: string, tags: ReadonlyArray<string>) => Effect.Effect<void>
-  readonly listActivity: (userId: string, input: { offset?: number | undefined; limit?: number | undefined }) => Effect.Effect<{ entries: ReadonlyArray<ActivityEntry>; nextOffset: number | null }>
+  readonly addAiTags: (itemId: string, tags: ReadonlyArray<string>) => Effect.Effect<void>
+  readonly listActivity: (input: { offset?: number | undefined; limit?: number | undefined }) => Effect.Effect<{ entries: ReadonlyArray<ActivityEntry>; nextOffset: number | null }>
   readonly undo: (caller: Caller, activityId: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   readonly redo: (caller: Caller, activityId: string) => Effect.Effect<ChangeResult, BadRequest | NotFound>
   /**
@@ -160,9 +160,9 @@ export class Library extends Context.Service<Library, {
   readonly updateHighlight: (caller: Caller, id: string, input: { note: string }) => Effect.Effect<{ highlight: Highlight; change: ChangeResult }, BadRequest | NotFound>
   readonly deleteHighlight: (caller: Caller, id: string) => Effect.Effect<ChangeResult, NotFound>
   /** Highlights across the library, or one item's, newest first. */
-  readonly listHighlights: (userId: string, input: { itemId?: string | undefined; offset?: number | undefined; limit?: number | undefined; random?: boolean | undefined }) => Effect.Effect<HighlightPage, NotFound>
+  readonly listHighlights: (input: { itemId?: string | undefined; offset?: number | undefined; limit?: number | undefined; random?: boolean | undefined }) => Effect.Effect<HighlightPage, NotFound>
   /** Re-indexes items and tells open tabs, after a background job changed them. */
-  readonly itemsChanged: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<void>
+  readonly itemsChanged: (ids: ReadonlyArray<string>) => Effect.Effect<void>
 }>()("aruvi/Library") {
   static readonly layer = Layer.effect(Library, Effect.gen(function*() {
     const sql = yield* SqlClient.SqlClient
@@ -170,8 +170,8 @@ export class Library extends Context.Service<Library, {
     const jobs = yield* Jobs
     const terms = yield* LibraryTerms
     const ai = yield* Ai
-    const queue = (userId: string, itemId: string, type: string, kinds?: Parameters<typeof queueAi>[3]) =>
-      queueAi(userId, itemId, type, kinds).pipe(
+    const queue = (itemId: string, type: string, kinds?: Parameters<typeof queueAi>[2]) =>
+      queueAi(itemId, type, kinds).pipe(
         Effect.provideService(LibraryTerms, terms),
         Effect.provideService(Jobs, jobs)
       )
@@ -179,7 +179,7 @@ export class Library extends Context.Service<Library, {
     // Recent query embeddings, so typing and paging don't ask AI again.
     const queryVectors = new Map<string, ReadonlyArray<number>>()
     /** The query's embedding when the library has embeddings, else nothing. Never fails. */
-    const embedQuery = (userId: string, query: string): Effect.Effect<QueryVector | undefined> =>
+    const embedQuery = (query: string): Effect.Effect<QueryVector | undefined> =>
       Effect.gen(function*() {
         const words = parseSearch(query).words
         if (toFtsQuery(words) === "") return undefined
@@ -198,8 +198,8 @@ export class Library extends Context.Service<Library, {
 
     const webhooks = queueWebhooks(sql, jobs)
     const rules = queueRules(sql, jobs)
-    const runner = makeChangeRunner(sql, events, (userId, activityId, event, created) =>
-      Effect.andThen(webhooks(userId, activityId, event), rules(userId, created, activityId)))
+    const runner = makeChangeRunner(sql, events, (activityId, event, created) =>
+      Effect.andThen(webhooks(activityId, event), rules(created, activityId)))
     const { change } = runner
     const { listFolders, folderRows, findFolder, resolveFolder, folderName, createFolder, updateFolder, deleteFolder } = makeFolders(sql, change)
     const tags = makeTags(sql, runner)
@@ -209,21 +209,21 @@ export class Library extends Context.Service<Library, {
      * Turns a short id, the last 8 characters of an id as the CLI shows them,
      * into the full id. Anything else passes through unchanged.
      */
-    const fullId = Effect.fnUntraced(function*(table: "items" | "activity", userId: string, id: string) {
+    const fullId = Effect.fnUntraced(function*(table: "items" | "activity", id: string) {
       if (!/^[0-9a-f]{8}$/i.test(id)) return id
       const rows = yield* orDie(sql<{ id: string }>`
-        SELECT id FROM ${sql(table)} WHERE user_id = ${userId} AND id LIKE ${`%-____${id.toLowerCase()}`} LIMIT 2
+        SELECT id FROM ${sql(table)} WHERE id LIKE ${`%-____${id.toLowerCase()}`} LIMIT 2
       `)
       if (rows.length > 1) return yield* new NotFound({ message: `More than one ${table === "items" ? "item" : "change"} ends in ${id}. Use the full id.` })
       return rows[0]?.id ?? id
     })
 
-    const requireItems = Effect.fnUntraced(function*(userId: string, shortOrFullIds: ReadonlyArray<string>) {
-      const ids = yield* Effect.forEach(shortOrFullIds, (id) => fullId("items", userId, id))
+    const requireItems = Effect.fnUntraced(function*(shortOrFullIds: ReadonlyArray<string>) {
+      const ids = yield* Effect.forEach(shortOrFullIds, (id) => fullId("items", id))
       const unique = [...new Set(ids)]
       if (unique.length === 0) return yield* new BadRequest({ message: "Choose at least one item." })
       if (unique.length > MAX_BULK) return yield* new BadRequest({ message: `At most ${MAX_BULK} items at a time.` })
-      const items = yield* orDie(selectItems(userId, unique))
+      const items = yield* orDie(selectItems(unique))
       if (items.length !== unique.length) return yield* new NotFound({ message: "Some of those items don't exist." })
       return items
     })
@@ -246,21 +246,21 @@ export class Library extends Context.Service<Library, {
       yield* setTags(recorder, item.id, cleanTags(patch.addTags), cleanTags(patch.removeTags))
     })
 
-    const loadOne = (userId: string, id: string) =>
-      fullId("items", userId, id).pipe(
-        Effect.flatMap((full) => orDie(selectItems(userId, [full]))),
+    const loadOne = (id: string) =>
+      fullId("items", id).pipe(
+        Effect.flatMap((full) => orDie(selectItems([full]))),
         Effect.flatMap(([item]) => item === undefined ? Effect.fail(new NotFound({ message: "That item doesn't exist." })) : Effect.succeed(item))
       )
 
     /** Marks links as waiting and queues their fetch. The fetch replaces their text and the page's details. */
-    const queueFetch = Effect.fnUntraced(function*(userId: string, ids: ReadonlyArray<string>, via: "wayback" | null = null) {
+    const queueFetch = Effect.fnUntraced(function*(ids: ReadonlyArray<string>, via: "wayback" | null = null) {
       if (ids.length === 0) return
       yield* orDie(sql`
         UPDATE item_content SET fetch_status = 'pending', fetch_error = NULL, fetch_via = ${via}
-        WHERE user_id = ${userId} AND ${inList(sql, "item_id", ids)}
+        WHERE ${inList(sql, "item_id", ids)}
       `)
-      for (const itemId of ids) yield* jobs.fetchLink({ userId, itemId })
-      yield* events.publish(userId, { kind: "items", ids })
+      for (const itemId of ids) yield* jobs.fetchLink({ itemId })
+      yield* events.publish({ kind: "items", ids })
     })
 
     /** A reminder is for a real time in the next ten years. */
@@ -284,9 +284,9 @@ export class Library extends Context.Service<Library, {
       const normalized = normalizeUrl(input.url)
       if (normalized === undefined) return yield* new BadRequest({ message: "That doesn't look like a web address." })
       yield* checkText(input)
-      const folderId = yield* resolveFolder(caller.userId, input.folderId)
+      const folderId = yield* resolveFolder(input.folderId)
       const [existing] = yield* orDie(
-        sql<{ id: string; title: string; note: string }>`SELECT id, title, note FROM items WHERE user_id = ${caller.userId} AND url_key = ${normalized.key}`
+        sql<{ id: string; title: string; note: string }>`SELECT id, title, note FROM items WHERE url_key = ${normalized.key}`
       )
       const note = input.note?.trim() ?? ""
       const title = input.title?.trim() ?? ""
@@ -327,20 +327,20 @@ export class Library extends Context.Service<Library, {
         // The browser's copy is read in place of a fetch, also for a page saved again.
         yield* orDie(sql`
           UPDATE item_content SET page_html = ${input.html}, fetch_status = 'pending', fetch_error = NULL, fetch_via = NULL
-          WHERE user_id = ${caller.userId} AND item_id = ${result.id}
+          WHERE item_id = ${result.id}
         `)
-        yield* jobs.fetchLink({ userId: caller.userId, itemId: result.id })
-      } else if (!result.merged) yield* jobs.fetchLink({ userId: caller.userId, itemId: result.id })
-      const item = yield* loadOne(caller.userId, result.id)
+        yield* jobs.fetchLink({ itemId: result.id })
+      } else if (!result.merged) yield* jobs.fetchLink({ itemId: result.id })
+      const item = yield* loadOne(result.id)
       return { item, merged: result.merged, change: changeResult }
     })
 
-    const findLink = Effect.fn("Library.findLink")(function*(userId: string, url: string) {
+    const findLink = Effect.fn("Library.findLink")(function*(url: string) {
       const normalized = normalizeUrl(url)
       if (normalized === undefined) return yield* new BadRequest({ message: "That doesn't look like a web address." })
-      const [row] = yield* orDie(sql<{ id: string }>`SELECT id FROM items WHERE user_id = ${userId} AND url_key = ${normalized.key}`)
+      const [row] = yield* orDie(sql<{ id: string }>`SELECT id FROM items WHERE url_key = ${normalized.key}`)
       if (row === undefined) return null
-      const [item] = yield* orDie(selectItems(userId, [row.id]))
+      const [item] = yield* orDie(selectItems([row.id]))
       return item ?? null
     })
 
@@ -349,7 +349,7 @@ export class Library extends Context.Service<Library, {
         return yield* new BadRequest({ message: "A note needs some text." })
       }
       yield* checkText(input)
-      const folderId = yield* resolveFolder(caller.userId, input.folderId)
+      const folderId = yield* resolveFolder(input.folderId)
       const { result, change: changeResult } = yield* change(caller, "save", (recorder) =>
         Effect.gen(function*() {
           const id = newId()
@@ -367,37 +367,37 @@ export class Library extends Context.Service<Library, {
           for (const tag of cleanTags(input.tags)) yield* recorder.setTag(id, tag, "person")
           return { result: id, summary: `Saved the note ${quote(title)}` }
         }))
-      yield* queue(caller.userId, result, "note")
-      return { item: yield* loadOne(caller.userId, result), change: changeResult }
+      yield* queue(result, "note")
+      return { item: yield* loadOne(result), change: changeResult }
     })
 
-    const highlights = makeHighlights(sql, runner, (userId, id) => loadOne(userId, id).pipe(Effect.provideService(SqlClient.SqlClient, sql)))
+    const highlights = makeHighlights(sql, runner, (id) => loadOne(id).pipe(Effect.provideService(SqlClient.SqlClient, sql)))
 
-    const getItem = Effect.fn("Library.getItem")(function*(userId: string, id: string) {
-      const item = yield* loadOne(userId, id)
+    const getItem = Effect.fn("Library.getItem")(function*(id: string) {
+      const item = yield* loadOne(id)
       const [content] = yield* orDie(sql`
         SELECT c.markdown, c.archive_url, s.id AS snapshot_id, s.size AS snapshot_size, s.created_at AS snapshot_at
         FROM items i LEFT JOIN item_content c ON c.item_id = i.id
         LEFT JOIN files s ON s.item_id = i.id AND s.kind = 'snapshot'
-        WHERE i.id = ${item.id} AND i.user_id = ${userId}
+        WHERE i.id = ${item.id}
       `).pipe(Effect.flatMap(decodeDetailRows))
-      const folderPath = item.folderId === null ? undefined : folderPaths(yield* folderRows(userId)).get(item.folderId)
+      const folderPath = item.folderId === null ? undefined : folderPaths(yield* folderRows).get(item.folderId)
       return {
         ...item,
-        highlights: yield* highlights.forItem(userId, item.id),
+        highlights: yield* highlights.forItem(item.id),
         folderPath: folderPath?.join("/") ?? null,
         content: content?.markdown ?? null,
         snapshot: content === undefined || content.snapshot_id === null
           ? null
           : { fileId: content.snapshot_id, size: content.snapshot_size ?? 0, savedAt: content.snapshot_at ?? 0 },
         archiveUrl: content?.archive_url ?? null,
-        links: yield* links.outgoing(userId, item.id, item.note),
-        backlinks: yield* links.incoming(userId, item)
+        links: yield* links.outgoing(item.id, item.note),
+        backlinks: yield* links.incoming(item)
       } satisfies ItemDetail
     })
 
     const updateItem = Effect.fn("Library.updateItem")(function*(caller: Caller, shortOrFullId: string, patch: ItemPatch) {
-      const item = yield* loadOne(caller.userId, shortOrFullId)
+      const item = yield* loadOne(shortOrFullId)
       const id = item.id
       yield* checkText(patch)
       yield* checkRemind(patch)
@@ -408,7 +408,7 @@ export class Library extends Context.Service<Library, {
       if (patch.url !== undefined && address === undefined) return yield* new BadRequest({ message: "That doesn't look like a web address." })
       if (address !== undefined) {
         const [other] = yield* orDie(sql<{ id: string; title: string; url: string | null }>`
-          SELECT id, title, url FROM items WHERE user_id = ${caller.userId} AND url_key = ${address.key} AND id != ${id}
+          SELECT id, title, url FROM items WHERE url_key = ${address.key} AND id != ${id}
         `)
         if (other !== undefined) return yield* new Conflict({ message: `That address is already saved as ${itemLabel(other)}.` })
       }
@@ -420,7 +420,7 @@ export class Library extends Context.Service<Library, {
       if (patch.readLater === true && !("read_later_at" in readLaterFields(item, patch, 0))) {
         return yield* new BadRequest({ message: "Only items in your library can go in Read later. Unarchive or restore it first." })
       }
-      const folderId = yield* resolveFolder(caller.userId, patch.folderId)
+      const folderId = yield* resolveFolder(patch.folderId)
       const { change: changeResult } = yield* change(caller, "update", (recorder) =>
         Effect.gen(function*() {
           const fields: { -readonly [K in keyof ItemFields]: ItemFields[K] } = {}
@@ -432,22 +432,22 @@ export class Library extends Context.Service<Library, {
           yield* applyPatch(recorder, item, patch, folderId, fields)
           return { result: undefined, summary: describeUpdate(item, patch) }
         }))
-      if (moved !== undefined) yield* queueFetch(caller.userId, [id])
-      if (patch.note !== undefined && item.type === "note") yield* queue(caller.userId, id, item.type)
-      else if (patch.note !== undefined || patch.title !== undefined) yield* queue(caller.userId, id, item.type, ["embed"])
-      return { item: yield* loadOne(caller.userId, id), change: changeResult }
+      if (moved !== undefined) yield* queueFetch([id])
+      if (patch.note !== undefined && item.type === "note") yield* queue(id, item.type)
+      else if (patch.note !== undefined || patch.title !== undefined) yield* queue(id, item.type, ["embed"])
+      return { item: yield* loadOne(id), change: changeResult }
     })
 
     const updateItems = Effect.fn("Library.updateItems")(function*(caller: Caller, ids: ReadonlyArray<string>, patch: BulkPatch) {
       yield* checkRemind(patch)
-      const items = yield* requireItems(caller.userId, ids)
+      const items = yield* requireItems(ids)
       if (patch.readLater === true && items.every((item) => !("read_later_at" in readLaterFields(item, patch, 0)))) {
         return yield* new BadRequest({ message: "Only items in your library can go in Read later. Unarchive or restore them first." })
       }
-      const folderId = yield* resolveFolder(caller.userId, patch.folderId)
+      const folderId = yield* resolveFolder(patch.folderId)
       const addTags = cleanTags(patch.addTags)
       const removeTags = cleanTags(patch.removeTags)
-      const target = yield* folderName(caller.userId, folderId)
+      const target = yield* folderName(folderId)
       const { change: result } = yield* change(caller, "update", (recorder) =>
         Effect.gen(function*() {
           for (const item of items) {
@@ -469,7 +469,7 @@ export class Library extends Context.Service<Library, {
     })
 
     const refetchItems = Effect.fn("Library.refetchItems")(function*(caller: Caller, ids: ReadonlyArray<string>, from: "page" | "wayback" = "page") {
-      const links = (yield* requireItems(caller.userId, ids)).filter((item) => item.type === "link" && item.url !== null)
+      const links = (yield* requireItems(ids)).filter((item) => item.type === "link" && item.url !== null)
       if (links.length === 0) return yield* new BadRequest({ message: "Only links can be fetched again." })
       const linkIds = links.map((item) => item.id)
       // The page's old text can't be brought back, so this is logged but not undoable.
@@ -481,13 +481,13 @@ export class Library extends Context.Service<Library, {
             : `Fetching ${links.length === 1 ? itemLabel(links[0]!) : plural(links.length, "link")} again`,
           itemIds: linkIds
         }), { undoable: false })
-      yield* queueFetch(caller.userId, linkIds, from === "wayback" ? "wayback" : null)
+      yield* queueFetch(linkIds, from === "wayback" ? "wayback" : null)
       return result
     })
 
     const setState = (action: string, describe: (what: string) => string, state: "active" | "trashed") =>
       Effect.fnUntraced(function*(caller: Caller, ids: ReadonlyArray<string>) {
-        const items = yield* requireItems(caller.userId, ids)
+        const items = yield* requireItems(ids)
         const { change: result } = yield* change(caller, action, (recorder) =>
           Effect.gen(function*() {
             for (const item of items) {
@@ -503,38 +503,38 @@ export class Library extends Context.Service<Library, {
       Effect.forEach(Array.from({ length: Math.ceil(ids.length / MAX_BULK) }, (_, n) => ids.slice(n * MAX_BULK, (n + 1) * MAX_BULK)), run, { discard: true })
 
     /** Deletes items and their content for good. Files are removed by the purge job. */
-    const deleteRows = (userId: string, ids: ReadonlyArray<string>) =>
+    const deleteRows = (ids: ReadonlyArray<string>) =>
       Effect.gen(function*() {
         if (ids.length === 0) return
         yield* unindexItems(ids)
-        yield* sql`DELETE FROM items WHERE user_id = ${userId} AND ${inList(sql, "id", ids)}`
+        yield* sql`DELETE FROM items WHERE ${inList(sql, "id", ids)}`
       })
 
     const deleteForever = Effect.fn("Library.deleteForever")(function*(caller: Caller, ids: ReadonlyArray<string>) {
-      const items = yield* requireItems(caller.userId, ids)
+      const items = yield* requireItems(ids)
       if (items.some((item) => item.state !== "trashed")) {
         return yield* new BadRequest({ message: "Only items in the trash can be deleted for good." })
       }
       const { change: result } = yield* change(caller, "delete", () =>
-        deleteRows(caller.userId, items.map((item) => item.id)).pipe(
+        deleteRows(items.map((item) => item.id)).pipe(
           Effect.as({
             result: undefined,
             summary: `Deleted ${items.length === 1 ? itemLabel(items[0]!) : plural(items.length, "item")} for good`,
             itemIds: items.map((item) => item.id)
           })
         ), { undoable: false })
-      yield* events.publish(caller.userId, { kind: "items", ids: items.map((item) => item.id) })
+      yield* events.publish({ kind: "items", ids: items.map((item) => item.id) })
       return result
     })
 
     const emptyTrash = Effect.fn("Library.emptyTrash")(function*(caller: Caller) {
-      const rows = yield* orDie(sql<{ id: string }>`SELECT id FROM items WHERE user_id = ${caller.userId} AND state = 'trashed'`)
+      const rows = yield* orDie(sql<{ id: string }>`SELECT id FROM items WHERE state = 'trashed'`)
       if (rows.length === 0) return { activityId: null, summary: "The trash is already empty" }
       yield* inBatches(rows.map((row) => row.id), (ids) =>
         change(caller, "delete", () =>
-          deleteRows(caller.userId, ids).pipe(
+          deleteRows(ids).pipe(
             Effect.as({ result: undefined, summary: `Emptied the trash (${plural(ids.length, "item")})`, itemIds: ids })
-          ), { undoable: false }).pipe(Effect.andThen(events.publish(caller.userId, { kind: "items", ids }))))
+          ), { undoable: false }).pipe(Effect.andThen(events.publish({ kind: "items", ids }))))
       return { activityId: null, summary: `Emptied the trash (${plural(rows.length, "item")})` }
     })
 
@@ -544,46 +544,41 @@ export class Library extends Context.Service<Library, {
 
     const purgeExpiredTrash = Effect.gen(function*() {
       const cutoff = (yield* Clock.currentTimeMillis) - TRASH_DAYS * 24 * 60 * 60 * 1000
-      const rows = yield* orDie(sql<{ id: string; user_id: string }>`
-        SELECT id, user_id FROM items WHERE state = 'trashed' AND trashed_at <= ${cutoff}
+      const rows = yield* orDie(sql<{ id: string }>`
+        SELECT id FROM items WHERE state = 'trashed' AND trashed_at <= ${cutoff}
       `)
-      const byUser = Map.groupBy(rows, (row) => row.user_id)
-      for (const [userId, items] of byUser) {
-        yield* inBatches(items.map((row) => row.id), (ids) =>
-          change({ userId, actor: { _tag: "Person", source: "web" } }, "purge", () =>
-            deleteRows(userId, ids).pipe(
-              Effect.as({ result: undefined, summary: `Removed ${plural(ids.length, "item")} after ${TRASH_DAYS} days in the trash`, itemIds: ids })
-            ), { undoable: false }).pipe(
-              Effect.andThen(sql`UPDATE activity SET actor_kind = 'system' WHERE user_id = ${userId} AND action = 'purge' AND actor_kind = 'person'`),
-              orDie,
-              Effect.andThen(events.publish(userId, { kind: "items", ids }))
-            ))
-      }
+      yield* inBatches(rows.map((row) => row.id), (ids) =>
+        change({ actor: { _tag: "Person", source: "web" } }, "purge", () =>
+          deleteRows(ids).pipe(
+            Effect.as({ result: undefined, summary: `Removed ${plural(ids.length, "item")} after ${TRASH_DAYS} days in the trash`, itemIds: ids })
+          ), { undoable: false }).pipe(
+            Effect.andThen(sql`UPDATE activity SET actor_kind = 'system' WHERE action = 'purge' AND actor_kind = 'person'`),
+            orDie,
+            Effect.andThen(events.publish({ kind: "items", ids }))
+          ))
       return rows.length
     })
 
     /**
      * Brings items whose reminder is due back to the top of Read later, out of
-     * the archive if need be, as one change per person that can be undone.
+     * the archive if need be, as one change that can be undone.
      * Items in the trash keep their reminder until they're restored.
      */
     const resurfaceDue = Effect.gen(function*() {
       const now = yield* Clock.currentTimeMillis
-      const rows = yield* orDie(sql<{ id: string; user_id: string }>`
-        SELECT id, user_id FROM items WHERE remind_at IS NOT NULL AND remind_at <= ${now} AND state != 'trashed' LIMIT 1000
+      const rows = yield* orDie(sql<{ id: string }>`
+        SELECT id FROM items WHERE remind_at IS NOT NULL AND remind_at <= ${now} AND state != 'trashed' LIMIT 1000
       `)
-      for (const [userId, due] of Map.groupBy(rows, (row) => row.user_id)) {
-        const items = yield* orDie(selectItems(userId, due.map((row) => row.id)))
-        if (items.length === 0) continue
-        yield* change({ userId, actor: { _tag: "System", name: "Reminder", source: "reminders" } }, "remind", (recorder) =>
-          Effect.gen(function*() {
-            for (const item of items) {
-              yield* recorder.updateItem(item.id, { remind_at: null, state: "active", read_later_at: recorder.now })
-            }
-            const what = items.length === 1 ? itemLabel(items[0]!) : plural(items.length, "item")
-            return { result: undefined, summary: `Brought ${what} back to Read later` }
-          }))
-      }
+      const items = yield* orDie(selectItems(rows.map((row) => row.id)))
+      if (items.length === 0) return 0
+      yield* change({ actor: { _tag: "System", name: "Reminder", source: "reminders" } }, "remind", (recorder) =>
+        Effect.gen(function*() {
+          for (const item of items) {
+            yield* recorder.updateItem(item.id, { remind_at: null, state: "active", read_later_at: recorder.now })
+          }
+          const what = items.length === 1 ? itemLabel(items[0]!) : plural(items.length, "item")
+          return { result: undefined, summary: `Brought ${what} back to Read later` }
+        }))
       return rows.length
     })
 
@@ -592,28 +587,28 @@ export class Library extends Context.Service<Library, {
      * than two weeks ago, not pinned or waiting in Read later, and not kept in
      * the last three months.
      */
-    const shuffle = Effect.fn("Library.shuffle")(function*(userId: string, limit = 1) {
+    const shuffle = Effect.fn("Library.shuffle")(function*(limit = 1) {
       const now = yield* Clock.currentTimeMillis
       const day = 24 * 60 * 60 * 1000
       const rows = yield* orDie(sql<{ id: string }>`
         SELECT id FROM items
-        WHERE user_id = ${userId} AND state = 'active' AND pinned_at IS NULL AND read_later_at IS NULL AND remind_at IS NULL
+        WHERE state = 'active' AND pinned_at IS NULL AND read_later_at IS NULL AND remind_at IS NULL
           AND saved_at < ${now - 14 * day} AND (reviewed_at IS NULL OR reviewed_at < ${now - 90 * day})
         ORDER BY random() LIMIT ${Math.min(Math.max(Math.round(limit), 1), 20)}
       `)
       const [left] = yield* orDie(sql<{ n: number }>`
         SELECT COUNT(*) AS n FROM items
-        WHERE user_id = ${userId} AND state = 'active' AND pinned_at IS NULL AND read_later_at IS NULL AND remind_at IS NULL
+        WHERE state = 'active' AND pinned_at IS NULL AND read_later_at IS NULL AND remind_at IS NULL
           AND saved_at < ${now - 14 * day} AND (reviewed_at IS NULL OR reviewed_at < ${now - 90 * day})
       `)
-      return { items: yield* orDie(selectItems(userId, rows.map((row) => row.id))), left: left?.n ?? 0 }
+      return { items: yield* orDie(selectItems(rows.map((row) => row.id))), left: left?.n ?? 0 }
     })
 
     /** Marks items as kept in Shuffle, so they rest for three months. Not a change to the library, so it isn't logged. */
-    const keepItems = Effect.fn("Library.keepItems")(function*(userId: string, ids: ReadonlyArray<string>) {
-      const items = yield* requireItems(userId, ids)
+    const keepItems = Effect.fn("Library.keepItems")(function*(ids: ReadonlyArray<string>) {
+      const items = yield* requireItems(ids)
       const now = yield* Clock.currentTimeMillis
-      yield* orDie(sql`UPDATE items SET reviewed_at = ${now} WHERE user_id = ${userId} AND ${inList(sql, "id", items.map((item) => item.id))}`)
+      yield* orDie(sql`UPDATE items SET reviewed_at = ${now} WHERE ${inList(sql, "id", items.map((item) => item.id))}`)
     })
 
     const ActivityRow = Schema.Struct({
@@ -630,12 +625,12 @@ export class Library extends Context.Service<Library, {
       created_at: Schema.Finite
     })
 
-    const listActivity = Effect.fn("Library.listActivity")(function*(userId: string, input: { offset?: number | undefined; limit?: number | undefined }) {
+    const listActivity = Effect.fn("Library.listActivity")(function*(input: { offset?: number | undefined; limit?: number | undefined }) {
       const limit = Math.min(Math.max(input.limit ?? 50, 1), 200)
       const offset = Math.max(input.offset ?? 0, 0)
       const rows = yield* orDie(sql`
         SELECT id, actor_kind, client_name, source, action, summary, reason, item_ids, undo, undone_at, created_at
-        FROM activity WHERE user_id = ${userId} ORDER BY created_at DESC, id DESC LIMIT ${limit + 1} OFFSET ${offset}
+        FROM activity ORDER BY created_at DESC, id DESC LIMIT ${limit + 1} OFFSET ${offset}
       `.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(ActivityRow))), Effect.orDie))
       return {
         entries: rows.slice(0, limit).map((row): ActivityEntry => ({
@@ -659,18 +654,18 @@ export class Library extends Context.Service<Library, {
     /** Undo and redo flip one activity entry back and forth; neither adds an entry of its own. */
     const flipChange = (undone: boolean) =>
       Effect.fn(undone ? "Library.undo" : "Library.redo")(function*(caller: Caller, shortOrFullId: string) {
-        const activityId = yield* fullId("activity", caller.userId, shortOrFullId)
+        const activityId = yield* fullId("activity", shortOrFullId)
         const [row] = yield* orDie(sql<{ summary: string; undo: string | null; undone_at: number | null }>`
-          SELECT summary, undo, undone_at FROM activity WHERE id = ${activityId} AND user_id = ${caller.userId}
+          SELECT summary, undo, undone_at FROM activity WHERE id = ${activityId}
         `)
         if (row === undefined) return yield* new NotFound({ message: "That change isn't in your activity log." })
         if (row.undo === null) return yield* new BadRequest({ message: "That change can't be undone." })
         if (undone && row.undone_at !== null) return yield* new BadRequest({ message: "That change was already undone." })
         if (!undone && row.undone_at === null) return yield* new BadRequest({ message: "That change isn't undone." })
         const plan = yield* Schema.decodeEffect(Schema.fromJsonString(UndoPlan))(row.undo).pipe(Effect.orDie)
-        yield* runner.flip(caller.userId, activityId, plan, undone)
+        yield* runner.flip(activityId, plan, undone)
         // An address that changed back needs its page again.
-        yield* queueFetch(caller.userId, plan.items.filter((entry) => "url_key" in entry.fields).map((entry) => entry.id))
+        yield* queueFetch(plan.items.filter((entry) => "url_key" in entry.fields).map((entry) => entry.id))
         return { activityId: null, summary: `${undone ? "Undid" : "Redid"}: ${row.summary}` }
       })
     const undo = flipChange(true)
@@ -680,8 +675,8 @@ export class Library extends Context.Service<Library, {
      * A search as `searchItems` runs it: a smart folder runs its own search,
      * and any words or filters given narrow it.
      */
-    const prepareSearch = Effect.fnUntraced(function*(userId: string, input: SearchInput) {
-      const folder = yield* findFolder(userId, input.folderId)
+    const prepareSearch = Effect.fnUntraced(function*(input: SearchInput) {
+      const folder = yield* findFolder(input.folderId)
       const smart = folder?.query ?? undefined
       const both = smart === undefined ? input.query : `${smart} ${input.query}`.trim()
       const folderId = smart === undefined ? folder === undefined ? undefined : folder?.id ?? null : undefined
@@ -690,59 +685,59 @@ export class Library extends Context.Service<Library, {
       const sets = [...(smart === undefined ? [] : [parseSearch(smart)]), parseSearch(input.query)]
       const wanted = sets.flatMap((set) => set.folders)
       const unwanted = sets.flatMap((set) => set.not.folders)
-      const roots = wanted.length + unwanted.length === 0 ? {} : folderRootsOf(yield* folderRows(userId), wanted, unwanted)
+      const roots = wanted.length + unwanted.length === 0 ? {} : folderRootsOf(yield* folderRows, wanted, unwanted)
       // Matches by meaning can't promise a smart folder's words, so its words keep the search to keywords.
-      const semantic = smart !== undefined && parseSearch(smart).words.length > 0 ? undefined : yield* embedQuery(userId, both)
+      const semantic = smart !== undefined && parseSearch(smart).words.length > 0 ? undefined : yield* embedQuery(both)
       return { input: { ...input, scope: smart, folderId, ...roots }, semantic }
     })
 
-    /** How many items each person's latest search matched, so its next pages needn't count again. */
-    const totals = new Map<string, { readonly key: string; readonly version: number; readonly total: number }>()
+    /** How many items the latest search matched, so its next pages needn't count again. */
+    let last: { readonly key: string; readonly version: number; readonly total: number } | undefined
 
-    const search = Effect.fn("Library.search")(function*(userId: string, input: SearchInput) {
-      const prepared = yield* prepareSearch(userId, input)
+    const search = Effect.fn("Library.search")(function*(input: SearchInput) {
+      const prepared = yield* prepareSearch(input)
       const { offset, limit: _, ...asked } = prepared.input
       const key = JSON.stringify(asked)
-      const version = events.version(userId)
-      const last = totals.get(userId)
+      const version = events.version()
       const known = (offset ?? 0) > 0 && last?.key === key && last.version === version ? last.total : undefined
-      const page = yield* searchItems(userId, prepared.input, prepared.semantic, known).pipe(Effect.orDie)
-      totals.set(userId, { key, version, total: page.total })
+      const page = yield* searchItems(prepared.input, prepared.semantic, known).pipe(Effect.orDie)
+      last = { key, version, total: page.total }
       return page
     })
 
-    const searchAllIds = Effect.fn("Library.searchIds")(function*(userId: string, input: SearchInput) {
-      const prepared = yield* prepareSearch(userId, input)
-      return yield* searchIds(userId, prepared.input, MAX_IDS, prepared.semantic).pipe(Effect.orDie)
+    const searchAllIds = Effect.fn("Library.searchIds")(function*(input: SearchInput) {
+      const prepared = yield* prepareSearch(input)
+      return yield* searchIds(prepared.input, MAX_IDS, prepared.semantic).pipe(Effect.orDie)
     })
 
-    const matching = Effect.fn("Library.matching")(function*(userId: string, query: string, ids: ReadonlyArray<string>) {
+    const matching = Effect.fn("Library.matching")(function*(query: string, ids: ReadonlyArray<string>) {
       const sets = [parseSearch(query)]
       const wanted = sets.flatMap((set) => set.folders)
       const unwanted = sets.flatMap((set) => set.not.folders)
-      const roots = wanted.length + unwanted.length === 0 ? {} : folderRootsOf(yield* folderRows(userId), wanted, unwanted)
-      return yield* matchingIds(userId, { query, ...roots }, ids).pipe(Effect.orDie)
+      const roots = wanted.length + unwanted.length === 0 ? {} : folderRootsOf(yield* folderRows, wanted, unwanted)
+      return yield* matchingIds({ query, ...roots }, ids).pipe(Effect.orDie)
     })
 
-    const related = Effect.fn("Library.related")(function*(userId: string, id: string, limit = 5) {
-      const item = yield* loadOne(userId, id)
-      return yield* orDie(relatedItems(userId, item.id, Math.min(Math.max(limit, 1), 20)))
+    const related = Effect.fn("Library.related")(function*(id: string, limit = 5) {
+      const item = yield* loadOne(id)
+      return yield* orDie(relatedItems(item.id, Math.min(Math.max(limit, 1), 20)))
     })
 
-    const itemsChanged = (userId: string, ids: ReadonlyArray<string>) =>
-      reindexItems(ids).pipe(Effect.andThen(events.publish(userId, { kind: "items", ids })), orDie)
+    const itemsChanged = (ids: ReadonlyArray<string>) =>
+      reindexItems(ids).pipe(Effect.andThen(events.publish({ kind: "items", ids })), orDie)
 
     // Helpers read the SQL client from context, so provide the one captured here.
+    const provided = Effect.provideService(SqlClient.SqlClient, sql)
     const p = <Args extends ReadonlyArray<any>, A, E>(
       f: (...args: Args) => Effect.Effect<A, E, SqlClient.SqlClient>
-    ) => (...args: Args) => Effect.provideService(f(...args), SqlClient.SqlClient, sql)
+    ) => (...args: Args) => provided(f(...args))
 
     return Library.of({
       saveLink: p(saveLink),
       findLink: p(findLink),
       saveNote: p(saveNote),
       getItem: p(getItem),
-      getItems: p((userId: string, ids: ReadonlyArray<string>) => orDie(selectItems(userId, ids))),
+      getItems: p((ids: ReadonlyArray<string>) => orDie(selectItems(ids))),
       search: p(search),
       searchIds: p(searchAllIds),
       matching: p(matching),
@@ -755,19 +750,19 @@ export class Library extends Context.Service<Library, {
       deleteForever: p(deleteForever),
       emptyTrash: p(emptyTrash),
       nextTrashExpiry,
-      purgeExpiredTrash: Effect.provideService(purgeExpiredTrash, SqlClient.SqlClient, sql),
-      resurfaceDue: Effect.provideService(resurfaceDue, SqlClient.SqlClient, sql),
+      purgeExpiredTrash: provided(purgeExpiredTrash),
+      resurfaceDue: provided(resurfaceDue),
       shuffle: p(shuffle),
       keepItems: p(keepItems),
-      listFolders: p(listFolders),
+      listFolders: provided(listFolders),
       findFolder: p(findFolder),
       resolveFolder: p(resolveFolder),
       createFolder: p(createFolder),
       updateFolder: p(updateFolder),
       deleteFolder: p(deleteFolder),
-      listTags: p(tags.listTags),
+      listTags: provided(tags.listTags),
       promoteTag: p(tags.promoteTag),
-      tagCleanup: p(tags.tagCleanup),
+      tagCleanup: provided(tags.tagCleanup),
       mergeTags: p(tags.mergeTags),
       deleteTags: p(tags.deleteTags),
       addAiTags: p(tags.addAiTags),
@@ -779,7 +774,7 @@ export class Library extends Context.Service<Library, {
       updateHighlight: p(highlights.update),
       deleteHighlight: p(highlights.remove),
       listHighlights: p(highlights.list),
-      runChange: (caller, action, body) => Effect.provideService(change(caller, action, body), SqlClient.SqlClient, sql)
+      runChange: (caller, action, body) => provided(change(caller, action, body))
     })
   }))
 }

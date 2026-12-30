@@ -83,7 +83,7 @@ export class Ai extends Context.Service<Ai, {
   /** Vectors for texts: passages of items, or a search for them. */
   readonly embed: (texts: ReadonlyArray<string>, as?: "passage" | "search") => Effect.Effect<ReadonlyArray<ReadonlyArray<number>>, AiFailed>
   /** Counts requests and tokens per day for the admin page. */
-  readonly recordUsage: (userId: string, kind: string, tokens: number) => Effect.Effect<void>
+  readonly recordUsage: (kind: string, tokens: number) => Effect.Effect<void>
 }>()("aruvi/Ai") {
   static readonly layer = Layer.effect(
     Ai,
@@ -199,11 +199,11 @@ export class Ai extends Context.Service<Ai, {
           Effect.map(({ data }) => data.toSorted((a, b) => a.index - b.index).map(({ embedding }) => embedding))
         )
 
-      const recordUsage = (userId: string, kind: string, tokens: number) =>
+      const recordUsage = (kind: string, tokens: number) =>
         Effect.flatMap(DateTime.now, (now) =>
           sql`
-            INSERT INTO ai_usage (day, user_id, kind, requests, tokens) VALUES (${DateTime.formatIsoDate(now)}, ${userId}, ${kind}, 1, ${tokens})
-            ON CONFLICT (day, user_id, kind) DO UPDATE SET requests = requests + 1, tokens = tokens + excluded.tokens
+            INSERT INTO ai_usage (day, kind, requests, tokens) VALUES (${DateTime.formatIsoDate(now)}, ${kind}, 1, ${tokens})
+            ON CONFLICT (day, kind) DO UPDATE SET requests = requests + 1, tokens = tokens + excluded.tokens
           `).pipe(Effect.andThen(Effect.sync(() => ai.count(unitsOf({ kind, tokens })))), Effect.orDie)
       const today = DateTime.formatIsoDate(yield* DateTime.now)
       for (const used of yield* sql<{ kind: string; tokens: number }>`SELECT kind, tokens FROM ai_usage WHERE day = ${today}`.pipe(Effect.orDie)) ai.count(unitsOf(used))

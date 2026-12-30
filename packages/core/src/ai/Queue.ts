@@ -7,7 +7,7 @@ import { LibraryTerms } from "../Terms.ts"
  * Queues the AI work an item needs after its content changed: a caption for
  * an image, else a summary, tags and embeddings. Does nothing while AI is off.
  */
-export const queueAi = Effect.fn("AiWork.queue")(function*(userId: string, itemId: string, type: string, kinds?: ReadonlyArray<AiJob["kind"]>) {
+export const queueAi = Effect.fn("AiWork.queue")(function*(itemId: string, type: string, kinds?: ReadonlyArray<AiJob["kind"]>) {
   const running = (yield* LibraryTerms).current().ai
   if (running === null) return
   const jobs = yield* Jobs
@@ -16,6 +16,6 @@ export const queueAi = Effect.fn("AiWork.queue")(function*(userId: string, itemI
     if (kind === "caption" && !running.captions) continue
     if (kind === "enrich" && !running.summaries && !running.tags) continue
     if (kind === "embed" && !running.embeddings) continue
-    yield* jobs.ai({ userId, itemId, kind })
+    yield* jobs.ai({ itemId, kind })
   }
 })

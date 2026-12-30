@@ -26,7 +26,7 @@ export class FileStorage extends Context.Service<FileStorage, {
   readonly remove: (key: string) => Effect.Effect<void>
   /** Removes any number of files, a thousand to a request. */
   readonly removeAll: (keys: ReadonlyArray<string>) => Effect.Effect<void, StorageError>
-  /** A person's keys that were written before `time`, a page at a time. */
+  /** The keys in a person's folder that were written before `time`, a page at a time. */
   readonly olderThan: (userId: string, time: number) => Stream.Stream<ReadonlyArray<string>, StorageError>
 }>()("aruvi/FileStorage") {
   static readonly layer = Layer.effect(

@@ -44,19 +44,19 @@ export const makeLinks = (sql: SqlClient.SqlClient) => {
    * The items a note links to. A `[[Title]]` finds the newest item with that
    * title, ignoring case; one that matches nothing comes back with `item: null`.
    */
-  const outgoing = Effect.fnUntraced(function*(userId: string, itemId: string, note: string) {
+  const outgoing = Effect.fnUntraced(function*(itemId: string, note: string) {
     const { titles, ids } = linksIn(note)
     const links: Array<ItemLink> = []
     for (const title of titles.slice(0, MAX_LINKS)) {
       const [row] = yield* orDie(sql`
         SELECT i.id, i.title, i.type, i.url FROM ${itemsWith("title", [title])}
-          AND i.user_id = ${userId} AND i.state != 'trashed' AND i.id != ${itemId} AND i.title = ${title} COLLATE NOCASE
+          AND i.state != 'trashed' AND i.id != ${itemId} AND i.title = ${title} COLLATE NOCASE
         ORDER BY i.saved_at DESC LIMIT 1
       `).pipe(Effect.flatMap(decodeLinked))
       links.push({ label: title, item: row === undefined ? null : toLinked(row) })
     }
     const byId = ids.length === 0 ? [] : yield* orDie(sql`
-      SELECT id, title, type, url FROM items WHERE user_id = ${userId} AND state != 'trashed' AND ${inList(sql, "id", ids.slice(0, MAX_LINKS))}
+      SELECT id, title, type, url FROM items WHERE state != 'trashed' AND ${inList(sql, "id", ids.slice(0, MAX_LINKS))}
     `).pipe(Effect.flatMap(decodeLinked))
     for (const id of ids.slice(0, MAX_LINKS)) {
       const row = byId.find((candidate) => candidate.id === id)
@@ -66,11 +66,11 @@ export const makeLinks = (sql: SqlClient.SqlClient) => {
   })
 
   /** Items whose notes link to this one, by its title in `[[ ]]` or a link to its page. Newest first. */
-  const incoming = Effect.fnUntraced(function*(userId: string, item: { readonly id: string; readonly title: string }) {
+  const incoming = Effect.fnUntraced(function*(item: { readonly id: string; readonly title: string }) {
     const title = item.title.trim().toLowerCase()
     const rows = yield* orDie(sql`
       SELECT i.id, i.title, i.type, i.url FROM ${itemsWith("note", [`/items/${item.id}`, ...(title === "" ? [] : [title])])}
-        AND i.user_id = ${userId} AND i.state != 'trashed' AND i.id != ${item.id} AND i.note != '' AND (
+        AND i.state != 'trashed' AND i.id != ${item.id} AND i.note != '' AND (
           instr(i.note, ${`/items/${item.id}`}) > 0
           ${title === "" ? sql`` : sql`OR instr(lower(i.note), ${`[[${title}]]`}) > 0 OR instr(lower(i.note), ${`[[${title}|`}) > 0`}
         )

@@ -13,24 +13,24 @@ const sortsWith = (sorts: UserSettingsData["sorts"], scope: string, sort: ItemSo
 }
 
 export class UserSettings extends Context.Service<UserSettings, {
-  readonly get: (userId: string) => Effect.Effect<UserSettingsData>
-  readonly update: (userId: string, patch: UserSettingsPatch) => Effect.Effect<UserSettingsData>
+  readonly get: Effect.Effect<UserSettingsData>
+  readonly update: (patch: UserSettingsPatch) => Effect.Effect<UserSettingsData>
 }>()("aruvi/UserSettings") {
   static readonly layer = Layer.effect(
     UserSettings,
     Effect.gen(function*() {
       const sql = yield* SqlClient.SqlClient
 
-      const get = (userId: string) =>
-        sql<{ data: string }>`SELECT data FROM user_settings WHERE user_id = ${userId}`.pipe(
+      const get =
+        sql<{ data: string }>`SELECT data FROM settings`.pipe(
           Effect.flatMap(([row]) => row === undefined ? Effect.succeed(defaults) : decode(row.data)),
           Effect.map((data) => ({ ...defaults, ...data })),
           Effect.orElseSucceed(() => defaults)
         )
 
-      const update = (userId: string, patch: UserSettingsPatch) =>
+      const update = (patch: UserSettingsPatch) =>
         Effect.gen(function*() {
-          const current = yield* get(userId)
+          const current = yield* get
           const next: UserSettingsData = {
             theme: patch.theme ?? current.theme,
             snapshots: patch.snapshots ?? current.snapshots,
@@ -41,8 +41,8 @@ export class UserSettings extends Context.Service<UserSettings, {
           }
           const now = yield* Clock.currentTimeMillis
           yield* sql`
-            INSERT INTO user_settings (user_id, data, updated_at) VALUES (${userId}, ${JSON.stringify(next)}, ${now})
-            ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at
+            INSERT INTO settings (id, data, updated_at) VALUES (1, ${JSON.stringify(next)}, ${now})
+            ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at
           `
           return next
         }).pipe(Effect.orDie)

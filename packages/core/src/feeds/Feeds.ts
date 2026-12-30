@@ -49,8 +49,7 @@ const toFeed = (row: typeof FeedRow.Type): Feed => ({
 })
 
 /** Aruvi saving for the person, as the feed, so the activity log says where a link came from. */
-const asFeed = (userId: string, title: string): Caller => ({
-  userId,
+const asFeed = (title: string): Caller => ({
   actor: { _tag: "System", name: `Feed ${quote(title)}`, source: "feeds" }
 })
 
@@ -61,14 +60,14 @@ const asFeed = (userId: string, title: string): Caller => ({
  * deleted or undone doesn't come back.
  */
 export class Feeds extends Context.Service<Feeds, {
-  readonly list: (userId: string) => Effect.Effect<ReadonlyArray<Feed>>
+  readonly list: Effect.Effect<ReadonlyArray<Feed>>
   /** Follows a feed, or the feed a site links to, and saves its latest few entries. */
-  readonly add: (userId: string, input: FeedInput) => Effect.Effect<FeedCheck, BadRequest | NotFound | Conflict>
-  readonly update: (userId: string, id: string, patch: FeedPatch) => Effect.Effect<Feed, BadRequest | NotFound>
+  readonly add: (input: FeedInput) => Effect.Effect<FeedCheck, BadRequest | NotFound | Conflict>
+  readonly update: (id: string, patch: FeedPatch) => Effect.Effect<Feed, BadRequest | NotFound>
   /** Stops following a feed. Links saved from it stay. */
-  readonly remove: (userId: string, id: string) => Effect.Effect<void, NotFound>
+  readonly remove: (id: string) => Effect.Effect<void, NotFound>
   /** Checks a feed now. A failed check is kept on the feed, not returned as an error. */
-  readonly check: (userId: string, id: string) => Effect.Effect<FeedCheck, NotFound>
+  readonly check: (id: string) => Effect.Effect<FeedCheck, NotFound>
   /** Checks every feed that's due, one at a time. Run by the worker; safe to run twice. */
   readonly checkDue: Effect.Effect<number>
   /** When the next feed is due, if there's one. */
@@ -84,17 +83,17 @@ export class Feeds extends Context.Service<Feeds, {
       /** Feeds being checked now, so a check by hand and the hourly one don't save the same entries twice. */
       const busy = new Set<string>()
 
-      const select = (userId: string, id?: string) =>
+      const select = (id?: string) =>
         sql`
           SELECT f.id, f.url, f.title, f.folder_id, f.read_later, f.checked_at, f.last_error, f.created_at,
             (SELECT COUNT(*) FROM feed_entries e WHERE e.feed_id = f.id AND e.saved = 1) AS saved
           FROM feeds f
-          WHERE f.user_id = ${userId} ${id === undefined ? sql`` : sql`AND f.id = ${id}`}
+          ${id === undefined ? sql`` : sql`WHERE f.id = ${id}`}
           ORDER BY f.title COLLATE NOCASE, f.created_at
         `.pipe(Effect.flatMap(decodeFeedRows), Effect.map((rows) => rows.map(toFeed)), Effect.orDie)
 
-      const one = Effect.fnUntraced(function*(userId: string, id: string) {
-        const [feed] = yield* select(userId, id)
+      const one = Effect.fnUntraced(function*(id: string) {
+        const [feed] = yield* select(id)
         if (feed === undefined) return yield* new NotFound({ message: "You don't follow that feed." })
         return feed
       })
@@ -134,7 +133,7 @@ export class Feeds extends Context.Service<Feeds, {
        * as seen. Links already in the library are left alone. Safe to run twice:
        * an entry's link is saved only when it isn't in the library yet.
        */
-      const saveNew = Effect.fnUntraced(function*(userId: string, feed: Feed, parsed: ParsedFeed, limit: number) {
+      const saveNew = Effect.fnUntraced(function*(feed: Feed, parsed: ParsedFeed, limit: number) {
         const seen = new Set<string>()
         for (let n = 0; n < parsed.entries.length; n += 400) {
           const keys = parsed.entries.slice(n, n + 400).map((entry) => entry.key)
@@ -146,7 +145,7 @@ export class Feeds extends Context.Service<Feeds, {
         const fresh = parsed.entries.filter((entry) => !seen.has(entry.key))
         const wanted = fresh.slice(0, limit)
         const now = yield* Clock.currentTimeMillis
-        const saved = wanted.length === 0 ? [] : yield* library.runChange(asFeed(userId, feed.title), "save", (recorder) =>
+        const saved = wanted.length === 0 ? [] : yield* library.runChange(asFeed(feed.title), "save", (recorder) =>
           Effect.gen(function*() {
             const made: Array<{ id: string; entry: FeedEntry }> = []
             const keys = new Set<string>()
@@ -155,7 +154,7 @@ export class Feeds extends Context.Service<Feeds, {
               const normalized = normalizeUrl(entry.url)
               if (normalized === undefined || keys.has(normalized.key)) continue
               keys.add(normalized.key)
-              const [existing] = yield* sql<{ id: string }>`SELECT id FROM items WHERE user_id = ${userId} AND url_key = ${normalized.key}`
+              const [existing] = yield* sql<{ id: string }>`SELECT id FROM items WHERE url_key = ${normalized.key}`
               if (existing !== undefined) continue
               const id = newId()
               yield* recorder.insertItem({
@@ -185,11 +184,11 @@ export class Feeds extends Context.Service<Feeds, {
         for (let n = 0; n < fresh.length; n += 200) {
           const entries = fresh.slice(n, n + 200).map((entry) => ({ key: entry.key, saved: savedKeys.has(entry.key) ? 1 : 0 }))
           yield* orDie(sql`
-            INSERT OR IGNORE INTO feed_entries (feed_id, entry_key, user_id, saved, created_at)
-            SELECT ${feed.id}, value ->> 'key', ${userId}, value ->> 'saved', ${now} FROM json_each(${JSON.stringify(entries)})
+            INSERT OR IGNORE INTO feed_entries (feed_id, entry_key, saved, created_at)
+            SELECT ${feed.id}, value ->> 'key', value ->> 'saved', ${now} FROM json_each(${JSON.stringify(entries)})
           `)
         }
-        for (const { id } of saved) yield* jobs.fetchLink({ userId, itemId: id })
+        for (const { id } of saved) yield* jobs.fetchLink({ itemId: id })
         return saved.length
       })
 
@@ -199,7 +198,7 @@ export class Feeds extends Context.Service<Feeds, {
           orDie
         )
 
-      const checkFeed = Effect.fnUntraced(function*(userId: string, feed: Feed) {
+      const checkFeed = Effect.fnUntraced(function*(feed: Feed) {
         if (busy.has(feed.id)) return 0
         busy.add(feed.id)
         return yield* Effect.gen(function*() {
@@ -208,70 +207,70 @@ export class Feeds extends Context.Service<Feeds, {
             yield* record(feed.id, outcome.failure.message)
             return 0
           }
-          const saved = yield* saveNew(userId, feed, outcome.success.feed, pullInFor(feed.url) === undefined ? MAX_SAVE : PULL_IN_SAVE)
+          const saved = yield* saveNew(feed, outcome.success.feed, pullInFor(feed.url) === undefined ? MAX_SAVE : PULL_IN_SAVE)
           yield* record(feed.id, null)
           return saved
         }).pipe(Effect.ensuring(Effect.sync(() => busy.delete(feed.id))))
       })
 
-      const list = (userId: string) => select(userId)
+      const list = select()
 
-      const add = Effect.fn("Feeds.add")(function*(userId: string, input: FeedInput) {
-        const [count] = yield* orDie(sql<{ n: number }>`SELECT COUNT(*) AS n FROM feeds WHERE user_id = ${userId}`)
+      const add = Effect.fn("Feeds.add")(function*(input: FeedInput) {
+        const [count] = yield* orDie(sql<{ n: number }>`SELECT COUNT(*) AS n FROM feeds`)
         if ((count?.n ?? 0) >= MAX_FEEDS) return yield* new BadRequest({ message: `You can follow up to ${MAX_FEEDS} feeds.` })
         const address = normalizeUrl(input.url.trim())
         if (address === undefined) return yield* new BadRequest({ message: "That doesn't look like a web address." })
-        const folderId = (yield* library.resolveFolder(userId, input.folder)) ?? null
+        const folderId = (yield* library.resolveFolder(input.folder)) ?? null
         const { url, feed: parsed } = yield* read(address.url, true)
-        const [existing] = yield* orDie(sql<{ id: string }>`SELECT id FROM feeds WHERE user_id = ${userId} AND url = ${url}`)
+        const [existing] = yield* orDie(sql<{ id: string }>`SELECT id FROM feeds WHERE url = ${url}`)
         if (existing !== undefined) return yield* new Conflict({ message: "You already follow that feed." })
         const id = newId()
         const now = yield* Clock.currentTimeMillis
         const title = parsed.title || new URL(url).hostname
         yield* orDie(sql`INSERT INTO feeds ${
-          sql.insert({ id, user_id: userId, url, title, folder_id: folderId, read_later: input.readLater === true ? 1 : 0, created_at: now, checked_at: now })
+          sql.insert({ id, url, title, folder_id: folderId, read_later: input.readLater === true ? 1 : 0, created_at: now, checked_at: now })
         }`)
-        const feed = yield* one(userId, id)
+        const feed = yield* one(id)
         busy.add(id)
         // A feed starts with its latest few posts; stars and favourites come in whole, as far as one page goes.
         const first = pullInFor(url) === undefined ? FIRST_SAVE : PULL_IN_SAVE
-        const saved = yield* saveNew(userId, feed, parsed, first).pipe(Effect.ensuring(Effect.sync(() => busy.delete(id))))
-        return { feed: yield* one(userId, id), saved }
+        const saved = yield* saveNew(feed, parsed, first).pipe(Effect.ensuring(Effect.sync(() => busy.delete(id))))
+        return { feed: yield* one(id), saved }
       })
 
-      const update = Effect.fn("Feeds.update")(function*(userId: string, id: string, patch: FeedPatch) {
-        yield* one(userId, id)
+      const update = Effect.fn("Feeds.update")(function*(id: string, patch: FeedPatch) {
+        yield* one(id)
         const fields: Record<string, string | number | null> = {}
         if (patch.title !== undefined) fields.title = patch.title.trim()
-        if (patch.folder !== undefined) fields.folder_id = (yield* library.resolveFolder(userId, patch.folder)) ?? null
+        if (patch.folder !== undefined) fields.folder_id = (yield* library.resolveFolder(patch.folder)) ?? null
         if (patch.readLater !== undefined) fields.read_later = patch.readLater ? 1 : 0
         if (Object.keys(fields).length > 0) {
-          yield* orDie(sql`UPDATE feeds SET ${sql.update(fields)} WHERE id = ${id} AND user_id = ${userId}`)
+          yield* orDie(sql`UPDATE feeds SET ${sql.update(fields)} WHERE id = ${id}`)
         }
-        return yield* one(userId, id)
+        return yield* one(id)
       })
 
-      const remove = Effect.fn("Feeds.remove")(function*(userId: string, id: string) {
-        yield* one(userId, id)
-        yield* orDie(sql`DELETE FROM feeds WHERE id = ${id} AND user_id = ${userId}`)
+      const remove = Effect.fn("Feeds.remove")(function*(id: string) {
+        yield* one(id)
+        yield* orDie(sql`DELETE FROM feeds WHERE id = ${id}`)
       })
 
-      const check = Effect.fn("Feeds.check")(function*(userId: string, id: string) {
-        const saved = yield* checkFeed(userId, yield* one(userId, id))
-        return { feed: yield* one(userId, id), saved }
+      const check = Effect.fn("Feeds.check")(function*(id: string) {
+        const saved = yield* checkFeed(yield* one(id))
+        return { feed: yield* one(id), saved }
       })
 
       const checkDue = Effect.gen(function*() {
         const now = yield* Clock.currentTimeMillis
-        const due = yield* orDie(sql<{ id: string; user_id: string }>`
-          SELECT id, user_id FROM feeds WHERE checked_at IS NULL OR checked_at <= ${now - CHECK_EVERY}
+        const due = yield* orDie(sql<{ id: string }>`
+          SELECT id FROM feeds WHERE checked_at IS NULL OR checked_at <= ${now - CHECK_EVERY}
           ORDER BY checked_at LIMIT 20
         `)
         let saved = 0
         for (const row of due) {
-          const [feed] = yield* select(row.user_id, row.id)
+          const [feed] = yield* select(row.id)
           if (feed === undefined) continue
-          saved += yield* checkFeed(row.user_id, feed).pipe(
+          saved += yield* checkFeed(feed).pipe(
             Effect.catchCause((cause) => Effect.logWarning("A feed check failed", cause).pipe(Effect.as(0)))
           )
         }

@@ -35,9 +35,9 @@ describe("fetching links", () => {
       Effect.gen(function*() {
         const server = yield* serve
         const library = yield* Library
-        const { item } = yield* library.saveLink(person("alice"), { url: `${server}/redirect` })
-        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
-        const detail = yield* library.getItem("alice", item.id)
+        const { item } = yield* library.saveLink(person, { url: `${server}/redirect` })
+        yield* fetchLink({ itemId: item.id }, 1, 3)
+        const detail = yield* library.getItem(item.id)
         expect(detail.fetchStatus).toBe("ok")
         expect(detail.title).toBe("Waterfalls of Tamil Nadu")
         expect(detail.siteName).toBe("Travel Notes")
@@ -46,7 +46,7 @@ describe("fetching links", () => {
         expect(detail.content).toContain("coracles carry visitors")
         expect(detail.content).toContain(`${server}/images/falls.jpg`)
         expect(detail.content).not.toContain("Copyright")
-        const found = yield* library.search("alice", { query: "coracle" })
+        const found = yield* library.search({ query: "coracle" })
         expect(found.items.map((i) => i.id)).toEqual([item.id])
       }))
 
@@ -55,15 +55,15 @@ describe("fetching links", () => {
         let page = article
         const server = yield* fakeServer(Effect.sync(() => HttpServerResponse.text(page, { contentType: "text/html" })))
         const library = yield* Library
-        const { item } = yield* library.saveLink(person("alice"), { url: `${server}/article` })
-        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
-        yield* library.updateItem(person("alice"), item.id, { title: "Falls to visit", coverUrl: "https://images.example/kaveri.jpg" })
+        const { item } = yield* library.saveLink(person, { url: `${server}/article` })
+        yield* fetchLink({ itemId: item.id }, 1, 3)
+        yield* library.updateItem(person, item.id, { title: "Falls to visit", coverUrl: "https://images.example/kaveri.jpg" })
         page = article.replace("Hogenakkal sits on the Kaveri river", "Mettur dam holds back the Kaveri").replace("/images/cover.jpg", "/images/dam.jpg")
-        const change = yield* library.refetchItems(person("alice"), [item.id])
+        const change = yield* library.refetchItems(person, [item.id])
         expect(change).toEqual({ activityId: null, summary: "Fetching “Falls to visit” again" })
-        expect((yield* library.getItem("alice", item.id)).fetchStatus).toBe("pending")
-        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
-        const detail = yield* library.getItem("alice", item.id)
+        expect((yield* library.getItem(item.id)).fetchStatus).toBe("pending")
+        yield* fetchLink({ itemId: item.id }, 1, 3)
+        const detail = yield* library.getItem(item.id)
         expect(detail).toMatchObject({
           fetchStatus: "ok",
           title: "Falls to visit",
@@ -72,10 +72,10 @@ describe("fetching links", () => {
         })
         expect(detail.content).toContain("Mettur dam")
         expect(detail.content).not.toContain("Hogenakkal")
-        const [entry] = (yield* library.listActivity("alice", {})).entries
+        const [entry] = (yield* library.listActivity({})).entries
         expect(entry).toMatchObject({ action: "refetch", canUndo: false, itemIds: [item.id] })
-        const { item: note } = yield* library.saveNote(person("alice"), { note: "Pack a towel" })
-        expect((yield* Effect.flip(library.refetchItems(person("alice"), [note.id]))).message).toBe("Only links can be fetched again.")
+        const { item: note } = yield* library.saveNote(person, { note: "Pack a towel" })
+        expect((yield* Effect.flip(library.refetchItems(person, [note.id]))).message).toBe("Only links can be fetched again.")
       }))
 
     it.effect("changing a link's address fetches the new page, and undo brings the old one back", () =>
@@ -86,26 +86,26 @@ describe("fetching links", () => {
             { contentType: "text/html" }
           )))
         const library = yield* Library
-        const alice = person("alice")
+        const alice = person
         const { item } = yield* library.saveLink(alice, { url: `${server}/article` })
-        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
+        yield* fetchLink({ itemId: item.id }, 1, 3)
         const moved = yield* library.updateItem(alice, item.id, { url: `${server}/moved?utm_source=mail` })
         expect(moved.change.summary).toBe("Changed the address of “Waterfalls of Tamil Nadu”")
         expect(moved.item).toMatchObject({ url: `${server}/moved`, fetchStatus: "pending", siteName: null, previewImageUrl: null })
-        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
-        expect((yield* library.getItem("alice", item.id)).content).toContain("Athirappilly")
+        yield* fetchLink({ itemId: item.id }, 1, 3)
+        expect((yield* library.getItem(item.id)).content).toContain("Athirappilly")
         // The address now finds this item, and nothing else can take it.
-        expect((yield* library.findLink("alice", `${server}/moved`))?.id).toBe(item.id)
+        expect((yield* library.findLink(`${server}/moved`))?.id).toBe(item.id)
         const { item: other } = yield* library.saveLink(alice, { url: `${server}/other` })
         const taken = yield* Effect.flip(library.updateItem(alice, other.id, { url: `${server}/moved/` }))
         expect(taken).toMatchObject({ _tag: "Conflict", message: "That address is already saved as “Waterfalls of Tamil Nadu”." })
 
         yield* library.undo(alice, moved.change.activityId!)
-        const back = yield* library.getItem("alice", item.id)
+        const back = yield* library.getItem(item.id)
         expect(back).toMatchObject({ url: `${server}/article`, siteName: "Travel Notes", fetchStatus: "pending" })
-        yield* fetchLink({ userId: "alice", itemId: item.id }, 1, 3)
-        expect((yield* library.getItem("alice", item.id)).content).toContain("Courtallam")
-        expect(yield* library.findLink("alice", `${server}/moved`)).toBeNull()
+        yield* fetchLink({ itemId: item.id }, 1, 3)
+        expect((yield* library.getItem(item.id)).content).toContain("Courtallam")
+        expect(yield* library.findLink(`${server}/moved`)).toBeNull()
 
         const { item: note } = yield* library.saveNote(alice, { note: "Pack a towel" })
         expect((yield* Effect.flip(library.updateItem(alice, note.id, { url: "https://example.com" }))).message).toBe("Only links have an address and a cover.")

@@ -8,7 +8,6 @@ import { Library } from "../library/Library.ts"
 import { forgetOldHistory } from "../library/History.ts"
 import { checkLinks, nextLinkCheck } from "../library/LinkHealth.ts"
 import { Backups } from "../ops/Backups.ts"
-import { Owner } from "../Owner.ts"
 import { WriteQuota } from "../WriteQuota.ts"
 
 /**
@@ -32,7 +31,6 @@ export class Chores extends Context.Service<Chores, {
       const importer = yield* Importer
       const quota = yield* WriteQuota
       const backups = yield* Backups
-      const owner = yield* Owner
       const services = yield* Effect.context<SqlClient.SqlClient | SafeFetch | Library>()
 
       /** A kind of work, when it's next due (or nothing while it isn't), and the least time between two rounds of it. */
@@ -74,7 +72,7 @@ export class Chores extends Context.Service<Chores, {
         // What's let go of is in that day's copy, so it follows one.
         chore("The daily backup", { every: "1 hour", due: Effect.sync(backups.due) }, Effect.tryPromise(backups.make).pipe(
           Effect.andThen(forgetOldHistory),
-          Effect.andThen(files.sweepStrays(owner.userId)),
+          Effect.andThen(files.sweepStrays),
           Effect.tap(logCount((n) => `Removed ${n} files that nothing in the library knew`))
         ))
       ]

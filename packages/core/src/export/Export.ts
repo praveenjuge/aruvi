@@ -4,6 +4,7 @@ import { SqlClient } from "effect/sql"
 import { decodeRows, inList } from "../Database.ts"
 import { folderPaths, ItemState, ItemType } from "@aruvi/api/domain/Item"
 import { FileStorage } from "../files/FileStorage.ts"
+import { Owner } from "../Owner.ts"
 import { extensionFor } from "../files/FileTypes.ts"
 import { epub } from "./Epub.ts"
 
@@ -199,31 +200,31 @@ export const EPUB_ITEMS = 100
  */
 export class Exporter extends Context.Service<Exporter, {
   /** A .tar.gz of Markdown files and originals, streamed as it's read. Trash is left out. */
-  readonly markdown: (userId: string) => Effect.Effect<Stream.Stream<Uint8Array>>
+  readonly markdown: Effect.Effect<Stream.Stream<Uint8Array>>
   /** Netscape bookmark HTML with folders, for importing links into a browser. */
-  readonly bookmarks: (userId: string) => Effect.Effect<string>
+  readonly bookmarks: Effect.Effect<string>
   /** A .tar.gz of Markdown in a style other tools read, such as Logseq's. */
-  readonly markdownStyled: (userId: string, style: MarkdownStyle) => Effect.Effect<Stream.Stream<Uint8Array>>
+  readonly markdownStyled: (style: MarkdownStyle) => Effect.Effect<Stream.Stream<Uint8Array>>
   /** Every item as one CSV row, which Notion and spreadsheets import. */
-  readonly csv: (userId: string) => Effect.Effect<string>
+  readonly csv: Effect.Effect<string>
   /** Read later, or one folder, as an e-book: newest first, up to `EPUB_ITEMS`. */
-  readonly epub: (userId: string, folder: { readonly id: string; readonly path: string } | null) => Effect.Effect<Uint8Array>
+  readonly epub: (folder: { readonly id: string; readonly path: string } | null) => Effect.Effect<Uint8Array>
   /** Each item outside the trash with a version that changes when its file would. */
-  readonly syncIndex: (userId: string) => Effect.Effect<ReadonlyArray<SyncEntry>>
+  readonly syncIndex: Effect.Effect<ReadonlyArray<SyncEntry>>
   /** These items' Markdown files. Ids that aren't the person's, or are in the trash, are left out. */
-  readonly syncFiles: (userId: string, ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<SyncFile>>
+  readonly syncFiles: (ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<SyncFile>>
 }>()("aruvi/Exporter") {
   static readonly layer = Layer.effect(
     Exporter,
     Effect.gen(function*() {
       const sql = yield* SqlClient.SqlClient
       const storage = yield* FileStorage
+      const owner = yield* Owner
 
-      const folders = (userId: string) =>
-        // Smart folders are saved searches with nothing filed in them, so they stay out of exports.
-        sql`SELECT id, name, parent_id FROM folders WHERE user_id = ${userId} AND query IS NULL`.pipe(Effect.orDie, Effect.flatMap(decodeFolderRows))
+      // Smart folders are saved searches with nothing filed in them, so they stay out of exports.
+      const folders = sql`SELECT id, name, parent_id FROM folders WHERE query IS NULL`.pipe(Effect.orDie, Effect.flatMap(decodeFolderRows))
 
-      const page = (userId: string, afterSeq: number) =>
+      const page = (afterSeq: number) =>
         sql`
           SELECT i.seq, i.id, i.type, i.url, i.title, i.summary, i.note, i.state, i.read_later_at, i.pinned_at, i.folder_id, i.created_at, i.updated_at, i.saved_at,
             c.markdown,
@@ -238,7 +239,7 @@ export class Exporter extends Context.Service<Exporter, {
           FROM items i LEFT JOIN item_content c ON c.item_id = i.id
           LEFT JOIN files f ON f.item_id = i.id AND f.kind = 'original'
           LEFT JOIN files s ON s.item_id = i.id AND s.kind = 'snapshot'
-          WHERE i.user_id = ${userId} AND i.state != 'trashed' AND i.seq > ${afterSeq}
+          WHERE i.state != 'trashed' AND i.seq > ${afterSeq}
           ORDER BY i.seq LIMIT ${pageSize}
         `.pipe(Effect.orDie, Effect.flatMap(decodeExportRows))
 
@@ -258,19 +259,18 @@ export class Exporter extends Context.Service<Exporter, {
       const version = sql`i.updated_at || '.' || COALESCE(c.fetched_at, 0) || '.' ||
         (SELECT COUNT(*) || '.' || COALESCE(MAX(h.updated_at), 0) FROM highlights h WHERE h.item_id = i.id)`
 
-      const syncIndex = (userId: string) =>
-        sql<{ id: string; version: string }>`
-          SELECT i.id, ${version} AS version FROM items i LEFT JOIN item_content c ON c.item_id = i.id
-          WHERE i.user_id = ${userId} AND i.state != 'trashed' ORDER BY i.seq
-        `.pipe(Effect.orDie, Effect.map((rows) => rows.map((row) => ({ id: row.id, version: String(row.version) }))))
+      const syncIndex = sql<{ id: string; version: string }>`
+        SELECT i.id, ${version} AS version FROM items i LEFT JOIN item_content c ON c.item_id = i.id
+        WHERE i.state != 'trashed' ORDER BY i.seq
+      `.pipe(Effect.orDie, Effect.map((rows) => rows.map((row) => ({ id: row.id, version: String(row.version) }))))
 
-      const syncFiles = (userId: string, ids: ReadonlyArray<string>) =>
+      const syncFiles = (ids: ReadonlyArray<string>) =>
         Effect.gen(function*() {
           if (ids.length === 0) return []
-          const paths = folderPaths((yield* folders(userId)).map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id })))
+          const paths = folderPaths((yield* folders).map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id })))
           const rows = yield* sql`
             SELECT ${columns}, ${version} AS version FROM items i LEFT JOIN item_content c ON c.item_id = i.id
-            WHERE i.user_id = ${userId} AND i.state != 'trashed' AND ${inList(sql, "i.id", ids.slice(0, 500))}
+            WHERE i.state != 'trashed' AND ${inList(sql, "i.id", ids.slice(0, 500))}
           `.pipe(Effect.orDie)
           const decoded = yield* decodeExportRows(rows)
           return decoded.map((row, n): SyncFile => {
@@ -285,41 +285,40 @@ export class Exporter extends Context.Service<Exporter, {
           })
         })
 
-      const csv = (userId: string) =>
-        Effect.gen(function*() {
-          const paths = folderPaths((yield* folders(userId)).map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id })))
-          const rows = yield* sql`
-            SELECT ${columns} FROM items i LEFT JOIN item_content c ON c.item_id = i.id
-            WHERE i.user_id = ${userId} AND i.state != 'trashed' ORDER BY i.saved_at DESC
-          `.pipe(Effect.orDie, Effect.flatMap(decodeExportRows))
-          const header = ["Title", "URL", "Type", "Tags", "Folder", "Note", "Summary", "Status", "Pinned", "Saved"]
-          const lines = rows.map((row) => [
-            displayTitle(row),
-            row.url ?? "",
-            row.type,
-            [...(row.tags?.split("\u001f") ?? []), ...(row.ai_tags?.split("\u001f") ?? [])].join(", "),
-            row.folder_id === null ? "" : (paths.get(row.folder_id) ?? []).join("/"),
-            row.note,
-            row.summary ?? "",
-            row.state === "archived" ? "Archived" : row.read_later_at !== null ? "Read later" : "Library",
-            row.pinned_at === null ? "No" : "Yes",
-            iso(row.saved_at)
-          ].map(csvSafe).join(","))
-          // A byte order mark, so spreadsheet apps read it as UTF-8.
-          return `\uFEFF${[header.join(","), ...lines].join("\r\n")}\r\n`
-        })
+      const csv = Effect.gen(function*() {
+        const paths = folderPaths((yield* folders).map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id })))
+        const rows = yield* sql`
+          SELECT ${columns} FROM items i LEFT JOIN item_content c ON c.item_id = i.id
+          WHERE i.state != 'trashed' ORDER BY i.saved_at DESC
+        `.pipe(Effect.orDie, Effect.flatMap(decodeExportRows))
+        const header = ["Title", "URL", "Type", "Tags", "Folder", "Note", "Summary", "Status", "Pinned", "Saved"]
+        const lines = rows.map((row) => [
+          displayTitle(row),
+          row.url ?? "",
+          row.type,
+          [...(row.tags?.split("\u001f") ?? []), ...(row.ai_tags?.split("\u001f") ?? [])].join(", "),
+          row.folder_id === null ? "" : (paths.get(row.folder_id) ?? []).join("/"),
+          row.note,
+          row.summary ?? "",
+          row.state === "archived" ? "Archived" : row.read_later_at !== null ? "Read later" : "Library",
+          row.pinned_at === null ? "No" : "Yes",
+          iso(row.saved_at)
+        ].map(csvSafe).join(","))
+        // A byte order mark, so spreadsheet apps read it as UTF-8.
+        return `\uFEFF${[header.join(","), ...lines].join("\r\n")}\r\n`
+      })
 
-      const epubOf = (userId: string, folder: { readonly id: string; readonly path: string } | null) =>
+      const epubOf = (folder: { readonly id: string; readonly path: string } | null) =>
         Effect.gen(function*() {
           const rows = yield* sql`
             SELECT ${columns}, i.site_name FROM items i LEFT JOIN item_content c ON c.item_id = i.id
-            WHERE i.user_id = ${userId} AND ${folder === null ? sql`i.state = 'active' AND i.read_later_at IS NOT NULL` : sql`i.state != 'trashed' AND i.folder_id = ${folder.id}`}
+            WHERE ${folder === null ? sql`i.state = 'active' AND i.read_later_at IS NOT NULL` : sql`i.state != 'trashed' AND i.folder_id = ${folder.id}`}
             ORDER BY ${folder === null ? sql`i.read_later_at DESC` : sql`i.saved_at DESC`} LIMIT ${EPUB_ITEMS}
           `.pipe(Effect.orDie)
           const decoded = yield* decodeExportRows(rows)
           const now = yield* Clock.currentTimeMillis
           return yield* epub({
-            id: `urn:aruvi:${userId}:${folder === null ? "read-later" : folder.id}`,
+            id: `urn:aruvi:${owner.userId}:${folder === null ? "read-later" : folder.id}`,
             title: folder === null ? "Read later" : folder.path,
             at: new Date(now),
             chapters: decoded.map((row, n) => ({
@@ -337,11 +336,9 @@ export class Exporter extends Context.Service<Exporter, {
           })
         })
 
-      const markdown = (userId: string) => markdownStyled(userId, "yaml")
-
-      const markdownStyled = (userId: string, style: MarkdownStyle) =>
+      const markdownStyled = (style: MarkdownStyle) =>
         Effect.gen(function*() {
-          const paths = folderPaths((yield* folders(userId)).map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id })))
+          const paths = folderPaths((yield* folders).map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id })))
           const exportedAt = yield* Clock.currentTimeMillis
           const root = "aruvi"
           const readme = Tar.file(
@@ -392,7 +389,7 @@ export class Exporter extends Context.Service<Exporter, {
             return entries
           })
           const items = Stream.paginate(0, (after: number) =>
-            page(userId, after).pipe(
+            page(after).pipe(
               Effect.map((rows) => [rows, rows.length < pageSize ? Option.none() : Option.some(rows[rows.length - 1]!.seq)] as const)
             )
           ).pipe(Stream.mapEffect(entriesFor), Stream.flattenIterable)
@@ -403,54 +400,53 @@ export class Exporter extends Context.Service<Exporter, {
           )
         })
 
-      const bookmarks = (userId: string) =>
-        Effect.gen(function*() {
-          const rows = yield* folders(userId)
-          const links = yield* sql`
-            SELECT i.url, i.title, i.folder_id, i.saved_at, i.note,
-              (SELECT group_concat(t.name, ',') FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = i.id) AS tags
-            FROM items i WHERE i.user_id = ${userId} AND i.state != 'trashed' AND i.url IS NOT NULL
-            ORDER BY i.saved_at
-          `.pipe(Effect.orDie, Effect.flatMap(decodeLinkRows))
-          const children = Map.groupBy(rows, (folder) => folder.parent_id)
-          const linksIn = Map.groupBy(links, (link) => link.folder_id)
-          const lines: Array<string> = []
-          const indent = (depth: number) => "    ".repeat(depth)
-          const writeLinks = (folderId: string | null, depth: number) => {
-            for (const link of linksIn.get(folderId) ?? []) {
-              const attrs = [`HREF="${escapeHtml(link.url)}"`, `ADD_DATE="${Math.floor(link.saved_at / 1000)}"`]
-              if (link.tags !== null) attrs.push(`TAGS="${escapeHtml(link.tags)}"`)
-              lines.push(`${indent(depth)}<DT><A ${attrs.join(" ")}>${escapeHtml(displayTitle(link))}</A>`)
-              if (link.note.trim() !== "") lines.push(`${indent(depth)}<DD>${escapeHtml(link.note.trim())}`)
-            }
+      const bookmarks = Effect.gen(function*() {
+        const rows = yield* folders
+        const links = yield* sql`
+          SELECT i.url, i.title, i.folder_id, i.saved_at, i.note,
+            (SELECT group_concat(t.name, ',') FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = i.id) AS tags
+          FROM items i WHERE i.state != 'trashed' AND i.url IS NOT NULL
+          ORDER BY i.saved_at
+        `.pipe(Effect.orDie, Effect.flatMap(decodeLinkRows))
+        const children = Map.groupBy(rows, (folder) => folder.parent_id)
+        const linksIn = Map.groupBy(links, (link) => link.folder_id)
+        const lines: Array<string> = []
+        const indent = (depth: number) => "    ".repeat(depth)
+        const writeLinks = (folderId: string | null, depth: number) => {
+          for (const link of linksIn.get(folderId) ?? []) {
+            const attrs = [`HREF="${escapeHtml(link.url)}"`, `ADD_DATE="${Math.floor(link.saved_at / 1000)}"`]
+            if (link.tags !== null) attrs.push(`TAGS="${escapeHtml(link.tags)}"`)
+            lines.push(`${indent(depth)}<DT><A ${attrs.join(" ")}>${escapeHtml(displayTitle(link))}</A>`)
+            if (link.note.trim() !== "") lines.push(`${indent(depth)}<DD>${escapeHtml(link.note.trim())}`)
           }
-          const writeFolder = (parentId: string | null, depth: number, seen: Set<string>) => {
-            for (const folder of children.get(parentId) ?? []) {
-              if (seen.has(folder.id)) continue
-              seen.add(folder.id)
-              lines.push(`${indent(depth)}<DT><H3>${escapeHtml(folder.name)}</H3>`)
-              lines.push(`${indent(depth)}<DL><p>`)
-              writeFolder(folder.id, depth + 1, seen)
-              writeLinks(folder.id, depth + 1)
-              lines.push(`${indent(depth)}</DL><p>`)
-            }
+        }
+        const writeFolder = (parentId: string | null, depth: number, seen: Set<string>) => {
+          for (const folder of children.get(parentId) ?? []) {
+            if (seen.has(folder.id)) continue
+            seen.add(folder.id)
+            lines.push(`${indent(depth)}<DT><H3>${escapeHtml(folder.name)}</H3>`)
+            lines.push(`${indent(depth)}<DL><p>`)
+            writeFolder(folder.id, depth + 1, seen)
+            writeLinks(folder.id, depth + 1)
+            lines.push(`${indent(depth)}</DL><p>`)
           }
-          writeFolder(null, 1, new Set())
-          writeLinks(null, 1)
-          return [
-            "<!DOCTYPE NETSCAPE-Bookmark-file-1>",
-            "<!-- Exported from Aruvi. -->",
-            `<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">`,
-            "<TITLE>Bookmarks</TITLE>",
-            "<H1>Bookmarks</H1>",
-            "<DL><p>",
-            ...lines,
-            "</DL><p>",
-            ""
-          ].join("\n")
-        })
+        }
+        writeFolder(null, 1, new Set())
+        writeLinks(null, 1)
+        return [
+          "<!DOCTYPE NETSCAPE-Bookmark-file-1>",
+          "<!-- Exported from Aruvi. -->",
+          `<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">`,
+          "<TITLE>Bookmarks</TITLE>",
+          "<H1>Bookmarks</H1>",
+          "<DL><p>",
+          ...lines,
+          "</DL><p>",
+          ""
+        ].join("\n")
+      })
 
-      return Exporter.of({ markdown, markdownStyled, bookmarks, csv, epub: epubOf, syncIndex, syncFiles })
+      return Exporter.of({ markdown: markdownStyled("yaml"), markdownStyled, bookmarks, csv, epub: epubOf, syncIndex, syncFiles })
     })
   )
 }

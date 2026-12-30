@@ -20,6 +20,7 @@ import { JobQueueLive, Jobs } from "../src/jobs/Jobs.ts"
 import { LibraryEvents } from "../src/library/Events.ts"
 import type { Caller } from "../src/library/Changes.ts"
 import { Library } from "../src/library/Library.ts"
+import { Owner } from "../src/Owner.ts"
 import { DurableStorage, FilesBucket, PlatformLive } from "../src/Platform.ts"
 import { LibraryTerms } from "../src/Terms.ts"
 import { UserSettings } from "../src/UserSettings.ts"
@@ -35,7 +36,7 @@ const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Web
   Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, Ai.layer)),
   Layer.provideMerge(queues),
   Layer.provideMerge(LibraryDatabase),
-  Layer.provideMerge(PlatformLive),
+  Layer.provideMerge(Layer.merge(PlatformLive, Layer.succeed(Owner, { userId: "alice" }))),
   Layer.provideMerge(AppConfig.layerTest()),
   Layer.provideMerge(CloudflareLive)
 )
@@ -58,9 +59,8 @@ export const TestAccounts = Layer.mergeAll(ApiTokens.layer, Usage.layer).pipe(
   Layer.provideMerge(CloudflareLive)
 )
 
-export const person = (userId: string): Caller => ({ userId, actor: { _tag: "Person", source: "web" } })
-export const agent = (userId: string, reason?: string): Caller => ({
-  userId,
+export const person: Caller = { actor: { _tag: "Person", source: "web" } }
+export const agent = (reason?: string): Caller => ({
   actor: { _tag: "Agent", clientId: "client-1", clientName: "Claude Code", source: "mcp" },
   reason
 })

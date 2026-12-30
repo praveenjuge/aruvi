@@ -56,7 +56,7 @@ export const startLibrary = async ({ owner, storage, files, ai, checkIn, ringTab
     // A burst, such as an import's pages coming in, rings once a second.
     Stream.groupedWithin(500, "1 second"),
     // A missed ring only means a view that's refreshed later.
-    Stream.runForEach((changes) => Effect.ignore(Effect.tryPromise(() => ringTabs(encodeEvents(changes.map(({ event }) => event))))))
+    Stream.runForEach((changes) => Effect.ignore(Effect.tryPromise(() => ringTabs(encodeEvents(changes)))))
   ))
   const report = async () =>
     checkIn(await run(makeReport({ day: meter.today(), rows: meter.rowsWritten(), databaseBytes: home.storage.sql.databaseSize })))
@@ -88,12 +88,12 @@ export const startLibrary = async ({ owner, storage, files, ai, checkIn, ringTab
       await report()
     },
     note: async (note: SecurityNote) => {
-      await run(recordSecurityNote(owner, note))
+      await run(recordSecurityNote(note))
       await finishLater()
     },
     catchUp: async () => {
       terms = await report() ?? terms
-      await run(Effect.flatMap(Jobs, (jobs) => jobs.backfill(owner)))
+      await run(Effect.flatMap(Jobs, (jobs) => jobs.backfill))
       await finishLater()
     }
   }

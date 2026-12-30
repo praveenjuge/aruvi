@@ -75,21 +75,19 @@ export const findTagCleanup = (tags: ReadonlyArray<TagSummary>): TagCleanup => {
  * and every change shows in the activity log and can be undone.
  */
 export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRunner) => {
-  const listTags = Effect.fn("Library.listTags")(function*(userId: string) {
-    return yield* orDie(sql`
-      SELECT t.name,
-        SUM(CASE WHEN it.added_by = 'person' THEN 1 ELSE 0 END) AS person_count,
-        SUM(CASE WHEN it.added_by = 'ai' THEN 1 ELSE 0 END) AS ai_count
-      FROM tags t JOIN item_tags it ON it.tag_id = t.id JOIN items i ON i.id = it.item_id
-      WHERE t.user_id = ${userId} AND i.state != 'trashed'
-      GROUP BY t.id ORDER BY t.name
-    `).pipe(Effect.flatMap(decodeTagCounts), Effect.map((rows) => rows.map((row): TagSummary => ({ name: row.name, personCount: row.person_count, aiCount: row.ai_count }))))
-  })
+  const listTags = orDie(sql`
+    SELECT t.name,
+      SUM(CASE WHEN it.added_by = 'person' THEN 1 ELSE 0 END) AS person_count,
+      SUM(CASE WHEN it.added_by = 'ai' THEN 1 ELSE 0 END) AS ai_count
+    FROM tags t JOIN item_tags it ON it.tag_id = t.id JOIN items i ON i.id = it.item_id
+    WHERE i.state != 'trashed'
+    GROUP BY t.id ORDER BY t.name
+  `).pipe(Effect.flatMap(decodeTagCounts), Effect.map((rows) => rows.map((row): TagSummary => ({ name: row.name, personCount: row.person_count, aiCount: row.ai_count }))), Effect.withSpan("Library.listTags"))
 
-  const taggedItems = (userId: string, name: string) =>
+  const taggedItems = (name: string) =>
     orDie(sql`
       SELECT it.item_id, it.added_by FROM item_tags it JOIN tags t ON t.id = it.tag_id
-      WHERE t.user_id = ${userId} AND t.name = ${name}
+      WHERE t.name = ${name}
     `).pipe(
       Effect.flatMap(decodeTaggedItems),
       Effect.filterOrFail((rows) => rows.length > 0, () => new NotFound({ message: `There's no tag called ${quote(name)}.` }))
@@ -97,7 +95,7 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
 
   const promoteTag = Effect.fn("Library.promoteTag")(function*(caller: Caller, name: string) {
     const tag = cleanTag(name)
-    const rows = yield* taggedItems(caller.userId, tag)
+    const rows = yield* taggedItems(tag)
     const { change: result } = yield* change(caller, "promote-tag", (recorder) =>
       Effect.gen(function*() {
         for (const row of rows) if (row.added_by === "ai") yield* recorder.setTag(row.item_id, tag, "person")
@@ -112,24 +110,24 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
     if (target === "") return yield* new BadRequest({ message: "A tag needs a name." })
     const sources = cleanTags(from).filter((name) => name !== target)
     if (sources.length === 0) {
-      if (from.length > 0) yield* taggedItems(caller.userId, cleanTag(from[0]!))
+      if (from.length > 0) yield* taggedItems(cleanTag(from[0]!))
       return { activityId: null, summary: "Nothing changed" }
     }
     // Renaming one tag takes its nested tags along: `dev` to `code` makes `dev/rust` into `code/rust`.
     const nested = sources.length === 1 && !target.startsWith(`${sources[0]}/`)
-      ? (yield* listTags(caller.userId)).map((tag) => tag.name).filter((name) => name.startsWith(`${sources[0]}/`))
+      ? (yield* listTags).map((tag) => tag.name).filter((name) => name.startsWith(`${sources[0]}/`))
       : []
     const pairs = [
       ...sources.map((name) => ({ name, into: target })),
       ...nested.map((name) => ({ name, into: cleanTag(`${target}${name.slice(sources[0]!.length)}`) }))
     ]
-    const moving = yield* Effect.forEach(pairs, (pair) => Effect.map(taggedItems(caller.userId, pair.name), (rows) => ({ ...pair, rows })))
+    const moving = yield* Effect.forEach(pairs, (pair) => Effect.map(taggedItems(pair.name), (rows) => ({ ...pair, rows })))
     // Merging into a tag an item already has: it stays the person's own if any one was.
     const origins = new Map<string, Map<string, "person" | "ai">>()
     for (const into of new Set(pairs.map((pair) => pair.into))) {
       const existing = yield* orDie(sql`
         SELECT it.item_id, it.added_by FROM item_tags it JOIN tags t ON t.id = it.tag_id
-        WHERE t.user_id = ${caller.userId} AND t.name = ${into}
+        WHERE t.name = ${into}
       `).pipe(Effect.flatMap(decodeTaggedItems))
       origins.set(into, new Map(existing.map((row) => [row.item_id, row.added_by])))
     }
@@ -158,7 +156,7 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
   /** Takes tags off every item, as one change. */
   const deleteTags = Effect.fn("Library.deleteTags")(function*(caller: Caller, names: ReadonlyArray<string>) {
     const tags = cleanTags(names)
-    const found = yield* Effect.forEach(tags, (name) => Effect.map(taggedItems(caller.userId, name), (rows) => ({ name, rows })))
+    const found = yield* Effect.forEach(tags, (name) => Effect.map(taggedItems(name), (rows) => ({ name, rows })))
     const items = new Set(found.flatMap(({ rows }) => rows.map((row) => row.item_id)))
     const { change: result } = yield* change(caller, "delete-tag", (recorder) =>
       Effect.gen(function*() {
@@ -173,15 +171,15 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
     return result
   })
 
-  const tagCleanup = Effect.fn("Library.tagCleanup")(function*(userId: string) {
-    return findTagCleanup(yield* listTags(userId))
-  })
+  const tagCleanup = Effect.gen(function*() {
+    return findTagCleanup(yield* listTags)
+  }).pipe(Effect.withSpan("Library.tagCleanup"))
 
   /** Adds tags by AI to an item, outside the activity log: they're marked as AI's and the person can drop them. */
-  const addAiTags = Effect.fn("Library.addAiTags")(function*(userId: string, itemId: string, names: ReadonlyArray<string>) {
+  const addAiTags = Effect.fn("Library.addAiTags")(function*(itemId: string, names: ReadonlyArray<string>) {
     yield* Effect.gen(function*() {
-      const recorder = yield* makeRecorder(userId)
-      const [item] = yield* selectItems(userId, [itemId])
+      const recorder = yield* makeRecorder
+      const [item] = yield* selectItems([itemId])
       if (item === undefined) return
       for (const name of cleanTags(names)) {
         if (!item.tags.some((tag) => tag.name === name)) yield* recorder.setTag(itemId, name, "ai")
@@ -190,7 +188,7 @@ export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRun
       return recorder
     }).pipe(
       sql.withTransaction,
-      Effect.tap((recorder) => recorder === undefined ? Effect.void : notify(userId, recorder)),
+      Effect.tap((recorder) => recorder === undefined ? Effect.void : notify(recorder)),
       orDie
     )
   })

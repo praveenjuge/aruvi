@@ -7,7 +7,7 @@ import { Library } from "../src/library/Library.ts"
 import { fakeServer } from "./FakeServer.ts"
 import { person, TestLibrary } from "./layers.ts"
 
-const alice = person("alice")
+const alice = person
 
 layer(TestLibrary, { buildPerTest: true })("webhooks", (it) => {
   it.effect("each change queues a delivery per webhook, signed, and a retry is asked for when the receiver is down", () =>
@@ -22,18 +22,18 @@ layer(TestLibrary, { buildPerTest: true })("webhooks", (it) => {
       }))
       const webhooks = yield* Webhooks
       const library = yield* Library
-      expect((yield* Effect.flip(webhooks.create("alice", "ftp://example.com"))).message).toContain("https://")
-      const { webhook, secret } = yield* webhooks.create("alice", `${server}/hook`)
+      expect((yield* Effect.flip(webhooks.create("ftp://example.com"))).message).toContain("https://")
+      const { webhook, secret } = yield* webhooks.create(`${server}/hook`)
       expect(secret).toMatch(/^whsec_/)
 
       const { item, change } = yield* library.saveLink(alice, { url: "https://example.com/falls", title: "Falls" })
       const queues = yield* JobQueues
       const job = yield* queues.webhook.take((job: WebhookJob) => Effect.succeed(job)).pipe(Effect.timeout("2 seconds"))
-      expect(job).toEqual({ userId: "alice", webhookId: webhook.id, activityId: change.activityId, event: "change" })
+      expect(job).toEqual({ webhookId: webhook.id, activityId: change.activityId, event: "change" })
 
       const failed = yield* Effect.flip(webhooks.deliver(job, false))
       expect(failed._tag).toBe("DeliveryFailed")
-      expect((yield* webhooks.list("alice"))[0]).toMatchObject({ lastStatus: 503, lastError: "The address answered with 503." })
+      expect((yield* webhooks.list)[0]).toMatchObject({ lastStatus: 503, lastError: "The address answered with 503." })
       status = 204
       yield* webhooks.deliver(job, false)
       expect(received).toHaveLength(2)
@@ -47,16 +47,15 @@ layer(TestLibrary, { buildPerTest: true })("webhooks", (it) => {
       })
       expect(received[0]!.delivery).toBe(received[1]!.delivery)
       expect(received[1]!.signature).toBe(yield* signBody(secret, received[1]!.body))
-      expect((yield* webhooks.list("alice"))[0]).toMatchObject({ lastStatus: 204, lastError: null })
+      expect((yield* webhooks.list)[0]).toMatchObject({ lastStatus: 204, lastError: null })
 
       yield* library.undo(alice, change.activityId!)
       const undo = yield* queues.webhook.take((job: WebhookJob) => Effect.succeed(job)).pipe(Effect.timeout("2 seconds"))
       expect(undo.event).toBe("undo")
 
-      const tested = yield* webhooks.test("alice", webhook.id)
+      const tested = yield* webhooks.test(webhook.id)
       expect(tested.lastStatus).toBe(204)
-      expect((yield* Effect.flip(webhooks.test("bob", webhook.id)))._tag).toBe("NotFound")
-      yield* webhooks.remove("alice", webhook.id)
-      expect(yield* webhooks.list("alice")).toEqual([])
+      yield* webhooks.remove(webhook.id)
+      expect(yield* webhooks.list).toEqual([])
     }))
 })

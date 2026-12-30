@@ -60,12 +60,11 @@ export const searchWords = (filters: SearchFilters, input: SearchInput) =>
 /** SQL conditions for every filter except the words. */
 export const filterConditions = (
   sql: SqlClient.SqlClient,
-  userId: string,
   filters: SearchFilters,
   input: SearchInput
 ): Array<Statement.Fragment> => {
   const scope = input.scope === undefined ? undefined : parseSearch(input.scope)
-  const conditions: Array<Statement.Fragment> = [sql`i.user_id = ${userId}`]
+  const conditions: Array<Statement.Fragment> = []
   // A smart folder shows active items unless its search says otherwise, and a query can't change that.
   const scopeState = scope === undefined ? undefined : scope.state ?? "active"
   conditions.push(sql`i.state = ${scopeState ?? filters.state ?? input.state ?? "active"}`)
@@ -75,7 +74,7 @@ export const filterConditions = (
   }
   const tree = (roots: ReadonlyArray<string>) => sql`i.folder_id IN (
     WITH RECURSIVE tree(id) AS (
-      SELECT id FROM folders WHERE user_id = ${userId} AND ${inList(sql, "id", roots)}
+      SELECT id FROM folders WHERE ${inList(sql, "id", roots)}
       UNION ALL SELECT f.id FROM folders f JOIN tree ON f.parent_id = tree.id
     ) SELECT id FROM tree
   )`
@@ -128,7 +127,6 @@ const matchConditions = (sql: SqlClient.SqlClient, filters: Matches): Array<Stat
 
 /** Keyword matches in rank order, at most `limit`. */
 export const keywordHits = Effect.fnUntraced(function*(
-  userId: string,
   filters: SearchFilters,
   input: SearchInput,
   limit: number
@@ -138,7 +136,7 @@ export const keywordHits = Effect.fnUntraced(function*(
   if (fts === "") return [] as Array<KeywordHit>
   const rows = yield* sql<{ id: string }>`
     SELECT i.id FROM ${sql.literal(matchJoin)}
-    WHERE items_fts MATCH ${fts} AND ${sql.and(filterConditions(sql, userId, filters, input))}
+    WHERE items_fts MATCH ${fts} AND ${sql.and(filterConditions(sql, filters, input))}
     ORDER BY bm25(items_fts, 10.0, 4.0, 4.0, 1.0, 6.0), i.saved_at DESC
     LIMIT ${limit}
   `
@@ -161,18 +159,16 @@ const rrfK = 60
  * either kind ranks well comes first, and one both rank well comes before both.
  */
 const hybridIds = Effect.fnUntraced(function*(
-  userId: string,
   filters: ReturnType<typeof parseSearch>,
   input: SearchInput,
   semantic: QueryVector
 ) {
   const sql = yield* SqlClient.SqlClient
-  const keyword = yield* keywordHits(userId, filters, input, hybridDepth)
+  const keyword = yield* keywordHits(filters, input, hybridDepth)
   const near = yield* nearestItems({
-    userId,
     model: semantic.model,
     vector: semantic.vector,
-    conditions: sql.and(filterConditions(sql, userId, filters, input)),
+    conditions: sql.and(filterConditions(sql, filters, input)),
     maxDistance: TOO_FAR.search,
     limit: hybridDepth
   })
@@ -199,7 +195,6 @@ const orderSql: Record<ItemSort, string> = {
  * same matches in its order instead.
  */
 const orderedIds = Effect.fnUntraced(function*(
-  userId: string,
   input: SearchInput,
   semantic: QueryVector | undefined,
   offset: number,
@@ -208,15 +203,15 @@ const orderedIds = Effect.fnUntraced(function*(
 ) {
   const sql = yield* SqlClient.SqlClient
   const filters = parseSearch(input.query)
-  const conditions = sql.and(filterConditions(sql, userId, filters, input))
+  const conditions = sql.and(filterConditions(sql, filters, input))
   const fts = toFtsQuery(searchWords(filters, input))
   const order = input.sort === undefined ? undefined : sql.literal(orderSql[input.sort])
 
   if (fts !== "" && semantic !== undefined) {
-    const ids = yield* hybridIds(userId, filters, input, semantic)
+    const ids = yield* hybridIds(filters, input, semantic)
     if (order === undefined || ids.length === 0) return { ids: ids.slice(offset, offset + limit), total: ids.length }
     const rows = yield* sql<{ id: string }>`
-      SELECT i.id FROM items i WHERE i.user_id = ${userId} AND ${inList(sql, "i.id", ids)}
+      SELECT i.id FROM items i WHERE ${inList(sql, "i.id", ids)}
       ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}
     `
     return { ids: rows.map((row) => row.id), total: ids.length }
@@ -236,18 +231,18 @@ const orderedIds = Effect.fnUntraced(function*(
   const ids = rows.map((row) => row.id)
   // A page that isn't full is the last one, so it says how many there are. Counting reads every match.
   if (ids.length < limit && (ids.length > 0 || offset === 0)) return { ids, total: offset + ids.length }
-  return { ids, total: knownTotal ?? (yield* countItems(userId, input)) }
+  return { ids, total: knownTotal ?? (yield* countItems(input)) }
 })
 
 /** A page of a list or search, in the order `orderedIds` describes. `knownTotal` is how many match, when an earlier page counted them. */
-export const searchItems = Effect.fnUntraced(function*(userId: string, input: SearchInput, semantic?: QueryVector, knownTotal?: number) {
+export const searchItems = Effect.fnUntraced(function*(input: SearchInput, semantic?: QueryVector, knownTotal?: number) {
   const sql = yield* SqlClient.SqlClient
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200)
   const offset = Math.max(input.offset ?? 0, 0)
-  const { ids, total } = yield* orderedIds(userId, input, semantic, offset, limit, knownTotal)
+  const { ids, total } = yield* orderedIds(input, semantic, offset, limit, knownTotal)
   const rows = ids.length === 0 ? [] : yield* sql`
     SELECT ${sql.literal(itemColumnsSql)} FROM items i ${sql.literal(itemJoinsSql)}
-    WHERE i.user_id = ${userId} AND ${inList(sql, "i.id", ids)}
+    WHERE ${inList(sql, "i.id", ids)}
   `.pipe(Effect.flatMap(decodeItemRows))
   const position = new Map(ids.map((id, index) => [id, index]))
   const items = yield* hydrateItems([...rows].sort((a, b) => position.get(a.id)! - position.get(b.id)!))
@@ -259,14 +254,14 @@ export const searchItems = Effect.fnUntraced(function*(userId: string, input: Se
 })
 
 /** The ids of everything a search matches, in its order, up to `max`. */
-export const searchIds = (userId: string, input: SearchInput, max: number, semantic?: QueryVector) =>
-  orderedIds(userId, input, semantic, 0, max).pipe(Effect.map(({ ids }) => ids))
+export const searchIds = (input: SearchInput, max: number, semantic?: QueryVector) =>
+  orderedIds(input, semantic, 0, max).pipe(Effect.map(({ ids }) => ids))
 
 /** How many items a search matches by keywords and filters, for a smart folder's count. */
-export const countItems = Effect.fnUntraced(function*(userId: string, input: SearchInput) {
+export const countItems = Effect.fnUntraced(function*(input: SearchInput) {
   const sql = yield* SqlClient.SqlClient
   const filters = parseSearch(input.query)
-  const conditions = sql.and(filterConditions(sql, userId, filters, input))
+  const conditions = sql.and(filterConditions(sql, filters, input))
   const fts = toFtsQuery(searchWords(filters, input))
   const [row] = fts === ""
     ? yield* sql<{ n: number }>`SELECT COUNT(*) AS n FROM items i WHERE ${conditions}`
@@ -278,11 +273,11 @@ export const countItems = Effect.fnUntraced(function*(userId: string, input: Sea
 })
 
 /** Which of these items a search matches by keywords and filters. Order isn't kept. */
-export const matchingIds = Effect.fnUntraced(function*(userId: string, input: SearchInput, ids: ReadonlyArray<string>) {
+export const matchingIds = Effect.fnUntraced(function*(input: SearchInput, ids: ReadonlyArray<string>) {
   if (ids.length === 0) return [] as Array<string>
   const sql = yield* SqlClient.SqlClient
   const filters = parseSearch(input.query)
-  const conditions = sql.and([...filterConditions(sql, userId, filters, input), inList(sql, "i.id", ids)])
+  const conditions = sql.and([...filterConditions(sql, filters, input), inList(sql, "i.id", ids)])
   const fts = toFtsQuery(searchWords(filters, input))
   const rows = fts === ""
     ? yield* sql<{ id: string }>`SELECT i.id FROM items i WHERE ${conditions}`

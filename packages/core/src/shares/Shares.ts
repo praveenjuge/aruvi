@@ -8,6 +8,7 @@ import { SqlClient } from "effect/sql"
 import { Address } from "../Address.ts"
 import { shareOwner, shareToken } from "./ShareToken.ts"
 import { decodeRows, newId } from "../Database.ts"
+import { Owner } from "../Owner.ts"
 import { orDie } from "../library/Changes.ts"
 import { Library } from "../library/Library.ts"
 
@@ -18,7 +19,6 @@ const DAY = 24 * 60 * 60 * 1000
 
 const ShareRow = Schema.Struct({
   id: Schema.String,
-  user_id: Schema.String,
   token: Schema.String,
   kind: Schema.Literals(["item", "folder", "tag"]),
   target: Schema.String,
@@ -74,9 +74,9 @@ const linkOf = (item: Item): SharedLink => ({
  */
 export class Shares extends Context.Service<Shares, {
   /** Links that work, or those for one item, folder or tag. */
-  readonly list: (userId: string, filter?: { kind: ShareKind; target: string }) => Effect.Effect<ReadonlyArray<Share>>
-  readonly create: (userId: string, input: ShareInput) => Effect.Effect<Share, BadRequest | NotFound>
-  readonly remove: (userId: string, id: string) => Effect.Effect<void, NotFound>
+  readonly list: (filter?: { kind: ShareKind; target: string }) => Effect.Effect<ReadonlyArray<Share>>
+  readonly create: (input: ShareInput) => Effect.Effect<Share, BadRequest | NotFound>
+  readonly remove: (id: string) => Effect.Effect<void, NotFound>
   /** What a link shows, for anyone. A link that was deleted, ran out, or points at something gone isn't found. */
   readonly view: (token: string) => Effect.Effect<SharedView, NotFound>
 }>()("aruvi/Shares") {
@@ -87,15 +87,16 @@ export class Shares extends Context.Service<Shares, {
       const library = yield* Library
       const random = yield* SecureRandom.SecureRandom
       const address = yield* Address
+      const owner = yield* Owner
 
       /** What a link is for, in words, or `undefined` when that's gone. */
-      const labelOf = Effect.fnUntraced(function*(userId: string, kind: ShareKind, target: string) {
+      const labelOf = Effect.fnUntraced(function*(kind: ShareKind, target: string) {
         if (kind === "tag") return target
         if (kind === "folder") {
-          const folder = yield* library.findFolder(userId, target).pipe(Effect.orElseSucceed(() => undefined))
+          const folder = yield* library.findFolder(target).pipe(Effect.orElseSucceed(() => undefined))
           return folder === undefined || folder === null ? undefined : folder.name
         }
-        const item = yield* library.getItem(userId, target).pipe(Effect.orElseSucceed(() => undefined))
+        const item = yield* library.getItem(target).pipe(Effect.orElseSucceed(() => undefined))
         return item === undefined || item.state === "trashed" ? undefined : item.title || item.url || "Untitled"
       })
 
@@ -104,7 +105,7 @@ export class Shares extends Context.Service<Shares, {
           id: row.id,
           kind: row.kind,
           target: row.target,
-          label: (yield* labelOf(row.user_id, row.kind, row.target)) ?? "",
+          label: (yield* labelOf(row.kind, row.target)) ?? "",
           url: `${address.publicUrl}/s/${row.token}`,
           expiresAt: row.expires_at,
           createdAt: row.created_at,
@@ -112,43 +113,42 @@ export class Shares extends Context.Service<Shares, {
         } satisfies Share
       })
 
-      const list = Effect.fn("Shares.list")(function*(userId: string, filter?: { kind: ShareKind; target: string }) {
+      const list = Effect.fn("Shares.list")(function*(filter?: { kind: ShareKind; target: string }) {
         const now = yield* Clock.currentTimeMillis
         const rows = yield* sql`
           SELECT * FROM shares
-          WHERE user_id = ${userId} AND (expires_at IS NULL OR expires_at > ${now})
+          WHERE (expires_at IS NULL OR expires_at > ${now})
             ${filter === undefined ? sql`` : sql`AND kind = ${filter.kind} AND target = ${filter.target}`}
           ORDER BY created_at DESC
         `.pipe(Effect.flatMap(decodeShareRows), Effect.orDie)
         return yield* Effect.forEach(rows, toShare)
       })
 
-      const create = Effect.fn("Shares.create")(function*(userId: string, input: ShareInput) {
+      const create = Effect.fn("Shares.create")(function*(input: ShareInput) {
         const now = yield* Clock.currentTimeMillis
         const [count] = yield* orDie(sql<{ n: number }>`
-          SELECT COUNT(*) AS n FROM shares WHERE user_id = ${userId} AND (expires_at IS NULL OR expires_at > ${now})
+          SELECT COUNT(*) AS n FROM shares WHERE (expires_at IS NULL OR expires_at > ${now})
         `)
         if ((count?.n ?? 0) >= MAX_SHARES) return yield* new BadRequest({ message: `You can have up to ${MAX_SHARES} shared links.` })
         // A folder is shared by its id and a tag by its name, as the person sees it.
         let target = input.target.trim()
         if (input.kind === "folder") {
-          const folder = yield* library.findFolder(userId, target)
+          const folder = yield* library.findFolder(target)
           if (folder === undefined || folder === null) return yield* new BadRequest({ message: "Choose a folder to share." })
           target = folder.id
         } else if (input.kind === "tag") {
           target = target.replace(/^#/, "").toLowerCase()
-          const tags = yield* library.listTags(userId)
+          const tags = yield* library.listTags
           if (!tags.some((tag) => tag.name === target)) return yield* new NotFound({ message: "That tag isn't on any item." })
         } else {
-          const item = yield* library.getItem(userId, target)
+          const item = yield* library.getItem(target)
           if (item.state === "trashed") return yield* new BadRequest({ message: "Items in the trash can't be shared." })
           target = item.id
         }
         const row: ShareRow = {
           id: newId(),
-          user_id: userId,
           // The person's id comes first, so a link says which library to ask.
-          token: shareToken(userId, Base64Url.encode(yield* random.randomBytes(18))),
+          token: shareToken(owner.userId, Base64Url.encode(yield* random.randomBytes(18))),
           kind: input.kind,
           target,
           expires_at: input.days === undefined ? null : now + input.days * DAY,
@@ -159,8 +159,8 @@ export class Shares extends Context.Service<Shares, {
         return yield* toShare(row)
       })
 
-      const remove = Effect.fn("Shares.remove")(function*(userId: string, id: string) {
-        const result = yield* orDie(sql<{ id: string }>`DELETE FROM shares WHERE id = ${id} AND user_id = ${userId} RETURNING id`)
+      const remove = Effect.fn("Shares.remove")(function*(id: string) {
+        const result = yield* orDie(sql<{ id: string }>`DELETE FROM shares WHERE id = ${id} RETURNING id`)
         if (result.length === 0) return yield* new NotFound({ message: "That link is already gone." })
       })
 
@@ -175,9 +175,8 @@ export class Shares extends Context.Service<Shares, {
         if (row.viewed_at === null || now - row.viewed_at > 60_000) {
           yield* orDie(sql`UPDATE shares SET viewed_at = ${now} WHERE id = ${row.id}`)
         }
-        const userId = row.user_id
         if (row.kind === "item") {
-          const item = yield* library.getItem(userId, row.target).pipe(Effect.mapError(() => gone))
+          const item = yield* library.getItem(row.target).pipe(Effect.mapError(() => gone))
           if (item.state === "trashed") return yield* gone
           return {
             _tag: "Item",
@@ -189,9 +188,9 @@ export class Shares extends Context.Service<Shares, {
             savedAt: item.savedAt
           } satisfies SharedView
         }
-        const title = yield* labelOf(userId, row.kind, row.target)
+        const title = yield* labelOf(row.kind, row.target)
         if (title === undefined) return yield* gone
-        const page = yield* library.search(userId, row.kind === "folder"
+        const page = yield* library.search(row.kind === "folder"
           ? { query: "", folderId: row.target, sort: "newest", limit: MAX_ITEMS }
           : { query: `tag:"${row.target.replace(/"/g, "")}"`, sort: "newest", limit: MAX_ITEMS }).pipe(Effect.mapError(() => gone))
         const items = page.items.map(linkOf)

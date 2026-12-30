@@ -8,6 +8,7 @@ import { Jobs } from "../jobs/Jobs.ts"
 import { type Caller, itemLabel } from "../library/Changes.ts"
 import { Library } from "../library/Library.ts"
 import { cleanTag } from "../library/Tags.ts"
+import { Owner } from "../Owner.ts"
 import { LibraryTerms } from "../Terms.ts"
 import { selectItems } from "../library/Rows.ts"
 import { fileUrl } from "@aruvi/api/urls"
@@ -67,7 +68,7 @@ export class Files extends Context.Service<Files, {
    * Puts an image or PDF in storage as it comes in. Give it to one of the
    * next three, which remove it again if they fail.
    */
-  readonly add: <E>(userId: string, stream: Stream.Stream<Uint8Array, E>) => Effect.Effect<NewFile, BadRequest | StorageError | E>
+  readonly add: <E>(stream: Stream.Stream<Uint8Array, E>) => Effect.Effect<NewFile, BadRequest | StorageError | E>
   /** What the files take, and the room the admin gives each person for them, if there's a limit. */
   readonly room: Effect.Effect<{ readonly used: number; readonly limit: number | null }>
   /** Removes a file that nothing came to point to. */
@@ -76,16 +77,16 @@ export class Files extends Context.Service<Files, {
   /** Uploads an image as a link's cover. The link keeps the file, so undo can switch back to it. */
   readonly setCover: (caller: Caller, itemId: string, file: NewFile, name: string) => Effect.Effect<{ item: Item; change: ChangeResult }, BadRequest | NotFound>
   /** Turns a saved link into an image or PDF item when its URL serves one. */
-  readonly attachToLink: (userId: string, itemId: string, file: NewFile, url: string) => Effect.Effect<void, BadRequest>
+  readonly attachToLink: (itemId: string, file: NewFile, url: string) => Effect.Effect<void, BadRequest>
   /**
    * Keeps a snapshot of a link's page, replacing any earlier one. The old
    * file goes with the next purge. False when the item is gone or not a link,
    * or there's no room left.
    */
-  readonly saveSnapshot: (userId: string, itemId: string, html: Uint8Array) => Effect.Effect<boolean>
-  readonly find: (userId: string, fileId: string) => Effect.Effect<StoredFile, NotFound>
+  readonly saveSnapshot: (itemId: string, html: Uint8Array) => Effect.Effect<boolean>
+  readonly find: (fileId: string) => Effect.Effect<StoredFile, NotFound>
   /** An item's file for text extraction and AI, with its bytes still to be read. */
-  readonly ofItem: (userId: string, itemId: string) => Effect.Effect<{ readonly mimeType: string; readonly size: number; readonly bytes: Effect.Effect<Uint8Array> } | undefined>
+  readonly ofItem: (itemId: string) => Effect.Effect<{ readonly mimeType: string; readonly size: number; readonly bytes: Effect.Effect<Uint8Array> } | undefined>
   /** Removes stored files whose items were deleted. */
   readonly purgeOrphans: Effect.Effect<number>
   /**
@@ -93,7 +94,7 @@ export class Files extends Context.Service<Files, {
    * an upload cut short between storage and the database. Only old ones, so
    * one that's just coming in is safe.
    */
-  readonly sweepStrays: (userId: string) => Effect.Effect<number, StorageError>
+  readonly sweepStrays: Effect.Effect<number, StorageError>
 }>()("aruvi/Files") {
   static readonly layer = Layer.effect(
     Files,
@@ -101,6 +102,7 @@ export class Files extends Context.Service<Files, {
       const sql = yield* SqlClient.SqlClient
       const storage = yield* FileStorage
       const library = yield* Library
+      const owner = yield* Owner
       const jobs = yield* Jobs
       const orDie = Effect.orDie
 
@@ -112,7 +114,7 @@ export class Files extends Context.Service<Files, {
       /** For the end of a change that adds a file, which it undoes when that's one too many. Files can come in side by side. */
       const checkRoom = Effect.flatMap(room, ({ limit, used }) => limit !== null && used > limit ? Effect.fail(full) : Effect.void)
 
-      const add = <E>(userId: string, stream: Stream.Stream<Uint8Array, E>) =>
+      const add = <E>(stream: Stream.Stream<Uint8Array, E>) =>
         Effect.gen(function*() {
           const [start, rest] = yield* Stream.peel(stream, firstBytes)
           const kind = sniffFile(start)
@@ -120,7 +122,7 @@ export class Files extends Context.Service<Files, {
           const { limit, used } = yield* room
           const left = limit === null ? Number.POSITIVE_INFINITY : limit - used
           const id = newId()
-          const key = `${userId}/${id}.${extensionFor(kind.mimeType)}`
+          const key = `${owner.userId}/${id}.${extensionFor(kind.mimeType)}`
           let size = 0
           const counted = Stream.concat(Stream.succeed(start), rest).pipe(
             Stream.tap((chunk) => {
@@ -134,7 +136,7 @@ export class Files extends Context.Service<Files, {
       const discard = (file: NewFile) => storage.remove(file.key)
 
       const save = Effect.fn("Files.save")(function*(caller: Caller, input: SaveFileInput) {
-        const folderId = (yield* library.resolveFolder(caller.userId, input.folderId)) ?? null
+        const folderId = (yield* library.resolveFolder(input.folderId)) ?? null
         const stored = input.file
         const title = input.title?.trim() || titleFromName(input.name) || (stored.kind.kind === "pdf" ? "PDF" : "Image")
         const result = yield* library.runChange(caller, "save", (recorder) =>
@@ -153,7 +155,6 @@ export class Files extends Context.Service<Files, {
             yield* sql`INSERT INTO files ${
               sql.insert({
                 id: stored.id,
-                user_id: caller.userId,
                 item_id: id,
                 storage_key: stored.key,
                 mime_type: stored.kind.mimeType,
@@ -171,13 +172,13 @@ export class Files extends Context.Service<Files, {
             return { result: id, summary: `Saved ${stored.kind.kind === "pdf" ? "the PDF" : "the image"} “${title}”` }
           })
         )
-        yield* jobs.extractFile({ userId: caller.userId, itemId: result.result })
-        const [item] = yield* orDie(selectItems(caller.userId, [result.result]).pipe(Effect.provideService(SqlClient.SqlClient, sql)))
+        yield* jobs.extractFile({ itemId: result.result })
+        const [item] = yield* orDie(selectItems([result.result]).pipe(Effect.provideService(SqlClient.SqlClient, sql)))
         return { item: item!, change: result.change }
       }, (effect, _, input) => Effect.onError(effect, () => discard(input.file)))
 
       const setCover = Effect.fn("Files.setCover")(function*(caller: Caller, shortOrFullId: string, stored: NewFile, name: string) {
-        const item = yield* library.getItem(caller.userId, shortOrFullId)
+        const item = yield* library.getItem(shortOrFullId)
         if (item.type !== "link") return yield* new BadRequest({ message: "Only links have a cover." })
         if (stored.kind.kind !== "image") return yield* notImage
         const { change } = yield* library.runChange(caller, "update", (recorder) =>
@@ -185,7 +186,6 @@ export class Files extends Context.Service<Files, {
             yield* sql`INSERT INTO files ${
               sql.insert({
                 id: stored.id,
-                user_id: caller.userId,
                 cover_of: item.id,
                 storage_key: stored.key,
                 mime_type: stored.kind.mimeType,
@@ -199,11 +199,11 @@ export class Files extends Context.Service<Files, {
             return { result: undefined, summary: `Changed the cover of ${itemLabel(item)}` }
           })
         )
-        const [saved] = yield* orDie(selectItems(caller.userId, [item.id]).pipe(Effect.provideService(SqlClient.SqlClient, sql)))
+        const [saved] = yield* orDie(selectItems([item.id]).pipe(Effect.provideService(SqlClient.SqlClient, sql)))
         return { item: saved!, change }
       }, (effect, _caller, _id, file) => Effect.onError(effect, () => discard(file)))
 
-      const attachToLink = Effect.fn("Files.attachToLink")(function*(userId: string, itemId: string, { id, key, kind, size }: NewFile, url: string) {
+      const attachToLink = Effect.fn("Files.attachToLink")(function*(itemId: string, { id, key, kind, size }: NewFile, url: string) {
         const name = new URL(url).pathname.split("/").pop() || null
         const now = yield* Clock.currentTimeMillis
         const kept = yield* Effect.gen(function*() {
@@ -211,14 +211,13 @@ export class Files extends Context.Service<Files, {
             UPDATE items SET type = ${kind.kind},
               title = CASE WHEN title = '' THEN ${titleFromName(name ?? "") || url} ELSE title END,
               updated_at = ${now}
-            WHERE id = ${itemId} AND user_id = ${userId}
+            WHERE id = ${itemId}
           `
           // Only links are checked for being broken.
           yield* sql`UPDATE item_content SET link_checked_at = NULL WHERE item_id = ${itemId}`
           const rows = yield* sql`INSERT INTO files ${
             sql.insert({
               id,
-              user_id: userId,
               item_id: itemId,
               storage_key: key,
               mime_type: kind.mimeType,
@@ -232,24 +231,23 @@ export class Files extends Context.Service<Files, {
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die))
         // The link had its file already, from an earlier try.
         if (kept.length === 0) yield* discard({ id, key, kind, size })
-        yield* jobs.extractFile({ userId, itemId })
-      }, (effect, _userId, _itemId, file) => Effect.onError(effect, () => discard(file)))
+        yield* jobs.extractFile({ itemId })
+      }, (effect, _itemId, file) => Effect.onError(effect, () => discard(file)))
 
-      const saveSnapshot = Effect.fn("Files.saveSnapshot")(function*(userId: string, itemId: string, html: Uint8Array) {
+      const saveSnapshot = Effect.fn("Files.saveSnapshot")(function*(itemId: string, html: Uint8Array) {
         const fileId = newId()
-        const key = `${userId}/${fileId}.html.gz`
+        const key = `${owner.userId}/${fileId}.html.gz`
         const storedSize = yield* storage.put(key, html, "text/html").pipe(orDie)
         const now = yield* Clock.currentTimeMillis
         const saved = yield* Effect.gen(function*() {
           const [item] = yield* sql<{ title: string }>`
-            SELECT title FROM items WHERE id = ${itemId} AND user_id = ${userId} AND type = 'link'
+            SELECT title FROM items WHERE id = ${itemId} AND type = 'link'
           `
           if (item === undefined) return false
-          yield* sql`UPDATE files SET item_id = NULL WHERE item_id = ${itemId} AND user_id = ${userId} AND kind = 'snapshot'`
+          yield* sql`UPDATE files SET item_id = NULL WHERE item_id = ${itemId} AND kind = 'snapshot'`
           yield* sql`INSERT INTO files ${
             sql.insert({
               id: fileId,
-              user_id: userId,
               item_id: itemId,
               kind: "snapshot",
               storage_key: key,
@@ -267,20 +265,20 @@ export class Files extends Context.Service<Files, {
         return saved
       })
 
-      const fileRow = (userId: string, where: { fileId?: string; itemId?: string }) =>
+      const fileRow = (where: { fileId?: string; itemId?: string }) =>
         sql`
           SELECT f.storage_key, f.mime_type, f.name, f.size FROM files f
-          WHERE f.user_id = ${userId} AND ${where.fileId !== undefined ? sql`f.id = ${where.fileId}` : sql`f.item_id = ${where.itemId!} AND f.kind = 'original'`}
+          WHERE ${where.fileId !== undefined ? sql`f.id = ${where.fileId}` : sql`f.item_id = ${where.itemId!} AND f.kind = 'original'`}
         `.pipe(orDie, Effect.flatMap(decodeFileRows), Effect.map((rows) => rows[0]))
 
-      const find = Effect.fn("Files.find")(function*(userId: string, fileId: string) {
-        const row = yield* fileRow(userId, { fileId })
+      const find = Effect.fn("Files.find")(function*(fileId: string) {
+        const row = yield* fileRow({ fileId })
         if (row === undefined) return yield* new NotFound({ message: "That file isn't in your library." })
         return { key: row.storage_key, mimeType: row.mime_type, name: row.name, size: row.size }
       })
 
-      const ofItem = Effect.fn("Files.ofItem")(function*(userId: string, itemId: string) {
-        const row = yield* fileRow(userId, { itemId })
+      const ofItem = Effect.fn("Files.ofItem")(function*(itemId: string) {
+        const row = yield* fileRow({ itemId })
         if (row === undefined) return undefined
         const read = Effect.fnUntraced(function*(stream: Stream.Stream<Uint8Array, StorageError>) {
           // Filled as it comes in, because joining the pieces at the end would take twice the memory.
@@ -314,20 +312,19 @@ export class Files extends Context.Service<Files, {
         return rows.length
       })
 
-      const sweepStrays = (userId: string) =>
-        Effect.gen(function*() {
-          const now = yield* Clock.currentTimeMillis
-          return yield* storage.olderThan(userId, now - DAY).pipe(Stream.runFoldEffect(() => 0, (count, keys) =>
-            Effect.gen(function*() {
-              if (keys.length === 0) return count
-              const known = new Set((yield* orDie(sql<{ storage_key: string }>`
-                SELECT storage_key FROM files WHERE ${inList(sql, "id", keys.map((key) => key.slice(key.indexOf("/") + 1).split(".")[0]!))}
-              `)).map((row) => row.storage_key))
-              const strays = keys.filter((key) => !known.has(key))
-              yield* storage.removeAll(strays)
-              return count + strays.length
-            })))
-        })
+      const sweepStrays = Effect.gen(function*() {
+        const now = yield* Clock.currentTimeMillis
+        return yield* storage.olderThan(owner.userId, now - DAY).pipe(Stream.runFoldEffect(() => 0, (count, keys) =>
+          Effect.gen(function*() {
+            if (keys.length === 0) return count
+            const known = new Set((yield* orDie(sql<{ storage_key: string }>`
+              SELECT storage_key FROM files WHERE ${inList(sql, "id", keys.map((key) => key.slice(key.indexOf("/") + 1).split(".")[0]!))}
+            `)).map((row) => row.storage_key))
+            const strays = keys.filter((key) => !known.has(key))
+            yield* storage.removeAll(strays)
+            return count + strays.length
+          })))
+      })
 
       return Files.of({ add, room, discard, save, setCover, attachToLink, saveSnapshot, find, ofItem, purgeOrphans, sweepStrays })
     })

@@ -19,7 +19,7 @@ export const FilesRoute = HttpRouter.add(
     const who = yield* (yield* Who).ask
     if (who === undefined) return HttpServerResponse.text("Sign in to continue.", { status: 401 })
     const { id } = yield* HttpRouter.params
-    const file = yield* files.find(who.user.id, id ?? "").pipe(Effect.option)
+    const file = yield* files.find(id ?? "").pipe(Effect.option)
     if (file._tag === "None") return HttpServerResponse.text("That file isn't in your library.", { status: 404 })
     const { key, mimeType, name } = file.value
     const filename = (name ?? `file`).replace(/[^\w.\- ]+/g, "_")

@@ -44,19 +44,18 @@ export const securityNotes = {
  * Writes a note from the accounts in the person's activity log, so something
  * they didn't do stands out. These entries can't be undone.
  */
-export const recordSecurityNote = Effect.fn("SecurityLog.record")(function*(userId: string, note: SecurityNote) {
+export const recordSecurityNote = Effect.fn("SecurityLog.record")(function*(note: SecurityNote) {
   const sql = yield* SqlClient.SqlClient
   const now = yield* Clock.currentTimeMillis
   if (note.action === "failed-sign-in") {
     const [recent] = yield* sql<{ id: string }>`
-      SELECT id FROM activity WHERE user_id = ${userId} AND action = 'failed-sign-in' AND created_at > ${now - FAILED_SIGN_IN_QUIET} LIMIT 1
+      SELECT id FROM activity WHERE action = 'failed-sign-in' AND created_at > ${now - FAILED_SIGN_IN_QUIET} LIMIT 1
     `
     if (recent !== undefined) return
   }
   yield* sql`INSERT INTO activity ${
     sql.insert({
       id: newId(),
-      user_id: userId,
       actor_kind: note.actorKind,
       client_id: note.clientId ?? null,
       client_name: note.clientName ?? null,

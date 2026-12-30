@@ -41,7 +41,7 @@ const advanceUntil = <E>(what: string, done: Effect.Effect<boolean, E>) =>
     return yield* Effect.die(`Waited 120 test seconds for ${what}`)
   })
 
-const alice = person("alice")
+const alice = person
 
 layer(Layer.effectDiscard(Effect.flatMap(Workers, ({ start }) => start)).pipe(Layer.provide(Workers.layer), Layer.provideMerge(TestLibraryOnTestClock), Layer.provide(FakeAi)), { buildPerTest: true })("AI work", (it) => {
   it.effect("retries after a rate limit with a delay, then a backfill costs nothing", () =>
@@ -62,11 +62,11 @@ layer(Layer.effectDiscard(Effect.flatMap(Workers, ({ start }) => start)).pipe(La
       const [limited, retried] = arrivals as [number, number]
       expect(retried - limited).toBeGreaterThanOrEqual(15_000)
       expect(retried - limited).toBeLessThan(20_000)
-      yield* advanceUntil("the summary", library.getItem("alice", item.id).pipe(Effect.map((detail) => detail.summary !== null)))
-      expect((yield* library.getItem("alice", item.id)).summary).toBe("How to water tomatoes.")
+      yield* advanceUntil("the summary", library.getItem(item.id).pipe(Effect.map((detail) => detail.summary !== null)))
+      expect((yield* library.getItem(item.id)).summary).toBe("How to water tomatoes.")
 
       // Running the same work again finds matching content hashes and asks nothing.
-      yield* (yield* Jobs).backfill("alice")
+      yield* (yield* Jobs).backfill
       for (let step = 0; step < 30; step++) {
         yield* TestClock.adjust("1 second")
         yield* TestClock.withLive(Effect.sleep("10 millis"))
@@ -82,11 +82,11 @@ layer(Layer.effectDiscard(Effect.flatMap(Workers, ({ start }) => start)).pipe(La
         return reply({ summary: "Riego de tomates.", tags: ["tomatoes", "brand-new"] })
       }
       const library = yield* Library
-      yield* (yield* UserSettings).update("alice", { aiInstructions: "Write summaries in Spanish.", aiExistingTagsOnly: true })
+      yield* (yield* UserSettings).update({ aiInstructions: "Write summaries in Spanish.", aiExistingTagsOnly: true })
       yield* library.saveNote(alice, { note: "An older note", tags: ["Tomatoes"] })
       const { item } = yield* library.saveNote(alice, { note: "Water the tomatoes in the morning, before the sun is high." })
-      yield* advanceUntil("the summary", library.getItem("alice", item.id).pipe(Effect.map((detail) => detail.summary !== null)))
-      const detail = yield* library.getItem("alice", item.id)
+      yield* advanceUntil("the summary", library.getItem(item.id).pipe(Effect.map((detail) => detail.summary !== null)))
+      const detail = yield* library.getItem(item.id)
       expect(detail.summary).toBe("Riego de tomates.")
       expect(detail.tags.map((tag) => tag.name)).toEqual(["tomatoes"])
       expect(bodies.some((body) => body.includes("Write summaries in Spanish.") && body.includes("Never make up a new tag"))).toBe(true)
@@ -107,30 +107,27 @@ layer(Layer.effectDiscard(Effect.flatMap(Workers, ({ start }) => start)).pipe(La
       }
       const library = yield* Library
       // While AI is off there's nothing to ask.
-      const refused = yield* Effect.flip(suggestFolders(library, "alice")).pipe(Effect.provideService(LibraryTerms, { current: () => unknownTerms }))
+      const refused = yield* Effect.flip(suggestFolders(library)).pipe(Effect.provideService(LibraryTerms, { current: () => unknownTerms }))
       expect(refused.message).toContain("need AI")
       const notes = ["Garden compost", "Pruning roses", "Tomato seedlings", "Rasam recipe", "Dosa batter", "Sambar powder"]
       const ids: Array<string> = []
       for (const title of notes) ids.push((yield* library.saveNote(alice, { title, note: title })).item.id)
-      yield* library.saveNote(person("bob"), { title: "Bob's secret", note: "Not Alice's" })
-      const suggestions = yield* suggestFolders(library, "alice").pipe(TestClock.withLive)
+      const suggestions = yield* suggestFolders(library).pipe(TestClock.withLive)
       // Newest first: 1 is Sambar powder.
       expect(suggestions).toEqual([
         { name: "Cooking food", folderId: null, itemIds: [ids[5], ids[4], ids[3]], titles: ["Sambar powder", "Dosa batter", "Rasam recipe"] },
         { name: "Gardening", folderId: null, itemIds: [ids[2], ids[1], ids[0]], titles: ["Tomato seedlings", "Pruning roses", "Garden compost"] }
       ])
-      expect(prompts.join("")).not.toContain("Bob's secret")
 
       const { folder, change } = yield* library.createFolder(alice, { name: "Gardening", itemIds: suggestions[1]!.itemIds })
       expect(change.summary).toBe("Created the folder “Gardening” with 3 items")
-      expect((yield* library.search("alice", { query: "folder:Gardening" })).total).toBe(3)
+      expect((yield* library.search({ query: "folder:Gardening" })).total).toBe(3)
       yield* library.undo(alice, change.activityId!)
-      expect((yield* library.listFolders("alice")).find((f) => f.id === folder.id)).toBeUndefined()
-      expect((yield* library.search("alice", { query: "is:unfiled" })).total).toBe(6)
+      expect((yield* library.listFolders).find((f) => f.id === folder.id)).toBeUndefined()
+      expect((yield* library.search({ query: "is:unfiled" })).total).toBe(6)
       expect((yield* Effect.flip(library.createFolder(alice, { name: "Mine", itemIds: [ids[0]!, "not-an-item"] })))._tag).toBe("NotFound")
       // A suggestion that names one of the person's folders points at it, so the items move there.
       const { folder: mine } = yield* library.createFolder(alice, { name: "gardening" })
-      expect((yield* suggestFolders(library, "alice").pipe(TestClock.withLive))[1]?.folderId).toBe(mine.id)
-      expect((yield* Effect.flip(library.createFolder(person("bob"), { name: "Steal", itemIds: [ids[0]!] })))._tag).toBe("NotFound")
+      expect((yield* suggestFolders(library).pipe(TestClock.withLive))[1]?.folderId).toBe(mine.id)
     }))
 })

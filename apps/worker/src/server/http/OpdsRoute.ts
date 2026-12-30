@@ -32,7 +32,7 @@ export const OpdsRoute = Layer.unwrap(Effect.gen(function*() {
       "/opds",
       Effect.gen(function*() {
         const library = yield* Library
-        const folders = (yield* library.listFolders(userId)).filter((folder) => folder.query === null)
+        const folders = (yield* library.listFolders).filter((folder) => folder.query === null)
         const paths = folderPaths(folders)
         const updated = new Date().toISOString()
         const entry = (id: string, title: string, href: string, summary: string) =>
@@ -55,7 +55,7 @@ ${folders.map((folder) => entry(`folder:${folder.id}`, paths.get(folder.id)?.joi
       "GET",
       "/opds/read-later.epub",
       Effect.gen(function*() {
-        return book(yield* (yield* Exporter).epub(userId, null), "aruvi-read-later")
+        return book(yield* (yield* Exporter).epub(null), "aruvi-read-later")
       })
     ),
     HttpRouter.add(
@@ -64,11 +64,11 @@ ${folders.map((folder) => entry(`folder:${folder.id}`, paths.get(folder.id)?.joi
       Effect.gen(function*() {
         const { file } = yield* HttpRouter.params
         const id = (file ?? "").replace(/\.epub$/, "")
-        const folders = yield* (yield* Library).listFolders(userId)
+        const folders = yield* (yield* Library).listFolders
         const folder = folders.find((candidate) => candidate.id === id && candidate.query === null)
         if (folder === undefined) return HttpServerResponse.text("No folder here.", { status: 404 })
         const path = folderPaths(folders).get(folder.id)?.join(" / ") ?? folder.name
-        return book(yield* (yield* Exporter).epub(userId, { id: folder.id, path }), "aruvi-folder")
+        return book(yield* (yield* Exporter).epub({ id: folder.id, path }), "aruvi-folder")
       })
     )
   )

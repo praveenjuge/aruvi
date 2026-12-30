@@ -6,7 +6,7 @@ import { parseBookmarks, parseCsv, parseImport } from "../src/import/Parse.ts"
 import { Library } from "../src/library/Library.ts"
 import { person, TestLibrary } from "./layers.ts"
 
-const alice = person("alice")
+const alice = person
 
 const chromeBookmarks = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <!-- This is an automatically generated file. -->
@@ -131,9 +131,9 @@ describe("importing a bookmarks file", () => {
       expect(result).toMatchObject({ imported: 2, merged: 1, skipped: 1 })
       expect(result.change.summary).toBe("Imported 2 links; 1 link was already saved; skipped 1 that wasn't a web address")
 
-      const folders = yield* library.listFolders("alice")
+      const folders = yield* library.listFolders
       expect(folders.map((f) => f.name).toSorted()).toEqual(["Bookmarks bar", "Work-Projects"])
-      const page = yield* library.search("alice", { query: "" })
+      const page = yield* library.search({ query: "" })
       expect(page.total).toBe(3)
       const a = page.items.find((item) => item.url === "https://example.com/a")!
       expect(a).toMatchObject({ title: "Tom & Jerry's page", note: "A note about it", savedAt: 1_700_000_100_000 })
@@ -142,14 +142,14 @@ describe("importing a bookmarks file", () => {
       expect(page.items.find((item) => item.id === existing.id)?.tags.map((t) => t.name)).toEqual(["mine"])
 
       yield* library.undo(alice, result.change.activityId!)
-      expect((yield* library.search("alice", { query: "" })).items.map((item) => item.id)).toEqual([existing.id])
-      expect(yield* library.listFolders("alice")).toEqual([])
+      expect((yield* library.search({ query: "" })).items.map((item) => item.id)).toEqual([existing.id])
+      expect(yield* library.listFolders).toEqual([])
 
       // Redo brings the links back into their folders.
       yield* library.redo(alice, result.change.activityId!)
-      const restored = yield* library.search("alice", { query: "" })
+      const restored = yield* library.search({ query: "" })
       expect(restored.total).toBe(3)
-      const work = (yield* library.listFolders("alice")).find((f) => f.name === "Work-Projects")
+      const work = (yield* library.listFolders).find((f) => f.name === "Work-Projects")
       expect(restored.items.find((item) => item.url === "https://example.com/b")?.folderId).toBe(work?.id)
     }).pipe(Effect.provide(ImportLibrary))))
 })
@@ -163,7 +163,7 @@ layer(ImportLibrary, { buildPerTest: true })("Importer", (it) => {
       yield* importer.importFile(alice, csv)
       const again = yield* importer.importFile(alice, "url,tags\nhttps://example.com/x,\"one,two\"\n")
       expect(again).toMatchObject({ imported: 0, merged: 1 })
-      const [item] = (yield* library.search("alice", { query: "" })).items
+      const [item] = (yield* library.search({ query: "" })).items
       expect(item?.title).toBe("X")
       expect(item?.tags.map((t) => t.name)).toEqual(["one", "two"])
     }))
@@ -174,13 +174,13 @@ layer(ImportLibrary, { buildPerTest: true })("Importer", (it) => {
       const library = yield* Library
       const smart = (yield* library.createFolder(alice, { name: "Bookmarks bar", query: "tag:x" })).folder
       yield* importer.importFile(alice, chromeBookmarks)
-      const folders = yield* library.listFolders("alice")
+      const folders = yield* library.listFolders
       expect(folders.map((f) => f.name).toSorted()).toEqual(["Bookmarks bar", "Bookmarks bar (imported)", "Work-Projects"])
-      const page = yield* library.search("alice", { query: "" })
+      const page = yield* library.search({ query: "" })
       expect(page.items.some((item) => item.folderId === smart.id)).toBe(false)
       // A second import reuses that folder.
       yield* importer.importFile(alice, chromeBookmarks.replace("https://example.com/a", "https://example.com/z"))
-      expect((yield* library.listFolders("alice")).filter((f) => f.name === "Bookmarks bar (imported)")).toHaveLength(1)
+      expect((yield* library.listFolders).filter((f) => f.name === "Bookmarks bar (imported)")).toHaveLength(1)
     }))
 
   it("refuses files it can't read or that hold no links", () =>

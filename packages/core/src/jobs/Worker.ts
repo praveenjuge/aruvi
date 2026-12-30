@@ -30,8 +30,8 @@ const decodeLinkRows = decodeRows(Schema.Struct({
 }))
 
 /** Checks an item against rules again once its text is in, since a rule may look for words in it. */
-export const recheckRules = Effect.fnUntraced(function*(userId: string, itemId: string, stage: string) {
-  yield* queueRules(yield* SqlClient.SqlClient, yield* Jobs)(userId, [itemId], `${stage}:${itemId}`)
+export const recheckRules = Effect.fnUntraced(function*(itemId: string, stage: string) {
+  yield* queueRules(yield* SqlClient.SqlClient, yield* Jobs)([itemId], `${stage}:${itemId}`)
 })
 
 /** Fetches a saved link and stores its clean text. Safe to run twice. */
@@ -43,7 +43,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   const [item] = yield* sql`
     SELECT i.url, i.type, i.title, i.created_at, c.fetch_status, c.page_html, c.fetch_via
     FROM items i JOIN item_content c ON c.item_id = i.id
-    WHERE i.id = ${job.itemId} AND i.user_id = ${job.userId}
+    WHERE i.id = ${job.itemId}
   `.pipe(Effect.flatMap(decodeLinkRows))
   if (item === undefined || item.url === null || item.type !== "link" || item.fetch_status === "ok") return
   const url = item.url
@@ -56,7 +56,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
         sql`UPDATE item_content SET fetch_status = 'failed', fetch_error = ${message}, fetched_at = ${now},
           page_html = NULL, fetch_via = NULL WHERE item_id = ${job.itemId}`
       ),
-      Effect.andThen(library.itemsChanged(job.userId, [job.itemId]))
+      Effect.andThen(library.itemsChanged([job.itemId]))
     )
 
   const readFailed = Effect.mapError(() => new FetchFailed({ message: "The page couldn't be read.", retryable: false }))
@@ -89,7 +89,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   }
 
   const keepFile: FetchOptions["keepFile"] = (stream) =>
-    files.add(job.userId, stream).pipe(
+    files.add(stream).pipe(
       Effect.catchTag(["BadRequest", "StorageError"], (error) => Effect.fail(new FetchFailed({ message: error.message, retryable: error._tag === "StorageError" })))
     )
   const fetchPage = Effect.gen(function*() {
@@ -118,10 +118,10 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
   )).pipe(Effect.result)
 
   if (outcome._tag === "Success" && outcome.success.extracted === undefined && outcome.success.page?.file !== undefined) {
-    const attached = yield* files.attachToLink(job.userId, job.itemId, outcome.success.page.file, outcome.success.page.url).pipe(Effect.result)
+    const attached = yield* files.attachToLink(job.itemId, outcome.success.page.file, outcome.success.page.url).pipe(Effect.result)
     if (attached._tag === "Failure") return yield* fail(attached.failure.message)
     yield* sql`UPDATE item_content SET fetch_status = 'pending', fetch_error = NULL WHERE item_id = ${job.itemId}`
-    return yield* library.itemsChanged(job.userId, [job.itemId])
+    return yield* library.itemsChanged([job.itemId])
   }
 
   if (outcome._tag === "Failure") {
@@ -156,7 +156,7 @@ const store = Effect.fnUntraced(function*(
         favicon_url = COALESCE(${extracted.faviconUrl}, favicon_url),
         site_name = COALESCE(${extracted.siteName}, site_name),
         updated_at = ${now}
-      WHERE id = ${job.itemId} AND user_id = ${job.userId}
+      WHERE id = ${job.itemId}
     `
     yield* sql`
       UPDATE item_content SET markdown = ${extracted.markdown}, word_count = ${extracted.wordCount},
@@ -168,9 +168,9 @@ const store = Effect.fnUntraced(function*(
       yield* sql`UPDATE item_content SET link_checked_at = ${now}, link_failures = 0, broken_at = NULL WHERE item_id = ${job.itemId}`
     }
   }).pipe(sql.withTransaction)
-  yield* library.itemsChanged(job.userId, [job.itemId])
-  yield* recheckRules(job.userId, job.itemId, "fetched")
-  yield* queueAi(job.userId, job.itemId, "link")
+  yield* library.itemsChanged([job.itemId])
+  yield* recheckRules(job.itemId, "fetched")
+  yield* queueAi(job.itemId, "link")
   // A snapshot reads the live page, which a Wayback copy stands in for because it's gone.
   if (options.live) yield* (yield* Jobs).snapshot(job)
 })
@@ -180,18 +180,18 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
   const sql = yield* SqlClient.SqlClient
   const files = yield* Files
   const library = yield* Library
-  const file = yield* files.ofItem(job.userId, job.itemId)
+  const file = yield* files.ofItem(job.itemId)
   if (file === undefined) return
   if (file.mimeType !== "application/pdf") {
     yield* sql`UPDATE item_content SET fetch_status = 'skipped', fetch_error = NULL WHERE item_id = ${job.itemId} AND fetch_status = 'pending'`
-    yield* library.itemsChanged(job.userId, [job.itemId])
-    return yield* queueAi(job.userId, job.itemId, "image")
+    yield* library.itemsChanged([job.itemId])
+    return yield* queueAi(job.itemId, "image")
   }
   const result = yield* extractPdf(yield* file.bytes).pipe(Effect.option)
   const now = yield* Clock.currentTimeMillis
   if (result._tag === "None") {
     yield* sql`UPDATE item_content SET fetch_status = 'failed', fetch_error = 'The PDF couldn''t be read.', fetched_at = ${now} WHERE item_id = ${job.itemId}`
-    return yield* library.itemsChanged(job.userId, [job.itemId])
+    return yield* library.itemsChanged([job.itemId])
   }
   const { text, title } = result.value
   yield* Effect.gen(function*() {
@@ -204,10 +204,10 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
       WHERE item_id = ${job.itemId}
     `
   }).pipe(sql.withTransaction)
-  yield* library.itemsChanged(job.userId, [job.itemId])
-  yield* recheckRules(job.userId, job.itemId, "extracted")
+  yield* library.itemsChanged([job.itemId])
+  yield* recheckRules(job.itemId, "extracted")
   // A scan has no text of its own; AI reads it, then writes the summary and tags.
-  yield* queueAi(job.userId, job.itemId, "pdf")
+  yield* queueAi(job.itemId, "pdf")
 })
 
 const fetchAttempts = 3
@@ -242,7 +242,7 @@ export class Workers extends Context.Service<Workers, {
       idleTimeToLive: "1 minute"
     })
     const hostOf = (job: FetchLinkJob) =>
-      sql<{ url: string | null }>`SELECT url FROM items WHERE id = ${job.itemId} AND user_id = ${job.userId}`.pipe(
+      sql<{ url: string | null }>`SELECT url FROM items WHERE id = ${job.itemId}`.pipe(
         Effect.map(([row]) => {
           try {
             return row?.url == null ? undefined : new URL(row.url).host
@@ -295,11 +295,11 @@ export class Workers extends Context.Service<Workers, {
       Effect.catchCause((cause) => Effect.logInfo("A webhook delivery will be retried", cause))
     )
 
-    const rulesWorker = queues.rules.take((job) => rules.apply(job.userId, job.itemIds)).pipe(
+    const rulesWorker = queues.rules.take((job) => rules.apply(job.itemIds)).pipe(
       Effect.catchCause((cause) => Effect.logWarning("Rules will be checked again", cause))
     )
 
-    const backfillWorker = queues.backfill.take((job) => runBackfill(job)).pipe(
+    const backfillWorker = queues.backfill.take(() => runBackfill).pipe(
       Effect.catchCause((cause) => Effect.logWarning("AI backfill will be retried", cause))
     )
 

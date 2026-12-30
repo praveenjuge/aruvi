@@ -39,7 +39,7 @@ const Page = Schema.Struct({
 type Page = typeof Page.Type
 const Pages = Schema.fromJsonString(Schema.Array(Page))
 const encodePages = Schema.encodeSync(Pages)
-const decodeParts = decodeRows(Schema.Struct({ seq: Schema.Finite, user_id: Schema.String, actor: Schema.fromJsonString(Actor), links: Pages }))
+const decodeParts = decodeRows(Schema.Struct({ seq: Schema.Finite, actor: Schema.fromJsonString(Actor), links: Pages }))
 const encodeActor = Schema.encodeSync(Schema.fromJsonString(Actor))
 
 /** Splits pages into parts that each fit in one row. */
@@ -153,13 +153,13 @@ export class Importer extends Context.Service<Importer, {
         const later = pages.slice(today.length)
         const { result, change } = yield* importPages(caller, today, skipped, later.length)
         for (const part of inParts(later)) {
-          yield* sql`INSERT INTO import_parts ${sql.insert({ user_id: caller.userId, actor: encodeActor(caller.actor), links: encodePages(part) })}`.pipe(Effect.orDie)
+          yield* sql`INSERT INTO import_parts ${sql.insert({ actor: encodeActor(caller.actor), links: encodePages(part) })}`.pipe(Effect.orDie)
         }
         return { imported: result.created.length, merged: result.merged, skipped, later: later.length, change }
       })
 
       const importPages = Effect.fn("Importer.importPages")(function*(caller: Caller, pages: ReadonlyArray<Page>, skipped: number, later: number) {
-        const folders = yield* library.listFolders(caller.userId)
+        const folders = yield* library.listFolders
 
         const { result, change } = yield* library.runChange(caller, "import", (recorder) =>
           Effect.gen(function*() {
@@ -167,7 +167,7 @@ export class Importer extends Context.Service<Importer, {
             const keys = pages.map(({ key }) => key)
             for (let i = 0; i < keys.length; i += 1000) {
               const rows = yield* sql<{ id: string; url_key: string; title: string }>`
-                SELECT id, url_key, title FROM items WHERE user_id = ${caller.userId} AND ${inList(sql, "url_key", keys.slice(i, i + 1000))}
+                SELECT id, url_key, title FROM items WHERE ${inList(sql, "url_key", keys.slice(i, i + 1000))}
               `
               for (const row of rows) existing.set(row.url_key, { id: row.id, title: row.title })
             }
@@ -237,16 +237,16 @@ export class Importer extends Context.Service<Importer, {
             return { result: { created, merged }, summary: describe(created.length, merged, skipped, later) }
           }))
 
-        yield* Effect.forEach(result.created, (itemId) => jobs.fetchLink({ userId: caller.userId, itemId }), { discard: true })
+        yield* Effect.forEach(result.created, (itemId) => jobs.fetchLink({ itemId }), { discard: true })
         return { result, change }
       })
 
-      const nextPart = sql`SELECT seq, user_id, actor, links FROM import_parts ORDER BY seq LIMIT 1`.pipe(Effect.flatMap(decodeParts), Effect.map((parts) => parts[0]), Effect.orDie)
+      const nextPart = sql`SELECT seq, actor, links FROM import_parts ORDER BY seq LIMIT 1`.pipe(Effect.flatMap(decodeParts), Effect.map((parts) => parts[0]), Effect.orDie)
       const continueImports = Effect.gen(function*() {
         while (true) {
           const part = yield* nextPart
           if (part === undefined || quota.left() < rowsFor(part.links)) return
-          yield* importPages({ userId: part.user_id, actor: part.actor }, part.links, 0, 0)
+          yield* importPages({ actor: part.actor }, part.links, 0, 0)
           // Stopping right before this is fine: the next try finds the links saved already.
           yield* sql`DELETE FROM import_parts WHERE seq = ${part.seq}`.pipe(Effect.orDie)
         }

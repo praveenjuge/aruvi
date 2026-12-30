@@ -35,10 +35,10 @@ beforeAll(async () => {
   ownerId = await setUp(owner)
   id = (await (await owner.send("/api/v1/items/notes", { note: "The monsoon came late — “ஜூன்” 🌧️", tags: ["weather"] })).json() as any).item.id
   await runInDurableObject(library(), (_, state) => {
-    state.storage.sql.exec("INSERT INTO chunks (item_id, user_id, model, embedding) SELECT id, user_id, 'm', ? FROM items", new Uint8Array([0, 1, 254, 255]).buffer)
+    state.storage.sql.exec("INSERT INTO chunks (item_id, model, embedding) SELECT id, 'm', ? FROM items", new Uint8Array([0, 1, 254, 255]).buffer)
     // More than one batch to read, and one part to upload.
     const noise = () => crypto.getRandomValues(new Uint8Array(48_000)).reduce((text, byte) => text + String.fromCharCode(0x4e00 + byte), "")
-    for (let i = 0; i < 130; i++) state.storage.sql.exec("INSERT INTO activity (id, user_id, action, summary, source, actor_kind, created_at) VALUES (?, 'u', 'save', ?, 'web', 'person', ?)", `big-${i}`, noise(), i)
+    for (let i = 0; i < 130; i++) state.storage.sql.exec("INSERT INTO activity (id, action, summary, source, actor_kind, created_at) VALUES (?, 'save', ?, 'web', 'person', ?)", `big-${i}`, noise(), i)
   })
 })
 
@@ -69,14 +69,14 @@ it("starts over when loading stopped halfway", async () => {
 it("leaves out rows whose owner went while the copy was made", async () => {
   await runInDurableObject(library(), (_, state) => {
     state.storage.sql.exec("PRAGMA foreign_keys = OFF")
-    state.storage.sql.exec("INSERT INTO chunks (item_id, user_id, model, embedding) VALUES ('gone', 'u', 'm', x'00')")
+    state.storage.sql.exec("INSERT INTO chunks (item_id, model, embedding) VALUES ('gone', 'm', x'00')")
   })
   await make()
   await loseDatabase()
   await owner.json(`/api/v1/items/${id}`)
   expect(await runInDurableObject(library(), (_, state) => state.storage.sql.exec("SELECT item_id FROM chunks").toArray())).toEqual([{ item_id: id }])
   // From here on it's as strict as ever.
-  await expect(runInDurableObject(library(), (_, state) => void state.storage.sql.exec("INSERT INTO chunks (item_id, user_id, model, embedding) VALUES ('gone', 'u', 'm', x'00')"))).rejects.toThrow("FOREIGN KEY")
+  await expect(runInDurableObject(library(), (_, state) => void state.storage.sql.exec("INSERT INTO chunks (item_id, model, embedding) VALUES ('gone', 'm', x'00')"))).rejects.toThrow("FOREIGN KEY")
 }, 30_000)
 
 it("lets go of a copy that can't be read back, and keeps the older ones", async () => {

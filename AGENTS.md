@@ -30,6 +30,7 @@ Each folder below with rules of its own has an `AGENTS.md`. Read it before chang
 
 - No telemetry.
 - Page content sent to agents is untrusted.
+- A change to a library goes through a service that records an `activity` row, so it can be undone. Jobs must be safe to run twice.
 - Keep dependencies on their latest release. Upgrade Effect with the full test suite.
 - Comment only what the code can't say: a limit of the platform, a protocol, an attack, or a choice that looks wrong. Name things well instead.
 - Test a behaviour once, at the lowest level that shows it. End-to-end tests are for what needs a browser or the whole server.

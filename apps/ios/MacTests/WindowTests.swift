@@ -56,15 +56,23 @@ import XCTest
         window.contentViewController = NSHostingController(rootView: MainView().environment(store).environment(Session()).frame(minWidth: MainView.leastWidth, minHeight: 420))
         window.setContentSize(NSSize(width: width, height: 700))
         window.orderFront(nil)
-        try await settle()
+        try await settle { !columns.isEmpty }
         if let item { try await go("item/\(item)") }
     }
 
     private func go(_ path: String) async throws {
         Doorway.shared.url = URL(string: "aruvi://\(path)")
-        try await settle()
+        try await settle { (reader != nil) == path.hasPrefix("item/") }
     }
-    private func settle() async throws { try await Task.sleep(for: .milliseconds(900)) }
+    /// Waits for what should happen, then for the window to hold still: things slide into place, and slowly on GitHub's machines.
+    private func settle(until done: () -> Bool) async throws {
+        var (last, still) = ("", 0)
+        for _ in 0..<150 where still < 6 {
+            try await Task.sleep(for: .milliseconds(100))
+            still = done() && about == last ? still + 1 : 0
+            last = about
+        }
+    }
 
     private func all<V: NSView>(_ kind: V.Type) -> [V] {
         func walk(_ view: NSView) -> [V] { (view as? V).map { [$0] } ?? [] + view.subviews.flatMap(walk) }
@@ -89,11 +97,10 @@ import XCTest
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(rootView: RootView().environment(session))
         window.orderFront(nil)
-        try await settle()
+        try await settle { window.frame.width == 440 }
         XCTAssertEqual(window.frame.width, 440, "It's small to sign in")
         session.open(store.account)
-        try await settle()
-        try await settle()
+        try await settle { window.frame.width > 1000 }
         XCTAssertGreaterThan(window.frame.width, 1000, "It grows for the library")
         XCTAssertEqual(window.titleVisibility, .visible)
         session.store?.stop()
@@ -104,7 +111,7 @@ import XCTest
         XCTAssertNotNil(reader, about)
         let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
         _ = window.performKeyEquivalent(with: escape)
-        try await settle()
+        try await settle { reader == nil }
         XCTAssertNil(reader, "Esc closes it")
         try await go("item/item4")
         XCTAssertNotNil(reader, about)

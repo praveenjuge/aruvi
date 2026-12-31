@@ -20,9 +20,8 @@ class TourTests : AruviTest() {
         picture("item-menu")
         back()
         tag("pill-Link").performClick()
-        await(hasTestTag("item"))
-        app.waitForIdle()
-        app.onAllNodesWithTag("item").onFirst().performClick()
+        await(item("Effect docs"))
+        app.onAllNodes(item("Effect docs")).onFirst().performClick()
         await(hasTestTag("reader"))
         picture("reader", 2500)
         tag("reader").performTouchInput { swipeUp() }
@@ -32,5 +31,36 @@ class TourTests : AruviTest() {
             tag("tab-${tab.name}").performClick()
             picture(tab.name.lowercase())
         }
+        tag("tab-Everything").performClick()
+        tag("search").performClick()
+        picture("search")
+        tag("leave-search").performClick()
+        app.onAllNodes(item("Effect docs")).onFirst().performTouchInput { longClick() }
+        app.onNodeWithText(words(R.string.details)).performClick()
+        await(hasTestTag("details"))
+        picture("details", 1500)
+        tag("folder").performClick()
+        picture("folder-chooser")
+        tag("find").assertExists()
+        app.onAllNodesWithTag("done").onLast().performClick()
+        awaitGone(hasTestTag("find"))
+        tag("tags").performClick()
+        picture("tag-chooser")
+        app.onAllNodesWithTag("done").onLast().performClick()
+        awaitGone(hasTestTag("find"))
+        tag("done").performClick()
+        awaitGone(hasTestTag("details"))
+        tag("tab-Explore").performClick()
+        for ((spot, name) in listOf(R.string.highlights to "highlights", R.string.shuffle to "shuffle")) {
+            press(spot)
+            picture(name, 2000)
+            back()
+        }
+        for (spot in listOf("Folders", "Tags")) {
+            tag("all-$spot").performScrollTo().performClick()
+            picture(spot.lowercase())
+            back()
+        }
+        tag("tab-Explore").performClick()
     }
 }

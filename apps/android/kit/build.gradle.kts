@@ -13,3 +13,6 @@ dependencies {
     testImplementation(libs.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
 }
+
+// Each class of tests starts fresh, so what Java has loaded already hides nothing.
+tasks.test { forkEvery = 1 }

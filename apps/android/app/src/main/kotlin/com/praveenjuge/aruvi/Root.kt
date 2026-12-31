@@ -1,7 +1,6 @@
 package com.praveenjuge.aruvi
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -36,6 +35,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private val Tab.icon get() = when (this) { Tab.Everything -> Symbols.everything; Tab.Explore -> Symbols.explore; Tab.Add -> Symbols.add; Tab.Settings -> Symbols.settings }
 private val Tab.label get() = when (this) { Tab.Everything -> R.string.everything; Tab.Explore -> R.string.explore; Tab.Add -> R.string.add; Tab.Settings -> R.string.settings }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable private fun Library(session: Session, store: Store) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -53,7 +53,8 @@ private val Tab.label get() = when (this) { Tab.Everything -> R.string.everythin
                         if (navigator.isWide) Beside(session, navigator) { isSigningIn = true } else Pages(session, navigator, navigator.pages) { isSigningIn = true }
                         Messages(store, Modifier.align(Alignment.BottomCenter).then(if (navigator.reading != null || hasRail) Modifier.navigationBarsPadding() else Modifier))
                     }
-                    AnimatedVisibility(!hasRail && navigator.reading == null) { Bar(navigator) }
+                    // While someone types, the room goes to what they look for.
+                    if (!hasRail && navigator.reading == null && !WindowInsets.isImeVisible) Bar(navigator)
                 }
             }
         }
@@ -97,6 +98,10 @@ private val Tab.label get() = when (this) { Tab.Everything -> R.string.everythin
                     }
                     is Page.Items -> LibraryPage(page.place, signIn)
                     is Page.Read -> ReadPage(page.id)
+                    Page.Spot.Folders -> FoldersPage()
+                    Page.Spot.Tags -> TagsPage()
+                    Page.Spot.Highlights -> HighlightsPage()
+                    Page.Spot.Shuffle -> ShufflePage()
                 }
             }
         }

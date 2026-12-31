@@ -20,11 +20,13 @@ sealed interface Page {
     data class Start(val tab: Tab) : Page
     data class Items(val place: Place) : Page
     data class Read(val id: String) : Page
+    enum class Spot : Page { Folders, Tags, Highlights, Shuffle }
 
     val code: String get() = when (this) {
         is Start -> "start:${tab.name}"
         is Items -> "items:${place.code}"
         is Read -> "read:$id"
+        is Spot -> "spot:$name"
     }
 
     companion object {
@@ -32,6 +34,7 @@ sealed interface Page {
             when (code.substringBefore(":")) {
                 "items" -> Items(Place.of(rest))
                 "read" -> Read(rest)
+                "spot" -> Spot.valueOf(rest)
                 else -> Start(Tab.valueOf(rest))
             }
         }
@@ -54,6 +57,7 @@ class Navigator(tab: Tab = Tab.Everything, stacks: Map<Tab, List<Page>> = emptyM
         tab = to
     }
     fun go(to: Place) { if (to == Place.Fixed.Everything) { tab = Tab.Everything; stacks[tab] = listOf(Page.Start(tab)) } else push(Page.Items(to)) }
+    fun go(to: Page.Spot) = push(to)
     private fun push(page: Page) { if (pages.last() != page) stacks[tab] = pages + page }
 
     /** From a list on a wide screen, what's picked takes the place of what was open. */

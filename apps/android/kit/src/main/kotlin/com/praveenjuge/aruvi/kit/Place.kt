@@ -16,6 +16,7 @@ sealed interface Place {
         is Tagged -> "tag:$name"
     }
 
+    // Made when asked for: Java can get here before it has made `Fixed`, and these would be lists of nothing for good.
     companion object {
         fun of(code: String): Place = when {
             code.startsWith("folder:") -> InFolder(code.removePrefix("folder:"))
@@ -24,9 +25,9 @@ sealed interface Place {
         }
 
         /** What's kept on the device to look at offline. */
-        val main: List<Place> = listOf(Fixed.Everything, Fixed.Later, Fixed.Pinned, Fixed.Archive)
+        val main: List<Place> get() = listOf(Fixed.Everything, Fixed.Later, Fixed.Pinned, Fixed.Archive)
         /** What may need a tag, a folder or another look. */
-        val loose: List<Place> = listOf(Fixed.Untagged, Fixed.Unfiled, Fixed.Broken)
+        val loose: List<Fixed> get() = listOf(Fixed.Untagged, Fixed.Unfiled, Fixed.Broken)
     }
 }
 

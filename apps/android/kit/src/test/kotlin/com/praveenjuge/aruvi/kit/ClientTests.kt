@@ -104,4 +104,14 @@ class ClientTests {
         assertEquals(listOf("a"), heard[0]!!.single().ids)
         assertNull(heard[1])
     }
+
+    @Test fun catchesUpWhenTheFirstTryFailed() = runBlocking {
+        answer(503)
+        server.enqueue(MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) { webSocket.send("pong") }
+        }).build())
+        val back = CompletableDeferred<Unit>()
+        val listening = launch { LiveUpdates(client, firstWait = 10).listen { if (it == null) back.complete(Unit) } }
+        try { withTimeout(3_000) { back.await() } } finally { listening.cancel() }
+    }
 }

@@ -7,5 +7,23 @@
     "pt": "Voltar",
     "ja": "戻る",
     "ta": "பின்செல்"
+  },
+  "paste": {
+    "en": "Paste",
+    "es": "Pegar",
+    "de": "Einfügen",
+    "fr": "Coller",
+    "pt": "Colar",
+    "ja": "ペースト",
+    "ta": "ஒட்டு"
+  },
+  "take_a_photo": {
+    "en": "Take a photo",
+    "es": "Hacer una foto",
+    "de": "Foto aufnehmen",
+    "fr": "Prendre une photo",
+    "pt": "Tirar uma foto",
+    "ja": "写真を撮る",
+    "ta": "புகைப்படம் எடு"
   }
 }

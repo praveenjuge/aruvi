@@ -140,11 +140,18 @@ private class Mark(val icon: ImageVector, val color: Color, val words: Int)
     val red = MaterialTheme.colorScheme.error
     val web = item.webUrl
     @Composable fun row(name: Int, icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, act: () -> Unit) = MenuRow(name, icon, tint = tint) { close(); act() }
+    var asking by remember { mutableStateOf<ItemQuestion?>(null) }
     AppMenu(isOpen, close) {
-        if (item.state == ItemState.Trashed) row(R.string.restore, Symbols.restore) { store.restore(item) } else {
+        if (item.state == ItemState.Trashed) {
+            row(R.string.restore, Symbols.restore) { store.restore(item) }
+            row(R.string.delete_forever, Symbols.trash, red) { asking = ItemQuestion.Forever }
+        } else {
+            row(R.string.details, Symbols.info) { asking = ItemQuestion.Details }
             if (web != null && !inReader) row(R.string.open_original, Symbols.external) { navigator.visit(web, context) }
             if (item.readLaterAt == null) row(R.string.read_later, Symbols.later) { store.toggleLater(item) } else row(R.string.mark_read, Symbols.read) { store.toggleLater(item) }
             if (item.pinnedAt == null) row(R.string.pin, Symbols.pin) { store.togglePin(item) } else row(R.string.unpin, Symbols.unpin) { store.togglePin(item) }
+            row(R.string.move_to_folder, Symbols.folder) { asking = ItemQuestion.Folder }
+            row(R.string.add_tags_more, Symbols.tag) { asking = ItemQuestion.Tags }
             if (web != null) {
                 row(R.string.copy_link, Symbols.copy) { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(web, web))) } }
                 row(R.string.share, Symbols.share) { share(web, context) }
@@ -153,7 +160,17 @@ private class Mark(val icon: ImageVector, val color: Color, val words: Int)
             row(R.string.move_to_trash, Symbols.trash, red) { store.trash(item); if (inReader) navigator.back() }
         }
     }
+    val done = { asking = null }
+    when (asking) {
+        ItemQuestion.Details -> DetailsSheet(item.id, done)
+        ItemQuestion.Folder -> FolderChooser(store.folders, item.folderId, make = { store.move(item.id, store.makeFolder(it)) }, close = done) { store.move(item.id, it) }
+        ItemQuestion.Tags -> TagChooser(store.tags.map { it.name }, item.tags.map { it.name }, done) { store.setTags(item.id, it) }
+        ItemQuestion.Forever -> Ask(R.string.delete_forever_question, stringResource(R.string.this_cant_be_undone), R.string.delete_forever, done) { store.deleteForever(item); if (inReader) navigator.back() }
+        null -> Unit
+    }
 }
+
+private enum class ItemQuestion { Details, Folder, Tags, Forever }
 
 fun share(url: String, context: android.content.Context) {
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null))

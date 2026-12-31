@@ -111,6 +111,17 @@ private object Items : Lossy<Item>(Item.serializer())
 
 @Serializable data class Highlight(val id: String, val itemId: String = "", val quote: String, val prefix: String = "", val note: String = "", val createdAt: Long = 0)
 
+/** Highlights from the whole library, each with what it's from. */
+@Serializable data class HighlightPage(val highlights: List<Entry> = emptyList(), val nextOffset: Int? = null) {
+    @Serializable data class Source(val title: String? = null, val url: String? = null)
+    @Serializable data class Entry(val id: String, val itemId: String = "", val quote: String, val note: String = "", val item: Source? = null) {
+        val from get() = listOfNotNull(item?.title, item?.url).firstOrNull { it.isNotEmpty() }.orEmpty()
+    }
+}
+
+/** An old save to look at again, and how many there are. */
+@Serializable data class ShuffledItem(val items: List<Item> = emptyList(), val left: Int = 0)
+
 /** An item a note names with `[[title]]`. */
 @Serializable data class ItemLink(val label: String, val item: Target? = null) {
     @Serializable data class Target(val id: String)
@@ -169,6 +180,19 @@ fun List<Folder>.tree(filing: Boolean = false): List<FolderRow> {
     }
     walk(null, 0)
     return rows
+}
+
+/** Where a folder is, from the top: "Trips / Japan". */
+fun List<Folder>.path(id: String): String {
+    val byId = associateBy { it.id }
+    return generateSequence(byId[id]) { it.parentId?.let(byId::get) }.take(20).toList().reversed().joinToString(" / ") { it.name }
+}
+
+/** A folder and everything in it, which it can't be moved into. */
+fun List<Folder>.inside(id: String): Set<String> {
+    val all = mutableSetOf(id)
+    while (all.addAll(filter { it.parentId in all }.map { it.id })) Unit
+    return all
 }
 
 /** A folder's colour comes from its id, the same way as on the web (`apps/web/src/components/Folders.ts`). */

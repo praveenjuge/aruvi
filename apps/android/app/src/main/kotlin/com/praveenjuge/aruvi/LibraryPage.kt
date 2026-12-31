@@ -1,5 +1,7 @@
 package com.praveenjuge.aruvi
 
+import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,9 +44,9 @@ import kotlinx.coroutines.launch
 object LayoutChoice {
     private const val KEY = "list"
     private var isList by mutableStateOf<Boolean?>(null)
-    private fun settings(context: android.content.Context) = context.getSharedPreferences("look", android.content.Context.MODE_PRIVATE)
-    fun isList(context: android.content.Context) = isList ?: settings(context).getBoolean(KEY, false).also { isList = it }
-    fun set(list: Boolean, context: android.content.Context) { isList = list; settings(context).edit { putBoolean(KEY, list) } }
+    private fun settings(context: Context) = context.getSharedPreferences("look", Context.MODE_PRIVATE)
+    fun isList(context: Context) = isList ?: settings(context).getBoolean(KEY, false).also { isList = it }
+    fun set(list: Boolean, context: Context) { isList = list; settings(context).edit { putBoolean(KEY, list) } }
 }
 
 /** The items of one place, as a grid or a list, with a search of it on top. */
@@ -59,41 +62,97 @@ object LayoutChoice {
     var sort by rememberSaveable { mutableStateOf<ItemSort?>(null) }
     val typed = text.trim()
     LaunchedEffect(typed) { if (settled.isNotEmpty() && typed.isNotEmpty()) delay(250); settled = typed }
+    val context = LocalContext.current
     val narrowing = Narrowing(type, statuses.toSet())
     val query = ItemQuery(place, narrowing, if (typed.isEmpty()) "" else settled.ifEmpty { typed }, sort)
 
+    var isFocused by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val leaveSearch = { text = ""; focus.clearFocus() }
+    BackHandler(isFocused || text.isNotEmpty()) { leaveSearch() }
+
     Column(Modifier.fillMaxSize()) {
-        if (place != Place.Fixed.Everything) TopAppBar(
-            { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = { IconAction(Symbols.back, R.string.back) { navigator.back() } },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-        ) else Spacer(Modifier.statusBarsPadding().height(8.dp))
+        if (place != Place.Fixed.Everything) PageBar(title, navigator::back) { PlaceMenu(place) } else Spacer(Modifier.statusBarsPadding().height(8.dp))
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            SearchField(text, { text = it }, if (place == Place.Fixed.Everything) stringResource(R.string.search_your_library) else stringResource(R.string.search_x, title), Modifier.weight(1f))
+            SearchField(text, { text = it }, if (place == Place.Fixed.Everything) stringResource(R.string.search_your_library) else stringResource(R.string.search_x, title),
+                Modifier.weight(1f).onFocusChanged { isFocused = it.hasFocus }, leave = leaveSearch.takeIf { isFocused || text.isNotEmpty() }) { RecentSearches.add(typed, context) }
             ViewMenu(sort) { sort = it }
         }
         Status(typed.isNotEmpty(), signIn)
         // What's found has its own scroll, so clearing the search comes back to where the place was.
         val state = if (typed.isEmpty()) rememberLazyGridState() else remember(query) { LazyGridState() }
-        Items(query, state, pills = {
+        val recent = RecentSearches.all(context)
+        if (isFocused && typed.isEmpty() && place == Place.Fixed.Everything && (recent.isNotEmpty() || store.folders.isNotEmpty() || store.tags.isNotEmpty())) Suggestions(recent) { text = it }
+        else Items(query, state, pills = {
             Pills(place, narrowing) { type = it.type; statuses = it.statuses.toList() }
         }, empty = { Empty(place, isNarrowed = !narrowing.isEmpty, isSearching = typed.isNotEmpty()) })
     }
 }
 
-@Composable private fun SearchField(text: String, onChange: (String) -> Unit, prompt: String, modifier: Modifier) {
+/** What can be done to the whole place. */
+@Composable private fun PlaceMenu(place: Place) {
+    val store = LocalStore.current
+    val navigator = LocalNavigator.current
+    if (place == Place.Fixed.Trash) {
+        var isAsking by remember { mutableStateOf(false) }
+        IconAction(Symbols.trash, R.string.empty_trash, Modifier.testTag("empty-trash"), MaterialTheme.colorScheme.error) { isAsking = true }
+        if (isAsking) Ask(R.string.empty_trash_question, stringResource(R.string.everything_in_it_goes_for_good_this_cant_be), R.string.empty_trash, { isAsking = false }) { store.make(Change.EmptyTrash) }
+    }
+    val folder = (place as? Place.InFolder)?.let { here -> store.folders.firstOrNull { it.id == here.id } } ?: return
+    val dialogs = folderDialogs()
+    Box {
+        var hasMenu by remember { mutableStateOf(false) }
+        IconAction(Symbols.more, R.string.item_actions) { hasMenu = true }
+        FolderMenu(folder, dialogs, hasMenu, { hasMenu = false }) { navigator.back() }
+    }
+}
+
+/** The last few searches made on this device. */
+object RecentSearches {
+    private const val KEY = "searches"
+    private var known by mutableStateOf<List<String>?>(null)
+    private fun settings(context: Context) = context.getSharedPreferences("look", Context.MODE_PRIVATE)
+    fun all(context: Context) = known ?: settings(context).getString(KEY, "").orEmpty().lines().filter { it.isNotEmpty() }.also { known = it }
+    fun add(search: String, context: Context) {
+        if (search.isEmpty()) return
+        val new = (listOf(search) + all(context).filterNot { it.equals(search, ignoreCase = true) }).take(6)
+        known = new
+        settings(context).edit { putString(KEY, new.joinToString("\n")) }
+    }
+    fun forget(context: Context) { known = emptyList(); settings(context).edit { remove(KEY) } }
+}
+
+/** What can be picked before anything is typed. */
+@Composable private fun Suggestions(recent: List<String>, pick: (String) -> Unit) {
+    val store = LocalStore.current
+    val navigator = LocalNavigator.current
+    Boxes(Modifier.padding(top = 8.dp).imePadding().testTag("suggestions")) {
+        if (recent.isNotEmpty()) Boxed(stringResource(R.string.recent)) { for (search in recent) BoxRow(search, Symbols.clock) { pick(search) } }
+        if (store.folders.isNotEmpty()) Boxed(stringResource(R.string.folders)) {
+            for (folder in store.folders.sortedByDescending { it.itemCount }.take(4)) BoxRow(folder.name, if (folder.isSmart) Symbols.folderSearch else Symbols.folder, tint = Tone.ofFolder(folder.id).color) { navigator.go(Place.InFolder(folder.id)) }
+        }
+        if (store.tags.isNotEmpty()) Boxed(stringResource(R.string.tags)) {
+            for (tag in store.tags.sortedByDescending { it.count }.take(4)) BoxRow(tag.name, Symbols.tag) { navigator.go(Place.Tagged(tag.name)) }
+        }
+    }
+}
+
+/** A field to find something with. `leave`, when there's something to leave, is its way back. */
+@Composable fun SearchField(text: String, onChange: (String) -> Unit, prompt: String, modifier: Modifier, tag: String = "search", leave: (() -> Unit)? = null, search: () -> Unit = {}) {
     val focus = LocalFocusManager.current
     BasicTextField(
-        text, onChange, modifier.testTag("search").semantics { contentDescription = prompt }, singleLine = true,
+        text, onChange, modifier.testTag(tag).semantics { contentDescription = prompt }, singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions { focus.clearFocus() }
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions { search(); focus.clearFocus() }
     ) { field ->
-        Row(Modifier.clip(CircleShape).background(Shade.card).heightIn(min = 52.dp).padding(start = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Symbol(Symbols.search, tint = MaterialTheme.colorScheme.onSurfaceVariant, size = 20.dp)
+        Row(Modifier.clip(CircleShape).background(Shade.card).heightIn(min = 52.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (leave != null) IconAction(Symbols.back, R.string.back, Modifier.testTag("leave-search"), onClick = leave)
+            else Box(Modifier.size(48.dp), Alignment.Center) { Symbol(Symbols.search, tint = MaterialTheme.colorScheme.onSurfaceVariant, size = 20.dp) }
             Box(Modifier.weight(1f)) {
                 if (text.isEmpty()) Text(prompt, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 field()
             }
-            if (text.isNotEmpty()) IconAction(Symbols.close, R.string.clear) { onChange("") } else Spacer(Modifier.width(4.dp))
+            if (text.isNotEmpty()) IconAction(Symbols.close, R.string.clear) { onChange("") } else Spacer(Modifier.width(16.dp))
         }
     }
 }
@@ -163,7 +222,7 @@ private val Narrowing.Status.icon get() = when (this) {
         store.needsSignIn -> line(stringResource(R.string.sign_in_again_to_go_on), Symbols.user, signIn)
         store.isOffline && isSearching -> line(stringResource(R.string.offline_searching_whats_on_this_device), Symbols.offline)
         store.isOffline -> line(if (store.waiting.isEmpty()) stringResource(R.string.youre_offline) else pluralStringResource(R.plurals.offline_x_changes_wait_to_be_sent, store.waiting.size, store.waiting.size), Symbols.offline)
-        store.failures > 0 -> line(pluralStringResource(R.plurals.x_saves_didnt_go_through, store.failures, store.failures), Symbols.info) { navigator.go(Tab.Settings) }
+        store.failures.isNotEmpty() -> line(pluralStringResource(R.plurals.x_saves_didnt_go_through, store.failures.size, store.failures.size), Symbols.info) { navigator.go(Tab.Settings) }
     }
 }
 

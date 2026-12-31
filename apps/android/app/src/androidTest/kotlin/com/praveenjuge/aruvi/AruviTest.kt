@@ -28,6 +28,9 @@ abstract class AruviTest {
         node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(title) }
     }
 
+    /** Presses a row, scrolled to first. */
+    protected fun press(id: Int) = app.onAllNodesWithText(words(id)).onFirst().performScrollTo().performClick()
+
     /** The phone's own way back, which also closes a menu. */
     protected fun back() { app.waitForIdle(); InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK) }
 
@@ -41,10 +44,22 @@ abstract class AruviTest {
         }
     }
 
-    protected fun signIn() {
+    protected fun isSignedOut(): Boolean {
         app.waitUntil(15_000) { app.onAllNodesWithTag("address").fetchSemanticsNodes().isNotEmpty() || app.onAllNodesWithTag("items").fetchSemanticsNodes().isNotEmpty() }
-        if (app.onAllNodesWithTag("items").fetchSemanticsNodes().isEmpty()) {
-            tag("address").performTextReplacement(setting("address"))
+        return app.onAllNodesWithTag("items").fetchSemanticsNodes().isEmpty()
+    }
+
+    protected fun signOut() {
+        tag("tab-Settings").performClick()
+        app.onNodeWithText(words(R.string.sign_out)).performClick()
+        tag("confirm").performClick()
+        await(hasTestTag("address"))
+    }
+
+    protected val address get() = setting("address")
+    protected fun signIn(at: String = address) {
+        if (isSignedOut()) {
+            tag("address").performTextReplacement(at)
             picture("sign-in-address")
             tag("go").performClick()
             await(hasTestTag("password"))
@@ -54,6 +69,8 @@ abstract class AruviTest {
             tag("go").performClick()
         }
         await(hasTestTag("item"))
+        // The tabs come back once the keyboard has gone.
+        await(hasTestTag("tab-Add"))
     }
 
     /** Keeps what's on screen, when pictures were asked for. */
@@ -61,6 +78,9 @@ abstract class AruviTest {
         if (settings.getString("pictures") != "yes") return
         app.waitForIdle()
         Thread.sleep(settle)
+        // The page draws what came meanwhile only when the test lets it.
+        app.waitForIdle()
+        Thread.sleep(200)
         val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
         File(context.getExternalFilesDir(null), "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }

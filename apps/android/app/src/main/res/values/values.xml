@@ -7,4 +7,10 @@
         <item name="android:windowBackground">@color/page</item>
         <item name="android:colorAccent">@color/green</item>
     </style>
+    <!-- The share sheet sits over the app it was opened from. -->
+    <style name="Aruvi.Clear">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

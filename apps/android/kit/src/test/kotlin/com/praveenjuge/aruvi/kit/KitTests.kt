@@ -82,4 +82,23 @@ class KitTests {
         assertNull(Patch(remindAt = 0).on(item).remindAt)
         assertEquals("{folderId=null}", Patch(folder = "").body.toString())
     }
+
+    @Test fun aFolderSaysWhereItIs() {
+        val all = listOf(Folder("a", "Trips"), Folder("b", "Japan", "a"), Folder("c", "Kyoto", "b"), Folder("d", "Loop", "e"), Folder("e", "Pool", "d"))
+        assertEquals("Trips / Japan / Kyoto", all.path("c"))
+        assertEquals(setOf("a", "b", "c"), all.inside("a"))
+        // Two that are in each other never end.
+        assertTrue(all.path("d").endsWith("Loop"))
+        assertEquals(setOf("d", "e"), all.inside("d"))
+    }
+
+    @Test fun tellsAFileByHowItStarts() {
+        fun kind(vararg bytes: Int) = FileKind.of(ByteArray(bytes.size) { bytes[it].toByte() })
+        assertEquals(FileKind.Jpeg, kind(0xFF, 0xD8, 0xFF, 0xE0))
+        assertEquals(FileKind.Png, kind(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+        assertEquals(FileKind.Webp, FileKind.of("RIFF....WEBP".toByteArray()))
+        assertEquals(FileKind.Pdf, FileKind.of("%PDF-1.7".toByteArray()))
+        assertNull(FileKind.of("RIFF....WAVE".toByteArray()))
+        assertNull(FileKind.of("%PD".toByteArray()))
+    }
 }

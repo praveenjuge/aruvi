@@ -25,4 +25,5 @@ It needs a JDK 21 and the Android SDK, with `JAVA_HOME` and `ANDROID_HOME` set.
 
 - `./gradlew :kit:test` needs nothing else. `./gradlew :app:lintDebug` is Android's own lint, where a warning is an error.
 - `./test.sh flows` signs in, saves, undoes and highlights on an open emulator, against a local Aruvi: `pnpm dev`, then `pnpm seed`. `PORT` says where it is, and `SERIAL` which emulator.
+- `./test.sh offline` puts a relay between the app and its Aruvi and cuts it. It signs out at the end.
 - `PICTURES=<folder> ./test.sh tour` takes a picture of every page.

@@ -53,4 +53,11 @@ object Symbols {
     val fetching get() = VadivamIcons.Hourglass
     val unsent get() = VadivamIcons.CloudUpload
     val problem get() = VadivamIcons.CircleExclamationPoint
+    val folders get() = VadivamIcons.Folders
+    val folderPlus get() = VadivamIcons.FolderPlus
+    val tags get() = VadivamIcons.Tags
+    val shuffle get() = VadivamIcons.Shuffle
+    val refresh get() = VadivamIcons.RefreshCw
+    val camera get() = VadivamIcons.Camera
+    val paste get() = VadivamIcons.ClipboardPaste
 }

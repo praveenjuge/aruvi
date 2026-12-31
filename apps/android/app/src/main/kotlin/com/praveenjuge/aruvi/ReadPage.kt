@@ -69,6 +69,7 @@ private data class Noting(val id: String?, val quote: String, val prefix: String
     val item = detail?.item ?: store.items[id]
     var problem by remember(id) { mutableStateOf<ApiError?>(null) }
     var noting by remember { mutableStateOf<Noting?>(null) }
+    var isEditing by remember { mutableStateOf(false) }
     LaunchedEffect(id) { problem = store.open(id) }
 
     Scaffold(containerColor = Shade.paper, topBar = {
@@ -78,6 +79,7 @@ private data class Noting(val id: String?, val quote: String, val prefix: String
             if (item != null) {
                 item.webUrl?.let { url -> IconAction(Symbols.external, R.string.open_original, Modifier.testTag("original")) { navigator.visit(url, context) } }
                 if (item.state != ItemState.Trashed) {
+                    if (item.type == ItemType.Note) IconAction(Symbols.pencil, R.string.edit, Modifier.testTag("edit")) { isEditing = true }
                     val isLater = item.readLaterAt != null
                     IconAction(if (isLater) Symbols.read else Symbols.later, if (isLater) R.string.mark_read else R.string.read_later, Modifier.testTag("later"), if (isLater) MaterialTheme.colorScheme.primary else LocalContentColor.current) { store.toggleLater(item) }
                 }
@@ -118,6 +120,7 @@ private data class Noting(val id: String?, val quote: String, val prefix: String
         }
     }
     noting?.let { HighlightSheet(id, it) { noting = null } }
+    if (isEditing && item != null) NoteEditor(item) { isEditing = false }
 }
 
 @Composable private fun Prose(item: Item, markdown: String, detail: ItemDetail?, noteThis: (Noting) -> Unit, tapped: (Highlight) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -186,6 +189,7 @@ private class HighlightActions(private val view: TextView, private val act: (Tex
     val store = LocalStore.current
     var note by remember { mutableStateOf(noting.note) }
     ModalBottomSheet(close, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        ClearBars()
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
             Text(noting.quote, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 6, overflow = TextOverflow.Ellipsis)
             OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().testTag("highlight-note"), label = { Text(stringResource(R.string.note)) }, minLines = 3, shape = RoundedCornerShape(16.dp))

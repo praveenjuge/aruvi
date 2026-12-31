@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.io.InputStream
 
 /** Words to show, in the language of whoever reads them. */
 data class Words(@param:StringRes val id: Int, val with: List<Any> = emptyList(), val verbatim: String? = null) {
@@ -44,7 +45,11 @@ val ApiError.words: Words get() = when (this) {
 }
 
 /** The signed-in person's library: what's on this device, what the server says, and what's on its way there. */
-class Store(val account: Account, private val disk: Disk, private val pictures: Pictures) {
+class Store(
+    val account: Account, private val disk: Disk, private val pictures: Pictures,
+    /** Asks Android to send what's waiting, should the app be gone before it could. */
+    private val sendLater: () -> Unit
+) {
     data class Listing(
         val ids: List<String> = emptyList(), val total: Int = 0, val nextOffset: Int? = null, val isLoading: Boolean = false,
         /** Whether the server has answered since the app opened. */
@@ -69,7 +74,9 @@ class Store(val account: Account, private val disk: Disk, private val pictures: 
     /** What just happened. The app shows it for a few seconds. */
     var toast by mutableStateOf<Toast?>(null)
 
-    val failures get() = waiting.count { it.failure != null }
+    /** How many items some places have, for those nobody has open. */
+    var counts by mutableStateOf(emptyMap<Place, Int>()); private set
+    val failures get() = waiting.filter { it.failure != null }
 
     /** The ids the server gave to things made here, for screens that still have the old one. */
     private var renamed by mutableStateOf(emptyMap<String, String>())
@@ -157,7 +164,8 @@ class Store(val account: Account, private val disk: Disk, private val pictures: 
         for (query in visible.keys.toList()) launch { load(query) }
     }
 
-    private suspend fun <T> ask(work: suspend () -> T): Result<T> = try {
+    /** Asks the server for something, and notes whether it could be reached. */
+    suspend fun <T> ask(work: suspend () -> T): Result<T> = try {
         Result.success(work()).also { isOffline = false }
     } catch (error: ApiError) {
         if (error == ApiError.Offline) isOffline = true
@@ -178,6 +186,12 @@ class Store(val account: Account, private val disk: Disk, private val pictures: 
         return ask(work)
     }
     private suspend fun <T> read(work: suspend () -> T): T? = answer(work).getOrNull()
+
+    suspend fun loadCounts() = coroutineScope {
+        for (place in listOf(Place.Fixed.Later, Place.Fixed.Pinned, Place.Fixed.Reminders, Place.Fixed.Archive, Place.Fixed.Trash) + Place.loose) launch {
+            ask { client.items(ItemQuery(place).q, limit = 1).total }.onSuccess { counts = counts + (place to it) }
+        }
+    }
 
     // Lists
 
@@ -267,15 +281,14 @@ class Store(val account: Account, private val disk: Disk, private val pictures: 
 
     // Changes
 
-    /** Makes a change here at once, sends it when it can, and offers to take it back. */
-    fun make(change: Change, saying: Words? = null) {
+    /** Makes a change here at once and sends it when it can. What comes back takes it back, and so does Undo in what it says. */
+    fun make(change: Change, saying: Words? = null): () -> Unit {
         val before = Triple(items, details, lists)
         val old = folders to tags
         apply(change)
         val entry = scope.async(Dispatchers.IO) { outbox.add(change) }
-        scope.launch { entry.await(); updateWaiting(); send() }
-        if (saying == null) return
-        toast = Toast(saying) {
+        scope.launch { entry.await(); sendLater(); updateWaiting(); send() }
+        val undo = {
             // Only what this change touched goes back. The rest may have changed since.
             fun touches(id: String) = change is Change.RenameTag || change is Change.DeleteTag || change is Change.DeleteFolder || change.mentions(id)
             items = items + before.first.filterKeys(::touches)
@@ -291,7 +304,10 @@ class Store(val account: Account, private val disk: Disk, private val pictures: 
                 send()
                 refresh()
             }
+            Unit
         }
+        if (saying != null) toast = Toast(saying, undo)
+        return undo
     }
 
     private fun apply(change: Change) {
@@ -319,9 +335,16 @@ class Store(val account: Account, private val disk: Disk, private val pictures: 
         keepSoon()
     }
 
-    private suspend fun send() {
-        withContext(Dispatchers.IO) { outbox.flush(sender) }
+    /** Says whether nothing is left that could go later. */
+    suspend fun send(): Boolean {
+        val isDone = withContext(Dispatchers.IO) { outbox.flush(sender) }
         updateWaiting()
+        return isDone || needsSignIn
+    }
+    fun retry(entry: Outbox.Entry) { scope.launch { withContext(Dispatchers.IO) { outbox.retry(entry.id) }; updateWaiting(); send() } }
+    fun discard(entry: Outbox.Entry) {
+        entry.change.placeholder?.let { items = items - current(it.id); tidyLists() }
+        scope.launch { withContext(Dispatchers.IO) { outbox.discard(entry.id) }; updateWaiting(); refresh() }
     }
     private suspend fun updateWaiting() { waiting = withContext(Dispatchers.IO) { outbox.pending() } }
 
@@ -380,6 +403,10 @@ class Store(val account: Account, private val disk: Disk, private val pictures: 
 
     suspend fun file(address: String) = pictures.file(address, client)
 
+    /** Puts an item in the list that came from elsewhere, such as an old save to look at. */
+    fun know(new: List<Item>) = merge(new)
+    fun keepFile(source: InputStream) = outbox.keep(source, FileKind.LIMIT)
+
     // What people do, in the words each change is named by
 
     fun toggleLater(item: Item) = (item.readLaterAt == null).let { make(Change.Update(listOf(item.id), Patch(readLater = it)), Words(if (it) R.string.added_to_read_later else R.string.marked_read)) }
@@ -389,4 +416,26 @@ class Store(val account: Account, private val disk: Disk, private val pictures: 
     fun restore(item: Item) = make(Change.Restore(listOf(item.id)), Words(R.string.restored))
     fun highlight(id: String, quote: String, prefix: String, note: String = "") =
         make(Change.AddHighlight(Highlight(newId(), id, quote, prefix, note, System.currentTimeMillis())), Words(R.string.highlighted))
+
+    fun deleteForever(item: Item) = make(Change.DeleteForever(listOf(item.id)))
+    fun move(id: String, folder: String?) {
+        if (items[id]?.folderId == folder) return
+        make(Change.Update(listOf(id), Patch(folder = folder.orEmpty())), folders.firstOrNull { it.id == folder }?.let { Words(R.string.moved_to_x, listOf(it.name)) } ?: Words(R.string.taken_out_of_its_folder))
+    }
+    fun setTags(id: String, new: List<String>) {
+        val old = items[id]?.tags.orEmpty().map { it.name }
+        val added = new - old.toSet()
+        val removed = old - new.toSet()
+        if (added.isNotEmpty() || removed.isNotEmpty()) make(Change.Update(listOf(id), Patch(addTags = added.ifEmpty { null }, removeTags = removed.ifEmpty { null })))
+    }
+    fun remind(id: String, at: Long?) = make(Change.Update(listOf(id), Patch(remindAt = at ?: 0)), Words(if (at == null) R.string.reminder_cleared else R.string.reminder_set))
+    fun makeFolder(name: String, parent: String? = null) = newId().also { make(Change.MakeFolder(it, name, parent)) }
+
+    /** Saves what someone typed: a link on each line, or else a note. */
+    fun save(text: String, folder: String?, tags: List<String>) {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return
+        if (lines.all(Address::isLink)) for (line in lines) make(Change.SaveLink(newId(), line, tags = tags, folder = folder), Words(R.string.link_saved))
+        else make(Change.SaveNote(newId(), text.trim(), tags, folder), Words(R.string.note_saved))
+    }
 }

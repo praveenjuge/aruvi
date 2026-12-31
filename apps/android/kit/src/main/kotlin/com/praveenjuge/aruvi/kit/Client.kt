@@ -2,6 +2,7 @@ package com.praveenjuge.aruvi.kit
 
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -130,6 +131,10 @@ class Client(val origin: String, private val cookie: String? = null) {
     suspend fun items(q: String = "", folder: String? = null, sort: ItemSort? = null, offset: Int = 0, limit: Int = 60): ItemPage =
         get("/api/v1/items", "q" to q.ifEmpty { null }, "folder" to folder, "sort" to sort?.word, "offset" to offset.takeIf { it > 0 }?.toString(), "limit" to "$limit")
     suspend fun item(id: String): ItemDetail = get("/api/v1/items/$id")
+    suspend fun related(id: String): List<Item> = get("/api/v1/items/$id/related", "limit" to "6")
+    suspend fun highlights(offset: Int = 0): HighlightPage = get("/api/v1/highlights", "offset" to "$offset", "limit" to "50")
+    suspend fun shuffle(): ShuffledItem = get("/api/v1/items/shuffle")
+    suspend fun keep(id: String) { send("POST", "/api/v1/items/keep", body = JsonObject(mapOf("ids" to JsonArray(listOf(JsonPrimitive(id)))))) }
     suspend fun folders(): List<Folder> = get("/api/v1/folders")
     suspend fun tags(): List<TagSummary> = get("/api/v1/tags")
 

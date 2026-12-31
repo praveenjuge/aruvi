@@ -15,7 +15,8 @@ class LiveUpdates(private val client: Client, private val pingEvery: Long = 30_0
     /** Runs until it's cancelled. `null` means it was away for a while, so anything may have changed. */
     suspend fun listen(tell: suspend (List<LibraryEvent>?) -> Unit) {
         var wait = firstWait
-        var wasOpen = false
+        // The app reads everything as it opens, so only a line that dropped or was turned away leaves something to catch up on.
+        var isBehind = false
         while (currentCoroutineContext().isActive) {
             val heard = Channel<String>(Channel.UNLIMITED)
             val socket = client.sockets.newWebSocket(client.events(), object : WebSocketListener() {
@@ -32,8 +33,8 @@ class LiveUpdates(private val client: Client, private val pingEvery: Long = 30_0
                         if (!isOpen) {
                             isOpen = true
                             wait = firstWait
-                            if (wasOpen) tell(null)
-                            wasOpen = true
+                            if (isBehind) tell(null)
+                            isBehind = false
                         }
                         val events = runCatching { json.decodeFromString<List<LibraryEvent>>(text) }.getOrNull()
                         if (!events.isNullOrEmpty()) tell(events)
@@ -43,6 +44,7 @@ class LiveUpdates(private val client: Client, private val pingEvery: Long = 30_0
             } finally {
                 socket.cancel()
             }
+            isBehind = true
             delay(wait)
             wait = minOf(wait * 2, 60_000)
         }

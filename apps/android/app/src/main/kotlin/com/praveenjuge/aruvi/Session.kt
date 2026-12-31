@@ -13,6 +13,8 @@ import com.praveenjuge.aruvi.kit.Client
 import com.praveenjuge.aruvi.kit.Disk
 import com.praveenjuge.aruvi.kit.json
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.KeyStore
@@ -51,7 +53,8 @@ class AccountStore(context: Context) {
 }
 
 /** Who is signed in, if anyone. */
-class Session(context: Context) {
+class Session(private val context: Context) {
+    private val scope = MainScope()
     private val accounts = AccountStore(context)
     private val disk = Disk(File(context.filesDir, "library"))
     private val pictures = Pictures(disk)
@@ -63,7 +66,7 @@ class Session(context: Context) {
     val lastAddress get() = settings.getString("address", "").orEmpty()
     val lastEmail get() = settings.getString("email", "").orEmpty()
 
-    private fun open(account: Account) = Store(account, disk, pictures)
+    private fun open(account: Account) = Store(account, disk, pictures) { SendJob.plan(context) }
 
     suspend fun signIn(origin: String, email: String, password: String) {
         val account = Client(origin).signIn(email, password)
@@ -77,16 +80,20 @@ class Session(context: Context) {
         store = open(account)
     }
 
-    suspend fun signOut() {
+    /** The page that asks for this goes with the library, so it can't be what waits for it. */
+    fun signOut() {
         val client = store?.client
-        wipe()
-        try { client?.signOut() } catch (_: ApiError) { /* The device has let go of it either way. */ }
+        scope.launch {
+            wipe()
+            try { client?.signOut() } catch (_: ApiError) { /* The device has let go of it either way. */ }
+        }
     }
 
     private suspend fun wipe() {
         store?.stop()
         store = null
         pictures.forget()
+        RecentSearches.forget(context)
         withContext(Dispatchers.IO) {
             accounts.clear()
             disk.wipe()

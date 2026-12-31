@@ -1,11 +1,12 @@
 import { parseSearch, removeFilter } from "@aruvi/api/domain/SearchQuery"
 import { normalizeUrl } from "@aruvi/api/urls"
 import { describe, expect, it, layer } from "@effect/vitest"
-import { Effect, Schema } from "effect"
+import { Clock, Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { replaceChunks } from "../src/ai/Vectors.ts"
 import { EMBEDDING_MODEL } from "../src/ai/WorkersAi.ts"
+import { forgetOldHistory, KEEP_HISTORY_DAYS } from "../src/library/History.ts"
 import { Library } from "../src/library/Library.ts"
 import { searchItems } from "../src/library/Search.ts"
 import { agent, person, TestLibrary } from "./layers.ts"
@@ -71,6 +72,22 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       yield* library.updateItems(alice, [item.id], { addTags: ["south"] })
       expect(yield* indexed).toBe(true)
       expect((yield* library.search({ query: "south" })).total).toBe(1)
+    }))
+
+  it.effect("forgets activity older than a year, however much there is, and nothing newer", () =>
+    Effect.gen(function*() {
+      const sql = yield* SqlClient.SqlClient
+      const now = yield* Clock.currentTimeMillis
+      const happened = (what: string, count: number, days: number) =>
+        sql`
+          WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count})
+          INSERT INTO activity (id, actor_kind, source, action, summary, created_at)
+          SELECT ${what} || i, 'person', 'web', 'save', ${what}, ${now - days * 86_400_000} FROM n
+        `
+      yield* happened("old", 1_200, KEEP_HISTORY_DAYS + 1)
+      yield* happened("recent", 2, KEEP_HISTORY_DAYS - 1)
+      yield* forgetOldHistory
+      expect(yield* sql`SELECT summary, count(*) AS n FROM activity GROUP BY summary`).toEqual([{ summary: "recent", n: 2 }])
     }))
 
   it.effect("empties a large trash in steps, and says how many went", () =>

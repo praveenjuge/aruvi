@@ -1,10 +1,89 @@
 {
   "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
-  "extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
-  "ignorePatterns": ["**/dist", "apps/docs/.blume", "test-results", "apps/e2e/.e2e"],
+  "extends": [
+    "./node_modules/@effect/tsgo/oxlint-presets/recommended.json"
+  ],
+  "ignorePatterns": [
+    "**/dist",
+    "apps/docs/.blume",
+    "test-results",
+    "apps/e2e/.e2e"
+  ],
   "rules": {
     "effecttsgo/unstable-api-usage": "off",
     "effecttsgo/schema-class-missing-brand": "off",
-    "eslint/no-unused-vars": ["warn", { "ignoreRestSiblings": true }]
-  }
+    "eslint/no-unused-vars": [
+      "warn",
+      {
+        "ignoreRestSiblings": true
+      }
+    ]
+  },
+  "jsPlugins": [
+    "./tooling/scripts/lint/aruvi.ts"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "packages/*/src/**",
+        "apps/*/src/**"
+      ],
+      "rules": {
+        "aruvi/outside-text-can-be-broken": "warn",
+        "eslint/no-restricted-imports": [
+          "warn",
+          {
+            "paths": [
+              {
+                "name": "linkedom",
+                "importNames": [
+                  "parseHTML"
+                ],
+                "message": "It drops most of a page without an <html> tag. Use parsePage or parsePiece from extract/Html.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/core/src/**",
+        "apps/worker/src/**"
+      ],
+      "rules": {
+        "aruvi/fits-sqlite-on-cloudflare": "warn"
+      }
+    },
+    {
+      "files": [
+        "packages/core/src/**",
+        "apps/worker/src/**",
+        "tooling/scripts/**"
+      ],
+      "rules": {
+        "aruvi/say-who-asks": "warn"
+      }
+    },
+    {
+      "files": [
+        "packages/*/test/**",
+        "apps/*/test/**",
+        "apps/e2e/tests/**",
+        "tooling/scripts/test/**"
+      ],
+      "rules": {
+        "aruvi/wait-for-what-you-expect": "warn"
+      }
+    },
+    {
+      "files": [
+        "packages/core/src/extract/Html.ts",
+        "packages/core/src/extract/MarkdownParser.ts"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": "off"
+      }
+    }
+  ]
 }

@@ -84,13 +84,15 @@ describe("the page for one item", () => {
   test("a press counts while the rest of the item is still loading", web, async ({ app, screen, browser, me }) => {
     const { body: { item } } = await me.json<Saved>("/api/v1/items/notes", { method: "POST", body: { note: "Kaveri" } })
     await app.open("/")
+    const pressed = Promise.withResolvers<void>()
     await browser.route({ method: "GET", url: `**/api/v1/items/${item.id}` }, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1500))
+      await pressed.promise
       await route.continue()
     })
     await screen.getByRole("link", { name: "Kaveri" }).click()
     await expect(browser.locator(".item-screen")).toHaveAttribute("aria-busy", "true")
     await screen.getByRole("toolbar", { name: "Item actions" }).getByRole("button", { name: "Pin", exact: true }).click()
+    pressed.resolve()
     await expect(screen.getByRole("toolbar", { name: "Item actions" }).getByRole("button", { name: "Unpin" })).toBeVisible()
   })
 

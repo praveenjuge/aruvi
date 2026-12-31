@@ -27,7 +27,7 @@ export const run: Run = ([command, ...args], cwd, env = {}) => {
 }
 
 const download = async (version: string) => {
-  const response = await fetch(`https://github.com/praveenjuge/aruvi/releases/download/v${version}/${SOURCE}`)
+  const response = await fetch(`https://github.com/praveenjuge/aruvi/releases/download/v${version}/${SOURCE}`, { headers: { "user-agent": "aruvi" } })
   if (!response.ok) throw new Error(`Aruvi ${version} couldn't be downloaded (${response.status}).`)
   return new Uint8Array(await response.arrayBuffer())
 }

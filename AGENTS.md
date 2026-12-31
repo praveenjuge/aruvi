@@ -17,7 +17,7 @@ Each folder below with rules of its own has an `AGENTS.md`. Read it before chang
 - `apps/demo`: the app at `/demo` on the docs site, running wholly in the visitor's browser.
 - `apps/docs`: Blume docs site. The landing page is `pages/index.astro`. Every push to main deploys it, so never deploy it by hand.
 - `apps/e2e`: [e2e.com](https://e2e.com) suite.
-- `tooling/scripts`: development, deploys and updates, and the tests that hold this repository to its rules (`test/rules.test.ts`, `test/leftovers.test.ts`).
+- `tooling/scripts`: development, deploys and updates, and what holds this repository to its rules (`lint/aruvi.ts`, `test/rules.test.ts`, `test/leftovers.test.ts`).
 - `skills/aruvi/SKILL.md`: written by `pnpm skill` from `apps/worker/src/server/mcp/Skill.ts`. Edit that, never the copy.
 
 ## Commands
@@ -37,6 +37,7 @@ Each folder below with rules of its own has an `AGENTS.md`. Read it before chang
 - A change to a library goes through a service that records an `activity` row, so it can be undone. Jobs must be safe to run twice.
 - Keep dependencies on their latest release. Upgrade Effect with the full test suite.
 - Comment only what the code can't say: a limit of the platform, a protocol, an attack, or a choice that looks wrong. Name things well instead.
+- After a bug, make the next one like it impossible where you can: first with a type, then a lint rule (`tooling/scripts/lint/aruvi.ts`), then a rule in `rules.test.ts`, and a test of its own last. Put the bug back once to see the check fail.
 - Test a behaviour once, at the lowest level that shows it. End-to-end tests are for what needs a browser or the whole server.
 - Copy is short, plain and warm. Web strings live in `apps/web/src/strings.ts`; CLI copy sits next to its commands. Name a place in the app as **Settings › System**.
 - Write commits as Conventional Commits. `feat:`, `fix:` and `perf:` go in the changelog, so write those for users. `fix(security):` reaches people's copies at once, other releases after three days.

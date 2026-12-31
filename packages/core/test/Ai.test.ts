@@ -69,6 +69,16 @@ layer(Layer.effectDiscard(Effect.flatMap(Workers, ({ start }) => start)).pipe(La
       expect(arrivals).toHaveLength(2)
     }))
 
+  it.effect("asks again when the answer isn't what was asked for", () =>
+    Effect.gen(function*() {
+      let answers = 0
+      answer = () => ++answers === 1 ? reply("Tomatoes need water.") : reply({ summary: "How to water tomatoes.", tags: [] })
+      const library = yield* Library
+      const { item } = yield* library.saveNote(alice, { note: "Water the tomatoes in the morning, before the sun is high." })
+      yield* advanceUntil("the summary", library.getItem(item.id).pipe(Effect.map((detail) => detail.summary !== null)))
+      expect(answers).toBe(2)
+    }))
+
   it.effect("follows the person's instructions and keeps to their tags when asked", () =>
     Effect.gen(function*() {
       const bodies: Array<string> = []

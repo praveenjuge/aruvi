@@ -2,12 +2,18 @@ import { makeAllowance } from "@aruvi/core/Platform"
 import { abortAllDurableObjects, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { setUp, visitor } from "./visitor.ts"
+import { setUp, staysQuiet, visitor } from "./visitor.ts"
 
 const MINUTE = 60_000
 let ownerId: string
 const library = () => env.LIBRARIES.getByName(ownerId)
-const alarm = () => runInDurableObject(library(), (_, state) => state.storage.getAlarm())
+/** None is set for a moment while the library works out the next one. */
+const alarm = () =>
+  vi.waitFor(async () => {
+    const at = await runInDurableObject(library(), (_, state) => state.storage.getAlarm())
+    if (at === null) throw new Error("No alarm is set.")
+    return at
+  })
 const exec = (sql: string, ...values: Array<unknown>) =>
   runInDurableObject(library(), (_, state) => state.storage.sql.exec(sql, ...values).toArray())
 
@@ -39,7 +45,7 @@ describe("while nobody is there", () => {
     await runDurableObjectAlarm(library())
     const fetched = () => exec("SELECT state, attempts FROM effect_queue WHERE queue_name = 'fetch-link'")
     await exec("UPDATE effect_queue SET state = 'pending', attempts = 0, visible_at = datetime('now', '-1 second') WHERE queue_name = 'fetch-link'")
-    await new Promise((resolve) => setTimeout(resolve, 6000))
+    await staysQuiet(6000)
     expect(await fetched()).toEqual([{ state: "pending", attempts: 0 }])
     await runDurableObjectAlarm(library())
     expect(await fetched()).toEqual([{ state: "completed", attempts: 1 }])
@@ -47,7 +53,7 @@ describe("while nobody is there", () => {
 
   it("then sleeps until the next hourly round, or a reminder before it", async () => {
     await runDurableObjectAlarm(library())
-    const round = (await alarm())!
+    const round = await alarm()
     expect(round).toBeGreaterThan(Date.now() + 55 * MINUTE)
 
     const { items: [item] } = await owner.json("/api/v1/items")
@@ -114,7 +120,7 @@ describe("requests to other sites", () => {
     const wait = async () => {
       await runInDurableObject(library(), (_, state) => state.storage.setAlarm(Date.now() + MINUTE))
       await runDurableObjectAlarm(library())
-      return Math.round(((await alarm())! - Date.now()) / MINUTE)
+      return Math.round((await alarm() - Date.now()) / MINUTE)
     }
     vi.spyOn(console, "error").mockImplementation(() => {})
     await exec("ALTER TABLE effect_queue RENAME TO queue_away")
@@ -193,7 +199,7 @@ describe("near the free plan's daily limit on writing", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}))
     await havingWritten(40_000)
     expect(await importLinks(400, 5000)).toMatchObject({ imported: 400, later: 0 })
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    await staysQuiet()
     const perLink = ((await count())!.rows - 40_000) / 400
     expect(perLink).toBeGreaterThan(10)
     expect(perLink).toBeLessThan(25)
@@ -204,7 +210,7 @@ describe("near the free plan's daily limit on writing", () => {
     await havingWritten(80_000)
     const id = await saveLink("https://example.com/tomorrow")
     expect(await runDurableObjectAlarm(library())).toBe(true)
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    await staysQuiet()
     expect(fetch).not.toHaveBeenCalled()
     expect(await statusOf(id)).toBe("pending")
     expect(await alarm()).toBeLessThanOrEqual((today() + 1) * 24 * 60 * MINUTE)
@@ -219,7 +225,6 @@ describe("near the free plan's daily limit on writing", () => {
     // Leaves only the rest of the import to wait for, once the first alarm after a start is over.
     await exec("DELETE FROM effect_queue")
     await runDurableObjectAlarm(library())
-    // None is set for a moment while the library works out the next one.
     await vi.waitFor(async () => expect(await alarm()).toBeGreaterThan(Date.now() + 2 * MINUTE))
     expect((await setPaid(true)).status).toBe(200)
     await vi.waitFor(async () => expect(await alarm()).toBeLessThanOrEqual(Date.now() + MINUTE))

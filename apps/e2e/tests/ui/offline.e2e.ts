@@ -105,6 +105,6 @@ describe("offline reading", () => {
     await screen.getByRole("link", { name: "Settings" }).click()
     await screen.getByRole("button", { name: "Sign out" }).click()
     await expect(browser).toHaveURL(/\/login$/)
-    await expect.poll(() => browser.evaluate(keptUrls)).not.toContain(`/api/v1/items/${later.body.item.id}`)
+    await expect.poll(() => browser.evaluate(keptUrls), { timeout: 3_000 }).not.toContain(`/api/v1/items/${later.body.item.id}`)
   })
 })

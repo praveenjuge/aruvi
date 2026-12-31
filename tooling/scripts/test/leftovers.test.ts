@@ -110,4 +110,9 @@ describe("our workflows run only code we chose", () => {
     expect(actions.length).toBeGreaterThan(5)
     expect(actions.filter((action) => !/@[0-9a-f]{40}$/.test(action))).toEqual([])
   })
+
+  it("uses each action at one commit, so one that doesn't work fails on every push, not first in a release", () => {
+    const names = [...new Set(actions)].map((action) => action.split("@")[0]!)
+    expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([])
+  })
 })

@@ -12,7 +12,7 @@ import XCTest
         app.terminate()
         app.launchArguments = ["-theme", "dark"]
         launch()
-        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: patience))
         if UIDevice.current.userInterfaceIdiom == .pad { row("Yosemite").tap() }
         Thread.sleep(forTimeInterval: 3)
         try shoot("6-dark")

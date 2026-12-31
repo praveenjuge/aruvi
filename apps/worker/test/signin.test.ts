@@ -1,6 +1,6 @@
 import { runInDurableObject } from "cloudflare:test"
 import { beforeAll, describe, expect, it, vi } from "vitest"
-import { accounts, accountsWith, inbox, linkIn, mailTo, password, setLimits, signUp, tokenOf, visitor } from "./visitor.ts"
+import { accounts, accountsWith, inbox, linkIn, mailTo, password, setLimits, signUp, staysQuiet, tokenOf, visitor } from "./visitor.ts"
 
 const origin = "https://aruvi.someone.workers.dev"
 let people = 0
@@ -25,7 +25,7 @@ const session = (token?: string) => browser().json(`/api/v1/session${token === u
 const listed = async (email: string) => (await owner.json("/api/v1/admin/users")).find((user: { email: string }) => user.email === email)
 /** Emails go out after the answer, so one that never comes takes a moment to be sure of. */
 const noMail = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 300))
+  await staysQuiet(300)
   expect(inbox).toEqual([])
 }
 const later = (minutes: number) => vi.spyOn(Date, "now").mockReturnValue(Date.now() + minutes * 60_000)

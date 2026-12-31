@@ -39,6 +39,52 @@ describe("each package stays on its side", () => {
   })
 })
 
+describe("what the server says", () => {
+  it("each state it can be in is named in the web app, so none is shown as another", () => {
+    // Where a change came from, which the app has no use for, and a note's page, which is never fetched.
+    const unsaid = ["web", "rest", "mcp", "reminders", "skipped"]
+    const web = files("apps/web/src/*.ts", ":!apps/web/src/locales/*").map(read).join("\n")
+    const states = files("packages/api/src/SessionApi.ts", "packages/api/src/domain/*.ts").flatMap((file) =>
+      Array.from(read(file).matchAll(/Schema\.Literals\(\[([^\]]+)\]\)/g), ([, all]) => Array.from(all!.matchAll(/"([^"]+)"/g), ([, state]) => ({ file, state: state! }))).flat())
+    expect(states.length).toBeGreaterThan(30)
+    expect(states.filter(({ state }) => !unsaid.includes(state) && !new RegExp(`"${state}"|\\b${state}:`).test(web)).map(({ file, state }) => `${file}: ${state}`)).toEqual([])
+  })
+
+  it("tells errors apart by their code or tag, never by their words, which change and are translated", () => {
+    const wrong = files("apps/web/src/*.ts", "apps/extension/src/*.ts").flatMap((file) => lines(file, /\.test\((?:\w+\.)?message\)|\bmessage\.(?:includes|match|startsWith|endsWith)\(|\bmessage === ["'`](?!string\b)/))
+    expect(wrong).toEqual([])
+  })
+
+  it("refuses a sign-in through `refuse`, whose codes the web app must have words for", () => {
+    expect(files("apps/worker/src/*.ts").flatMap((file) => lines(file, /new APIError\((?!status, \{ code, message \}\))/))).toEqual([])
+  })
+})
+
+describe("our tests", () => {
+  it("get half a minute each: Vitest's own five seconds are too few on a busy machine", () => {
+    const wrong = files("vitest.config.ts", "*/vitest.config.ts").filter((file) => Number(/testTimeout(?:: | = )([\d_]+)/.exec(read(file))?.[1]?.replaceAll("_", "") ?? 0) < 30_000)
+    expect(wrong).toEqual([])
+  })
+
+  it("on phones wait as long as the others do before they fail: use `patience`", () => {
+    const swift = files("apps/ios/UITests/*.swift", "apps/ios/MacTests/*.swift").flatMap((file) => lines(file, /XCTAssert\w*\(.*(?:waitForExistence|waitForNonExistence)\(timeout: [\d.]+\)/))
+    const kotlin = files("apps/android/app/src/androidTest/*.kt").flatMap((file) => lines(file, /^\s*(?!.*runCatching)app\.waitUntil\w*\((?:"[^"]*", )?(?:timeoutMillis = )?[\d_]+/))
+    expect([...swift, ...kotlin]).toEqual([])
+  })
+
+  it("and the app's code for both iPhone and Mac import UIKit or AppKit only between #if and #endif", () => {
+    const wrong = files("apps/ios/Kit/*.swift", "apps/ios/Tests/*.swift", "apps/ios/App/*.swift", "apps/ios/Shared/*.swift", "apps/ios/Share/*.swift", "apps/ios/Widget/*.swift", "apps/ios/UITests/*.swift").flatMap((file) => {
+      let depth = 0
+      return read(file).split("\n").flatMap((line, index) => {
+        if (line.startsWith("#if")) depth++
+        if (line.startsWith("#endif")) depth--
+        return depth === 0 && /^(?:@testable )?import (?:UIKit|AppKit)$/.test(line) ? [`${file}:${index + 1} ${line}`] : []
+      })
+    })
+    expect(wrong).toEqual([])
+  })
+})
+
 describe("what we install", () => {
   const wanted = files("package.json", "*/package.json").flatMap((file) => {
     const { dependencies, devDependencies } = JSON.parse(read(file)) as Record<string, Record<string, string> | undefined>
@@ -97,6 +143,13 @@ describe("the look of the app", () => {
   it("casts only the shadows in styles.css: any other box-shadow draws a ring", () => {
     const wrong = styles.flatMap((file) => lines(file, /box-shadow: (?!none|(?:inset )?0 0 0 |var\(--shadow-)/)).filter((line) => !line.includes("transition"))
     expect(wrong).toEqual([])
+  })
+
+  it("lets every column shrink, or a wide table or a long word in one stretches the page: write minmax(0, 1fr), not 1fr", () => {
+    expect(read("apps/web/src/styles.css")).toContain("* { grid-auto-columns: minmax(0, 1fr); }")
+    const columns = styles.flatMap((file) => lines(file, /grid-template-columns:/)).map((line) => ({ line, tracks: /grid-template-columns: ([^;]+)/.exec(line)![1]! }))
+    expect(columns.length).toBeGreaterThan(20)
+    expect(columns.filter(({ tracks }) => /[\d.]+fr/.test(tracks.replace(/minmax\((?:0|[\d.]+rem|min\(100%, [\d.]+rem\)), [\d.]+fr\)/g, ""))).map(({ line }) => line)).toEqual([])
   })
 
   it("no page's key repeats one that works everywhere, since the page would never get it", () => {

@@ -1,6 +1,6 @@
 import { runInDurableObject } from "cloudflare:test"
 import { env, exports } from "cloudflare:workers"
-import { beforeAll, describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 import { accounts, password, setUp, visitor } from "./visitor.ts"
 
 const workersDev = "https://aruvi.someone.workers.dev"
@@ -104,9 +104,9 @@ it("deletes an account with its whole library, files included", async () => {
   expect(await savedFiles()).toEqual([])
   expect(await runInDurableObject(accounts(), (_, state) =>
     ["user", "session", "account"].map((table) => state.storage.sql.exec(`SELECT COUNT(*) AS n FROM ${table}`).one()["n"]))).toEqual([0, 0, 0])
-  expect(await runInDurableObject(env.LIBRARIES.getByName(ownerId), async (_, state) => [
+  await vi.waitFor(async () => expect(await runInDurableObject(env.LIBRARIES.getByName(ownerId), async (_, state) => [
     state.storage.sql.exec("SELECT name FROM sqlite_master WHERE substr(name, 1, 4) != '_cf_'").toArray(),
     await state.storage.getAlarm(),
     (await state.storage.list()).size
-  ])).toEqual([[], null, 0])
+  ])).toEqual([[], null, 0]))
 })

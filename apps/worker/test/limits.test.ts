@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers"
 import { runDurableObjectAlarm } from "cloudflare:test"
 import { beforeAll, expect, it, vi } from "vitest"
-import { join, password, reopenWith, setLimits, setUp, tokenOf, mailTo, visitor } from "./visitor.ts"
+import { join, mailTo, password, reopenWith, setLimits, setUp, staysQuiet, tokenOf, visitor } from "./visitor.ts"
 
 const origin = "https://aruvi.someone.workers.dev"
 const owner = visitor(origin, "203.0.113.1")
@@ -92,7 +92,7 @@ it("AI rests for the day once someone used their part of it, and for nobody else
   for (let n = 0; n < 5; n++) await guest.send("/api/v1/items/notes", { note: `Note ${n}, which is long enough to be worth a summary of its own.` })
   await runDurableObjectAlarm(env.LIBRARIES.getByName(guestId))
   await vi.waitFor(async () => expect((await owner.json("/api/v1/admin/users")).find(({ id }: { id: string }) => id === guestId).aiToday).toBeGreaterThan(200))
-  await new Promise((resolve) => setTimeout(resolve, 500))
+  await staysQuiet()
   const summarized = async () => (await guest.json("/api/v1/items?limit=50")).items.filter(({ summary }: { summary: string | null }) => summary === "Short.").length
   const before = await summarized()
   expect(before).toBeGreaterThanOrEqual(2)

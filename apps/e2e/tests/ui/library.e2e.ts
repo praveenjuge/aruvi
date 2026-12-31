@@ -368,12 +368,15 @@ describe("the library", () => {
     await screen.getByRole("link", { name: "Two" }).click()
     await expect(browser.locator(".item-source")).toContainText("Archived")
     // Hold the change back so we leave the page while it's still running.
+    const left = Promise.withResolvers<void>()
     await browser.route({ method: "PATCH", url: "**/api/v1/items/*" }, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await left.promise
       await route.continue()
     })
     await screen.getByRole("toolbar", { name: "Item actions" }).getByRole("button", { name: "Unarchive" }).click()
     await screen.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Archive" }).click()
+    await expect(browser).toHaveURL(/\/archive$/)
+    left.resolve()
     await expect(titles(browser)).toHaveText(["Three"])
   })
 

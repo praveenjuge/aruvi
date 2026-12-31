@@ -48,6 +48,10 @@ export const mailTo = (email: string) =>
 export const linkIn = ({ text }: Mail) => /https?:\/\/\S+/.exec(text)![0]
 export const tokenOf = (mail: Mail) => new URL(linkIn(mail)).searchParams.get("token")!
 
+/** Time for something to happen that shouldn't. Never a wait for something that should: that's `vi.waitFor`. */
+// oxlint-disable-next-line aruvi/wait-for-what-you-expect
+export const staysQuiet = (ms = 500) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
 /** Makes an account through the link in an email, and signs in. Answers with its id, which is also its library's name. */
 export const signUp = async (who: ReturnType<typeof visitor>, email: string) => {
   const asked = await who.send("/api/auth/register", { email })

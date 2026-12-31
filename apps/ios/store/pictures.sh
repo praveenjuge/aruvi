@@ -8,7 +8,7 @@ iphone=${IPHONE:-iPhone 18 Pro} ipad=${IPAD:-iPad Pro 13-inch (M5)}
 export PORT=${PORT:-4180}
 address="http://localhost:$PORT"
 [ -n "$BUILT" ] || ./generate.sh >/dev/null
-keep() { mkdir -p "store/$1"; for picture in "$2"/[1-6]-*.png; do sips -s format jpeg -s formatOptions 60 "$picture" --out "store/$1/$(basename "$picture" .png).jpg" >/dev/null; done; }
+keep() { mkdir -p "store/$1"; for picture in "$2"/[1-6]-*.png; do sips -s format jpeg -s formatOptions 30 "$picture" --out "store/$1/$(basename "$picture" .png).jpg" >/dev/null; done; }
 account() { sed -n "s/^export const $1 = \"\(.*\)\"$/\1/p" ../../tooling/scripts/local.ts; }
 export TEST_RUNNER_ARUVI_ADDRESS=$address TEST_RUNNER_ARUVI_EMAIL=$(account localAdminEmail) TEST_RUNNER_ARUVI_PASSWORD=$(account localPassword)
 for kind in ${1:-iphone ipad mac}; do

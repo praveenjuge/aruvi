@@ -294,9 +294,9 @@ import WidgetKit
     }
 
     func loadStorage() async {
-        guard let usage = try? await ask({ client async throws(APIError) in try await client.storage() }),
-              let answer = try? await snapshots.read({ () async throws(APIError) in try await ask { client async throws(APIError) in try await client.keepsSnapshots() } }),
-              let keeps = answer ?? storage?.keepsSnapshots, !isStopped else { return }
+        guard let usage = try? await ask({ client async throws(APIError) in try await client.storage() }) else { return }
+        let answer = try? await snapshots.read { () async throws(APIError) in try await ask { client async throws(APIError) in try await client.keepsSnapshots() } }
+        guard let keeps = answer ?? storage?.keepsSnapshots, !isStopped else { return }
         storage = Disk.Storage(usage: usage, keepsSnapshots: keeps)
         disk.keep(storage!)
     }

@@ -20,5 +20,5 @@ for kind in ${1:-phone tablet-7 tablet-10}; do
     ONLY=com.praveenjuge.aruvi.StoreTests#$what ./test.sh tour
     SKIP_BUILD=1
   done
-  for picture in "$PICTURES"/[1-6]-*.png; do sips -s format jpeg -s formatOptions 60 "$picture" --out "store/$kind/$(basename "$picture" .png).jpg" >/dev/null; done
+  for picture in "$PICTURES"/[1-6]-*.png; do sips -s format jpeg -s formatOptions 30 "$picture" --out "store/$kind/$(basename "$picture" .png).jpg" >/dev/null; done
 done

@@ -11,8 +11,9 @@ plugins {
 val signing = Properties().apply { rootDir.resolve("signing.properties").takeIf { it.exists() }?.reader()?.use(::load) }
 fun upload(name: String): String? = System.getenv("ARUVI_UPLOAD_${name.uppercase()}") ?: signing.getProperty(name)
 
-val packageJson = rootDir.resolve("../../package.json")
-val aruviVersion = (JsonSlurper().parse(packageJson) as Map<*, *>)["version"] as String
+// Read this way, Gradle notices a new version. Its cache would keep the old one.
+val packageJson = providers.fileContents(layout.projectDirectory.file("../../../package.json")).asText
+val aruviVersion = (JsonSlurper().parseText(packageJson.get()) as Map<*, *>)["version"] as String
 
 android {
     namespace = "com.praveenjuge.aruvi"

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reads an App Store build for what would get it turned down, or shouldn't leave this Mac."""
-import pathlib, plistlib, re, subprocess, sys
+import json, pathlib, plistlib, re, subprocess, sys
 
 archive = pathlib.Path(sys.argv[1])
 app = next((archive / "Products/Applications").glob("*.app"))
@@ -18,12 +18,14 @@ for bundle in bundles:
     elif plistlib.loads(privacy[0].read_bytes())["NSPrivacyTracking"]: problems.append(f"{name} says it tracks people")
     if "NSAppTransportSecurity" in plist: problems.append(f"{name} allows plain http")
     if plist.get("CFBundleVersion") != info(app)["CFBundleVersion"] and bundle.suffix != ".framework": problems.append(f"{name} has another build number than the app")
+version = json.loads((pathlib.Path(__file__).resolve().parents[3] / "package.json").read_text())["version"]
+if info(app)["CFBundleShortVersionString"] != version: problems.append(f"It isn't {version}")
 if info(app).get("ITSAppUsesNonExemptEncryption") is not False: problems.append("It doesn't answer Apple's question on encryption")
 
 # Paths, sign-ins for tests and this Mac's own server have no place in what people download.
 here = str(pathlib.Path.home())
 private = [here, "aruvi.test", "ARUVI_RESET", "ARUVI_WINDOW", "/DerivedData/"]
-account = pathlib.Path(__file__).parents[3] / ".dev-account"
+account = pathlib.Path(__file__).resolve().parents[3] / ".dev-account"
 if account.exists(): private += re.findall(r"^(?:email|password)=(.+)$", account.read_text(), re.M)
 for file in app.rglob("*"):
     if not file.is_file() or file.is_symlink(): continue

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reads the release for what a store would turn down, or shouldn't leave this machine: check-release.py <build tools> <files>"""
-import pathlib, re, subprocess, sys, zipfile
+import json, pathlib, re, subprocess, sys, zipfile
 
 tools, *files = sys.argv[1:]
 apk = next(f for f in files if f.endswith(".apk"))
@@ -13,6 +13,8 @@ resource = re.search(r"networkSecurityConfig\([^)]*\)=@(0x[0-9a-f]+)", manifest)
 if resource:
     path = re.search(rf"resource {resource[1]} .*?\(file\) (\S+)", ask("resources", apk), re.S)
     network = ask("xmltree", apk, "--file", path[1])
+version = json.loads((pathlib.Path(__file__).resolve().parents[3] / "package.json").read_text())["version"]
+if f"versionName='{version}'" not in about: problems.append(f"It isn't {version}")
 if "debuggable" in about: problems.append("It can be debugged")
 if not network or "cleartextTrafficPermitted" not in network or re.search(r"cleartextTrafficPermitted=(true|\(type 0x12\)0xffffffff)", network): problems.append("It allows plain http")
 allowed = {"INTERNET", "ACCESS_NETWORK_STATE", "RECEIVE_BOOT_COMPLETED", "WAKE_LOCK", "FOREGROUND_SERVICE"}
@@ -21,7 +23,7 @@ if asks - allowed: problems.append(f"It asks for {', '.join(sorted(asks - allowe
 
 here = str(pathlib.Path.home())
 private = {here: "your home folder", "aruvi.test": "a test sign-in"}
-account = pathlib.Path(__file__).parents[3] / ".dev-account"
+account = pathlib.Path(__file__).resolve().parents[3] / ".dev-account"
 if account.exists(): private |= {found: "a test sign-in" for found in re.findall(r"^(?:email|password)=(.+)$", account.read_text(), re.M)}
 for file in files:
     with zipfile.ZipFile(file) as inside:

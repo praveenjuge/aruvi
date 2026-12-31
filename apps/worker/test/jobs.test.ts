@@ -219,7 +219,8 @@ describe("near the free plan's daily limit on writing", () => {
     // Leaves only the rest of the import to wait for, once the first alarm after a start is over.
     await exec("DELETE FROM effect_queue")
     await runDurableObjectAlarm(library())
-    expect(await alarm()).toBeGreaterThan(Date.now() + 2 * MINUTE)
+    // None is set for a moment while the library works out the next one.
+    await vi.waitFor(async () => expect(await alarm()).toBeGreaterThan(Date.now() + 2 * MINUTE))
     expect((await setPaid(true)).status).toBe(200)
     await vi.waitFor(async () => expect(await alarm()).toBeLessThanOrEqual(Date.now() + MINUTE))
     await abortAllDurableObjects()

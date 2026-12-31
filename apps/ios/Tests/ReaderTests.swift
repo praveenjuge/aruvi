@@ -1,7 +1,11 @@
 @testable import AruviKit
 import Foundation
 import Testing
+#if os(macOS)
+import AppKit
+#else
 import UIKit
+#endif
 
 @MainActor struct ReaderTests {
     private func found(_ quote: String, _ prefix: String = "", in text: String) -> String? {

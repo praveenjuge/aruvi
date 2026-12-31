@@ -63,7 +63,7 @@ No to every question, which makes it 4+. The ones to think about:
 ## Other questions
 
 - **Encryption:** only HTTPS and what the system has, so it's exempt. The builds say so already.
-- **Content rights:** it shows pages the person saved themselves, and ships none.
+- **Content rights:** it has no third-party content. What it shows is the person's own private library.
 - **Account deletion:** **Delete account** in the app's Settings.
 - **Sign-in:** the app is a client for a server the person picks, so there is nothing to show without one. It has no sign-in through another company.
 

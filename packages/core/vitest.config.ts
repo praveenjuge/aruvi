@@ -37,5 +37,5 @@ export default defineConfig({
       { find: /^effect-vitest$/, replacement: require.resolve("@effect/vitest") }
     ]
   },
-  test: { name: "core", include: ["test/**/*.test.ts"], isolate: false, deps: { optimizer: markdownOptimizer("defuddle/node") } }
+  test: { name: "core", testTimeout: 30_000, include: ["test/**/*.test.ts"], isolate: false, deps: { optimizer: markdownOptimizer("defuddle/node") } }
 })

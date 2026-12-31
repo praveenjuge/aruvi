@@ -1,7 +1,7 @@
 #!/bin/bash
-# test.sh flows|offline|tour: the app's tests on the emulator that's open, against the Aruvi `pnpm dev` runs here.
+# test.sh flows|offline|outside|tour: the app's tests on the emulator that's open, against the Aruvi `pnpm dev` runs here.
 # PORT is that Aruvi's. SERIAL picks one of several emulators. PICTURES is a folder for the tour's pictures.
-# offline signs out, and flows and tour sign in again.
+# outside is links, the tile and the widget. offline signs out, and the others sign in again.
 # The app stays installed and signed in, which Gradle's own task for this would undo.
 set -e
 cd "$(dirname "$0")"
@@ -14,6 +14,7 @@ adb() { "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb" ${SERIAL
 case "$1" in
   flows) class=com.praveenjuge.aruvi.FlowTests ;;
   offline) class=com.praveenjuge.aruvi.OfflineTests ;;
+  outside) class=com.praveenjuge.aruvi.OutsideTests ;;
   tour) class=com.praveenjuge.aruvi.TourTests ;;
   *) sed -n 2,4p "$0"; exit 1 ;;
 esac

@@ -30,6 +30,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -89,7 +90,7 @@ import androidx.compose.ui.unit.dp
         if (below != null) Text(below, color = quiet, style = MaterialTheme.typography.bodyMedium)
         if (value != null && isLargeText) Text(value, color = quiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-    if (value != null && !isLargeText) Text(value, Modifier.widthIn(max = 180.dp), quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (value != null && !isLargeText) Text(value, Modifier.widthIn(max = 200.dp), quiet, textAlign = TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (count > 0) Text("$count", color = quiet)
     end()
 }

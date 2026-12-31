@@ -49,7 +49,9 @@ val ApiError.words: Words get() = when (this) {
 class Store(
     val account: Account, private val disk: Disk, private val pictures: Pictures,
     /** Asks Android to send what's waiting, should the app be gone before it could. */
-    private val sendLater: () -> Unit
+    private val sendLater: () -> Unit,
+    /** Told a moment after something changes here, for what shows outside the app. */
+    private val changed: () -> Unit
 ) {
     data class Listing(
         val ids: List<String> = emptyList(), val total: Int = 0, val nextOffset: Int? = null, val isLoading: Boolean = false,
@@ -378,6 +380,7 @@ class Store(
         val wanted = kept.values.flatten().toSet() + waiting.mapNotNull { it.change.placeholder?.id }
         val (all, lists, folders, tags) = Disk.Library(items, kept, folders, tags)
         withContext(Dispatchers.IO) { disk.keep(Disk.Library(all.filterKeys { it in wanted || disk.hasDetail(it) }, lists, folders, tags)) }
+        changed()
     }
 
     /** Keeps the 60 newest of Read later on the device, with their text. */

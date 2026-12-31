@@ -14,8 +14,9 @@ It does what the iPhone app does, and its code has the same shape and names, so 
 - What a page says is untrusted. `ReaderText` draws it as native text, never as HTML in a web view.
 - Never keep the password. The session is encrypted with a key in Android's Keystore.
 - A request with the session never follows a redirect, or another site would get it.
+- Any app can open an `aruvi://` link, so `Navigator.enter` only goes places and never changes anything.
 - An older Aruvi has to keep working: read what's new as optional.
-- Icons come from Vadivam, by the list in `Symbols.kt`. The app's own icon is `res/drawable/icon_foreground.xml`.
+- Icons come from Vadivam, by the lists in `Symbols.kt`. The app's own icon is `res/drawable/icon_foreground.xml`.
 - Words come from the iPhone app's catalog (`apps/ios/Shared/Localizable.xcstrings`), which the build turns into Android's. "Read later" is `R.string.read_later`. What only Android says is in `strings.json`, in all seven languages.
 - Look at each screen in light, dark, the largest text and on a tablet before calling it done.
 
@@ -26,4 +27,5 @@ It needs a JDK 21 and the Android SDK, with `JAVA_HOME` and `ANDROID_HOME` set.
 - `./gradlew :kit:test` needs nothing else. `./gradlew :app:lintDebug` is Android's own lint, where a warning is an error.
 - `./test.sh flows` signs in, saves, undoes and highlights on an open emulator, against a local Aruvi: `pnpm dev`, then `pnpm seed`. `PORT` says where it is, and `SERIAL` which emulator.
 - `./test.sh offline` puts a relay between the app and its Aruvi and cuts it. It signs out at the end.
-- `PICTURES=<folder> ./test.sh tour` takes a picture of every page.
+- `./test.sh outside` tries what isn't a page of the app: `aruvi://` links, the tile and the widget.
+- `PICTURES=<folder> ./test.sh tour` takes a picture of every page, and checks that each control has a name for TalkBack and room for a finger.

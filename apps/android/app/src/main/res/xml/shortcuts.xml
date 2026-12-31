@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@mipmap/shortcut_add"
+        android:shortcutId="add"
+        android:shortcutShortLabel="@string/add">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="aruvi://add"
+            android:targetClass="com.praveenjuge.aruvi.MainActivity"
+            android:targetPackage="com.praveenjuge.aruvi" />
+    </shortcut>
+    <shortcut
+        android:icon="@mipmap/shortcut_search"
+        android:shortcutId="search"
+        android:shortcutShortLabel="@string/search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="aruvi://search"
+            android:targetClass="com.praveenjuge.aruvi.MainActivity"
+            android:targetPackage="com.praveenjuge.aruvi" />
+    </shortcut>
+    <shortcut
+        android:icon="@mipmap/shortcut_later"
+        android:shortcutId="later"
+        android:shortcutShortLabel="@string/read_later">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="aruvi://later"
+            android:targetClass="com.praveenjuge.aruvi.MainActivity"
+            android:targetPackage="com.praveenjuge.aruvi" />
+    </shortcut>
+</shortcuts>

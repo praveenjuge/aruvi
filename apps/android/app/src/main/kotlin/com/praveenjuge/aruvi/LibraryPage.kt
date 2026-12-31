@@ -19,6 +19,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -68,6 +70,8 @@ object LayoutChoice {
 
     var isFocused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
+    val field = remember { FocusRequester() }
+    if (place == Place.Fixed.Everything) LaunchedEffect(navigator.search) { navigator.search?.let { text = it; navigator.search = null; field.requestFocus() } }
     val leaveSearch = { text = ""; focus.clearFocus() }
     BackHandler(isFocused || text.isNotEmpty()) { leaveSearch() }
 
@@ -75,7 +79,7 @@ object LayoutChoice {
         if (place != Place.Fixed.Everything) PageBar(title, navigator::back) { PlaceMenu(place) } else Spacer(Modifier.statusBarsPadding().height(8.dp))
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             SearchField(text, { text = it }, if (place == Place.Fixed.Everything) stringResource(R.string.search_your_library) else stringResource(R.string.search_x, title),
-                Modifier.weight(1f).onFocusChanged { isFocused = it.hasFocus }, leave = leaveSearch.takeIf { isFocused || text.isNotEmpty() }) { RecentSearches.add(typed, context) }
+                Modifier.weight(1f).focusRequester(field).onFocusChanged { isFocused = it.hasFocus }, leave = leaveSearch.takeIf { isFocused || text.isNotEmpty() }) { RecentSearches.add(typed, context) }
             ViewMenu(sort) { sort = it }
         }
         Status(typed.isNotEmpty(), signIn)

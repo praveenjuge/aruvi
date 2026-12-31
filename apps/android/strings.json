@@ -25,5 +25,23 @@
     "pt": "Tirar uma foto",
     "ja": "写真を撮る",
     "ta": "புகைப்படம் எடு"
+  },
+  "save_copied_link": {
+    "en": "Save copied link",
+    "es": "Guardar enlace copiado",
+    "de": "Kopierten Link sichern",
+    "fr": "Enregistrer le lien copié",
+    "pt": "Salvar link copiado",
+    "ja": "コピーしたリンクを保存",
+    "ta": "நகலெடுத்த இணைப்பைச் சேமி"
+  },
+  "copy_a_link_first": {
+    "en": "Copy a link first, then try again.",
+    "es": "Copia primero un enlace y vuelve a intentarlo.",
+    "de": "Kopiere zuerst einen Link und versuche es dann noch einmal.",
+    "fr": "Copiez d’abord un lien, puis réessayez.",
+    "pt": "Copie um link primeiro e tente de novo.",
+    "ja": "先にリンクをコピーしてから、もう一度お試しください。",
+    "ta": "முதலில் ஒரு இணைப்பை நகலெடுத்து, மீண்டும் முயலவும்."
   }
 }

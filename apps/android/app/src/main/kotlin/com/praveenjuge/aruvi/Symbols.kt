@@ -1,5 +1,7 @@
 package com.praveenjuge.aruvi
 
+import com.praveenjuge.aruvi.kit.ItemType
+import com.praveenjuge.vadivam.R
 import com.praveenjuge.vadivam.VadivamIcons
 import com.praveenjuge.vadivam.icons.*
 
@@ -71,4 +73,15 @@ object Symbols {
     val storage get() = VadivamIcons.HardDrive
     val snapshot get() = VadivamIcons.ScanText
     val paste get() = VadivamIcons.ClipboardPaste
+}
+
+/** The same icons as files, which is what a widget takes. */
+object Drawings {
+    val later = R.drawable.vadivam_book_open
+    fun of(type: ItemType) = when (type) {
+        ItemType.Link -> R.drawable.vadivam_link
+        ItemType.Note, ItemType.Other -> R.drawable.vadivam_sticky_note
+        ItemType.Image -> R.drawable.vadivam_image
+        ItemType.Pdf -> R.drawable.vadivam_file_text
+    }
 }

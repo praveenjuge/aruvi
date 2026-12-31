@@ -1,6 +1,5 @@
 package com.praveenjuge.aruvi
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -20,8 +18,11 @@ import androidx.compose.ui.unit.dp
 import com.praveenjuge.aruvi.kit.*
 
 /** What another app shares is saved by the time this is up. A folder, tags and a note can follow. */
-class ShareActivity : ComponentActivity() {
+open class ShareActivity : ComponentActivity() {
     private val ids = mutableStateListOf<String>()
+
+    /** What to save, or why there's nothing. */
+    protected open suspend fun saves(store: Store) = Incoming.shared(intent, this, store)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,7 +32,7 @@ class ShareActivity : ComponentActivity() {
         setContent {
             AruviTheme {
                 val store = (application as AruviApp).session.store
-                if (store == null) SignedOut(::finish) else CompositionLocalProvider(LocalStore provides store) { Saved(intent, ids, ::finish) }
+                if (store == null) SignedOut(::finish) else CompositionLocalProvider(LocalStore provides store) { Saved({ saves(store) }, ids, ::finish) }
             }
         }
     }
@@ -46,9 +47,8 @@ class ShareActivity : ComponentActivity() {
     Nothing(Symbols.user, stringResource(R.string.sign_in_first), text = stringResource(R.string.open_aruvi_and_sign_in_then_share_this_again))
 }
 
-@Composable private fun Saved(intent: Intent, ids: MutableList<String>, close: () -> Unit) {
+@Composable private fun Saved(saves: suspend () -> Pair<List<Change.Save>, Words?>, ids: MutableList<String>, close: () -> Unit) {
     val store = LocalStore.current
-    val context = LocalContext.current
     var isReady by remember { mutableStateOf(ids.isNotEmpty()) }
     var problem by remember { mutableStateOf<Words?>(null) }
     var undo by remember { mutableStateOf(emptyList<() -> Unit>()) }
@@ -57,9 +57,9 @@ class ShareActivity : ComponentActivity() {
     var note by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         if (isReady) return@LaunchedEffect
-        val (saves, why) = Incoming.shared(intent, context, store)
-        undo = saves.map { store.make(it) }
-        ids += saves.map { it.id }
+        val (new, why) = saves()
+        undo = new.map { store.make(it) }
+        ids += new.map { it.id }
         problem = why
         isReady = true
     }

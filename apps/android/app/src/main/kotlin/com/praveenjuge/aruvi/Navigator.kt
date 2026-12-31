@@ -1,6 +1,7 @@
 package com.praveenjuge.aruvi
 
 import android.content.Context
+import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -77,10 +78,20 @@ class Navigator(tab: Tab = Tab.Everything, stacks: Map<Tab, List<Page>> = emptyM
         runCatching { CustomTabsIntent.Builder().setShareState(CustomTabsIntent.SHARE_STATE_ON).build().launchUrl(context, url.toUri()) }
     }
 
-    /** `aruvi://item/<id>`, which is how one note links to another. */
-    fun follow(link: String, context: Context) {
-        val url = link.toUri()
-        if (url.scheme != ReaderText.SCHEME) visit(link, context) else if (url.host == "item") url.lastPathSegment?.let { read(it) }
+    /** What to look for, once Everything is there to look in. */
+    var search by mutableStateOf<String?>(null)
+
+    fun follow(link: String, context: Context) { val url = link.toUri(); if (url.scheme == ReaderText.SCHEME) enter(url) else visit(link, context) }
+
+    /** `aruvi://item/<id>` is how one note links to another. Any app can open these, so an id has to look like one. */
+    fun enter(url: Uri) {
+        if (url.scheme != ReaderText.SCHEME) return
+        when (url.host) {
+            "item" -> url.lastPathSegment?.takeIf { id -> id.all { it.isLetterOrDigit() || it == '-' } }?.let { read(it) }
+            "later" -> { tab = Tab.Explore; stacks[tab] = listOf(Page.Start(tab), Page.Items(Place.Fixed.Later)) }
+            "add" -> { tab = Tab.Add; stacks[tab] = listOf(Page.Start(tab)) }
+            "search" -> { go(Place.Fixed.Everything); search = url.getQueryParameter("q").orEmpty() }
+        }
     }
 
     companion object {

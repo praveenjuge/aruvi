@@ -1,6 +1,7 @@
 package com.praveenjuge.aruvi
 
 import android.content.Context
+import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.compose.runtime.getValue
@@ -66,7 +67,13 @@ class Session(private val context: Context) {
     val lastAddress get() = settings.getString("address", "").orEmpty()
     val lastEmail get() = settings.getString("email", "").orEmpty()
 
-    private fun open(account: Account) = Store(account, disk, pictures) { SendJob.plan(context) }
+    /** The widget is Android's, and shows what it was last given. */
+    fun showOutside() { scope.launch { ReadLaterWidget.refresh(context) } }
+
+    /** Where a link, a shortcut or the widget asked to go, until the app takes it there. */
+    var door by mutableStateOf<Uri?>(null)
+
+    private fun open(account: Account) = Store(account, disk, pictures, { SendJob.plan(context) }, ::showOutside)
 
     suspend fun signIn(origin: String, email: String, password: String) {
         val account = Client(origin).signIn(email, password)
@@ -106,5 +113,6 @@ class Session(private val context: Context) {
             accounts.clear()
             disk.wipe()
         }
+        showOutside()
     }
 }

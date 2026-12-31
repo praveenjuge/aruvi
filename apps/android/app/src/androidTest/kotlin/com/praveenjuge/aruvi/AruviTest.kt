@@ -8,8 +8,11 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import java.io.File
 
@@ -73,8 +76,23 @@ abstract class AruviTest {
         await(hasTestTag("tab-Add"))
     }
 
+    /** TalkBack needs a name for everything that can be pressed, and a finger needs 48 dp of it. */
+    private fun checkControls(page: String) {
+        app.waitForIdle()
+        val wrong = app.onAllNodes(hasClickAction()).fetchSemanticsNodes(atLeastOneRootRequired = false).mapNotNull { node ->
+            val says = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + listOfNotNull(node.config.getOrNull(SemanticsProperties.EditableText)?.text)
+            val least = with(node.layoutInfo.density) { 47.5.dp.toPx() }
+            val touch = node.touchBoundsInRoot
+            // One that's scrolled half out of sight is as small as what's left of it.
+            val isWhole = node.boundsInRoot.size == node.size.toSize()
+            if (says.all { it.isBlank() }) "nameless at ${node.boundsInRoot}" else if (isWhole && (touch.width < least || touch.height < least)) "${says.first()} is ${touch.size}" else null
+        }
+        assertEquals("On $page", emptyList<String>(), wrong)
+    }
+
     /** Keeps what's on screen, when pictures were asked for. */
     protected fun picture(name: String, settle: Long = 900) {
+        checkControls(name)
         if (settings.getString("pictures") != "yes") return
         app.waitForIdle()
         Thread.sleep(settle)

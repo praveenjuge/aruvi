@@ -125,6 +125,8 @@ dependencies {
     implementation(libs.navigation3.ui)
     implementation(libs.core)
     implementation(libs.browser)
+    implementation(libs.glance.appwidget)
+    implementation(libs.work)
     implementation(libs.coroutines.android)
     implementation(libs.vadivam)
     implementation(libs.commonmark)

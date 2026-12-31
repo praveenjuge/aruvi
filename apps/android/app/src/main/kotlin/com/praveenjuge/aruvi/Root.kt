@@ -41,6 +41,7 @@ private val Tab.label get() = when (this) { Tab.Everything -> R.string.everythin
     val owner = LocalLifecycleOwner.current
     val navigator = rememberNavigator(store.account.origin + store.account.email)
     var isSigningIn by remember { mutableStateOf(false) }
+    LaunchedEffect(session.door) { session.door?.let(navigator::enter); session.door = null }
     LaunchedEffect(store) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { store.run(context) } }
     CompositionLocalProvider(LocalNavigator provides navigator) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -113,12 +114,12 @@ private val Tab.label get() = when (this) { Tab.Everything -> R.string.everythin
 }
 
 /** A wide screen shows an open item beside its list. Until one is picked, the list has all the room. */
-@Composable private fun Beside(session: Session, navigator: Navigator, signIn: () -> Unit) = Row {
+@Composable private fun Beside(session: Session, navigator: Navigator, signIn: () -> Unit) = BoxWithConstraints { val maxWidth = maxWidth; Row {
     val reading = navigator.reading
     BackHandler(reading != null) { navigator.back() }
-    Box(if (reading == null) Modifier.weight(1f) else Modifier.width(380.dp)) { Pages(session, navigator, navigator.pages.dropLastWhile { it is Page.Read }, signIn) }
+    Box(if (reading == null) Modifier.weight(1f) else Modifier.width(if (maxWidth < 920.dp) 320.dp else 380.dp)) { Pages(session, navigator, navigator.pages.dropLastWhile { it is Page.Read }, signIn) }
     if (reading != null) Box(Modifier.weight(1f)) { key(reading) { ReadPage(reading) } }
-}
+} }
 
 /** What just happened, for three seconds, or five when it can be taken back. */
 @Composable private fun Messages(store: Store, modifier: Modifier) {

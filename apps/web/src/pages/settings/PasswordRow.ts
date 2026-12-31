@@ -1,3 +1,4 @@
+import { PASSWORD_LENGTH } from "@aruvi/api/AuthErrors"
 import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { Command, Component, UiSchema, Validation } from "effect/ui"
@@ -19,7 +20,7 @@ const PasswordForm = Validation.make({
   next: {
     value: Secret,
     required: strings.auth.passwordTooShort,
-    rules: [[(next) => Redacted.value(next).length >= 10, strings.auth.passwordTooShort]]
+    rules: [[(next) => Redacted.value(next).length >= PASSWORD_LENGTH.min, strings.auth.passwordTooShort]]
   }
 })
 const blank = PasswordForm.init({ current: empty, next: empty })

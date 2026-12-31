@@ -17,7 +17,7 @@ import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Base64Url } from "effect/encoding"
 import { SqlClient } from "effect/sql"
-import type { AuthErrorCode } from "@aruvi/api/AuthErrors"
+import { type AuthErrorCode, PASSWORD_LENGTH } from "@aruvi/api/AuthErrors"
 import { BUILT_IN_CLIENTS } from "@aruvi/api/Authorization"
 import { effectSqliteDialect } from "./AuthDatabase.ts"
 import { linkEmail, type LinkKind } from "./Emails.ts"
@@ -142,8 +142,8 @@ const makeAuth = (options: MakeAuthOptions) => {
       enabled: true,
       disableSignUp: true,
       requireEmailVerification: true,
-      minPasswordLength: 10,
-      maxPasswordLength: 256,
+      minPasswordLength: PASSWORD_LENGTH.min,
+      maxPasswordLength: PASSWORD_LENGTH.max,
       revokeSessionsOnPasswordReset: true,
       resetPasswordTokenExpiresIn: LINK_LASTS / 1000,
       sendResetPassword: ({ user, token }, request) => options.sendReset(user.email, token, request?.headers),

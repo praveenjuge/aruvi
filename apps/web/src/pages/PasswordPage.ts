@@ -1,3 +1,4 @@
+import { PASSWORD_LENGTH } from "@aruvi/api/AuthErrors"
 import { SessionInfo } from "@aruvi/api/SessionApi"
 import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import { Command, Component, Head, UiSchema, Validation } from "effect/ui"
@@ -21,7 +22,7 @@ const PasswordForm = Validation.make({
   password: {
     value: Secret,
     required: t.passwordRequired,
-    rules: [[(password) => Redacted.value(password).length >= 10, t.passwordTooShort]]
+    rules: [[(password) => Redacted.value(password).length >= PASSWORD_LENGTH.min, t.passwordTooShort]]
   }
 })
 

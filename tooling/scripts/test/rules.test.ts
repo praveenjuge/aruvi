@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
+import { PASSWORD_LENGTH } from "../../../packages/api/src/AuthErrors.ts"
 
 const root = join(import.meta.dirname, "../../..")
 const files = (...patterns: ReadonlyArray<string>) =>
@@ -48,6 +49,13 @@ describe("what the server says", () => {
       Array.from(read(file).matchAll(/Schema\.Literals\(\[([^\]]+)\]\)/g), ([, all]) => Array.from(all!.matchAll(/"([^"]+)"/g), ([, state]) => ({ file, state: state! }))).flat())
     expect(states.length).toBeGreaterThan(30)
     expect(states.filter(({ state }) => !unsaid.includes(state) && !new RegExp(`"${state}"|\\b${state}:`).test(web)).map(({ file, state }) => `${file}: ${state}`)).toEqual([])
+  })
+
+  it("says how long a password may be in every language as the server has it", () => {
+    const { min, max } = PASSWORD_LENGTH
+    const said = files("apps/web/src/strings.ts", "apps/web/src/locales/*.ts").map((file) => [file, ...Array.from(read(file).matchAll(/passwordToo(?:Short|Long): "[^"\d]*(\d+)/g), ([, number]) => Number(number))])
+    expect(said.length).toBeGreaterThan(5)
+    expect(said.filter(([, short, long]) => short !== min || long !== max)).toEqual([])
   })
 
   it("tells errors apart by their code or tag, never by their words, which change and are translated", () => {

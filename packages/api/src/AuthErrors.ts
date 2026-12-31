@@ -8,3 +8,6 @@ export type AuthErrorCode =
   | "PASSWORD_TOO_LONG"
   | "PASSWORD_TOO_SHORT"
   | "REGISTRATION_CLOSED"
+
+/** In characters. Each language names both numbers. */
+export const PASSWORD_LENGTH = { min: 10, max: 256 }

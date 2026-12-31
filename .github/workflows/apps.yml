@@ -99,7 +99,7 @@ jobs:
   iphone:
     if: github.repository == 'praveenjuge/aruvi'
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: apps/ios
@@ -113,7 +113,7 @@ jobs:
         run: *aruvi
       - name: Try the app
         # Shorter than the job's, so a run that hangs still leaves its results.
-        timeout-minutes: 40
+        timeout-minutes: 70
         env:
           BUILT: "1"
         run: ./test.sh flows

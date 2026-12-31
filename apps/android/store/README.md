@@ -26,7 +26,7 @@ What to type into the [Play Console](https://play.google.com/console). The packa
 >
 > FIND
 > • Search everything you saved, by its words or its meaning.
-> • Folders, tags and favorites, all in one place.
+> • Folders, tags and pins, all in one place.
 > • Undo any change.
 >
 > PRIVATE
@@ -50,7 +50,7 @@ Google counts everything that leaves the phone, whoever's server it goes to, so 
 
 | Data | Required | Why |
 | --- | --- | --- |
-| Name, email address | Yes | Account management |
+| Email address | Yes | Account management |
 | Photos | No | App functionality: pictures someone saves |
 | Files and documents | No | App functionality: files someone saves |
 | Other user-generated content | No | App functionality: links, notes, tags and highlights |

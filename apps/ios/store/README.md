@@ -20,7 +20,7 @@ What to type into [App Store Connect](https://appstoreconnect.apple.com). One ap
 >
 > SAVE
 > • Share a page, a picture or a file from any app, and it's saved at once.
-> • Write a note, take a photo or scan a document.
+> • Write a note, pick photos, or scan a document with your iPhone or iPad.
 > • Save from Shortcuts and Siri.
 >
 > READ
@@ -30,7 +30,7 @@ What to type into [App Store Connect](https://appstoreconnect.apple.com). One ap
 >
 > FIND
 > • Search everything you saved, by its words or its meaning.
-> • Folders, tags and favorites, all in one place.
+> • Folders, tags and pins, all in one place.
 > • Undo any change.
 >
 > MADE FOR EACH DEVICE

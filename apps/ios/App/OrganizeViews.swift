@@ -178,6 +178,7 @@ struct SidebarView: View {
             }
             Section("To sort out", isExpanded: $showsLoose) { ForEach(Place.loose, id: \.self) { place($0) } }
             Section {
+                Label("Activity", icon: .activity).tag(Spot.route(.activity))
                 place(.archive)
                 place(.trash)
             }

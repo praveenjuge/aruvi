@@ -36,7 +36,7 @@ enum Place: Hashable, Codable {
         case .untagged: "Untagged"
         case .unfiled: "Not in a folder"
         case .broken: "Broken links"
-        case .archive: "Archive"
+        case .archive: LocalizedStringResource("place.archive", defaultValue: "Archive")
         case .trash: "Trash"
         case .folder: "Folder"
         case .tag: "Tag"

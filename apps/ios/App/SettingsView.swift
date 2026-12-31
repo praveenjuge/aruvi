@@ -6,13 +6,31 @@ struct SettingsView: View {
     @Environment(Session.self) private var session
     @Environment(Navigator.self) private var navigator
     @State private var isSigningOut = false
+    @State private var language = Language.picked
+    @AppStorage(Theme.key) private var theme = Theme.system
 
     var body: some View {
         Form {
             Section("Account") {
                 LabeledContent { Text(verbatim: store.account.email) } label: { Label("Email", icon: .user) }
                 LabeledContent { Text(verbatim: store.account.origin.host() ?? "") } label: { Label("Address", icon: .site) }
-                NavigationLink { DevicesView() } label: { Label("Devices", icon: .device) }
+            }
+            Section {
+                Picker(selection: $theme) { ForEach(Theme.allCases, id: \.self) { Text($0.label) } } label: { Label("Theme", icon: .theme) }
+                    .accessibilityIdentifier("theme")
+                Picker(selection: $language) {
+                    Text("Same as the device").tag(String?.none)
+                    ForEach(Language.all, id: \.0) { Text(verbatim: $1).tag(String?.some($0)) }
+                } label: { Label("Language", icon: .language) }
+                .accessibilityIdentifier("language")
+                .onChange(of: language) { Language.picked = language }
+            } header: { Text("Appearance") } footer: {
+                if language != nil && language != "en" || Language.needsReopening {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if Language.needsReopening { Text("Close Aruvi and open it again to change the language.").foregroundStyle(Color.primary) }
+                        if let language, language != "en" { Text("Machine-translated, so some words may be off.") }
+                    }
+                }
             }
             if !store.failures.isEmpty {
                 Section("Couldn't save") {
@@ -27,6 +45,12 @@ struct SettingsView: View {
                             .buttonStyle(.bordered)
                         }
                     }
+                }
+            }
+            Section {
+                NavigationLink(value: Navigator.Route.devices) { Label("Devices", icon: .device) }
+                NavigationLink(value: Navigator.Route.storage) {
+                    LabeledContent { if let usage = store.storage?.usage { Text(verbatim: usage.total.asSize) } } label: { Label("Storage", icon: .storage) }
                 }
             }
             Section {
@@ -47,11 +71,12 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .navigationTitle("Settings")
         .toolbarTitleDisplayMode(navigator.isWide ? .inline : .inlineLarge)
+        .task { await store.loadStorage() }
     }
 }
 
 /// Everywhere someone is signed in, to end what they don't recognize.
-private struct DevicesView: View {
+struct DevicesView: View {
     @Environment(Store.self) private var store
     @State private var devices: [Device]?
     @State private var problem: String?

@@ -33,6 +33,7 @@ struct ExploreView: View {
             }
             Section("To sort out") { ForEach(Place.loose, id: \.self) { row($0) } }
             Section {
+                NavigationLink(value: Navigator.Route.activity) { Label("Activity", icon: .activity) }
                 row(.archive)
                 row(.trash)
             }

@@ -21,6 +21,10 @@ import WidgetKit
         var undo: (() -> Void)?
         /// The item it was about, when it was just saved.
         var made: String?
+
+        var hasButton: Bool { undo != nil || made != nil }
+        /// VoiceOver needs longer to get to a button.
+        fileprivate var time: Duration { .seconds(UIAccessibility.isVoiceOverRunning ? 15 : hasButton ? 5 : 3) }
     }
 
     let account: Account
@@ -33,10 +37,20 @@ import WidgetKit
     private(set) var waiting: [Outbox.Entry] = []
     /// How many items a few places hold, once someone has looked.
     private(set) var counts: [Place: Int] = [:]
+    /// How much room the library takes, as last heard.
+    private(set) var storage: Disk.Storage?
     private(set) var isOffline = false
     /// The sign-in ended on the server. Nothing is wiped, so changes that wait can go out after signing in again.
     private(set) var needsSignIn = false
-    var toast: Toast?
+    /// What just happened, for a few seconds. The time runs here and not in the view, which comes and goes.
+    var toast: Toast? {
+        didSet {
+            guard let toast else { return toastTime.cancel() }
+            guard toast.id != oldValue?.id else { return }
+            toastTime.start(toast.time) { [weak self] in self?.toast = nil }
+        }
+    }
+    let toastTime = Countdown()
     /// The item someone is about to delete for good.
     var confirming: Item?
 
@@ -62,6 +76,7 @@ import WidgetKit
         folders = library.folders
         tags = library.tags
         kept = library.lists
+        storage = disk.storage()
     }
 
     /// Lets go of everything, so nothing is written back after the device is wiped.
@@ -267,6 +282,25 @@ import WidgetKit
                 group.addTask { (place, try? await client.items(q: words, limit: 1).total) }
             }
             for await (place, total) in group { if let total { counts[place] = total } }
+        }
+    }
+
+    func loadStorage() async {
+        guard let usage = try? await ask({ client async throws(APIError) in try await client.storage() }),
+              let keeps = try? await ask({ client async throws(APIError) in try await client.keepsSnapshots() }), !isStopped else { return }
+        storage = Disk.Storage(usage: usage, keepsSnapshots: keeps)
+        disk.keep(storage!)
+    }
+
+    func keepSnapshots(_ on: Bool) async {
+        let before = storage?.keepsSnapshots
+        storage?.keepsSnapshots = on
+        do throws(APIError) {
+            try await ask { client async throws(APIError) in try await client.keepSnapshots(on) }
+            if let storage, !isStopped { disk.keep(storage) }
+        } catch {
+            if let before { storage?.keepsSnapshots = before }
+            toast = Toast(text: error.text)
         }
     }
 

@@ -6,7 +6,7 @@ import SwiftUI
 
     var body: some Scene {
         WindowGroup {
-            RootView().environment(session)
+            RootView().environment(session).themed()
         }
         .commands { AppCommands() }
     }

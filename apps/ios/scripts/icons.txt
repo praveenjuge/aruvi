@@ -53,3 +53,10 @@ i.broken link-broken
 i.fetching hourglass
 i.unsent cloud-upload
 i.problem circle-exclamation-point
+i.theme sun-moon
+i.storage hard-drive
+i.snapshot camera
+i.activity list-clock
+i.agent bot
+i.redo redo-2
+i.language languages

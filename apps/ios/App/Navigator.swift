@@ -5,7 +5,7 @@ import SwiftUI
 /// Where someone is in the app, one for each window.
 @Observable final class Navigator {
     enum Tab: Hashable { case everything, explore, add, settings }
-    enum Route: Hashable { case item(String), folders, tags, highlights, shuffle, place(Place) }
+    enum Route: Hashable { case item(String), folders, tags, highlights, shuffle, activity, devices, storage, place(Place) }
     enum Sheet: Identifiable, Hashable {
         case signIn
         var id: Self { self }
@@ -46,6 +46,9 @@ import SwiftUI
     }
     func openDetails(_ id: String) { if isWide { selected = id } else { push(.item(id)) } }
     func push(_ route: Route) { paths[tab, default: []].append(route) }
+
+    /// Where someone is, to notice when they go elsewhere.
+    var spot: [AnyHashable?] { [tab, paths[tab], selected] }
 
     func go(to place: Place) { go(to: .place(place)) }
     /// Everything has a tab of its own on iPhone, and the rest is in Explore.

@@ -265,7 +265,7 @@ struct NoteEditor: View {
                         var patch = Patch()
                         if title != item.title { patch.title = title }
                         if note != item.note { patch.note = note }
-                        if patch != Patch() { store.make(.update(ids: [item.id], patch), saying: String(localized: "Saved")) }
+                        if patch != Patch() { store.make(.update(ids: [item.id], patch), saying: String(localized: "just.saved", defaultValue: "Saved")) }
                         dismiss()
                     } label: { Label("Save", icon: .check) }
                 }

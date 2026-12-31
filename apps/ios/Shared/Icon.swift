@@ -5,6 +5,7 @@ enum Icon: String {
     case everything, later, read, pin, unpin, archive, unarchive, trash, restore, folder, folders, tags, link, note, image, pdf, scan, search
     case plus, settings, sliders, grid, list, ellipsis, external, share, copy, pencil, highlighter, clock, info, check, x, undo, user, logout
     case offline, refresh, mail, explore, shuffle, device, newest, oldest, title, site, untagged, unfiled, broken, fetching, unsent, problem
+    case theme, language, storage, snapshot, activity, agent, redo
     case tag = "hash"
     case folderPlus = "folder.plus"
     case folderSearch = "folder.search"

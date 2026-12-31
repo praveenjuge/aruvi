@@ -1,0 +1,52 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSCameraUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruvi uses the camera to scan documents and take photos you save."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruvi usa la cámara para escanear documentos y hacer las fotos que guardas."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruvi nutzt die Kamera, um Dokumente zu scannen und Fotos aufzunehmen, die du speicherst."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruvi utilise l’appareil photo pour numériser des documents et prendre les photos que vous enregistrez."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Aruvi usa a câmera para digitalizar documentos e tirar as fotos que você salva."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruvi は、書類のスキャンと保存する写真の撮影にカメラを使います。"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ஆவணங்களை ஸ்கேன் செய்யவும், நீங்கள் சேமிக்கும் படங்களை எடுக்கவும் Aruvi கேமராவைப் பயன்படுத்துகிறது."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

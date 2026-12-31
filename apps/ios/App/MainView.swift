@@ -106,16 +106,20 @@ private struct RouteView: View {
         case .tags: TagsView()
         case .highlights: HighlightsView()
         case .shuffle: ShuffleView()
+        case .activity: ActivityView()
+        case .devices: DevicesView()
+        case .storage: StorageView()
         case .place(let place): LibraryView(place: place)
         }
     }
 }
 
-/// Says what just happened, and takes it back.
+/// Says what just happened, and takes it back. A finger on it holds it, and a swipe down puts it away.
 private struct ToastView: View {
     @Environment(Store.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var pull: CGFloat?
 
     var body: some View {
         ZStack {
@@ -131,18 +135,23 @@ private struct ToastView: View {
                 .frame(minHeight: 44)
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .padding(.horizontal, 16)
+                .offset(y: max(0, pull ?? 0))
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($pull) { drag, pull, _ in pull = drag.translation.height }
+                        .onEnded { if $0.translation.height > 24 { store.toast = nil } }
+                )
+                .accessibilityAction(.escape) { store.toast = nil }
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 .id(toast.id)
-                .task {
-                    AccessibilityNotification.Announcement(toast.text).post()
-                    // VoiceOver needs longer to get to Undo.
-                    try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 15 : toast.undo == nil ? 4 : 8))
-                    if !Task.isCancelled, store.toast?.id == toast.id { store.toast = nil }
-                }
             }
         }
         .animation(.snappy, value: store.toast?.id)
         .sensoryFeedback(.success, trigger: store.toast?.id) { $1 != nil }
+        .onChange(of: store.toast?.id) { if let toast = store.toast { AccessibilityNotification.Announcement(toast.text).post() } }
+        .onChange(of: pull != nil) { if pull != nil { store.toastTime.hold() } else { store.toastTime.letGo() } }
+        // One with Undo stays its time wherever someone goes.
+        .onChange(of: navigator.spot) { if store.toast?.hasButton == false { store.toast = nil } }
     }
 
     private func button(_ title: LocalizedStringKey, id: String, _ action: @escaping () -> Void) -> some View {

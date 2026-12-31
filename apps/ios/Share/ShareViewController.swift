@@ -169,7 +169,7 @@ struct ShareView: View {
             Label {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: saver.title).font(.headline).lineLimit(2)
-                    Text(saver.state == .saved(isSent: true) ? "Saved" : "Saved on this device").font(.subheadline).foregroundStyle(.secondary)
+                    Text(saver.state == .saved(isSent: true) ? LocalizedStringResource("just.saved", defaultValue: "Saved") : "Saved on this device").font(.subheadline).foregroundStyle(.secondary)
                 }
             } icon: { IconImage(saver.icon).foregroundStyle(.tint) }
         }

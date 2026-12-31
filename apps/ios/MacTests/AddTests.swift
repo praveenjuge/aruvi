@@ -27,6 +27,8 @@ import XCTest
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(rootView: AddWindow().environment(store))
         window.setContentSize(NSSize(width: 480, height: 360))
+        // The tests look for ink on paper, and a placeholder is faint in the dark.
+        window.appearance = NSAppearance(named: .aqua)
         window.makeKeyAndOrderFront(nil)
         try await settle()
     }

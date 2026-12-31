@@ -21,12 +21,12 @@ import XCTest
         address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + self.address + "\n")
         XCTAssertTrue(app.textFields["email"].waitForExistence(timeout: 15))
         try shoot("4-password")
-        let forgot = app.buttons["Forgot Password?"].firstMatch
+        let forgot = app.buttons["forgot"].firstMatch
         if !forgot.exists || !forgot.isHittable { app.swipeUp() }
         forgot.tap()
         try shoot("5-forgot")
         back()
-        let create = app.buttons["Create Account"].firstMatch
+        let create = app.buttons["create"].firstMatch
         if create.waitForExistence(timeout: 2) {
             create.tap()
             try shoot("6-create")

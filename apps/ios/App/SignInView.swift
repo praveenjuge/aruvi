@@ -33,7 +33,7 @@ struct SignInView: View {
                         .accessibilityIdentifier("address")
                 }
             } actions: {
-                MainButton(title: "Continue", isBusy: isBusy, action: check).disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
+                MainButton(title: "Continue", isBusy: isBusy, action: check).accessibilityIdentifier("continue").disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
                 Link("Get Your Own Aruvi", destination: URL(string: "https://aruvi.praveenjuge.com")!).multilineTextAlignment(.center).foregroundStyle(.tint).frame(minHeight: rowHeight).buttonStyle(.plain)
             }
             .navigationDestination(item: $found) { PasswordView(found: $0, email: again?.email ?? session.lastEmail) }
@@ -103,8 +103,8 @@ struct PasswordView: View {
                     .accessibilityIdentifier("password")
             }
             VStack(spacing: 0) {
-                NavigationLink { EmailLinkView(kind: .reset, found: found, email: $email) } label: { link("Forgot Password?") }
-                if found.canRegister { NavigationLink { EmailLinkView(kind: .register, found: found, email: $email) } label: { link("Create Account") } }
+                NavigationLink { EmailLinkView(kind: .reset, found: found, email: $email) } label: { link("Forgot Password?") }.accessibilityIdentifier("forgot")
+                if found.canRegister { NavigationLink { EmailLinkView(kind: .register, found: found, email: $email) } label: { link("Create Account") }.accessibilityIdentifier("create") }
             }
             .buttonStyle(.plain)
             .foregroundStyle(.tint)
@@ -297,6 +297,7 @@ private struct SignInPage<Content: View, Actions: View>: View {
     @ViewBuilder let content: Content
     @ViewBuilder let actions: Actions
     @Environment(\.dynamicTypeSize) private var type
+    @State private var position = ScrollPosition()
     #if os(macOS)
     private let isCentred = true
     #else
@@ -319,6 +320,9 @@ private struct SignInPage<Content: View, Actions: View>: View {
                 .frame(maxWidth: .infinity, minHeight: isCentred ? page.size.height : nil)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // On the smallest iPhone the keyboard leaves less than the page needs, and the button would cover half the field.
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { if isBelow, $1 > $0 { withAnimation { position.scrollTo(edge: .bottom) } } }
             .safeAreaBar(edge: .bottom) { if isBelow { buttons.padding(.horizontal, 20).padding(.vertical, 8).frame(maxWidth: 560) } }
         }
         .exactWords()

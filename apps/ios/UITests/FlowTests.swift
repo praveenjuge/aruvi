@@ -16,6 +16,17 @@ import XCTest
         XCTAssertTrue(app.descendants(matching: .any)["problem"].firstMatch.waitForExistence(timeout: 15))
     }
 
+    func testTheKeyboardLeavesTheAddressInSight() throws {
+        launch(fresh: true)
+        let field = app.textFields["address"], next = app.buttons["continue"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        // The white around the words is taller than they are.
+        XCTAssertLessThanOrEqual(field.frame.midY + 26, next.frame.minY - 6, "Nothing covers its lower edge")
+    }
+
     func testSaveAndUndo() throws {
         try signIn()
         let note = "Saved by \(Self.run) \(UUID().uuidString.prefix(8))"

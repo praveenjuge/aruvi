@@ -26,7 +26,7 @@ fi
 case $what in
   build) set -- ;;
   unit) set -- -scheme AruviKit ;;
-  flows) set -- -scheme Aruvi -only-testing:AruviUITests/FlowTests ;;
+  flows) set -- -scheme Aruvi -only-testing:AruviUITests/FlowTests -only-testing:AruviUITests/WideTests ;;
   tour|signin)
     export TEST_RUNNER_ARUVI_PICTURES="${PICTURES:-$PWD/build/pictures}"
     mkdir -p "$TEST_RUNNER_ARUVI_PICTURES"

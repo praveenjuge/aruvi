@@ -16,7 +16,8 @@ public actor LiveUpdates {
     /// Runs until its task is cancelled.
     public func listen(_ tell: @Sendable (Update) async -> Void) async {
         var wait = 1.0
-        var wasOpen = false
+        // The app reads everything as it opens, so only a line that dropped or was turned away leaves something to catch up on.
+        var isBehind = false
         while !Task.isCancelled {
             let socket = client.events()
             socket.resume()
@@ -32,11 +33,9 @@ public actor LiveUpdates {
                     try await socket.send(.string("ping"))
                     while !Task.isCancelled {
                         let message = try await socket.receive()
-                        if wait > 1 || !wasOpen {
-                            if wasOpen { await tell(.reconnected) }
-                            wasOpen = true
-                            wait = 1
-                        }
+                        if isBehind { await tell(.reconnected) }
+                        isBehind = false
+                        wait = 1
                         if case .string(let text) = message, let changes = Self.decode(text) { await tell(.changed(changes)) }
                     }
                 } catch {}
@@ -45,6 +44,7 @@ public actor LiveUpdates {
             }
             ping.cancel()
             socket.cancel(with: .goingAway, reason: nil)
+            isBehind = true
             wait = min(wait * 2, 60)
             try? await Task.sleep(for: .seconds(wait))
         }

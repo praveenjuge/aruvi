@@ -24,7 +24,9 @@ object Incoming {
     suspend fun take(uri: Uri, context: Context, store: Store): Result = withContext(Dispatchers.IO) {
         val files = context.contentResolver
         runCatching {
-            val name = files.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: context.getString(R.string.photo)
+            val name = files.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+                // Android's photo picker gives a number in place of the name.
+                ?.takeUnless { name -> name.substringBeforeLast(".").all { it.isDigit() } } ?: context.getString(R.string.photo)
             val head = files.openInputStream(uri)?.use { it.readNBytes(FileKind.HEAD) } ?: return@runCatching null
             val known = FileKind.of(head)
             val source = if (known != null) files.openInputStream(uri) else jpeg(uri, context)?.inputStream()

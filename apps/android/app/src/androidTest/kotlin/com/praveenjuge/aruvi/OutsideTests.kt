@@ -40,6 +40,15 @@ class OutsideTests : AruviTest() {
         await(hasTestTag("items"))
     }
 
+    /** With a keyboard, Android gives the first thing that takes it the focus, and search opens when it has it. */
+    @Test fun opensOnTheLibraryWithAKeyboardToo() {
+        await(hasTestTag("items"))
+        // What Android does for a window when there's a keyboard.
+        assertTrue(app.runOnUiThread { app.activity.findViewById<View>(android.R.id.content).requestFocus(View.FOCUS_DOWN) })
+        app.waitForIdle()
+        tag("search").assertIsNotFocused()
+    }
+
     private fun paste(text: String) {
         app.runOnUiThread { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", text)) }
         context.startActivity(Intent(context, PasteActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

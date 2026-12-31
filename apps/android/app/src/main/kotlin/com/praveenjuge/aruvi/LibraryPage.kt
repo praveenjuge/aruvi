@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -76,6 +77,8 @@ object LayoutChoice {
     BackHandler(isFocused || text.isNotEmpty()) { leaveSearch() }
 
     Column(Modifier.fillMaxSize()) {
+        // With a keyboard, Android gives the focus to the first thing that takes it, and search would open by itself.
+        Spacer(Modifier.size(1.dp).focusTarget())
         if (place != Place.Fixed.Everything) PageBar(title, navigator::back) { PlaceMenu(place) } else Spacer(Modifier.statusBarsPadding().height(8.dp))
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             SearchField(text, { text = it }, if (place == Place.Fixed.Everything) stringResource(R.string.search_your_library) else stringResource(R.string.search_x, title),

@@ -3,6 +3,7 @@ name: Release
 # Release Please keeps a release PR open with the next version and changelog, built from
 # feat:/fix: commits. Merging it tags the release; this workflow then runs the full checks,
 # publishes the `aruvi` command to npm as `aruvi-cli`, and attaches the extension zips and the source that copies update to.
+# An app that changed since the last release then goes to its store, once a store is switched on.
 on:
   push:
     branches: [main]
@@ -106,4 +107,75 @@ jobs:
       - name: Publish, unless this version is already there
         run: npm view "aruvi-cli@$VERSION" version 2>/dev/null | grep . || npm publish ./apps/cli/dist --access public
         env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+
+  # An app that's the same as in the last release stays as it is in its store.
+  apps:
+    needs: [release-please, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ios: ${{ steps.changed.outputs.ios }}
+      android: ${{ steps.changed.outputs.android }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+          fetch-depth: 0
+      - id: changed
+        run: |
+          before=$(git describe --tags --abbrev=0 HEAD^)
+          for app in ios android; do
+            git diff --quiet "$before" HEAD -- "apps/$app" ':!*.md' && changed=false || changed=true
+            [ "$AGAIN" = true ] && changed=true
+            echo "$app=$changed" | tee -a "$GITHUB_OUTPUT"
+          done
+        env:
+          AGAIN: ${{ github.event_name == 'workflow_dispatch' }}
+
+  # People get what these pass without anyone looking at it first.
+  try-apps:
+    needs: apps
+    if: (needs.apps.outputs.ios == 'true' && vars.APP_STORE == 'on') || (needs.apps.outputs.android == 'true' && vars.PLAY_TRACK != '')
+    uses: ./.github/workflows/apps.yml
+    with:
+      all: true
+
+  google-play:
+    needs: [release-please, apps, try-apps]
+    if: needs.apps.outputs.android == 'true' && vars.PLAY_TRACK != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: google-play
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Build and sign
+        run: |
+          export JAVA_HOME=$JAVA_HOME_21_X64 ARUVI_UPLOAD_STORE=$RUNNER_TEMP/upload.jks
+          echo "$UPLOAD_KEY" | base64 -d > "$ARUVI_UPLOAD_STORE"
+          apps/android/release.sh
+        env:
+          UPLOAD_KEY: ${{ secrets.ANDROID_UPLOAD_KEY }}
+          ARUVI_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+          ARUVI_UPLOAD_ALIAS: aruvi
+      - name: Send it to Google Play
+        run: node tooling/scripts/stores/google.ts "$PLAY_TRACK" "apps/android/build/release/aruvi-$VERSION.aab"
+        env:
+          PLAY_TRACK: ${{ vars.PLAY_TRACK }}
+          GOOGLE_PROVIDER: ${{ vars.GOOGLE_PROVIDER }}
+          GOOGLE_ACCOUNT: ${{ vars.GOOGLE_ACCOUNT }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+      - name: Attach the app to the release
+        run: gh release upload "$TAG" "apps/android/build/release/aruvi-$VERSION.apk" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
           VERSION: ${{ needs.release-please.outputs.version }}

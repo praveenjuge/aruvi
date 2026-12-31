@@ -1,0 +1,8 @@
+Aruvi is a self-hosted bookmarking app. People run it in their own Cloudflare account and sign in to it here, so the app asks for a server address first. Please use the test server, email and password in the sign-in fields of this form.
+
+1. Type the server address, then the email and password.
+2. Everything lists what's saved. Open an item to read it, select text to highlight it.
+3. Share a page from Safari and choose Aruvi to save it.
+4. Delete account is in Settings. Please don't finish it on the test account, or you won't be able to sign in again.
+
+The app sends data only to the server the person typed. Summaries and tags are made on that server, by its owner's own Cloudflare account, and the owner can turn them off.

@@ -1,0 +1,13 @@
+{
+  "packageName": "com.praveenjuge.aruvi",
+  "language": "en-US",
+  "name": "Aruvi: Save and Read Later",
+  "shortDescription": "Your own library for pages, notes and files. Open source, no ads or tracking.",
+  "pictures": {
+    "icon": "icon-512.png",
+    "featureGraphic": "banner-1024x500.png",
+    "phoneScreenshots": "phone",
+    "sevenInchScreenshots": "tablet-7",
+    "tenInchScreenshots": "tablet-10"
+  }
+}

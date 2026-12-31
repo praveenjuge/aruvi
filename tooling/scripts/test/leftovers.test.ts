@@ -96,7 +96,7 @@ describe("nothing is left behind", () => {
   })
 
   it("every ARUVI_ setting that's given is read", () => {
-    const reads = new Set(Array.from(code("*.ts", ":!*.test.ts").matchAll(/\benv(?:\.|\[")(ARUVI_\w+)/g), ([, name]) => name!))
+    const reads = new Set(Array.from(code("*.ts", "*.kts", ":!*.test.ts").matchAll(/(?:\benv(?:\.|\[")|getenv\(|upload\()"?(ARUVI_\w+)/g), ([, name]) => name!))
     const given = new Set(code("*.ts", "*.md", "*.mdx", "*.json", "*.jsonc", "*.yml", "*.yaml", ":!CHANGELOG.md").match(/\bARUVI_[A-Z_]+[A-Z]\b/g))
     expect([...given].filter((name) => !reads.has(name))).toEqual([])
   })

@@ -1,7 +1,7 @@
 name: Apps
 
 # The iPhone, iPad, Mac and Android apps. A change to one gets the quick jobs. The ones that use the apps like a person,
-# in a simulator and an emulator, take most of an hour: start them by hand before an app goes to a store.
+# in a simulator and an emulator, take most of an hour: they run before a release goes to a store, or by hand.
 on:
   push:
     branches: [main]
@@ -14,13 +14,19 @@ on:
   pull_request:
     paths: *paths
   workflow_dispatch:
+  # The release workflow runs all of them before it sends an app to a store.
+  workflow_call:
+    inputs:
+      all:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   # One started by hand isn't stopped by the next push.
-  group: apps-${{ github.event_name }}-${{ github.ref }}
+  group: apps-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -58,7 +64,7 @@ jobs:
       - run: ./test.sh mac
 
   android-phone:
-    if: github.repository == 'praveenjuge/aruvi' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'praveenjuge/aruvi' && (inputs.all || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -115,7 +121,7 @@ jobs:
           retention-days: 7
 
   iphone:
-    if: github.repository == 'praveenjuge/aruvi' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'praveenjuge/aruvi' && (inputs.all || github.event_name == 'workflow_dispatch')
     runs-on: xcode-27
     timeout-minutes: 90
     defaults:

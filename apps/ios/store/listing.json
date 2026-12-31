@@ -1,0 +1,21 @@
+{
+  "bundleId": "com.praveenjuge.aruvi",
+  "language": "en-US",
+  "name": "Aruvi: Save and Read Later",
+  "subtitle": "Your own bookmark library",
+  "promotionalText": "Save pages, notes, pictures and files to a library that is yours, on your own server. Read without clutter, online or off. No ads and no tracking.",
+  "keywords": "bookmark,self-hosted,links,articles,notes,reader,highlights,offline,tags,library,archive,open source",
+  "supportUrl": "https://github.com/praveenjuge/aruvi/issues",
+  "marketingUrl": "https://aruvi.praveenjuge.com",
+  "privacyPolicyUrl": "https://aruvi.praveenjuge.com/privacy#apps",
+  "copyright": "2026 Juge Praveen",
+  "pictures": {
+    "IOS": {
+      "APP_IPHONE_61": "iphone",
+      "APP_IPAD_PRO_3GEN_129": "ipad"
+    },
+    "MAC_OS": {
+      "APP_DESKTOP": "mac"
+    }
+  }
+}

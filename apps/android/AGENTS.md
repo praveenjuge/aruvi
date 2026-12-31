@@ -34,4 +34,4 @@ It needs a JDK 21 and the Android SDK, with `JAVA_HOME` and `ANDROID_HOME` set.
 
 - `./release.sh` builds the bundle for the store and an APK, checks what's in them, and signs them when it's given the upload key. Its first lines say how. Keep the key out of the repository: whoever loses it can't update the app without Google's help.
 - `./gradlew :app:assembleRehearsal` is the store's build, shrunk the same way, that may also reach an Aruvi on this machine. Try it before a release, as shrinking can break what the other tests don't see.
-- `store/pictures.sh` takes the listing's pictures, of the sample library: run `node tooling/scripts/sample.ts` first. `pnpm --dir apps/web brand` draws the icon and banner. What to type into the store is in `store/README.md`.
+- `store/pictures.sh` takes the listing's pictures, of the sample library: run `node tooling/scripts/sample.ts` first. `pnpm --dir apps/web brand` draws the icon and banner. What the store gets is in `store`: see its `README.md`.

@@ -9,7 +9,7 @@ plugins {
 
 /** Your upload key: `ARUVI_UPLOAD_STORE` and the rest in the environment, or in signing.properties, which git ignores. */
 val signing = Properties().apply { rootDir.resolve("signing.properties").takeIf { it.exists() }?.reader()?.use(::load) }
-fun upload(name: String): String? = System.getenv("ARUVI_UPLOAD_${name.uppercase()}") ?: signing.getProperty(name)
+fun upload(setting: String, name: String): String? = System.getenv(setting) ?: signing.getProperty(name)
 
 // Read this way, Gradle notices a new version. Its cache would keep the old one.
 val packageJson = providers.fileContents(layout.projectDirectory.file("../../../package.json")).asText
@@ -29,12 +29,12 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
-        upload("store")?.let { store ->
+        upload("ARUVI_UPLOAD_STORE", "store")?.let { store ->
             create("upload") {
                 storeFile = file(store)
-                storePassword = upload("password")
-                keyAlias = upload("alias") ?: "aruvi"
-                keyPassword = upload("password")
+                storePassword = upload("ARUVI_UPLOAD_PASSWORD", "password")
+                keyAlias = upload("ARUVI_UPLOAD_ALIAS", "alias") ?: "aruvi"
+                keyPassword = upload("ARUVI_UPLOAD_PASSWORD", "password")
             }
         }
     }

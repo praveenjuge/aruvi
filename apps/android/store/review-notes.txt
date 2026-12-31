@@ -1,0 +1,1 @@
+Aruvi is a self-hosted bookmarking app. People run it in their own Cloudflare account and sign in to it here, so the app asks for a server address first. Type the test server's address, then the email and password. Delete account is in Settings: please don't finish it on the test account.

@@ -1,0 +1,26 @@
+Aruvi keeps the pages, notes, pictures and files you want to find again, in a library that belongs to you.
+
+You need an Aruvi of your own, or an account on someone else's. Aruvi is a free, open source bookmarking app that runs in your own Cloudflare account. See https://aruvi.praveenjuge.com to set one up.
+
+SAVE
+• Share a page, a picture or a file from any app, and it's saved at once.
+• Write a note, pick photos, or scan a document with your iPhone or iPad.
+• Save from Shortcuts and Siri.
+
+READ
+• Read saved pages without clutter, and highlight what matters.
+• Read later and recent pages work without a connection. What you save offline is sent when you're back.
+• Keep Read later on your Home Screen with the widget.
+
+FIND
+• Search everything you saved, by its words or its meaning.
+• Folders, tags and pins, all in one place.
+• Undo any change.
+
+MADE FOR EACH DEVICE
+• A real app on iPhone, iPad and Mac, in light and dark.
+
+PRIVATE
+• The app only talks to the Aruvi you sign in to. No analytics, no ads, no tracking.
+
+The code is at https://github.com/praveenjuge/aruvi.

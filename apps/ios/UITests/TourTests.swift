@@ -39,7 +39,7 @@ import XCTest
         app.buttons["Grid"].firstMatch.tap()
         app.buttons["pill-all"].tap()
 
-        app.buttons["Explore"].firstMatch.tap()
+        open("Explore")
         try shoot("10-explore")
         app.swipeUp()
         try shoot("11-explore-end")
@@ -58,12 +58,16 @@ import XCTest
         try page("Shuffle", "16-shuffle")
         try page("all-folders", "17-folders")
         try page("all-tags", "18-tags")
-        app.buttons["Add"].firstMatch.tap()
+        try page("Activity", "23-activity")
+        open("Add")
         try shoot("19-add")
-        app.buttons["Settings"].firstMatch.tap()
+        open("Settings")
         try shoot("20-settings")
         app.buttons["Devices"].firstMatch.tap()
         try shoot("21-devices")
+        back()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Storage'")).firstMatch.tap()
+        try shoot("22-storage")
     }
 
     private func page(_ name: String, _ picture: String, then: () throws -> Void = {}) throws {

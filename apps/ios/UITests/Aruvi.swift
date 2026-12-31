@@ -60,43 +60,52 @@ import XCTest
         field.typeText(text)
     }
 
-    func save(_ text: String) {
-        app.buttons["Add"].firstMatch.tap()
+    /// Goes to a tab, which has to grow back first when it shrank while scrolling.
+    func open(_ tab: String) {
+        let button = app.buttons[tab].firstMatch
+        if !button.exists { app.tabBars.buttons.firstMatch.tap() }
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        button.tap()
+    }
+
+    func save(_ text: String, andStay stays: Bool = false) {
+        open("Add")
         let field = app.descendants(matching: .any).matching(identifier: "add-text").firstMatch
         type(text, in: field)
         app.buttons["save"].tap()
         XCTAssertTrue(app.buttons["undo"].waitForExistence(timeout: 5), "It says it was saved")
-        app.buttons["Everything"].firstMatch.tap()
+        if !stays { open("Everything") }
     }
 
     func row(_ text: String) -> XCUIElement { items.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
 
     /// What the server itself has, so a test can tell what was sent from what only shows here.
-    func serverHas(_ text: String) async throws -> Bool { try await serverItems().contains { $0.note?.contains(text) == true } }
+    func serverHas(_ text: String) throws -> Bool { try serverItems().contains { $0.note?.contains(text) == true } }
 
     /// Puts what a test saved in the trash, so the next one starts from the same library.
-    func tidy(_ text: String) async throws {
-        let ids = try await serverItems().filter { $0.note?.contains(text) == true }.map(\.id)
-        if !ids.isEmpty { _ = try await ask("api/v1/items/trash", ["ids": ids]) }
+    func tidy(_ text: String) throws {
+        let ids = try serverItems().filter { $0.note?.contains(text) == true }.map(\.id)
+        if !ids.isEmpty { _ = try ask("api/v1/items/trash", ["ids": ids]) }
     }
 
     private struct Items: Decodable {
         struct Item: Decodable { var id: String; var note: String? }
         var items: [Item]
     }
-    private func serverItems() async throws -> [Items.Item] {
+    private func serverItems() throws -> [Items.Item] {
         // Once for each test: the server slows down who signs in again and again.
         for _ in 0..<5 where !Self.hasSession {
-            let answer = try await ask("api/auth/sign-in/email", ["email": settings["ARUVI_EMAIL"], "password": settings["ARUVI_PASSWORD"]])
+            let answer = try ask("api/auth/sign-in/email", ["email": settings["ARUVI_EMAIL"], "password": settings["ARUVI_PASSWORD"]])
             Self.hasSession = String(decoding: answer, as: UTF8.self).contains("\"user\"")
-            if !Self.hasSession { try await Task.sleep(for: .seconds(5)) }
+            if !Self.hasSession { Thread.sleep(forTimeInterval: 5) }
         }
-        return try JSONDecoder().decode(Items.self, from: try await ask("api/v1/items", Never?.none)).items
+        return try JSONDecoder().decode(Items.self, from: try ask("api/v1/items", Never?.none)).items
     }
     // One for all the tests: the server lets someone sign in ten times a minute.
     private static var hasSession = false
     private static let server = URLSession(configuration: .ephemeral)
-    private func ask(_ path: String, _ body: (some Encodable)?) async throws -> Data {
+    /// Waits for the answer. In an async test, a failure would hang until the time is up.
+    private func ask(_ path: String, _ body: (some Encodable)?) throws -> Data {
         var request = URLRequest(url: try XCTUnwrap(URL(string: address)).appending(path: path))
         if let body {
             request.httpMethod = "POST"
@@ -104,6 +113,13 @@ import XCTest
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue(address, forHTTPHeaderField: "Origin")
         }
-        return try await Self.server.data(for: request).0
+        let answered = expectation(description: "The server answers")
+        nonisolated(unsafe) var answer: Data?
+        Self.server.dataTask(with: request) { data, _, _ in
+            answer = data
+            answered.fulfill()
+        }.resume()
+        wait(for: [answered], timeout: 20)
+        return try XCTUnwrap(answer, "The server didn't answer")
     }
 }

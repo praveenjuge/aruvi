@@ -1,7 +1,7 @@
 import XCTest
 
 @MainActor final class FlowTests: AruviTest {
-    override func tearDown() async throws { try await tidy("by a flow test") }
+    override func tearDownWithError() throws { try tidy("by a flow test") }
 
     func testSignInRefusesAWrongAddressAndPassword() throws {
         launch(fresh: true)
@@ -16,18 +16,17 @@ import XCTest
         XCTAssertTrue(app.descendants(matching: .any)["problem"].firstMatch.waitForExistence(timeout: 15))
     }
 
-    func testSaveAndUndo() async throws {
+    func testSaveAndUndo() throws {
         try signIn()
         let note = "Saved by a flow test \(UUID().uuidString.prefix(8))"
-        save(note)
-        XCTAssertTrue(row(note).waitForExistence(timeout: 5), "It shows at once")
-        let undo = app.buttons["undo"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 5))
-        undo.tap()
+        save(note, andStay: true)
+        app.buttons["undo"].tap()
+        open("Everything")
         XCTAssertTrue(row(note).waitForNonExistence(timeout: 10), "Undo takes it back")
+        XCTAssertFalse(try serverHas(note), "On the server too")
     }
 
-    func testSaveOfflineThenReconnect() async throws {
+    func testSaveOfflineThenReconnect() throws {
         try signIn()
         launch(offline: true)
         XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10), "What was here before still is")
@@ -35,7 +34,7 @@ import XCTest
         let note = "Written offline by a flow test \(UUID().uuidString.prefix(8))"
         save(note)
         XCTAssertTrue(row(note).waitForExistence(timeout: 5))
-        let early = try await serverHas(note)
+        let early = try serverHas(note)
         XCTAssertFalse(early, "Nothing was sent yet")
 
         // Closed and opened again with a connection.
@@ -43,8 +42,8 @@ import XCTest
         XCTAssertTrue(row(note).waitForExistence(timeout: 10))
         var sent = false
         for _ in 0..<20 where !sent {
-            sent = try await serverHas(note)
-            if !sent { try await Task.sleep(for: .milliseconds(500)) }
+            sent = try serverHas(note)
+            if !sent { Thread.sleep(forTimeInterval: 0.5) }
         }
         XCTAssertTrue(sent, "It was sent once there was a connection")
         XCTAssertEqual(items.containing(NSPredicate(format: "label CONTAINS %@", note)).count, 1, "And it's there once")
@@ -75,8 +74,8 @@ import XCTest
         XCTAssertTrue(app.buttons["details"].waitForExistence(timeout: 5))
         back()
         assertShown("back from an item")
-        app.buttons["Explore"].firstMatch.tap()
-        app.buttons["Everything"].firstMatch.tap()
+        open("Explore")
+        open("Everything")
         assertShown("back from another tab")
         field.tap()
         field.typeText("Kyoto")
@@ -102,18 +101,101 @@ import XCTest
         XCTAssertEqual(width(in: "List"), width(in: "Grid"), accuracy: 0.5)
     }
 
+    func testToastsGoAway() throws {
+        let texts = (1...2).map { _ in "A toast by a flow test \(UUID().uuidString.prefix(6))" }
+        try signIn()
+        let undo = app.buttons["undo"]
+        func assertGoes(_ when: String) { XCTAssertTrue(undo.waitForNonExistence(timeout: 14), "It goes by itself, \(when)") }
+        save(texts[0])
+        save(texts[1])
+        assertGoes("when one follows another")
+        func pin() {
+            row("Colors to try").press(forDuration: 1)
+            app.buttons.matching(NSPredicate(format: "label IN {'Pin', 'Unpin'}")).firstMatch.tap()
+            XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        }
+        pin()
+        open("Explore")
+        open("Everything")
+        assertGoes("after switching tabs")
+        pin()
+        row("Kyoto plan").tap()
+        back()
+        assertGoes("after opening an item")
+    }
+
+    func testLanguageChangesTheWords() throws {
+        try signIn()
+        openSettings()
+        app.buttons["language"].tap()
+        app.buttons["Deutsch"].firstMatch.tap()
+        launch()
+        XCTAssertTrue(app.buttons["Alles"].waitForExistence(timeout: 20), "Everything, in German")
+        open("Einstellungen")
+        app.buttons["language"].tap()
+        app.buttons["Wie das Gerät"].firstMatch.tap()
+        launch()
+        XCTAssertTrue(app.buttons["Everything"].waitForExistence(timeout: 20))
+    }
+
+    func testThemeStaysAfterOpeningAgain() throws {
+        try signIn()
+        XCTAssertGreaterThan(brightness(), 0.5, "Light to begin with")
+        openSettings()
+        app.buttons["theme"].tap()
+        app.buttons["Dark"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertLessThan(brightness(), 0.5, "It changes at once")
+        launch()
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20))
+        XCTAssertLessThan(brightness(), 0.5, "And stays")
+    }
+
+    func testUndoFromActivity() throws {
+        let text = "Trashed by a flow test \(UUID().uuidString.prefix(6))"
+        try signIn()
+        save(text)
+        row(text).press(forDuration: 1)
+        app.buttons["Move to trash"].tap()
+        XCTAssertTrue(row(text).waitForNonExistence(timeout: 10))
+        open("Explore")
+        app.swipeUp()
+        app.buttons["Activity"].firstMatch.tap()
+        let undo = app.buttons.matching(identifier: "undo-change").firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 10))
+        XCTAssertTrue(undo.label.contains("trash"), "The newest change comes first: \(undo.label)")
+        undo.tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "redo-change").firstMatch.waitForExistence(timeout: 10))
+        open("Everything")
+        XCTAssertTrue(row(text).waitForExistence(timeout: 10), "It's back in the list")
+        let isBack = try serverHas(text)
+        XCTAssertTrue(isBack)
+    }
+
+    /// How light the page is, from 0 to 1, in the margin beside the list.
+    private func brightness() -> CGFloat {
+        let image = XCUIScreen.main.screenshot().image.cgImage!
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(image, in: CGRect(x: -4, y: -CGFloat(image.height) / 2, width: CGFloat(image.width), height: CGFloat(image.height)))
+        return (CGFloat(pixel[0]) + CGFloat(pixel[1]) + CGFloat(pixel[2])) / 765
+    }
+
     func testWhatIsTypedStays() throws {
         try signIn()
-        app.buttons["Add"].firstMatch.tap()
+        open("Add")
         let field = app.descendants(matching: .any).matching(identifier: "add-text").firstMatch
         type("Half a thought", in: field)
-        app.buttons["Explore"].firstMatch.tap()
-        app.buttons["Add"].firstMatch.tap()
+        // The keyboard covers the tabs, and goes down with a finger.
+        if app.keyboards.firstMatch.exists { app.swipeDown() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        open("Explore")
+        open("Add")
         XCTAssertEqual(field.value as? String, "Half a thought")
     }
 
     private func openSettings() {
-        app.buttons["Settings"].firstMatch.tap()
+        open("Settings")
         XCTAssertTrue(app.buttons["sign-out"].waitForExistence(timeout: 5))
     }
 }

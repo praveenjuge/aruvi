@@ -26,8 +26,8 @@ esac
 # One that hangs fails, and says where.
 limits=(-test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 300)
 [ -n "$BUILT" ] || ./generate.sh > /dev/null
-run() { xcodebuild "$1" -project Aruvi.xcodeproj -destination "platform=iOS Simulator,name=$device" -derivedDataPath build -quiet "${limits[@]}" "${@:2}"; }
-if [ "$what" = build ]; then run build-for-testing -scheme Aruvi
+run() { xcodebuild "$1" -project Aruvi.xcodeproj -destination "platform=iOS Simulator,name=$device" -derivedDataPath build -quiet -collect-test-diagnostics never "${limits[@]}" "${@:2}"; }
+if [ "$what" = build ]; then run build-for-testing -scheme Aruvi && ./scripts/strings.py build
 elif [ -n "$BUILT" ]; then run test-without-building "$@"
 else run test "$@"
 fi

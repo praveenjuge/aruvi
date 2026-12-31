@@ -127,6 +127,21 @@ describe("the iPhone, iPad and Mac app", () => {
   const folder = "apps/ios/Shared/Assets.xcassets/Icons"
   const listed = read("apps/ios/scripts/icons.txt").trim().split("\n").map((line) => line.split(" ")[0]!)
 
+  it("says everything in seven languages, with the same blanks to fill in", () => {
+    type Unit = { readonly stringUnit?: { readonly value: string }; readonly variations?: { readonly plural: Record<string, { readonly stringUnit: { readonly value: string } }> } }
+    const blanks = (text: string) => (text.match(/%(?:\d\$)?(?:@|lld)/g) ?? []).map((blank) => blank.replace(/\d\$/, "")).sort().join(" ")
+    const wrong = files("apps/ios/*.xcstrings").flatMap((file) => {
+      const { strings } = JSON.parse(read(file)) as { readonly strings: Record<string, { readonly localizations?: Record<string, Unit> }> }
+      return Object.entries(strings).flatMap(([key, { localizations = {} }]) =>
+        ["es", "de", "fr", "pt", "ja", "ta"].flatMap((language) => {
+          const unit = localizations[language]
+          const texts = Object.values(unit?.variations?.plural ?? {}).concat(unit?.stringUnit ? [{ stringUnit: unit.stringUnit }] : []).map(({ stringUnit }) => stringUnit.value)
+          return texts.length > 0 && texts.every((text) => text !== "" && blanks(text) === blanks(key)) ? [] : [`${file} ${language}: ${key}`]
+        }))
+    })
+    expect(wrong).toEqual([])
+  })
+
   it("takes its icons from Vadivam: add yours to apps/ios/scripts/icons.txt and run icons.sh beside it", () => {
     // Apple takes only its own symbols in these places.
     const allowed: ReadonlyArray<string> = []

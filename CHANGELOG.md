@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.3](https://github.com/praveenjuge/aruvi/compare/v0.4.2...v0.4.3) (2026-12-31)
+
+
+### Features
+
+* Aruvi's coming phone apps stay signed in, and never save something twice ([9a3611f](https://github.com/praveenjuge/aruvi/commit/9a3611f9c14fc051a20fac2fd3f1f778b9225f2a))
+* **ios:** a real Mac app, with a sidebar and a reading column that keep their place ([66da7c5](https://github.com/praveenjuge/aruvi/commit/66da7c522ca0a9f101a5d3809729fa3bdb4cf647))
+
+
+### Miscellaneous Chores
+
+* release 0.4.3 ([ec4969a](https://github.com/praveenjuge/aruvi/commit/ec4969a9ed8206e3b2c150e8ec80fb1f887f8ee5))
+
 ## [0.4.2](https://github.com/praveenjuge/aruvi/compare/v0.4.1...v0.4.2) (2026-12-30)
 
 

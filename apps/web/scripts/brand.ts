@@ -24,13 +24,18 @@ const tile = (radius: number) =>
 const rounded = tile(4)
 const square = tile(0)
 
-const renders: Array<{ out: string; width: number; height: number; html: string }> = [
+const banner = `<div style="display:grid;place-items:center;height:100%;background:#2b7a3b"><div style="width:200px;height:200px">${svg.replaceAll(/fill="#\w+"/g, 'fill="#fff"')}</div></div>`
+
+const renders: Array<{ out: string; width: number; height: number; html: string; solid?: boolean }> = [
   { out: "apps/web/src/apple-touch-icon.png", width: 180, height: 180, html: square },
   // The installed web app's icons: rounded as drawn, and full-bleed for launchers that mask it to their own shape.
   { out: "apps/web/src/icons/icon-192.png", width: 192, height: 192, html: rounded },
   { out: "apps/web/src/icons/icon-512.png", width: 512, height: 512, html: rounded },
   { out: "apps/web/src/icons/icon-maskable-512.png", width: 512, height: 512, html: square },
   { out: "apps/docs/public/apple-touch-icon.png", width: 180, height: 180, html: square },
+  // Google Play cuts the corners itself. It wants an alpha channel, which the browser leaves out of a wholly solid picture.
+  { out: "apps/android/store/icon-512.png", width: 512, height: 512, html: `<div style="opacity:.997">${square}</div>` },
+  { out: "apps/android/store/banner-1024x500.png", width: 1024, height: 500, html: banner, solid: true },
   ...[16, 32, 48, 128].map((size) => ({ out: `apps/extension/icons/icon-${size}.png`, width: size, height: size, html: svg }))
 ]
 
@@ -47,11 +52,11 @@ const mark = (png: Buffer) => {
 
 const executablePath = process.env.CHROMIUM_PATH
 const browser = await chromium.launch(executablePath === undefined ? {} : { executablePath })
-for (const { out, width, height, html } of renders) {
+for (const { out, width, height, html, solid = false } of renders) {
   const page = await browser.newPage({ viewport: { width, height } })
   await page.setContent(`<style>*{margin:0}svg{display:block;width:100%;height:100%}</style><div style="width:${width}px;height:${height}px">${html}</div>`)
   NodeFs.mkdirSync(NodePath.dirname(NodePath.join(root, out)), { recursive: true })
-  NodeFs.writeFileSync(NodePath.join(root, out), mark(await page.screenshot({ omitBackground: true })))
+  NodeFs.writeFileSync(NodePath.join(root, out), mark(await page.screenshot({ omitBackground: !solid })))
   await page.close()
 }
 await browser.close()

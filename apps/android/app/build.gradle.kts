@@ -1,10 +1,15 @@
 import groovy.json.JsonSlurper
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+/** Your upload key: `ARUVI_UPLOAD_STORE` and the rest in the environment, or in signing.properties, which git ignores. */
+val signing = Properties().apply { rootDir.resolve("signing.properties").takeIf { it.exists() }?.reader()?.use(::load) }
+fun upload(name: String): String? = System.getenv("ARUVI_UPLOAD_${name.uppercase()}") ?: signing.getProperty(name)
 
 val packageJson = rootDir.resolve("../../package.json")
 val aruviVersion = (JsonSlurper().parse(packageJson) as Map<*, *>)["version"] as String
@@ -22,13 +27,34 @@ android {
         versionCode = aruviVersion.split(".").fold(0) { code, part -> code * 1000 + part.toInt() }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    signingConfigs {
+        upload("store")?.let { store ->
+            create("upload") {
+                storeFile = file(store)
+                storePassword = upload("password")
+                keyAlias = upload("alias") ?: "aruvi"
+                keyPassword = upload("password")
+            }
+        }
+    }
     buildTypes {
+        debug { buildConfigField("boolean", "ALLOWS_LOCAL", "true") }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.findByName("upload")
+            buildConfigField("boolean", "ALLOWS_LOCAL", "false")
+        }
+        // The release as people get it, but able to reach an Aruvi on this machine, to try what R8 may have broken.
+        create("rehearsal") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("boolean", "ALLOWS_LOCAL", "true")
         }
     }
+    sourceSets.named("rehearsal") { res.directories.add("src/debug/res") }
     buildFeatures {
         compose = true
         buildConfig = true

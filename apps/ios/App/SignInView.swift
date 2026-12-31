@@ -35,6 +35,7 @@ struct SignInView: View {
             } actions: {
                 MainButton(title: "Continue", isBusy: isBusy, action: check).accessibilityIdentifier("continue").disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
                 Link("Get Your Own Aruvi", destination: URL(string: "https://aruvi.praveenjuge.com")!).multilineTextAlignment(.center).foregroundStyle(.tint).frame(minHeight: rowHeight).buttonStyle(.plain)
+                Link("Privacy", destination: URL(string: "https://aruvi.praveenjuge.com/privacy#apps")!).font(.footnote).foregroundStyle(.secondary).frame(minHeight: rowHeight).buttonStyle(.plain).accessibilityIdentifier("privacy")
             }
             .navigationDestination(item: $found) { PasswordView(found: $0, email: again?.email ?? session.lastEmail) }
         }

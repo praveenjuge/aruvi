@@ -21,6 +21,7 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     SWIFT_EMIT_LOC_STRINGS: YES
     CODE_SIGN_STYLE: Automatic
+    "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
 targets:
   AruviKit:
     type: framework
@@ -53,7 +54,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [en, es, de, fr, pt, ja, ta]
-        # Only for an Aruvi on this machine, in debug builds: Address.swift refuses it in the others.
+        # Only for an Aruvi on this machine, in debug builds: for-the-store.sh takes it out of the others.
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
         LSApplicationCategoryType: public.app-category.productivity
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
@@ -66,7 +67,7 @@ targets:
         UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: true }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        NSCameraUsageDescription: Aruvi uses the camera to scan documents and take photos you save.
+        NSCameraUsageDescription: Aruvi uses the camera to scan documents you save.
         CFBundleURLTypes:
           - CFBundleURLName: com.praveenjuge.aruvi
             CFBundleURLSchemes: [aruvi]
@@ -77,6 +78,11 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
         com.apple.security.files.user-selected.read-only: true
+    postBuildScripts: &forTheStore
+      - name: Leave out what's for development
+        script: ./scripts/for-the-store.sh
+        basedOnDependencyAnalysis: false
+        inputFiles: ["$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)"]
     settings:
       base:
         # Tests on a Mac give it another id, so they can't reach the settings of the app someone uses.
@@ -116,6 +122,7 @@ targets:
         com.apple.security.application-groups: [group.com.praveenjuge.aruvi]
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
+    postBuildScripts: *forTheStore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).share
@@ -141,6 +148,7 @@ targets:
         com.apple.security.application-groups: [group.com.praveenjuge.aruvi]
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
+    postBuildScripts: *forTheStore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).widget

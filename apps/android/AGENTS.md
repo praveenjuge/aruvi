@@ -29,3 +29,9 @@ It needs a JDK 21 and the Android SDK, with `JAVA_HOME` and `ANDROID_HOME` set.
 - `./test.sh offline` puts a relay between the app and its Aruvi and cuts it. It signs out at the end.
 - `./test.sh outside` tries what isn't a page of the app: `aruvi://` links, the tile and the widget.
 - `PICTURES=<folder> ./test.sh tour` takes a picture of every page, and checks that each control has a name for TalkBack and room for a finger.
+
+## Google Play
+
+- `./release.sh` builds the bundle for the store and an APK, checks what's in them, and signs them when it's given the upload key. Its first lines say how. Keep the key out of the repository: whoever loses it can't update the app without Google's help.
+- `./gradlew :app:assembleRehearsal` is the store's build, shrunk the same way, that may also reach an Aruvi on this machine. Try it before a release, as shrinking can break what the other tests don't see.
+- `store/pictures.sh` takes the listing's pictures, of the sample library: run `node tooling/scripts/sample.ts` first. `pnpm --dir apps/web brand` draws the icon and banner. What to type into the store is in `store/README.md`.

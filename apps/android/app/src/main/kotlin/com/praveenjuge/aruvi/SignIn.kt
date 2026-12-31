@@ -56,12 +56,13 @@ private enum class Step { Address, Password, Forgot, Register }
     val wrong = stringResource(R.string.that_doesnt_look_like_a_web_address)
     val browser = LocalUriHandler.current
     fun check() {
-        val origin = Address.origin(address, allowsLocal = BuildConfig.DEBUG)
+        val origin = Address.origin(address, allowsLocal = BuildConfig.ALLOWS_LOCAL)
         if (origin == null) form.problem = wrong else form.run { onFound(origin, Client(origin).hello()) }
     }
     SignInPage(actions = {
         MainButton(R.string.go_on, form, address.isNotBlank(), ::check)
         TextButton({ browser.openUri("https://aruvi.praveenjuge.com") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.get_your_own_aruvi), textAlign = TextAlign.Center) }
+        TextButton({ browser.openUri("https://aruvi.praveenjuge.com/privacy#apps") }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("privacy")) { Text(stringResource(R.string.privacy), color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }) {
         Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!isLargeText) Box(Modifier.padding(bottom = 12.dp).size(72.dp).background(Shade.selected, RoundedCornerShape(20.dp)), Alignment.Center) {

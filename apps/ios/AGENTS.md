@@ -30,3 +30,9 @@ Swift 6 and SwiftUI, iOS 27 and later, Apple's own frameworks only. The Mac app 
 - `./test.sh tour` and `./test.sh signin` take pictures of every screen into `PICTURES`.
 - `./test.sh build` builds once. `BUILT=1` runs on that, so several simulators can go at the same time.
 - `PICTURES=<folder> ./test.sh mac` also keeps a picture of every Mac page.
+
+## The App Store
+
+- `./release.sh` builds the iPhone, iPad and Mac apps as the store wants them, then `scripts/check-release.py` looks for what must not be in them: a missing privacy file, plain http, test sign-ins, paths from this machine. `./release.sh ios signed` also signs, with the team in `Local.xcconfig`. It never uploads.
+- `PrivacyInfo.xcprivacy` in `Shared` and `Kit` says which of Apple's listed calls the app makes and why. Add to it when it makes another.
+- `store/pictures.sh` takes the listing's pictures, of the sample library: run `node tooling/scripts/sample.ts` first. What to type into the store is in `store/README.md`.

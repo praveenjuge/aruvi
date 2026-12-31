@@ -6,3 +6,4 @@
 - `update.yml` never changes in a copy. Keep it small. Copies look for `aruvi-source.tar.gz` by that name, so never rename it.
 - Merging the release PR tags `vX.Y.Z`, runs CI, then publishes `aruvi-cli` to npm and attaches the extension zips and `aruvi-source.tar.gz` to the GitHub release.
 - `local.ts` is how everything starts an Aruvi on this machine.
+- `sample.ts` starts a throwaway Aruvi with the demo's library in it, for the apps' store pictures.

@@ -21,8 +21,8 @@ abstract class AruviTest {
     protected fun words(id: Int, vararg with: Any) = app.activity.getString(id, *with)
     private fun setting(name: String) = settings.getString(name) ?: error("Run test.sh, which gives $name")
 
-    protected fun await(what: SemanticsMatcher, time: Long = 15_000) { app.waitUntil("$what", time) { app.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() } }
-    protected fun awaitGone(what: SemanticsMatcher) { app.waitUntil("no $what", 15_000) { app.onAllNodes(what).fetchSemanticsNodes().isEmpty() } }
+    protected fun await(what: SemanticsMatcher, time: Long = 15_000) { app.waitUntil("$what", time) { app.onAllNodes(what).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() } }
+    protected fun awaitGone(what: SemanticsMatcher) { app.waitUntil("no $what", 15_000) { app.onAllNodes(what).fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty() } }
     protected fun tag(tag: String) = app.onNodeWithTag(tag)
     protected fun item(title: String) = hasTestTag("item") and SemanticsMatcher("is called $title") { node ->
         node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(title) }

@@ -20,7 +20,7 @@ import { relatedItems } from "./Related.ts"
 import { selectItems } from "./Rows.ts"
 import { parseSearch } from "@aruvi/api/domain/SearchQuery"
 import { matchingIds, type QueryVector, type SearchInput, searchIds, searchItems, toFtsQuery } from "./Search.ts"
-import { reindexItems, unindexItems } from "./SearchIndex.ts"
+import { reindexItems, startSearchIndex, unindexItems } from "./SearchIndex.ts"
 import { cleanTags, makeTags } from "./Tags.ts"
 import { normalizeUrl } from "@aruvi/api/urls"
 
@@ -133,7 +133,8 @@ export class Library extends Context.Service<Library, {
   readonly updateHighlight: (caller: Caller, id: string, input: { note: string }) => Effect.Effect<{ highlight: Highlight; change: ChangeResult }, BadRequest | NotFound>
   readonly deleteHighlight: (caller: Caller, id: string) => Effect.Effect<ChangeResult, NotFound>
   readonly listHighlights: (input: { itemId?: string | undefined; offset?: number | undefined; limit?: number | undefined; random?: boolean | undefined }) => Effect.Effect<HighlightPage, NotFound>
-  readonly itemsChanged: (ids: ReadonlyArray<string>) => Effect.Effect<void>
+  /** After a job changed items. `reworded: false` leaves the search index alone, when no words in it changed. */
+  readonly itemsChanged: (ids: ReadonlyArray<string>, options?: { readonly reworded?: boolean }) => Effect.Effect<void>
 }>()("aruvi/Library") {
   static readonly layer = Layer.effect(Library, Effect.gen(function*() {
     const sql = yield* SqlClient.SqlClient
@@ -141,6 +142,7 @@ export class Library extends Context.Service<Library, {
     const jobs = yield* Jobs
     const terms = yield* LibraryTerms
     const ai = yield* Ai
+    yield* Effect.orDie(startSearchIndex)
     const queue = (itemId: string, type: string, kinds?: Parameters<typeof queueAi>[2]) =>
       queueAi(itemId, type, kinds).pipe(
         Effect.provideService(LibraryTerms, terms),
@@ -170,7 +172,7 @@ export class Library extends Context.Service<Library, {
     const runner = makeChangeRunner(sql, events, (activityId, event, created) =>
       Effect.andThen(webhooks(activityId, event), rules(created, activityId)))
     const { change } = runner
-    const { listFolders, folderRows, findFolder, resolveFolder, folderName, createFolder, updateFolder, deleteFolder } = makeFolders(sql, change)
+    const { listFolders, folderRows, findFolder, resolveFolder, folderName, createFolder, updateFolder, deleteFolder } = makeFolders(sql, change, events.version)
     const tags = makeTags(sql, runner)
     const links = makeLinks(sql)
 
@@ -678,8 +680,8 @@ export class Library extends Context.Service<Library, {
       return yield* orDie(relatedItems(item.id, Math.min(Math.max(limit, 1), 20)))
     })
 
-    const itemsChanged = (ids: ReadonlyArray<string>) =>
-      reindexItems(ids).pipe(Effect.andThen(events.publish({ kind: "items", ids })), orDie)
+    const itemsChanged = (ids: ReadonlyArray<string>, { reworded = true }: { readonly reworded?: boolean } = {}) =>
+      (reworded ? reindexItems(ids) : Effect.void).pipe(Effect.andThen(events.publish({ kind: "items", ids })), orDie)
 
     const provided = Effect.provideService(SqlClient.SqlClient, sql)
     const p = <Args extends ReadonlyArray<any>, A, E>(

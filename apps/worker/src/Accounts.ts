@@ -19,7 +19,7 @@ export interface AccountsOptions {
   readonly files: R2Bucket
   readonly email: EmailSetup["Service"]
   readonly source: string | undefined
-  readonly libraryOf: (userId: string) => Pick<DurableObjectStub<Library>, "note" | "catchUp" | "stop" | "erase">
+  readonly libraryOf: (userId: string) => Pick<DurableObjectStub<Library>, "note" | "catchUp" | "signedOut" | "stop" | "erase">
   readonly tabsOf: (userId: string) => Pick<DurableObjectStub<Tabs>, "hangUp">
 }
 
@@ -29,7 +29,13 @@ const librariesFrom = ({ libraryOf, tabsOf }: Pick<AccountsOptions, "libraryOf" 
   return {
     note: (userId, note) => ask("A library didn't take a security note.", () => libraryOf(userId).note(note)),
     catchUp: (userId) => ask("A library didn't catch up.", () => libraryOf(userId).catchUp()),
-    hangUp: (userId) => ask("A person's tabs weren't hung up on.", () => tabsOf(userId).hangUp()),
+    hangUp: (userId) => {
+      const at = Date.now()
+      return Effect.all([
+        ask("A library wasn't told about a sign-out.", () => libraryOf(userId).signedOut(at).catch(() => libraryOf(userId).signedOut(at))),
+        ask("A person's tabs weren't hung up on.", () => tabsOf(userId).hangUp())
+      ], { concurrency: "unbounded", discard: true })
+    },
     erase: (userId) => Effect.promise(async () => {
       // Work that's still going could leave files behind. A stopped library never answers.
       await libraryOf(userId).stop().catch(() => {})

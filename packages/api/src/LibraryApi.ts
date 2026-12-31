@@ -20,7 +20,7 @@ const idList = Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.i
 /** A folder by id or by path such as `work/design`; `null` is the top level. Leave it out to keep the folder as it is. */
 const folderId = { folderId: Schema.optionalKey(Schema.NullOr(Schema.String)) }
 const smartQuery = { query: Schema.optional(Schema.String.check(Schema.isMaxLength(500))) }
-const listQuery = {
+export const listQuery = {
   q: Schema.optional(Schema.String),
   folder: Schema.optional(Schema.String),
   state: Schema.optional(ItemState),

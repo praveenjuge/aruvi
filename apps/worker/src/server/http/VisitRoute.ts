@@ -1,7 +1,7 @@
 import { Unauthorized } from "@aruvi/api/Errors"
 import { Usage } from "@aruvi/core/account/Usage"
 import { shareOwner } from "@aruvi/core/shares/ShareToken"
-import { Effect } from "effect"
+import { Clock, Effect } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { isForAccounts, VISIT, type Visitor, writeVisit } from "../../Visit.ts"
 import { AgentTokens } from "../AgentTokens.ts"
@@ -21,9 +21,10 @@ export const VisitRoute = HttpRouter.add(
     const tokens = yield* AgentTokens
     const signedIn = yield* SignedIn
     const usage = yield* Usage
+    const at = yield* Clock.currentTimeMillis
     const path = request.url.split("?", 1)[0]!
     const visit = (library: string, visitor: Visitor | null) =>
-      Effect.map(usage.terms(library), (terms) => HttpServerResponse.empty({ headers: { [VISIT]: writeVisit({ library, visitor, terms }) } }))
+      Effect.map(usage.terms(library), (terms) => HttpServerResponse.empty({ headers: { [VISIT]: writeVisit({ library, visitor, terms, at }) } }))
 
     if (path === "/mcp") {
       const agent = yield* tokens.authenticate(request.headers["authorization"]).pipe(Effect.result)

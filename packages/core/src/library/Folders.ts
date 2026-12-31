@@ -50,7 +50,7 @@ export const folderRootsOf = (folders: ReadonlyArray<Folder>, wanted: ReadonlyAr
   notFolderRoots: unwanted.length === 0 ? undefined : folderFilterRoots(folders, unwanted)
 })
 
-export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["change"]) => {
+export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["change"], version: () => number) => {
   const folderRows = Effect.gen(function*() {
     const rows = yield* orDie(sql`
       SELECT f.id, f.name, f.parent_id, f.query, f.created_at,
@@ -67,12 +67,24 @@ export const makeFolders = (sql: SqlClient.SqlClient, change: ChangeRunner["chan
     }))
   })
 
+  /** What each smart folder's search found, until the library changes. */
+  let counted = { version: -1, counts: new Map<string, number>() }
+
   const listFolders = Effect.gen(function*() {
+    const now = version()
+    if (counted.version !== now) counted = { version: now, counts: new Map() }
+    const { counts } = counted
     const folders = yield* folderRows
-    return yield* Effect.forEach(folders, (folder) =>
-      folder.query === null
-        ? Effect.succeed(folder)
-        : orDie(countItems(smartSearch(folders, folder.query))).pipe(Effect.map((itemCount) => ({ ...folder, itemCount }))))
+    return yield* Effect.forEach(folders, (folder) => {
+      const { query } = folder
+      if (query === null) return Effect.succeed(folder)
+      const known = counts.get(query)
+      if (known !== undefined) return Effect.succeed({ ...folder, itemCount: known })
+      return orDie(countItems(smartSearch(folders, query))).pipe(Effect.map((itemCount) => {
+        counts.set(query, itemCount)
+        return { ...folder, itemCount }
+      }))
+    })
   }).pipe(Effect.withSpan("Library.listFolders"))
 
   const findFolder = Effect.fnUntraced(function*(ref: string | null | undefined) {

@@ -5,10 +5,11 @@ import type { Report } from "@aruvi/core/Terms"
 import { DurableObject } from "cloudflare:workers"
 import type { startAccounts } from "./Accounts.ts"
 import type { Site } from "./Home.ts"
+import { forget, recall, remember, visitorKey } from "./KnownVisitors.ts"
 import type { startLibrary } from "./Library.ts"
 import { serveFile } from "./StoredFile.ts"
 import { TAB_OWNER, Tabs } from "./Tabs.ts"
-import { isForAccounts, readVisit, VISIT } from "./Visit.ts"
+import { ASK_AGAIN, isForAccounts, readVisit, REMEMBERED, VISIT } from "./Visit.ts"
 
 export { Tabs }
 
@@ -27,6 +28,8 @@ export interface Env {
 }
 
 const ACCOUNTS = "accounts"
+
+const MAX_KEPT_BODY = 256 * 1024
 
 /** A Worker with a wildcard route could be asked for at any number of addresses. Only the latest few stay loaded. */
 const MAX_SITES = 8
@@ -122,6 +125,7 @@ export class Accounts extends AruviObject<Awaited<ReturnType<typeof startAccount
 }
 
 const OWNER = "owner"
+const SIGNED_OUT_AT = "signed-out-at"
 
 export class Library extends AruviObject<Awaited<ReturnType<typeof startLibrary>>> {
   #erased = false
@@ -147,10 +151,33 @@ export class Library extends AruviObject<Awaited<ReturnType<typeof startLibrary>
   }
 
   override async fetch(request: Request) {
+    const visit = readVisit(request.headers.get(VISIT)!)
+    if (request.headers.has(REMEMBERED) && !(await this.stillHolds(visit.at))) {
+      return new Response(null, { status: 401, headers: { [ASK_AGAIN]: "yes" } })
+    }
     const home = await this.open()
     home.newTurn()
-    home.agree(readVisit(request.headers.get(VISIT)!).terms)
-    return this.serve(home, request)
+    this.ctx.waitUntil(home.agree(visit.terms, visit.at))
+    const before = home.rowsRead()
+    const response = await this.serve(home, request)
+    // Cloudflare's clock stands still while a database works, so this says how much it read instead.
+    if (visit.visitor !== null) response.headers.append("server-timing", `database;desc="${home.rowsRead() - before} rows read"`)
+    return response
+  }
+
+  /** Whether nobody has signed out, and the library wasn't erased, since the accounts said who this is. */
+  protected async stillHolds(at: number) {
+    const kept = await this.ctx.storage.get<string | number>([OWNER, SIGNED_OUT_AT])
+    return kept.has(OWNER) && at > Number(kept.get(SIGNED_OUT_AT) ?? 0)
+  }
+
+  /** Someone signed out or was disconnected, at this time by the accounts' clock. */
+  async signedOut(at: number) {
+    if (await this.ctx.storage.get(OWNER) !== undefined) await this.ctx.storage.put(SIGNED_OUT_AT, at)
+  }
+
+  async wake() {
+    if (await this.ctx.storage.get(OWNER) !== undefined) await this.open()
   }
 
   protected override async work() {
@@ -181,7 +208,7 @@ export class Library extends AruviObject<Awaited<ReturnType<typeof startLibrary>
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
     if (url.protocol === "http:" && !isLoopback(url.hostname)) {
       url.protocol = "https:"
@@ -192,14 +219,52 @@ export default {
     // Only Cloudflare knows who is really asking, so whatever a client claims is replaced.
     // On this machine there's nobody else, and tests use it to be many people.
     if (!isLoopback(url.hostname)) headers.set("x-forwarded-for", request.headers.get("cf-connecting-ip") ?? "unknown")
-    headers.delete(VISIT)
+    for (const name of [VISIT, REMEMBERED]) headers.delete(name)
     const accounts = env.ACCOUNTS.getByName(ACCOUNTS)
     if (isForAccounts(url.pathname)) return accounts.fetch(new Request(request, { headers }))
+
+    const timings: Array<string> = []
+    let kept: ArrayBuffer | undefined
+    const timed = async (name: string, asked: Promise<Response>) => {
+      const from = performance.now()
+      const answer = await asked
+      timings.push(`${name};dur=${Math.round(performance.now() - from)}`)
+      return answer
+    }
+    const send = async (visit: string, remembered = false) => {
+      const sent = new Headers(headers)
+      sent.set(VISIT, visit)
+      if (remembered) sent.set(REMEMBERED, "yes")
+      const { library, visitor } = readVisit(visit)
+      const answer = await timed("library", env.LIBRARIES.getByName(library).fetch(new Request(request, { headers: sent, ...(kept === undefined ? {} : { body: kept }) })))
+      if (answer.headers.has(ASK_AGAIN)) return undefined
+      const served = url.pathname.startsWith("/api/v1/files/") ? await serveFile(request, answer, env.FILES) : answer
+      if (visitor === null) return served
+      const shown = new Response(served.body, served)
+      shown.headers.append("server-timing", timings.join(", "))
+      return shown
+    }
+
+    const key = await visitorKey(url, headers)
+    const known = key === undefined ? undefined : recall(key)
+    if (known?.visit !== undefined) {
+      // It may have to be sent twice, so a large one is worth asking for first.
+      const small = request.body === null || Number(headers.get("content-length") ?? Infinity) <= MAX_KEPT_BODY
+      if (small) {
+        if (request.body !== null) kept = await request.arrayBuffer()
+        const answer = await send(known.visit, true)
+        if (answer !== undefined) return answer
+        forget(key!)
+      }
+    } else if (known !== undefined) {
+      // Both may be asleep, and they were in this library before.
+      ctx.waitUntil(env.LIBRARIES.getByName(known.library).wake().catch(() => {}))
+    }
 
     // The accounts never need what's being sent, which can be a large file.
     const asking = new Headers(headers)
     for (const name of ["content-length", "transfer-encoding", "upgrade"]) asking.delete(name)
-    const answer = await accounts.fetch(new Request(url, { method: request.method, headers: asking }))
+    const answer = await timed("accounts", accounts.fetch(new Request(url, { method: request.method, headers: asking })))
     const owner = answer.headers.get(TAB_OWNER)
     if (owner !== null) {
       return headers.get("upgrade") === "websocket"
@@ -208,8 +273,7 @@ export default {
     }
     const visit = answer.headers.get(VISIT)
     if (visit === null) return answer
-    headers.set(VISIT, visit)
-    const served = await env.LIBRARIES.getByName(readVisit(visit).library).fetch(new Request(request, { headers }))
-    return url.pathname.startsWith("/api/v1/files/") ? serveFile(request, served, env.FILES) : served
+    if (key !== undefined) remember(key, visit)
+    return (await send(visit))!
   }
 } satisfies ExportedHandler<Env>

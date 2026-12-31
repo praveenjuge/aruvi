@@ -53,7 +53,9 @@ const toLine = (table: number, row: ReadonlyArray<Value>) =>
 function* dump(sql: SqlStorage, secret: string | undefined) {
   const header: Header = { secret, ...describe(sql) }
   yield `${JSON.stringify(header)}\n`
-  for (const [index, { name, columns }] of header.tables.entries()) {
+  for (const [index, { name, sql: create, columns }] of header.tables.entries()) {
+    // The search index can't be read back. The library fills an empty one itself.
+    if (/\bcontent\s*=\s*''/.test(create)) continue
     let after = Number.MIN_SAFE_INTEGER
     let text = ""
     do {

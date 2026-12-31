@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest"
 import { Clock, Effect, Layer } from "effect"
+import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { suggestFolders } from "../src/ai/FolderSuggestions.ts"
 import { LibraryTerms, unknownTerms } from "../src/Terms.ts"
@@ -10,11 +11,14 @@ import { Library } from "../src/library/Library.ts"
 import { UserSettings } from "../src/UserSettings.ts"
 import { person, TestLibraryOnTestClock } from "./layers.ts"
 
-let answer: (body: string) => Response = () => Response.json({}, { status: 500 })
+const embedded: Array<ReadonlyArray<string>> = []
+let answer: (body: string) => Response | Promise<Response> = () => Response.json({}, { status: 500 })
 const FakeAi = Layer.succeed(WorkersAi, makeWorkersAi({
-  run: async (_model, input) => "messages" in input
-    ? answer(JSON.stringify(input))
-    : Response.json({ object: "list", model: "fake", data: (input.input as Array<string>).map((_, index) => ({ object: "embedding", index, embedding: [1, 0] })), usage: { prompt_tokens: 1, total_tokens: 1 } })
+  run: async (_model, input) => {
+    if ("messages" in input) return answer(JSON.stringify(input))
+    embedded.push(input["input"] as Array<string>)
+    return Response.json({ object: "list", model: "fake", data: (input["input"] as Array<string>).map((_, index) => ({ object: "embedding", index, embedding: [1, 0] })), usage: { prompt_tokens: 1, total_tokens: 1 } })
+  }
 }))
 
 const reply = (content: unknown) =>
@@ -77,6 +81,29 @@ layer(Layer.effectDiscard(Effect.flatMap(Workers, ({ start }) => start)).pipe(La
       const { item } = yield* library.saveNote(alice, { note: "Water the tomatoes in the morning, before the sun is high." })
       yield* advanceUntil("the summary", library.getItem(item.id).pipe(Effect.map((detail) => detail.summary !== null)))
       expect(answers).toBe(2)
+    }))
+
+  it.effect("works on four items at once, embeds several in one request, and an item's summary comes before its embedding", () =>
+    Effect.gen(function*() {
+      let running = 0
+      let most = 0
+      answer = async (body) => {
+        most = Math.max(most, ++running)
+        // oxlint-disable-next-line aruvi/wait-for-what-you-expect -- how long the model thinks, during which a fifth would overlap
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        running--
+        return reply({ summary: `About ${/number \d+/.exec(body)![0]}.`, tags: ["garden"] })
+      }
+      embedded.length = 0
+      const library = yield* Library
+      const sql = yield* SqlClient.SqlClient
+      for (let n = 0; n < 12; n++) yield* library.saveNote(alice, { note: `Water the tomatoes in the morning, bed number ${n}.` })
+      yield* advanceUntil("the embeddings", Effect.map(sql`SELECT 1 FROM item_vectors`, (rows) => rows.length === 12))
+      expect(most).toBe(4)
+      expect(embedded.length).toBeLessThan(12)
+      const texts = embedded.flat()
+      expect(texts).toHaveLength(12)
+      expect(texts.every((text) => text.includes(`About ${/bed (number \d+)/.exec(text)![1]}.`))).toBe(true)
     }))
 
   it.effect("follows the person's instructions and keeps to their tags when asked", () =>

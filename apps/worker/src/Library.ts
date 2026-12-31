@@ -28,6 +28,7 @@ const encodeEvents = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Librar
 
 export const startLibrary = async ({ owner, storage, files, ai, checkIn, ringTabs }: LibraryOptions) => {
   let terms = unknownTerms
+  let agreedAt = 0
   const home = await openHome({
     storage,
     files,
@@ -66,12 +67,21 @@ export const startLibrary = async ({ owner, storage, files, ai, checkIn, ringTab
       ),
     /** Each request and each alarm can make a new round of requests to other sites. */
     newTurn: allowance.refill,
-    agree: (latest: Terms) => void (terms = latest),
+    agree: async (latest: Terms, at: number) => {
+      if (at < agreedAt) return
+      const isFirst = agreedAt === 0
+      terms = latest
+      agreedAt = at
+      // Until now it couldn't know how much it may write today, so what's waiting was put off until tomorrow.
+      if (isFirst) await wakeBy(await run(nextWork))
+    },
+    rowsRead: meter.rowsRead,
     finishLater,
     work: async () => {
       const latest = await report()
       if (latest === null) return
       terms = latest
+      agreedAt = Date.now()
       await wakeBy(await run(workShift(allowance.isSpent)))
       await meter.save()
       await report()
@@ -82,6 +92,7 @@ export const startLibrary = async ({ owner, storage, files, ai, checkIn, ringTab
     },
     catchUp: async () => {
       terms = await report() ?? terms
+      agreedAt = Date.now()
       await run(Effect.flatMap(Jobs, (jobs) => jobs.backfill))
       await finishLater()
     }

@@ -107,7 +107,11 @@ describe("Aruvi's own apps", () => {
 
     const almostOver = new Date(Date.now() + 40 * 86_400_000).toISOString()
     await runInDurableObject(accounts(), (_, state) => void state.storage.sql.exec("UPDATE session SET expiresAt = ? WHERE userAgent LIKE 'Aruvi/%'", almostOver))
+    // The accounts are asked about once a minute, and only they can renew it.
+    const now = Date.now
+    const later = vi.spyOn(Date, "now").mockImplementation(() => now() + 61_000)
     await phone.fetch("/api/v1/items", { headers: app })
+    later.mockRestore()
     expect(await days("Aruvi/")).toBe(365)
 
     const devices = (await phone.json("/api/v1/account/sessions")).map(({ device }: { device: string }) => device)

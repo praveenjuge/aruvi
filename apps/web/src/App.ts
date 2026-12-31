@@ -10,6 +10,7 @@ import { applyTheme } from "./services/Commands.ts"
 import { loading } from "./components/Loading.ts"
 import { currentLanguage } from "./i18n.ts"
 import { GetSession } from "./services/Session.ts"
+import { forgetOpening } from "./services/Opening.ts"
 import { awaitPage, lazyFallback } from "./shell/LazyPages.ts"
 import { Workspace } from "./shell/Workspace.ts"
 import { strings } from "./strings.ts"
@@ -41,6 +42,7 @@ class SignOut extends Command.Service<SignOut>()("aruvi/SignOut", { success: App
         Effect.ignore,
         // Read later kept for offline goes with the sign-in.
         Effect.andThen(Effect.sync(() => navigator.serviceWorker?.controller?.postMessage({ type: "signed-out" }))),
+        Effect.andThen(Effect.sync(forgetOpening)),
         Effect.andThen(Effect.sync(() => applyTheme("system"))),
         Effect.andThen(reactivity.invalidate([Keys.session])),
         Effect.as(AppMessage.SignedOut())

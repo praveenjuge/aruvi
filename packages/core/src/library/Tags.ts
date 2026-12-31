@@ -65,12 +65,7 @@ export const findTagCleanup = (tags: ReadonlyArray<TagSummary>): TagCleanup => {
 
 export const makeTags = (sql: SqlClient.SqlClient, { change, notify }: ChangeRunner) => {
   const listTags = orDie(sql`
-    SELECT t.name,
-      SUM(CASE WHEN it.added_by = 'person' THEN 1 ELSE 0 END) AS person_count,
-      SUM(CASE WHEN it.added_by = 'ai' THEN 1 ELSE 0 END) AS ai_count
-    FROM tags t JOIN item_tags it ON it.tag_id = t.id JOIN items i ON i.id = it.item_id
-    WHERE i.state != 'trashed'
-    GROUP BY t.id ORDER BY t.name
+    SELECT name, person_count, ai_count FROM tags WHERE person_count + ai_count > 0 ORDER BY name
   `).pipe(Effect.flatMap(decodeTagCounts), Effect.map((rows) => rows.map((row): TagSummary => ({ name: row.name, personCount: row.person_count, aiCount: row.ai_count }))), Effect.withSpan("Library.listTags"))
 
   const taggedItems = (name: string) =>

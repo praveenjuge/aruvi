@@ -5,6 +5,7 @@ import { Feeds } from "../feeds/Feeds.ts"
 import { Files } from "../files/Files.ts"
 import { Importer } from "../import/Import.ts"
 import { Library } from "../library/Library.ts"
+import { fillSearchIndex, unfilledBelow } from "../library/SearchIndex.ts"
 import { forgetOldHistory } from "../library/History.ts"
 import { checkLinks, nextLinkCheck } from "../library/LinkHealth.ts"
 import { Backups } from "../ops/Backups.ts"
@@ -40,7 +41,18 @@ export class Chores extends Context.Service<Chores, {
       const logCount = (message: (count: number) => string) => (count: number) => count > 0 ? Effect.logInfo(message(count)) : Effect.void
       const first = (rows: ReadonlyArray<{ readonly due: number | null }>) => rows[0]?.due ?? null
 
+      const fillIndex = Effect.gen(function*() {
+        while (quota.left() > 0 && (yield* unfilledBelow) !== null) {
+          yield* fillSearchIndex
+          yield* Effect.yieldNow
+        }
+      })
+
       const chores = [
+        chore("Filling the search index", {
+          every: "1 second",
+          due: Effect.map(Effect.orDie(Effect.provideContext(unfilledBelow, services)), (below) => below === null ? null : quota.left() > 0 ? 0 : quota.resetsAt())
+        }, fillIndex),
         chore("Bringing back reminded items", {
           every: "1 second",
           due: sql<{ due: number | null }>`SELECT MIN(remind_at) AS due FROM items WHERE remind_at IS NOT NULL AND state != 'trashed'`.pipe(Effect.map(first), Effect.orDie)

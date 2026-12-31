@@ -1,4 +1,4 @@
-import { Context, DateTime, Effect, Layer, Schema } from "effect"
+import { Context, DateTime, Effect, Exit, Layer, Request, RequestResolver, Schema } from "effect"
 import { Base64 } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 import { AiFailed, CHAT_MODEL, DIMENSIONS, EMBEDDING_MODEL, MAX_AI_TEXT, runModel, unitsOf, WorkersAi } from "./WorkersAi.ts"
@@ -60,6 +60,14 @@ export interface EnrichInput {
   readonly instructions?: string | undefined
   readonly existingTagsOnly?: boolean | undefined
 }
+
+interface EmbedPassages extends Request.Request<ReadonlyArray<ReadonlyArray<number>>, AiFailed> {
+  readonly _tag: "EmbedPassages"
+  readonly texts: ReadonlyArray<string>
+}
+const EmbedPassages = Request.tagged<EmbedPassages>("EmbedPassages")
+/** Items whose passages, up to 16 each, go to Cloudflare in one request. */
+const EMBED_TOGETHER = 4
 
 export interface Usage {
   readonly tokens: number
@@ -174,17 +182,37 @@ export class Ai extends Context.Service<Ai, {
           })
         )
 
-      const embed = (texts: ReadonlyArray<string>, as: "passage" | "search" = "passage") =>
-        runModel(ai, EMBEDDING_MODEL, {
-          // The model was trained to be told which of the two it's reading.
-          input: texts.map((text) => as === "search" ? `task: search result | query: ${text}` : `title: none | text: ${text}`),
-          dimensions: DIMENSIONS
-        }).pipe(
+      const embedAll = (input: ReadonlyArray<string>) =>
+        runModel(ai, EMBEDDING_MODEL, { input, dimensions: DIMENSIONS }).pipe(
           Effect.flatMap(Schema.decodeEffect(EmbeddingAnswer)),
-          Effect.filterOrFail(({ data }) => data.length === texts.length),
+          Effect.filterOrFail(({ data }) => data.length === input.length),
           Effect.mapError((error) => error instanceof AiFailed ? error : unreadable()),
           Effect.map(({ data }) => data.toSorted((a, b) => a.index - b.index).map(({ embedding }) => embedding))
         )
+
+      const answerAlone = (entry: Request.Entry<EmbedPassages>) =>
+        Effect.exit(embedAll(entry.request.texts)).pipe(Effect.map((exit) => entry.completeUnsafe(exit)))
+      const passages = RequestResolver.make<EmbedPassages>((entries) => {
+        if (entries.length === 1) return answerAlone(entries[0])
+        return embedAll(entries.flatMap(({ request }) => request.texts)).pipe(
+          Effect.map((vectors) => {
+            let at = 0
+            for (const entry of entries) entry.completeUnsafe(Exit.succeed(vectors.slice(at, at += entry.request.texts.length)))
+          }),
+          // One item's text can be what was refused, and the others shouldn't go without for it.
+          Effect.catch((error) =>
+            error.retryable
+              ? Effect.sync(() => entries.forEach((entry) => entry.completeUnsafe(Exit.fail(error))))
+              : Effect.forEach(entries, answerAlone, { discard: true })
+          )
+        )
+      }).pipe(RequestResolver.setDelay("50 millis"), RequestResolver.batchN(EMBED_TOGETHER))
+
+      // The model was trained to be told which of the two it's reading.
+      const embed = (texts: ReadonlyArray<string>, as: "passage" | "search" = "passage") =>
+        as === "search"
+          ? embedAll(texts.map((text) => `task: search result | query: ${text}`))
+          : Effect.request(EmbedPassages({ texts: texts.map((text) => `title: none | text: ${text}`) }), passages)
 
       const recordUsage = (kind: string, tokens: number) =>
         Effect.flatMap(DateTime.now, (now) =>

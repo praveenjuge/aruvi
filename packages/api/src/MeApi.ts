@@ -1,9 +1,11 @@
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { Share, ShareInput, ShareKind } from "./domain/Feed.ts"
+import { Folder, ItemPage, TagSummary } from "./domain/Item.ts"
 import { NewWebhook, Webhook } from "./domain/Access.ts"
 import { StorageUsage } from "./domain/Storage.ts"
 import { UserSettingsData, UserSettingsPatch } from "./domain/UserSettings.ts"
+import { listQuery } from "./LibraryApi.ts"
 import { Authorization, OnlyThemselves } from "./Authorization.ts"
 import { BadRequest, NotFound } from "./Errors.ts"
 
@@ -28,6 +30,10 @@ export class MeApi extends HttpApiGroup.make("me")
   )
   .middleware(OnlyThemselves)
   .add(
+    HttpApiEndpoint.get("open", "/open", {
+      query: { ...listQuery, limit: Schema.optional(Schema.Int) },
+      success: Schema.Struct({ settings: UserSettingsData, folders: Schema.Array(Folder), tags: Schema.Array(TagSummary), items: Schema.NullOr(ItemPage) })
+    }).annotate(OpenApi.Description, "What an app shows as it opens, in one request: your settings, folders and tags, and the first page of items. It takes what `/items` takes. `items` is `null` when the folder doesn't exist."),
     HttpApiEndpoint.get("settings", "/settings", { success: UserSettingsData }),
     HttpApiEndpoint.patch("updateSettings", "/settings", { payload: UserSettingsPatch, success: UserSettingsData }),
     HttpApiEndpoint.get("storage", "/storage", { success: StorageUsage })

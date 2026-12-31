@@ -53,7 +53,7 @@ export const checkLinks = (options?: { readonly pause?: Effect.Effect<void> }) =
       if (outcome._tag === "Success") {
         yield* sql`UPDATE item_content SET link_checked_at = ${checkedAt}, link_failures = 0, broken_at = NULL
           WHERE item_id = ${link.id}`.pipe(Effect.orDie)
-        if (link.broken_at !== null) yield* library.itemsChanged([link.id])
+        if (link.broken_at !== null) yield* library.itemsChanged([link.id], { reworded: false })
       } else if (gone) {
         const failures = link.link_failures + 1
         const breaks = failures >= FAILURES_TO_BREAK && link.broken_at === null
@@ -63,7 +63,7 @@ export const checkLinks = (options?: { readonly pause?: Effect.Effect<void> }) =
           broken_at = ${breaks ? checkedAt : link.broken_at} WHERE item_id = ${link.id}`.pipe(Effect.orDie)
         if (breaks) {
           broken++
-          yield* library.itemsChanged([link.id])
+          yield* library.itemsChanged([link.id], { reworded: false })
         }
       } else {
         yield* sql`UPDATE item_content SET link_checked_at = ${checkedAt}

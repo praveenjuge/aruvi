@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 import { TAB_OWNER } from "../src/Tabs.ts"
 import { FILE_KEY } from "../src/StoredFile.ts"
-import { VISIT, writeVisit } from "../src/Visit.ts"
+import { ASK_AGAIN, REMEMBERED, VISIT, writeVisit } from "../src/Visit.ts"
 import { accounts, join, mailTo, password, setLimits, setUp, tokenOf, visitor } from "./visitor.ts"
 
 const origin = "https://aruvi.someone.workers.dev"
@@ -89,7 +89,7 @@ describe("being the admin", () => {
       if ((await stranger.fetch(path, { method, headers })).status !== 403) open.push(name)
     }
     // Add a new one only if an agent may do it alone.
-    expect(open.toSorted()).toEqual(["me.settings", "me.storage", "me.updateSettings"])
+    expect(open.toSorted()).toEqual(["me.open", "me.settings", "me.storage", "me.updateSettings"])
   })
 
   it("can't be asked for when making or changing an account", async () => {
@@ -112,9 +112,10 @@ describe("the headers Aruvi's own parts talk in", () => {
     const visit = writeVisit({
       library: ids.alice,
       visitor: { user: { id: ids.alice, email: "alice@example.com", role: "admin" }, actor: { _tag: "Person", source: "web" }, cookie: false },
-      terms: { paid: true, ai: null, aiPausedUntil: null, aiLimit: null, filesLimit: null, day: 0, rowsUpTo: 0 }
+      terms: { paid: true, ai: null, aiPausedUntil: null, aiLimit: null, filesLimit: null, day: 0, rowsUpTo: 0 },
+      at: Date.now()
     })
-    return { [VISIT]: visit, [TAB_OWNER]: ids.alice, [FILE_KEY]: `${ids.alice}/${file}.png` }
+    return { [VISIT]: visit, [REMEMBERED]: "yes", [TAB_OWNER]: ids.alice, [FILE_KEY]: `${ids.alice}/${file}.png` }
   }
   const paths = () => [
     "/api/v1/items", `/api/v1/items/${note}`, `/api/v1/files/${file}`, "/api/v1/account/tokens", "/api/v1/account/nothing", "/api/v1/admin/users", "/api/v1/nothing",
@@ -139,7 +140,7 @@ describe("the headers Aruvi's own parts talk in", () => {
       for (const path of paths()) {
         for (const method of ["GET", "HEAD", "POST", "OPTIONS"]) {
           const { headers } = await who.fetch(path, { method })
-          expect([...headers.keys()].filter((name) => [VISIT, TAB_OWNER, FILE_KEY].includes(name)), `${method} ${path}`).toEqual([])
+          expect([...headers.keys()].filter((name) => [VISIT, REMEMBERED, ASK_AGAIN, TAB_OWNER, FILE_KEY].includes(name)), `${method} ${path}`).toEqual([])
         }
       }
     }

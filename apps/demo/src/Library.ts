@@ -79,13 +79,13 @@ export const openLibrary = async ({ saved, ringTabs = () => undefined, keepFile 
     checkIn: async () => terms,
     ringTabs: async (message) => ringTabs(message)
   })
-  library.agree(terms)
+  void library.agree(terms, Date.now())
   const site = library.siteAt(globalThis.location?.origin ?? "http://localhost")
 
   return {
     handle: async (request: Request, actor: Actor = thePerson) => {
       const visit = new Request(request)
-      visit.headers.set(VISIT, writeVisit({ library: you.id, visitor: { user: you, actor, cookie: false }, terms }))
+      visit.headers.set(VISIT, writeVisit({ library: you.id, visitor: { user: you, actor, cookie: false }, terms, at: Date.now() }))
       library.newTurn()
       const response = await site.handler(visit)
       if (request.method !== "GET") void library.finishLater()

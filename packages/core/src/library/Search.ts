@@ -57,7 +57,9 @@ export const filterConditions = (
   const scope = input.scope === undefined ? undefined : parseSearch(input.scope)
   const conditions: Array<Statement.Fragment> = []
   const scopeState = scope === undefined ? undefined : scope.state ?? "active"
-  conditions.push(sql`i.state = ${scopeState ?? filters.state ?? input.state ?? "active"}`)
+  // Few items have a given tag, so it's quicker to start from those than from the newest items. The `+` keeps SQLite from doing that.
+  const byTag = filters.tags.length > 0 || (scope?.tags.length ?? 0) > 0
+  conditions.push(sql`${sql.literal(byTag ? "+i.state" : "i.state")} = ${scopeState ?? filters.state ?? input.state ?? "active"}`)
   if (scopeState !== undefined && filters.state !== undefined && scopeState !== filters.state) conditions.push(sql`0`)
   if (input.folderId !== undefined) {
     conditions.push(input.folderId === null ? sql`i.folder_id IS NULL` : sql`i.folder_id = ${input.folderId}`)
@@ -94,9 +96,10 @@ const matchConditions = (sql: SqlClient.SqlClient, filters: Matches): Array<Stat
   if (filters.unfiled) conditions.push(sql`(i.folder_id IS NULL)`)
   if (filters.types.length > 0) conditions.push(sql`(${inList(sql, "i.type", filters.types)})`)
   for (const tag of filters.tags) {
-    conditions.push(sql`EXISTS (
-      SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id
-      WHERE it.item_id = i.id AND instr(t.name || '/', ${`${tag}/`}) = 1
+    // The tag and the ones inside it, `design/web`: `0` is the character after `/`.
+    conditions.push(sql`i.id IN (
+      SELECT it.item_id FROM tags t CROSS JOIN item_tags it ON it.tag_id = t.id
+      WHERE t.name = ${tag} OR (t.name > ${`${tag}/`} AND t.name < ${`${tag}0`})
     )`)
   }
   if (filters.sites.length > 0) {

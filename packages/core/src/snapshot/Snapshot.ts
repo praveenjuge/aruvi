@@ -48,6 +48,6 @@ export const takeSnapshot = Effect.fn("Snapshot.take")(function*(job: SnapshotJo
   const html = yield* archivePage(decodeHtml(page.body, page.contentType), page.url, fetcher.get)
   if (html.byteLength > MAX_SNAPSHOT_SIZE) return yield* Effect.logInfo("A page was too large to keep a snapshot of")
   if (yield* (yield* Files).saveSnapshot(job.itemId, html)) {
-    yield* (yield* Library).itemsChanged([job.itemId])
+    yield* (yield* Library).itemsChanged([job.itemId], { reworded: false })
   }
 })

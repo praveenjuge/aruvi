@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
+import { packVectors } from "../ai/VectorBytes.ts"
 
 /**
  * One person's library. `PersistedQueue` creates the queue tables itself.
@@ -283,6 +284,111 @@ const library = Effect.gen(function*() {
   `
 })
 
+const speed = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+
+  // How many items outside the trash have each tag, kept up to date, so nobody has to go over all of them to know.
+  yield* sql`ALTER TABLE tags ADD COLUMN person_count INTEGER NOT NULL DEFAULT 0`
+  yield* sql`ALTER TABLE tags ADD COLUMN ai_count INTEGER NOT NULL DEFAULT 0`
+  yield* sql`
+    UPDATE tags SET person_count = n.person, ai_count = n.ai FROM (
+      SELECT it.tag_id, SUM(it.added_by = 'person') AS person, SUM(it.added_by = 'ai') AS ai
+      FROM item_tags it JOIN items i ON i.id = it.item_id WHERE i.state != 'trashed' GROUP BY it.tag_id
+    ) n WHERE n.tag_id = tags.id
+  `
+  yield* sql`
+    CREATE TRIGGER item_tags_added AFTER INSERT ON item_tags
+    WHEN (SELECT state FROM items WHERE id = NEW.item_id) != 'trashed' BEGIN
+      UPDATE tags SET person_count = person_count + (NEW.added_by = 'person'), ai_count = ai_count + (NEW.added_by = 'ai') WHERE id = NEW.tag_id;
+    END
+  `
+  // An item's own row is gone by the time its tags go with it, so items_deleted counts those.
+  yield* sql`
+    CREATE TRIGGER item_tags_removed AFTER DELETE ON item_tags
+    WHEN (SELECT state FROM items WHERE id = OLD.item_id) != 'trashed' BEGIN
+      UPDATE tags SET person_count = person_count - (OLD.added_by = 'person'), ai_count = ai_count - (OLD.added_by = 'ai') WHERE id = OLD.tag_id;
+    END
+  `
+  yield* sql`
+    CREATE TRIGGER item_tags_origin AFTER UPDATE OF added_by ON item_tags
+    WHEN OLD.added_by != NEW.added_by AND (SELECT state FROM items WHERE id = NEW.item_id) != 'trashed' BEGIN
+      UPDATE tags SET person_count = person_count + (NEW.added_by = 'person') - (OLD.added_by = 'person'),
+        ai_count = ai_count + (NEW.added_by = 'ai') - (OLD.added_by = 'ai') WHERE id = NEW.tag_id;
+    END
+  `
+  yield* sql`
+    CREATE TRIGGER items_trashed_tags AFTER UPDATE OF state ON items
+    WHEN OLD.state != 'trashed' AND NEW.state = 'trashed' BEGIN
+      UPDATE tags SET person_count = person_count - (it.added_by = 'person'), ai_count = ai_count - (it.added_by = 'ai')
+      FROM item_tags it WHERE it.item_id = NEW.id AND it.tag_id = tags.id;
+    END
+  `
+  yield* sql`
+    CREATE TRIGGER items_restored_tags AFTER UPDATE OF state ON items
+    WHEN OLD.state = 'trashed' AND NEW.state != 'trashed' BEGIN
+      UPDATE tags SET person_count = person_count + (it.added_by = 'person'), ai_count = ai_count + (it.added_by = 'ai')
+      FROM item_tags it WHERE it.item_id = NEW.id AND it.tag_id = tags.id;
+    END
+  `
+  yield* sql`
+    CREATE TRIGGER items_deleted BEFORE DELETE ON items WHEN OLD.state != 'trashed' BEGIN
+      UPDATE tags SET person_count = person_count - (it.added_by = 'person'), ai_count = ai_count - (it.added_by = 'ai')
+      FROM item_tags it WHERE it.item_id = OLD.id AND it.tag_id = tags.id;
+    END
+  `
+
+  // It keeps no copy of the text, only where the words are. SearchIndex.ts fills it, a part at a time.
+  yield* sql`DROP TABLE items_fts`
+  yield* sql`
+    CREATE VIRTUAL TABLE items_fts USING fts5(
+      title,
+      summary,
+      note,
+      content,
+      tags,
+      content = '',
+      contentless_delete = 1,
+      prefix = '1 2 3',
+      tokenize = 'porter unicode61 remove_diacritics 2'
+    )
+  `
+  // Items below this seq aren't in the search index yet. No row means all of them are.
+  yield* sql`CREATE TABLE search_unfilled (id INTEGER PRIMARY KEY CHECK (id = 1), below INTEGER NOT NULL)`
+
+  // All of an item's passages in one row, a byte for each number. By seq rather than id, it takes one written row instead of two.
+  yield* sql`
+    CREATE TABLE item_vectors (
+      seq INTEGER PRIMARY KEY REFERENCES items(seq) ON DELETE CASCADE,
+      model TEXT NOT NULL,
+      passages INTEGER NOT NULL,
+      vectors BLOB NOT NULL
+    )
+  `
+  let after = 0
+  while (true) {
+    const some = yield* sql<{ seq: number }>`SELECT seq FROM items WHERE seq > ${after} ORDER BY seq LIMIT 500`
+    if (some.length === 0) break
+    const last = some.at(-1)!.seq
+    const rows = yield* sql<{ seq: number; model: string; embedding: Uint8Array }>`
+      SELECT i.seq, c.model, c.embedding FROM items i CROSS JOIN chunks c ON c.item_id = i.id
+      WHERE i.seq > ${after} AND i.seq <= ${last} ORDER BY i.seq, c.id
+    `
+    for (const [seq, passages] of Map.groupBy(rows, (row) => row.seq)) {
+      yield* sql`INSERT INTO item_vectors ${
+        sql.insert({
+          seq,
+          model: passages[0]!.model,
+          passages: passages.length,
+          vectors: packVectors(passages.map(({ embedding }) => new Float32Array(new Uint8Array(embedding).buffer)))
+        })
+      }`
+    }
+    after = last
+  }
+  yield* sql`DROP TABLE chunks`
+})
+
 export const libraryMigrations: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
-  "0001_library": library
+  "0001_library": library,
+  "0002_speed": speed
 }

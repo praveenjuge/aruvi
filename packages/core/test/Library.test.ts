@@ -4,7 +4,8 @@ import { describe, expect, it, layer } from "@effect/vitest"
 import { Clock, Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-import { replaceChunks } from "../src/ai/Vectors.ts"
+import { packVectors } from "../src/ai/VectorBytes.ts"
+import { replaceVectors } from "../src/ai/Vectors.ts"
 import { EMBEDDING_MODEL } from "../src/ai/WorkersAi.ts"
 import { forgetOldHistory, KEEP_HISTORY_DAYS } from "../src/library/History.ts"
 import { Library } from "../src/library/Library.ts"
@@ -88,6 +89,52 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       yield* happened("recent", 2, KEEP_HISTORY_DAYS - 1)
       yield* forgetOldHistory
       expect(yield* sql`SELECT summary, count(*) AS n FROM activity GROUP BY summary`).toEqual([{ summary: "recent", n: 2 }])
+    }))
+
+  it.effect("keeps every tag's count right, whatever happens to its items", () =>
+    Effect.gen(function*() {
+      const library = yield* Library
+      const sql = yield* SqlClient.SqlClient
+      const counted = sql`
+        SELECT t.name, SUM(it.added_by = 'person') AS "personCount", SUM(it.added_by = 'ai') AS "aiCount"
+        FROM tags t JOIN item_tags it ON it.tag_id = t.id JOIN items i ON i.id = it.item_id
+        WHERE i.state != 'trashed' GROUP BY t.id ORDER BY t.name
+      `
+      const seen: Array<string> = []
+      const check = Effect.gen(function*() {
+        const tags = yield* library.listTags
+        expect(tags).toEqual(yield* counted)
+        seen.push(tags.map((tag) => `${tag.name} ${tag.personCount}+${tag.aiCount}`).join(", "))
+      })
+      const { item: a } = yield* library.saveNote(alice, { note: "a", tags: ["river", "south"] })
+      const { item: b } = yield* library.saveNote(alice, { note: "b", tags: ["river"] })
+      yield* library.addAiTags(b.id, ["south", "delta"])
+      yield* check
+      const steps = [
+        library.promoteTag(alice, "south"),
+        library.updateItems(alice, [a.id, b.id], { archived: true, removeTags: ["south"] }),
+        library.mergeTags(alice, ["delta"], "river"),
+        library.trashItems(alice, [a.id, b.id]),
+        library.deleteTags(alice, ["river"])
+      ]
+      const changes: Array<string> = []
+      for (const step of steps) {
+        changes.push((yield* step).activityId!)
+        yield* check
+      }
+      for (const id of changes.toReversed()) {
+        yield* library.undo(alice, id)
+        yield* check
+      }
+      yield* library.redo(alice, changes[0]!)
+      yield* check
+      yield* library.trashItems(alice, [a.id])
+      yield* library.deleteForever(alice, [a.id])
+      yield* check
+      yield* sql`DELETE FROM items WHERE id = ${b.id}`
+      yield* check
+      expect(seen[0]).toBe("delta 0+1, river 2+0, south 1+1")
+      expect(seen.at(-1)).toBe("")
     }))
 
   it.effect("empties a large trash in steps, and says how many went", () =>
@@ -455,7 +502,7 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
         save("main"), save("close"), save("closer"), save("far"), save("archived")
       ])
       const embed = (itemId: string, ...vectors: Array<Array<number>>) =>
-        replaceChunks({ itemId, model: "m", vectors })
+        replaceVectors({ itemId, model: "m", vectors })
       yield* embed(main, [1, 0, 0], [0.8, 0.2, 0])
       yield* embed(close, [0.7, 0.7, 0])
       yield* embed(closer, [1, 0.1, 0])
@@ -476,7 +523,7 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       const saved = new Map<string, string>()
       for (const distance of [0, 0.21, 0.33, 0.37, 0.45]) {
         const { item } = yield* library.saveNote(alice, { note: `at ${distance}` })
-        yield* replaceChunks({ itemId: item.id, model: EMBEDDING_MODEL, vectors: [at(distance)] })
+        yield* replaceVectors({ itemId: item.id, model: EMBEDDING_MODEL, vectors: [at(distance)] })
         saved.set(item.id, item.note)
       }
       const found = yield* searchItems({ query: "river" }, { model: EMBEDDING_MODEL, vector: [1, 0, 0] })
@@ -491,7 +538,7 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       const sql = yield* SqlClient.SqlClient
       const save = (note: string) => library.saveNote(alice, { note }).pipe(Effect.map((r) => r.item.id))
       const [main, a, b] = yield* Effect.all([save("main"), save("a"), save("b")])
-      const embed = (itemId: string, vector: Array<number>) => replaceChunks({ itemId, model: "m", vectors: [vector] })
+      const embed = (itemId: string, vector: Array<number>) => replaceVectors({ itemId, model: "m", vectors: [vector] })
       const related = library.related(main).pipe(Effect.map((items) => items.map(({ id }) => id)))
       yield* embed(main, [1, 0, 0])
       yield* embed(a, [1, 0.1, 0])
@@ -504,7 +551,16 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       yield* Effect.ignore(sql.withTransaction(Effect.andThen(embed(a, [0, 0, 1]), Effect.fail("no"))))
       expect(yield* related).toEqual([a])
 
-      yield* sql`DELETE FROM chunks WHERE item_id = ${a}`
+      yield* sql`UPDATE item_vectors SET model = 'another' WHERE seq = (SELECT seq FROM items WHERE id = ${a})`
+      expect(yield* related).toEqual([a])
+
+      const last = yield* save("last")
+      yield* embed(last, [1, 0.05, 0])
+      expect(yield* related).toEqual([last, a])
+      yield* library.trashItems(alice, [last])
+      yield* library.deleteForever(alice, [last])
+      const another = yield* save("about something else, in the same place in the database")
+      expect(yield* sql`SELECT seq FROM items WHERE id = ${another}`).toEqual([{ seq: 4 }])
       expect(yield* related).toEqual([a])
     }))
 
@@ -514,14 +570,14 @@ layer(TestLibrary, { buildPerTest: true })("Library", (it) => {
       const sql = yield* SqlClient.SqlClient
       const { item: main } = yield* library.saveNote(alice, { note: "main" })
       const { item: last } = yield* library.saveNote(alice, { note: "last" })
-      yield* replaceChunks({ itemId: main.id, model: "m", vectors: [[1, 0, 0]] })
-      yield* replaceChunks({ itemId: last.id, model: "m", vectors: [[1, 0.8, 0]] })
-      const vector = new Uint8Array(Float32Array.of(1, 0, 0).buffer)
+      yield* replaceVectors({ itemId: main.id, model: "m", vectors: [[1, 0, 0]] })
+      yield* replaceVectors({ itemId: last.id, model: "m", vectors: [[1, 0.8, 0]] })
+      const vector = packVectors([[1, 0, 0]])
       yield* sql`
         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500)
         INSERT INTO items (id, type, title, source, state, saved_at, created_at, updated_at) SELECT 'archived-' || i, 'note', '', 'web', 'archived', 0, 0, 0 FROM n
       `
-      yield* sql`INSERT INTO chunks (item_id, model, embedding) SELECT id, 'm', ${vector} FROM items WHERE id LIKE 'archived-%'`
+      yield* sql`INSERT INTO item_vectors (seq, model, passages, vectors) SELECT seq, 'm', 1, ${vector} FROM items WHERE id LIKE 'archived-%'`
       expect((yield* library.related(main.id)).map(({ id }) => id)).toEqual([last.id])
     }))
 

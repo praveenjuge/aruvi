@@ -14,7 +14,7 @@ import { Ai } from "./Ai.ts"
 import type { AiJobs } from "@aruvi/api/domain/AiSettings"
 import { LibraryTerms } from "../Terms.ts"
 import { type AiFailed, CHAT_MODEL, DIMENSIONS, EMBEDDING_MODEL, MAX_AI_IMAGE } from "./WorkersAi.ts"
-import { chunkText, replaceChunks } from "./Vectors.ts"
+import { chunkText, replaceVectors } from "./Vectors.ts"
 
 const encoder = new TextEncoder()
 
@@ -108,7 +108,8 @@ const enrich = Effect.fnUntraced(function*(running: AiJobs, job: AiJob, row: Con
     yield* queueRules(sql, yield* Jobs)([job.itemId], `tagged:${job.itemId}`)
   }
   yield* (yield* Ai).recordUsage("summary", result.tokens)
-  yield* library.itemsChanged([job.itemId])
+  // Adding tags already put the summary in the search index.
+  yield* library.itemsChanged([job.itemId], { reworded: result.tags.length === 0 && result.summary !== null })
   yield* (yield* Jobs).ai({ ...job, kind: "embed" })
 })
 
@@ -122,11 +123,11 @@ const embed = Effect.fnUntraced(function*(running: AiJobs, job: AiJob, row: Cont
   const vectors = yield* (yield* Ai).embed(passages)
   const sql = yield* SqlClient.SqlClient
   yield* Effect.gen(function*() {
-    yield* replaceChunks({ itemId: job.itemId, model: EMBEDDING_MODEL, vectors })
+    yield* replaceVectors({ itemId: job.itemId, model: EMBEDDING_MODEL, vectors })
     yield* sql`UPDATE item_content SET embedded_hash = ${hash} WHERE item_id = ${job.itemId}`
   }).pipe(sql.withTransaction)
   yield* (yield* Ai).recordUsage("embedding", estimateTokens(passages.join("")))
-  yield* (yield* Library).itemsChanged([job.itemId])
+  yield* (yield* Library).itemsChanged([job.itemId], { reworded: false })
 })
 
 /**

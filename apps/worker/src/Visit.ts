@@ -11,6 +11,8 @@ export interface Visit {
   readonly library: string
   readonly visitor: Visitor | null
   readonly terms: Terms
+  /** When the accounts began to answer, by their clock. */
+  readonly at: number
 }
 
 /**
@@ -19,6 +21,10 @@ export interface Visit {
  * sends, and off nothing else, so the library can trust it.
  */
 export const VISIT = "x-aruvi-visit"
+/** On a visit the Worker remembered rather than asked about. The library refuses it if anyone signed out since. */
+export const REMEMBERED = "x-aruvi-remembered"
+/** On that refusal. */
+export const ASK_AGAIN = "x-aruvi-ask-again"
 
 export const isForAccounts = (path: string) => /^\/(?:health|\.well-known|api\/auth|api\/v1\/(?:session|account|admin|openapi\.json))(?:\/|$)/.test(path)
 

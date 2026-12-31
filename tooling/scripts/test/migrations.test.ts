@@ -22,7 +22,8 @@ const statements = (file: string, name: string) => {
 const released: Record<string, readonly [file: string, name: string, hash: string]> = {
   "accounts 0001_auth": ["auth", "statements", "fc289796209618c2"],
   "accounts 0002_accounts": ["accounts", "accounts", "b3beee9a9a100887"],
-  "library 0001_library": ["library", "library", "dd8dd2d9aca89283"]
+  "library 0001_library": ["library", "library", "dd8dd2d9aca89283"],
+  "library 0002_speed": ["library", "speed", "b9047afe91cc4846"]
 }
 
 describe("migrations", () => {
@@ -45,10 +46,11 @@ describe("migrations", () => {
       .replace(/^\s*\w+: .*,?$/gm, (line) => /Schema|sql/.test(line) ? line : line.replace(/^\s*\w+:/, ""))
       .replace(/(\bSET\b|,)\s*\w+ = (?=\$\{|NULL|excluded)/g, "$1 ")
     const used = new Set(source.match(/\w+/g))
-    const columns = ["accounts", "library"].flatMap((name) =>
-      Array.from(statements(name, name).matchAll(/CREATE TABLE (\w+) \(([^]*?)\)(?=;|$)/g)).flatMap(([, table, body]) =>
+    const dropped = new Set(["chunks"])
+    const columns = [["accounts", "accounts"], ["library", "library"], ["library", "speed"]].flatMap(([file, name]) =>
+      Array.from(statements(file!, name!).matchAll(/CREATE TABLE (\w+) \(([^]*?)\)(?=;|$)/g)).flatMap(([, table, body]) =>
         Array.from(body!.matchAll(/(?:^|, )\s*([a-z]\w*) (?:TEXT|INTEGER|BLOB)/g), ([, column]) => `${table}.${column}`)))
     expect(columns.length).toBeGreaterThan(80)
-    expect(columns.filter((column) => !used.has(column.split(".")[1]!))).toEqual([])
+    expect(columns.filter((column) => !dropped.has(column.split(".")[0]!) && !used.has(column.split(".")[1]!))).toEqual([])
   })
 })

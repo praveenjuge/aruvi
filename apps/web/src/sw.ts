@@ -1,9 +1,9 @@
 /**
  * Aruvi's service worker: keeps the app and Read later readable offline.
  *
- * The page and API reads always go to the network first, so nothing is ever
- * shown stale while the server answers. Their last answers are kept, and used
- * only when the network fails. The bundle's files have hashed names and never
+ * The page and API reads always go to the network first. Their last answers are
+ * kept, and used here only when the network fails. While the app opens, it shows
+ * them itself until the server has answered (`services/Opening.ts`). The bundle's files have hashed names and never
  * change, so they're kept as they're first loaded. When the app asks, Read
  * later and each item in it are fetched ahead, so they open offline even if
  * they were never opened here. Saved answers belong to one person: they're

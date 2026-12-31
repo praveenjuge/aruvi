@@ -1,6 +1,7 @@
+import { openQuickly } from "./services/Opening.ts"
 import { start } from "./start.ts"
 
-await start()
+await start({ opening: openQuickly() })
 
 /**
  * Offline reading: the service worker keeps the app and Read later, and is

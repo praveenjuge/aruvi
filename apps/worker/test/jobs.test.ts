@@ -51,6 +51,15 @@ describe("while nobody is there", () => {
     expect(await fetched()).toEqual([{ state: "completed", attempts: 1 }])
   }, 15_000)
 
+  it("goes on filling the search index as soon as someone opens the app, not the next day", async () => {
+    await exec("INSERT INTO search_unfilled (id, below) VALUES (1, 1000)")
+    await exec("DELETE FROM items_fts WHERE rowid > 1")
+    await runInDurableObject(library(), (_, state) => state.storage.deleteAlarm())
+    await abortAllDurableObjects()
+    await owner.json("/api/v1/items")
+    await vi.waitFor(async () => expect(await exec("SELECT * FROM search_unfilled")).toEqual([]), { timeout: 4000 })
+  })
+
   it("then sleeps until the next hourly round, or a reminder before it", async () => {
     await runDurableObjectAlarm(library())
     const round = await alarm()
@@ -157,7 +166,7 @@ describe("requests to other sites", () => {
       steps: (await exec(`EXPLAIN QUERY PLAN ${query}`, ...Array.from({ length: (query.match(/\?/g) ?? []).length }, () => 1))).map((row) => row["detail"] as string)
     })))
     // These grow with the library, so going over one costs rows every hour.
-    const whole = /^SCAN (items|item_content|items_fts|item_tags|chunks|files|activity|feed_entries|effect_queue|[icf])\b(?!.*USING)/
+    const whole = /^SCAN (items|item_content|items_fts|item_tags|item_vectors|files|activity|feed_entries|effect_queue|[icf])\b(?!.*USING)/
     expect(plans.filter(({ steps }) => steps.some((step) => whole.test(step)))).toEqual([])
   }, 30_000)
 })

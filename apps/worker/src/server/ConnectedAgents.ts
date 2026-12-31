@@ -100,6 +100,7 @@ export class ConnectedAgents extends Context.Service<ConnectedAgents, {
           const known = (yield* list(userId)).some((agent) => agent.clientId === clientId)
           if (!known) return false
           yield* tokens.setAccess(userId, clientId, access)
+          yield* libraries.hangUp(userId)
           return true
         })
 

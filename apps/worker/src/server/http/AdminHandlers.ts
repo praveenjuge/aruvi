@@ -45,7 +45,7 @@ export const AdminHandlers = HttpApiBuilder.group(
       .handle("limits", () => Effect.map(settings.get, limitsOf))
       .handle("setLimits", ({ payload }) =>
         settings.update(payload).pipe(
-          Effect.tap(payload.aiLimit === undefined ? Effect.void : ai.catchUpAll),
+          Effect.tap(payload.aiLimit === undefined && payload.filesLimit === undefined ? Effect.void : ai.catchUpAll),
           Effect.map(limitsOf)
         ))
       .handle("users", () =>

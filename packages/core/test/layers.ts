@@ -29,7 +29,7 @@ import { WriteQuota } from "../src/WriteQuota.ts"
 
 type Cloudflare = DurableStorage | FilesBucket | WorkersAi | WriteQuota | LibraryTerms
 
-const CloudflareLive = Layer.effectContext(Effect.context<Cloudflare>()) as unknown as Layer.Layer<Cloudflare>
+export const CloudflareLive = Layer.effectContext(Effect.context<Cloudflare>()) as unknown as Layer.Layer<Cloudflare>
 
 const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Webhooks.layer, Rules.layer, Feeds.layer, Shares.layer.pipe(Layer.provide(Address.layerOf("http://localhost:4100")))).pipe(
   Layer.provideMerge(Layer.mergeAll(Library.layer, SafeFetch.layer, FileStorage.layer, UserSettings.layer)),

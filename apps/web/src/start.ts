@@ -46,7 +46,7 @@ const uncover = () => {
 }
 
 /** Shows the app. `base` is the path it lives under, when that isn't the whole site, as in the demo. */
-export const start = async ({ base = "" }: { readonly base?: string } = {}) => {
+export const start = async ({ base = "", opening = Layer.empty }: { readonly base?: string; readonly opening?: Layer.Layer<never, never, Reactivity.Reactivity> } = {}) => {
   // The words go in before any screen module loads, since some keep strings at load.
   await loadLanguage()
   const { App } = await import("./App.ts")
@@ -59,6 +59,7 @@ export const start = async ({ base = "" }: { readonly base?: string } = {}) => {
   const Main = Layer.suspend(() =>
     BrowserHost.mount(App, Router.props(AppRoute), document.getElementById("app")!)
   ).pipe(
+    Layer.provide(opening),
     Layer.provide([
       BrowserRouter.layer({ routes: AppRoute, base }),
       FetchHttpClient.layer,

@@ -55,7 +55,7 @@ export const fetchLink = Effect.fn("Worker.fetchLink")(function*(job: FetchLinkJ
         sql`UPDATE item_content SET fetch_status = 'failed', fetch_error = ${message}, fetched_at = ${now},
           page_html = NULL, fetch_via = NULL WHERE item_id = ${job.itemId}`
       ),
-      Effect.andThen(library.itemsChanged([job.itemId]))
+      Effect.andThen(library.itemsChanged([job.itemId], { reworded: false }))
     )
 
   const readFailed = Effect.mapError(() => new FetchFailed({ message: "The page couldn't be read.", retryable: false }))
@@ -178,14 +178,14 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
   if (file === undefined) return
   if (file.mimeType !== "application/pdf") {
     yield* sql`UPDATE item_content SET fetch_status = 'skipped', fetch_error = NULL WHERE item_id = ${job.itemId} AND fetch_status = 'pending'`
-    yield* library.itemsChanged([job.itemId])
+    yield* library.itemsChanged([job.itemId], { reworded: false })
     return yield* queueAi(job.itemId, "image")
   }
   const result = yield* extractPdf(yield* file.bytes).pipe(Effect.option)
   const now = yield* Clock.currentTimeMillis
   if (result._tag === "None") {
     yield* sql`UPDATE item_content SET fetch_status = 'failed', fetch_error = 'The PDF couldn''t be read.', fetched_at = ${now} WHERE item_id = ${job.itemId}`
-    return yield* library.itemsChanged([job.itemId])
+    return yield* library.itemsChanged([job.itemId], { reworded: false })
   }
   const { text, title } = result.value
   yield* Effect.gen(function*() {
@@ -210,7 +210,9 @@ const snapshotWorkers = 2
 const snapshotAttempts = 3
 const aiAttempts = 8
 const webhookAttempts = 6
-/** A short pause between AI requests keeps a backfill under Cloudflare's rate limits. */
+const aiWorkers = 8
+/** Summaries and captions at once. With the pause, they stay under Cloudflare's 300 requests a minute. */
+const aiChats = 4
 const aiPause = "400 millis"
 
 export class Workers extends Context.Service<Workers, {
@@ -268,9 +270,16 @@ export class Workers extends Context.Service<Workers, {
       Effect.catchCause((cause) => Effect.logDebug("Snapshot will be retried", cause))
     )
 
-    const aiWorker = queues.ai.take((job, { attempts }) =>
-      runAiJob(job, attempts, aiAttempts).pipe(Effect.andThen(Effect.sleep(aiPause)))
-    ).pipe(
+    // An item's jobs go one after the other: its summary is part of what's embedded.
+    const items = yield* RcMap.make<string, Semaphore.Semaphore, never, never>({ lookup: () => Semaphore.make(1) })
+    const chats = yield* Semaphore.make(aiChats)
+    const aiWorker = queues.ai.take((job, { attempts }) => {
+      const run = runAiJob(job, attempts, aiAttempts)
+      return Effect.scoped(Effect.flatMap(RcMap.get(items, job.itemId), (turn) =>
+        Semaphore.withPermits(turn, 1)(
+          job.kind === "embed" ? run : Semaphore.withPermits(chats, 1)(Effect.andThen(run, Effect.sleep(aiPause)))
+        )))
+    }).pipe(
       Effect.catchCause((cause) => Effect.logInfo("AI work will be retried", cause))
     )
 
@@ -298,9 +307,9 @@ export class Workers extends Context.Service<Workers, {
     }
     type Services = Effect.Services<(typeof taken)[keyof typeof taken]>
     const workers: ReadonlyArray<Effect.Effect<void, never, Services>> = [
-      // One AI worker, so a library's backfill goes through one request at a time. And one
-      // for rules, so two checks of the same item never race to act on it.
-      taken.ai, taken.rules, taken.backfill, taken.webhook, taken.extract,
+      // One for rules, so two checks of the same item never race to act on it.
+      taken.rules, taken.backfill, taken.webhook, taken.extract,
+      ...Array.from({ length: aiWorkers }, () => taken.ai),
       ...Array.from({ length: fetchWorkers }, () => taken.fetch),
       ...Array.from({ length: snapshotWorkers }, () => taken.snapshot)
     ]

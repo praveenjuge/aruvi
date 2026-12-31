@@ -34,7 +34,7 @@ export class AiAdmin extends Context.Service<AiAdmin, {
         const patch = Object.fromEntries(Object.entries(jobs).filter(([, value]) => value !== undefined)) as Partial<AiJobs>
         const after = yield* settings.update({ ai: enabled ?? before.ai, aiJobs: { ...before.aiJobs, ...patch } })
         const runs = (key: keyof AiJobs, { ai, aiJobs }: typeof after) => ai && aiJobs[key]
-        if ((Object.keys(after.aiJobs) as Array<keyof AiJobs>).some((key) => runs(key, after) && !runs(key, before))) yield* catchUpAll
+        if ((Object.keys(after.aiJobs) as Array<keyof AiJobs>).some((key) => runs(key, after) !== runs(key, before))) yield* catchUpAll
       })
 
       return AiAdmin.of({ instance, update, catchUpAll })

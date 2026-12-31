@@ -20,7 +20,7 @@ export const decodeRows = <S extends Schema.Top & { readonly DecodingServices: n
  * `column IN (values)` with the whole list in one parameter, so a list can be
  * any length. SQLite on Cloudflare takes at most 100 parameters in a statement.
  */
-export const inList = (sql: SqlClient.SqlClient, column: string, values: ReadonlyArray<string>) =>
+export const inList = (sql: SqlClient.SqlClient, column: string, values: ReadonlyArray<string | number>) =>
   sql`${sql(column)} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`
 
 export const newId = () => SecureRandom.uuidV7Unsafe()

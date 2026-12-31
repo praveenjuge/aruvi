@@ -47,9 +47,11 @@ export const meterWrites = async (storage: DurableObjectStorage, left: (written:
   let saved = rows
   let changedAt = await storage.get<number>(CHANGED_AT) ?? null
   /** The latest query. It knows what it wrote only once its rows have been read. */
-  let latest: { readonly rowsWritten: number } | undefined
+  let latest: { readonly rowsWritten: number; readonly rowsRead: number } | undefined
+  let read = 0
   const count = () => {
     const written = latest?.rowsWritten ?? 0
+    read += latest?.rowsRead ?? 0
     latest = undefined
     rows += written
     if (written > 0 && changedAt === null) {
@@ -91,6 +93,7 @@ export const meterWrites = async (storage: DurableObjectStorage, left: (written:
     quota,
     save,
     rowsWritten: count,
+    rowsRead: () => (count(), read),
     today,
     changedAt: () => (count(), changedAt),
     whileBackingUp: async <A>(backUp: () => Promise<A>) => {

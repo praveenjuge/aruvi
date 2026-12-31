@@ -301,6 +301,61 @@ GET /api/v1/items/{id}/related answers[].updatedAt: number
 GET /api/v1/items/{id}/related answers[].url: string or null
 GET /api/v1/items/{id}/related answers[].wordCount: number or null
 GET /api/v1/items/{id}/related needs id
+GET /api/v1/me/open answers
+GET /api/v1/me/open answers.folders: list of Folder
+GET /api/v1/me/open answers.folders[].createdAt: number
+GET /api/v1/me/open answers.folders[].id: string
+GET /api/v1/me/open answers.folders[].itemCount: number
+GET /api/v1/me/open answers.folders[].name: string
+GET /api/v1/me/open answers.folders[].parentId: string or null
+GET /api/v1/me/open answers.folders[].query: string or null
+GET /api/v1/me/open answers.items.items: list of Item
+GET /api/v1/me/open answers.items.items[].brokenAt: number or null
+GET /api/v1/me/open answers.items.items[].coverUrl: string or null
+GET /api/v1/me/open answers.items.items[].createdAt: number
+GET /api/v1/me/open answers.items.items[].faviconUrl: string or null
+GET /api/v1/me/open answers.items.items[].fetchError: string or null
+GET /api/v1/me/open answers.items.items[].fetchStatus: string
+GET /api/v1/me/open answers.items.items[].file.id: string
+GET /api/v1/me/open answers.items.items[].file.mimeType: string
+GET /api/v1/me/open answers.items.items[].file.name: string or null
+GET /api/v1/me/open answers.items.items[].file.size: number
+GET /api/v1/me/open answers.items.items[].file: ItemFile or null
+GET /api/v1/me/open answers.items.items[].folderId: string or null
+GET /api/v1/me/open answers.items.items[].id: string
+GET /api/v1/me/open answers.items.items[].note: string
+GET /api/v1/me/open answers.items.items[].pinnedAt: number or null
+GET /api/v1/me/open answers.items.items[].previewImageUrl: string or null
+GET /api/v1/me/open answers.items.items[].readLaterAt: number or null
+GET /api/v1/me/open answers.items.items[].remindAt: number or null
+GET /api/v1/me/open answers.items.items[].savedAt: number
+GET /api/v1/me/open answers.items.items[].siteName: string or null
+GET /api/v1/me/open answers.items.items[].source: string
+GET /api/v1/me/open answers.items.items[].state: string
+GET /api/v1/me/open answers.items.items[].summary: string or null
+GET /api/v1/me/open answers.items.items[].tags: list of ItemTag
+GET /api/v1/me/open answers.items.items[].tags[].addedBy: string
+GET /api/v1/me/open answers.items.items[].tags[].name: string
+GET /api/v1/me/open answers.items.items[].title: string
+GET /api/v1/me/open answers.items.items[].trashedAt: number or null
+GET /api/v1/me/open answers.items.items[].type: string
+GET /api/v1/me/open answers.items.items[].updatedAt: number
+GET /api/v1/me/open answers.items.items[].url: string or null
+GET /api/v1/me/open answers.items.items[].wordCount: number or null
+GET /api/v1/me/open answers.items.nextOffset: number or null
+GET /api/v1/me/open answers.items.total: number
+GET /api/v1/me/open answers.items: ItemPage or null
+GET /api/v1/me/open answers.settings.aiExistingTagsOnly: boolean, sometimes
+GET /api/v1/me/open answers.settings.aiInstructions: string, sometimes
+GET /api/v1/me/open answers.settings.snapshots: boolean
+GET /api/v1/me/open answers.settings.sorts: object
+GET /api/v1/me/open answers.settings.theme: string
+GET /api/v1/me/open answers.settings.views: object
+GET /api/v1/me/open answers.settings: UserSettingsData
+GET /api/v1/me/open answers.tags: list of TagSummary
+GET /api/v1/me/open answers.tags[].aiCount: number
+GET /api/v1/me/open answers.tags[].name: string
+GET /api/v1/me/open answers.tags[].personCount: number
 GET /api/v1/me/settings answers
 GET /api/v1/me/settings answers.aiExistingTagsOnly: boolean, sometimes
 GET /api/v1/me/settings answers.aiInstructions: string, sometimes

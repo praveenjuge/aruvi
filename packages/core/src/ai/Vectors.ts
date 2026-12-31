@@ -1,6 +1,7 @@
-import { Effect, Schema, Semaphore } from "effect"
+import { Effect, Semaphore } from "effect"
 import { SqlClient, type Statement } from "effect/sql"
-import { decodeRows, inList } from "../Database.ts"
+import { inList } from "../Database.ts"
+import { packVectors } from "./VectorBytes.ts"
 
 /**
  * Cosine distances past which an item is too far off: from a search, and from
@@ -10,28 +11,12 @@ import { decodeRows, inList } from "../Database.ts"
  */
 export const TOO_FAR = { search: 0.34, related: 0.3 }
 
-const toBlob = (vector: ReadonlyArray<number>) => {
-  const out = Float32Array.from(vector)
-  let norm = 0
-  for (const value of out) norm += value * value
-  norm = Math.sqrt(norm)
-  if (norm > 0) for (let i = 0; i < out.length; i++) out[i] = out[i]! / norm
-  return new Uint8Array(out.buffer)
-}
-
-/** Reads stored bytes as floats, copying only when SQLite hands back an unaligned view. */
-const fromBlob = (bytes: Uint8Array) =>
-  bytes.byteOffset % 4 === 0
-    ? new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 2)
-    : new Float32Array(bytes.slice().buffer)
-
-const decodeVectorRows = decodeRows(Schema.Struct({ id: Schema.Finite, item_id: Schema.String, embedding: Schema.Uint8Array }))
-
 interface Kept {
   readonly model: string
-  /** Each item's passages. A byte per number is a quarter of the size, and as good for finding what's near. */
-  readonly items: Map<string, Array<Int8Array>>
-  readonly changed: Set<string>
+  readonly dimensions: number
+  /** Each item's passages, one after the other, by the item's seq. */
+  readonly items: Map<number, Int8Array>
+  readonly changed: Set<number>
   bytes: number
 }
 
@@ -42,6 +27,8 @@ interface Kept {
  */
 const MAX_KEPT = 48 * 1024 * 1024
 const PAGE = 1000
+
+const toVectors = (bytes: Uint8Array) => new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 
 /**
  * Each library's vectors, read on the first search by meaning.
@@ -54,44 +41,41 @@ const cacheOf = (sql: SqlClient.SqlClient) => {
   return cache
 }
 
-const keptVectors = Effect.fnUntraced(function*(model: string) {
+const keptVectors = Effect.fnUntraced(function*(model: string, dimensions: number) {
   const sql = yield* SqlClient.SqlClient
   const cache = cacheOf(sql)
   const read = Effect.fnUntraced(function*(kept: Kept, which: Statement.Fragment) {
     let before = Number.MAX_SAFE_INTEGER
     while (kept.bytes < MAX_KEPT) {
-      const rows = yield* sql`
-        SELECT id, item_id, embedding FROM chunks
-        WHERE model = ${model} AND id < ${before} AND ${which}
-        ORDER BY id DESC LIMIT ${PAGE}
-      `.pipe(Effect.flatMap(decodeVectorRows))
-      for (const row of rows) {
-        const vector = Int8Array.from(fromBlob(row.embedding), (value) => Math.round(value * 127))
-        const passages = kept.items.get(row.item_id)
-        if (passages === undefined) kept.items.set(row.item_id, [vector])
-        else passages.push(vector)
-        kept.bytes += vector.byteLength
+      const rows = yield* sql<{ seq: number; vectors: Uint8Array }>`
+        SELECT seq, vectors FROM item_vectors
+        WHERE model = ${model} AND LENGTH(vectors) = passages * ${dimensions} AND seq < ${before} AND ${which}
+        ORDER BY seq DESC LIMIT ${PAGE}
+      `
+      for (const { seq, vectors } of rows) {
+        kept.items.set(seq, toVectors(vectors))
+        kept.bytes += vectors.byteLength
       }
       if (rows.length < PAGE) return
-      before = rows.at(-1)!.id
+      before = rows.at(-1)!.seq
     }
   })
   return yield* cache.reading.withPermit(Effect.gen(function*() {
     let kept = cache.kept
-    if (kept?.model !== model) {
-      kept = { model, items: new Map(), changed: new Set(), bytes: 0 }
+    if (kept?.model !== model || kept.dimensions !== dimensions) {
+      kept = { model, dimensions, items: new Map(), changed: new Set(), bytes: 0 }
       // Known before it's read, so a change made meanwhile is noted.
       cache.kept = kept
       yield* read(kept, sql`1`)
     }
     while (kept.changed.size > 0) {
       const changed = [...kept.changed].slice(0, PAGE)
-      for (const id of changed) {
-        kept.changed.delete(id)
-        for (const vector of kept.items.get(id) ?? []) kept.bytes -= vector.byteLength
-        kept.items.delete(id)
+      for (const seq of changed) {
+        kept.changed.delete(seq)
+        kept.bytes -= kept.items.get(seq)?.byteLength ?? 0
+        kept.items.delete(seq)
       }
-      yield* read(kept, inList(sql, "item_id", changed))
+      yield* read(kept, inList(sql, "seq", changed))
     }
     return kept.items
   }).pipe(Effect.onError(() => Effect.sync(() => {
@@ -99,40 +83,30 @@ const keptVectors = Effect.fnUntraced(function*(model: string) {
   }))))
 })
 
-export const replaceChunks = Effect.fnUntraced(function*(input: {
+export const replaceVectors = Effect.fnUntraced(function*(input: {
   readonly itemId: string
   readonly model: string
   readonly vectors: ReadonlyArray<ReadonlyArray<number>>
 }) {
   const sql = yield* SqlClient.SqlClient
-  cacheOf(sql).kept?.changed.add(input.itemId)
-  yield* sql`DELETE FROM chunks WHERE item_id = ${input.itemId}`
-  for (const vector of input.vectors) {
-    yield* sql`
-      INSERT INTO chunks (item_id, model, embedding)
-      VALUES (${input.itemId}, ${input.model}, ${toBlob(vector)})
-    `
-  }
+  const [item] = yield* sql<{ seq: number }>`SELECT seq FROM items WHERE id = ${input.itemId}`
+  if (item === undefined) return
+  cacheOf(sql).kept?.changed.add(item.seq)
+  yield* sql`
+    INSERT OR REPLACE INTO item_vectors (seq, model, passages, vectors)
+    VALUES (${item.seq}, ${input.model}, ${input.vectors.length}, ${packVectors(input.vectors)})
+  `
 })
-
-const decodeItemVectorRows = decodeRows(Schema.Struct({ model: Schema.String, embedding: Schema.Uint8Array }))
 
 export const itemVector = Effect.fnUntraced(function*(itemId: string) {
   const sql = yield* SqlClient.SqlClient
-  const rows = yield* sql`
-    SELECT model, embedding FROM chunks WHERE item_id = ${itemId} ORDER BY id
-  `.pipe(Effect.flatMap(decodeItemVectorRows))
-  const model = rows[0]?.model
-  if (model === undefined) return undefined
-  let mean: Array<number> | undefined
-  for (const row of rows) {
-    if (row.model !== model) continue
-    const vector = fromBlob(row.embedding)
-    mean ??= Array.from({ length: vector.length }, () => 0)
-    if (vector.length !== mean.length) continue
-    for (let i = 0; i < vector.length; i++) mean[i] = mean[i]! + vector[i]!
-  }
-  return mean === undefined ? undefined : { model, vector: mean }
+  const [row] = yield* sql<{ model: string; passages: number; vectors: Uint8Array }>`SELECT model, passages, vectors FROM item_vectors WHERE seq = (SELECT seq FROM items WHERE id = ${itemId})`
+  if (row === undefined) return undefined
+  const numbers = toVectors(row.vectors)
+  const dimensions = numbers.length / row.passages
+  const sum = Array.from({ length: dimensions }, () => 0)
+  for (let i = 0; i < numbers.length; i++) sum[i % dimensions] = sum[i % dimensions]! + numbers[i]!
+  return { model: row.model, vector: sum }
 })
 
 export const nearestItems = Effect.fnUntraced(function*(input: {
@@ -143,28 +117,30 @@ export const nearestItems = Effect.fnUntraced(function*(input: {
   readonly limit: number
 }) {
   const sql = yield* SqlClient.SqlClient
-  const query = fromBlob(toBlob(input.vector))
-  const near: Array<{ readonly id: string; readonly distance: number }> = []
-  for (const [id, passages] of yield* keptVectors(input.model)) {
+  const query = toVectors(packVectors([input.vector]))
+  const near: Array<{ readonly seq: number; readonly distance: number }> = []
+  for (const [seq, passages] of yield* keptVectors(input.model, query.length)) {
     let best = -Infinity
-    for (const passage of passages) {
-      if (passage.length !== query.length) continue
+    for (let from = 0; from < passages.length; from += query.length) {
       let similarity = 0
-      for (let i = 0; i < passage.length; i++) similarity += passage[i]! * query[i]!
+      for (let i = 0; i < query.length; i++) similarity += passages[from + i]! * query[i]!
       if (similarity > best) best = similarity
     }
-    const distance = 1 - best / 127
-    if (distance <= input.maxDistance) near.push({ id, distance })
+    const distance = 1 - best / (127 * 127)
+    if (distance <= input.maxDistance) near.push({ seq, distance })
   }
   near.sort((a, b) => a.distance - b.distance)
-  const hits: typeof near = []
+  const hits: Array<{ readonly id: string; readonly distance: number }> = []
   for (let from = 0, size = 500; from < near.length && hits.length < input.limit; from += size, size *= 2) {
     const some = near.slice(from, from + size)
-    const rows = yield* sql<{ id: string }>`
-      SELECT i.id FROM items i WHERE ${inList(sql, "i.id", some.map(({ id }) => id))} AND ${input.conditions}
+    // Starts from these few, never from every item in the library. A deleted item's seq can go to a new one, which has no vectors yet.
+    const rows = yield* sql<{ id: string; seq: number }>`
+      SELECT i.id, i.seq FROM json_each(${JSON.stringify(some.map(({ seq }) => seq))}) near
+      CROSS JOIN item_vectors v ON v.seq = near.value CROSS JOIN items i ON i.seq = v.seq
+      WHERE ${input.conditions}
     `
-    const matching = new Set(rows.map(({ id }) => id))
-    hits.push(...some.filter(({ id }) => matching.has(id)))
+    const idOf = new Map(rows.map(({ id, seq }) => [seq, id]))
+    hits.push(...some.flatMap(({ seq, distance }) => idOf.has(seq) ? [{ id: idOf.get(seq)!, distance }] : []))
   }
   return hits.slice(0, input.limit)
 })

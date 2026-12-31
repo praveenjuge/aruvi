@@ -40,15 +40,15 @@ export class Storage extends Context.Service<Storage, {
             FROM item_content WHERE markdown IS NOT NULL
           `.pipe(Effect.flatMap(one)),
           sql`
-            SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(embedding)), 0) AS bytes
-            FROM chunks
+            SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(vectors)), 0) AS bytes
+            FROM item_vectors
           `.pipe(Effect.flatMap(one)),
           sql`
             SELECT COUNT(*) AS count,
               COALESCE(SUM(
                 LENGTH(CAST(i.title AS BLOB)) + LENGTH(CAST(i.note AS BLOB))
                 + COALESCE(LENGTH(CAST(i.summary AS BLOB)), 0) + COALESCE(LENGTH(CAST(i.url AS BLOB)), 0)
-                + COALESCE(f.size, 0) + COALESCE(LENGTH(CAST(c.markdown AS BLOB)), 0) + COALESCE(e.bytes, 0)
+                + COALESCE(f.size, 0) + COALESCE(LENGTH(CAST(c.markdown AS BLOB)), 0) + COALESCE(LENGTH(v.vectors), 0)
               ), 0) AS bytes
             FROM items i
             LEFT JOIN (
@@ -56,9 +56,7 @@ export class Storage extends Context.Service<Storage, {
               WHERE COALESCE(item_id, cover_of) IS NOT NULL GROUP BY 1
             ) f ON f.item_id = i.id
             LEFT JOIN item_content c ON c.item_id = i.id
-            LEFT JOIN (
-              SELECT item_id, SUM(LENGTH(embedding)) AS bytes FROM chunks GROUP BY item_id
-            ) e ON e.item_id = i.id
+            LEFT JOIN item_vectors v ON v.seq = i.seq
             WHERE i.state = 'trashed'
           `.pipe(Effect.flatMap(one))
         ], { concurrency: "unbounded" })

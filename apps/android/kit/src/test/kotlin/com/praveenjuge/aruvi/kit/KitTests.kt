@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.ZoneId
 
 class KitTests {
     @Test fun aTypedAddressIsHttpsAndOnlyThisMachineMayDoWithout() {
@@ -100,5 +101,22 @@ class KitTests {
         assertEquals(FileKind.Pdf, FileKind.of("%PDF-1.7".toByteArray()))
         assertNull(FileKind.of("RIFF....WAVE".toByteArray()))
         assertNull(FileKind.of("%PD".toByteArray()))
+    }
+
+    @Test fun groupsChangesByTheDayTheyWereMadeHere() {
+        val page = json.decodeFromString<ActivityPage>("""{"entries":[
+            {"id":"a","actorKind":"agent","clientName":"Helper","summary":"Added","itemIds":["x"],"canUndo":true,"createdAt":1798675200000},
+            {"id":"b","actorKind":"robot","summary":"Tidied","itemIds":["x","y"],"canRedo":true,"createdAt":1798671600000},{"summary":"no id"}],"nextOffset":50}""")
+        assertEquals(listOf(ActivityEntry.Actor.Agent, ActivityEntry.Actor.System), page.entries.map { it.actor })
+        assertEquals(listOf("x" to false, null to true), page.entries.map { it.itemId to it.again })
+        assertEquals(1, page.entries.byDay(ZoneId.of("Asia/Kolkata")).size)
+        assertEquals(listOf("a", "b"), page.entries.byDay(ZoneId.of("UTC")).map { it.second.single().id })
+    }
+
+    @Test fun storageAddsUpAndReadsAnOlderAnswer() {
+        val usage = json.decodeFromString<StorageUsage>("""{"items":{"count":2,"bytes":10},"files":{"count":1,"bytes":30},"searchIndex":5,"total":45,"room":{"used":30,"limit":null}}""")
+        assertEquals(45, usage.parts.sumOf { it.second })
+        assertNull(usage.room.limit)
+        assertEquals(0, usage.trash.count)
     }
 }

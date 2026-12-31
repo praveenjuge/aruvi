@@ -12,6 +12,9 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 /** Reads leniently: a field or a value an older or newer Aruvi has never stops the rest from showing. */
@@ -221,3 +224,40 @@ enum class Tone {
 }
 
 @Serializable data class LibraryEvent(val kind: String = "", val ids: List<String> = emptyList())
+
+/** Somewhere someone is signed in. */
+@Serializable data class Device(val id: String, val device: String = "", val lastActiveAt: Long = 0, val current: Boolean = false)
+
+/** How much room a library takes, in bytes. */
+@Serializable data class StorageUsage(
+    val items: Usage = Usage(), val files: Usage = Usage(), val snapshots: Usage = Usage(), val text: Usage = Usage(),
+    val searchIndex: Long = 0, val trash: Usage = Usage(), val total: Long = 0, val room: Room = Room()
+) {
+    enum class Kind { Files, Snapshots, Text, Items }
+    @Serializable data class Usage(val count: Int = 0, val bytes: Long = 0)
+    /** Room for files. There's a limit only when the owner set one. */
+    @Serializable data class Room(val used: Long = 0, val limit: Long? = null)
+
+    /** What the total is made of. The trash is inside these. */
+    val parts get() = listOf(Kind.Files to files.bytes, Kind.Snapshots to snapshots.bytes, Kind.Text to text.bytes, Kind.Items to items.bytes + searchIndex)
+}
+
+/** A change to the library, and whether it can be taken back. */
+@Serializable data class ActivityEntry(
+    val id: String, @SerialName("actorKind") val actor: Actor = Actor.System, val clientName: String? = null, val summary: String = "", val reason: String? = null,
+    val itemIds: List<String> = emptyList(), val canUndo: Boolean = false, val canRedo: Boolean = false, val undoneAt: Long? = null, val createdAt: Long = 0
+) {
+    @Serializable enum class Actor(val word: String) { @SerialName("person") Person("person"), @SerialName("agent") Agent("agent"), @SerialName("system") System("system") }
+
+    /** The item it was about, when it was just one. */
+    val itemId get() = itemIds.singleOrNull()
+    /** Whether what's on offer is to make the change again, and nothing when neither way is. */
+    val again get() = if (canRedo) true else if (canUndo) false else null
+}
+
+private object Entries : Lossy<ActivityEntry>(ActivityEntry.serializer())
+@Serializable data class ActivityPage(@Serializable(with = Entries::class) val entries: List<ActivityEntry> = emptyList(), val nextOffset: Int? = null)
+
+/** The days changes were made on, newest first. */
+fun List<ActivityEntry>.byDay(zone: ZoneId = ZoneId.systemDefault()): List<Pair<LocalDate, List<ActivityEntry>>> =
+    groupBy { Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate() }.toList().sortedByDescending { it.first }

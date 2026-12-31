@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.Call
 import okhttp3.Callback
@@ -137,6 +138,17 @@ class Client(val origin: String, private val cookie: String? = null) {
     suspend fun keep(id: String) { send("POST", "/api/v1/items/keep", body = JsonObject(mapOf("ids" to JsonArray(listOf(JsonPrimitive(id)))))) }
     suspend fun folders(): List<Folder> = get("/api/v1/folders")
     suspend fun tags(): List<TagSummary> = get("/api/v1/tags")
+
+    // The account
+
+    suspend fun devices(): List<Device> = get("/api/v1/account/sessions")
+    suspend fun signOut(device: Device) { send("DELETE", "/api/v1/account/sessions/${device.id}") }
+    suspend fun storage(): StorageUsage = get("/api/v1/me/storage")
+    suspend fun keepsSnapshots(): Boolean = (get<JsonObject>("/api/v1/me/settings")["snapshots"] as? JsonPrimitive)?.booleanOrNull ?: throw ApiError.NotAruvi
+    suspend fun keepSnapshots(on: Boolean) { send("PATCH", "/api/v1/me/settings", body = JsonObject(mapOf("snapshots" to JsonPrimitive(on)))) }
+    suspend fun activity(by: ActivityEntry.Actor? = null, offset: Int = 0): ActivityPage =
+        get("/api/v1/activity", "by" to by?.word, "offset" to offset.takeIf { it > 0 }?.toString(), "limit" to "50")
+    suspend fun takeBack(change: ActivityEntry, again: Boolean) { send("POST", "/api/v1/activity/${change.id}/${if (again) "redo" else "undo"}") }
 
     /** Whether new saves can carry an id made here, so that sending one again can't save it twice. */
     suspend fun takesIds(): Boolean = takesIds(get<JsonElement>("/api/v1/openapi.json"))

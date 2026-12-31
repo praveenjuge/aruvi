@@ -10,6 +10,7 @@ class Disk(val root: File) {
     private val details = File(root, "details")
     private val pictures = File(root, "pictures")
     private val library = File(root, "library.json")
+    private val storage = File(root, "storage.json")
 
     init { make() }
     private fun make() { for (folder in listOf(root, outbox, details, pictures)) folder.mkdirs() }
@@ -22,6 +23,11 @@ class Disk(val root: File) {
 
     fun library(): Library = runCatching { json.decodeFromString<Library>(library.readText()) }.getOrDefault(Library())
     fun keep(new: Library) = library.replaceWith(json.encodeToString(new))
+
+    /** How much room the library took on the server when it was last asked. */
+    @Serializable data class Storage(val usage: StorageUsage, val keepsSnapshots: Boolean)
+    fun storage(): Storage? = runCatching { json.decodeFromString<Storage>(storage.readText()) }.getOrNull()
+    fun keep(new: Storage) = storage.replaceWith(json.encodeToString(new))
 
     fun detail(id: String): ItemDetail? = runCatching { json.decodeFromString<ItemDetail>(detailFile(id).readText()) }.getOrNull()
     fun keep(detail: ItemDetail) = detailFile(detail.item.id).replaceWith(json.encodeToString(detail))

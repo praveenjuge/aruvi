@@ -61,6 +61,22 @@ class TourTests : AruviTest() {
             picture(spot.lowercase())
             back()
         }
-        tag("tab-Explore").performClick()
+        for ((row, name) in listOf(R.string.activity to "activity")) {
+            press(row)
+            picture(name, 2000)
+            back()
+        }
+        tag("tab-Settings").performClick()
+        for (menu in listOf("theme", "language")) {
+            tag(menu).performClick()
+            picture("$menu-menu")
+            back()
+        }
+        for ((row, name) in listOf(R.string.devices to "devices", R.string.storage to "storage", R.string.delete_account to "delete-account")) {
+            press(row)
+            picture(name, 2000)
+            back()
+        }
+        tag("tab-Everything").performClick()
     }
 }

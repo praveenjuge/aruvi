@@ -59,5 +59,16 @@ object Symbols {
     val shuffle get() = VadivamIcons.Shuffle
     val refresh get() = VadivamIcons.RefreshCw
     val camera get() = VadivamIcons.Camera
+    val activity get() = VadivamIcons.ListClock
+    val agent get() = VadivamIcons.Bot
+    val undo get() = VadivamIcons.Undo2
+    val redo get() = VadivamIcons.Redo2
+    val language get() = VadivamIcons.Languages
+    val theme get() = VadivamIcons.SunMoon
+    val light get() = VadivamIcons.Sun
+    val dark get() = VadivamIcons.Moon
+    val device get() = VadivamIcons.Smartphone
+    val storage get() = VadivamIcons.HardDrive
+    val snapshot get() = VadivamIcons.ScanText
     val paste get() = VadivamIcons.ClipboardPaste
 }

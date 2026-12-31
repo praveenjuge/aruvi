@@ -1,5 +1,10 @@
 package com.praveenjuge.aruvi
 
+import android.app.LocaleManager
+import com.praveenjuge.aruvi.kit.ApiError
+import com.praveenjuge.aruvi.kit.Client
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import android.content.ContentValues
 import android.content.Intent
 import android.provider.MediaStore
@@ -147,6 +152,91 @@ class FlowTests : AruviTest() {
             tag("undo").performClick()
             awaitGone(hasTestTag("shared"))
         } finally { files.delete(photo, null, null) }
+    }
+
+    @Test fun takesAChangeBackAndMakesItAgain() {
+        val name = "Undone ${System.currentTimeMillis()}"
+        tag("tab-Add").performClick()
+        tag("new").performTextInput(name)
+        tag("save").performClick()
+        tag("tab-Everything").performClick()
+        await(item(name))
+        tag("tab-Explore").performClick()
+        // The message is over the last rows until it goes.
+        awaitGone(hasText(words(R.string.note_saved)))
+        press(R.string.activity)
+        val change = hasTestTag("change") and hasText(name, substring = true)
+        await(change)
+        tag("activity-by").performClick()
+        app.onNodeWithText(words(R.string.agents)).performClick()
+        awaitGone(change)
+        tag("activity-by").performClick()
+        app.onNodeWithText(words(R.string.you)).performClick()
+        await(change)
+        fun button(tag: String) = hasTestTag(tag) and hasContentDescription(name, substring = true)
+        app.onNode(button("undo-change")).performClick()
+        await(button("redo-change"))
+        app.onNode(button("redo-change")).performClick()
+        await(button("undo-change"))
+        app.onNode(button("undo-change")).performClick()
+        await(button("redo-change"))
+        tag("tab-Everything").performClick()
+        awaitGone(item(name))
+    }
+
+    @Test fun changesTheThemeAndTheLanguage() {
+        try {
+            tag("tab-Settings").performClick()
+            tag("theme").performClick()
+            app.onNodeWithText(words(R.string.dark)).performClick()
+            app.waitUntil("it's dark", 10_000) { app.activity.resources.configuration.isNightModeActive }
+            await(hasTestTag("language"))
+            tag("language").performClick()
+            app.onNodeWithText("Español").performScrollTo().performClick()
+            await(hasText("Ajustes") and hasTestTag("tab-Settings"))
+            // Android's own Settings show the same choice.
+            assertEquals("es", context.getSystemService(LocaleManager::class.java).applicationLocales.toLanguageTags())
+            app.onNodeWithText(words(R.string.machine_translated_so_some_words_may_be_off)).assertExists()
+        } finally {
+            app.runOnUiThread { Language.use(null, context); Theme.System.use(context) }
+        }
+        await(hasText("Settings") and hasTestTag("tab-Settings"))
+    }
+
+    @Test fun signsAnotherDeviceOut() {
+        val agent = Client.userAgent
+        val other = "Other ${System.currentTimeMillis()}"
+        val account = runBlocking {
+            Client.userAgent = "Aruvi/0 (Android; $other)"
+            try { Client(address).signIn(setting("email"), setting("password")) } finally { Client.userAgent = agent }
+        }
+        tag("tab-Settings").performClick()
+        press(R.string.devices)
+        await(hasTestTag("device") and hasText(words(R.string.this_device)))
+        val before = app.onAllNodesWithTag("device").fetchSemanticsNodes().size
+        app.onAllNodesWithContentDescription(words(R.string.sign_out)).onFirst().performClick()
+        app.waitUntil("one less", 10_000) { app.onAllNodesWithTag("device").fetchSemanticsNodes().size == before - 1 }
+        assertEquals(ApiError.SignedOut, runCatching { runBlocking { Client(account).storage() } }.exceptionOrNull())
+    }
+
+    @Test fun showsStorageAndStopsKeepingSnapshots() {
+        tag("tab-Settings").performClick()
+        press(R.string.storage)
+        await(hasTestTag("snapshots"))
+        tag("snapshots").assertIsOn().performClick().assertIsOff()
+        back()
+        press(R.string.storage)
+        tag("snapshots").assertIsOff().performClick().assertIsOn()
+    }
+
+    @Test fun keepsTheAccountWhenThePasswordIsWrong() {
+        tag("tab-Settings").performClick()
+        press(R.string.delete_account)
+        tag("delete-account").assertIsNotEnabled()
+        tag("password").performTextInput("not the password")
+        tag("delete-account").performClick()
+        await(hasTestTag("problem"))
+        app.onNodeWithTag("problem").assertTextEquals(words(R.string.that_isnt_your_current_password))
     }
 
     /** A green picture, byte by byte: Android reads this format and doesn't write it. */

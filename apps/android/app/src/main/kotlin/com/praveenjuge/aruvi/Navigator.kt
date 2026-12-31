@@ -20,7 +20,7 @@ sealed interface Page {
     data class Start(val tab: Tab) : Page
     data class Items(val place: Place) : Page
     data class Read(val id: String) : Page
-    enum class Spot : Page { Folders, Tags, Highlights, Shuffle }
+    enum class Spot : Page { Folders, Tags, Highlights, Shuffle, Activity, Storage, Devices, DeleteAccount }
 
     val code: String get() = when (this) {
         is Start -> "start:${tab.name}"

@@ -89,6 +89,14 @@ class Session(private val context: Context) {
         }
     }
 
+    /** Ends the account on the server, and then all of it here. */
+    suspend fun deleteAccount(password: String) {
+        val client = store?.client ?: return
+        client.deleteAccount(password)
+        settings.edit { remove("email") }
+        scope.launch { wipe() }
+    }
+
     private suspend fun wipe() {
         store?.stop()
         store = null

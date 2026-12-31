@@ -19,7 +19,7 @@ abstract class AruviTest {
     private val settings = InstrumentationRegistry.getArguments()
     protected val context: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
     protected fun words(id: Int, vararg with: Any) = app.activity.getString(id, *with)
-    private fun setting(name: String) = settings.getString(name) ?: error("Run test.sh, which gives $name")
+    protected fun setting(name: String) = settings.getString(name) ?: error("Run test.sh, which gives $name")
 
     protected fun await(what: SemanticsMatcher, time: Long = 15_000) { app.waitUntil("$what", time) { app.onAllNodes(what).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() } }
     protected fun awaitGone(what: SemanticsMatcher) { app.waitUntil("no $what", 15_000) { app.onAllNodes(what).fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty() } }
@@ -51,7 +51,7 @@ abstract class AruviTest {
 
     protected fun signOut() {
         tag("tab-Settings").performClick()
-        app.onNodeWithText(words(R.string.sign_out)).performClick()
+        app.onNodeWithText(words(R.string.sign_out)).performScrollTo().performClick()
         tag("confirm").performClick()
         await(hasTestTag("address"))
     }

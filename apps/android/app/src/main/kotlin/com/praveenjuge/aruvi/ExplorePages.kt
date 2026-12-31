@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
             for (tag in store.tags.sortedByDescending { it.count }.take(5)) BoxRow(tag.name, Symbols.tag, count = tag.count) { navigator.go(Place.Tagged(tag.name)) }
         }
         Boxed(stringResource(R.string.to_sort_out)) { for (place in Place.loose) row(place) }
-        Boxed { row(Place.Fixed.Archive); row(Place.Fixed.Trash) }
+        Boxed { BoxRow(stringResource(R.string.activity), Symbols.activity) { navigator.go(Page.Spot.Activity) }; row(Place.Fixed.Archive); row(Place.Fixed.Trash) }
     }
 }
 
@@ -222,7 +222,7 @@ class FolderDialogs {
                     ItemCard(store.items[item.id] ?: item, isOpen = false)
                 }
                 Boxed {
-                    row(R.string.keep, Symbols.check, MaterialTheme.colorScheme.primary) { store.ask { store.client.keep(item.id) }.onFailure { store.toast = Store.Toast((it as ApiError).words) } }
+                    row(R.string.keep, Symbols.check, MaterialTheme.colorScheme.primary) { store.ask { store.client.keep(item.id) }.onFailure(store::say) }
                     row(R.string.read_later, Symbols.later) { if (item.readLaterAt == null) store.toggleLater(item) }
                     row(R.string.archive, Symbols.archive) { store.toggleArchive(item) }
                     row(R.string.move_to_trash, Symbols.trash, MaterialTheme.colorScheme.error) { store.trash(item) }

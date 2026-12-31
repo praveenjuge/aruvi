@@ -102,6 +102,10 @@ private val Tab.label get() = when (this) { Tab.Everything -> R.string.everythin
                     Page.Spot.Tags -> TagsPage()
                     Page.Spot.Highlights -> HighlightsPage()
                     Page.Spot.Shuffle -> ShufflePage()
+                    Page.Spot.Activity -> ActivityPage()
+                    Page.Spot.Storage -> StoragePage()
+                    Page.Spot.Devices -> DevicesPage()
+                    Page.Spot.DeleteAccount -> DeleteAccountPage(session)
                 }
             }
         }

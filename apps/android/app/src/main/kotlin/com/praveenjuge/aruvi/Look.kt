@@ -30,8 +30,10 @@ import com.praveenjuge.aruvi.kit.*
     DropdownMenu(isOpen, close, shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, content = content)
 
 @Composable fun MenuRow(@StringRes name: Int, icon: ImageVector, isPicked: Boolean = false, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit) =
+    MenuRow(stringResource(name), icon, isPicked, tint, onClick)
+@Composable fun MenuRow(name: String, icon: ImageVector, isPicked: Boolean = false, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit) =
     DropdownMenuItem(
-        text = { Text(stringResource(name)) }, onClick = onClick,
+        text = { Text(name) }, onClick = onClick,
         leadingIcon = { Symbol(icon, tint = tint, size = 20.dp) },
         trailingIcon = if (isPicked) ({ Symbol(Symbols.check, tint = MaterialTheme.colorScheme.primary, size = 20.dp) }) else null
     )

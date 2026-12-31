@@ -128,7 +128,7 @@ private enum class Step { Address, Password, Forgot, Register }
 }
 
 /** Something to send, whether it's on its way, and what went wrong. */
-private class Form(private val launch: (suspend () -> Unit) -> Unit, private val say: (ApiError) -> String) {
+class Form(private val launch: (suspend () -> Unit) -> Unit, private val say: (ApiError) -> String) {
     var problem by mutableStateOf<String?>(null)
     var isBusy by mutableStateOf(false)
     fun run(onFail: () -> Unit = {}, work: suspend () -> Unit) {
@@ -139,13 +139,13 @@ private class Form(private val launch: (suspend () -> Unit) -> Unit, private val
     }
 }
 
-@Composable private fun rememberForm(): Form {
+@Composable fun rememberForm(): Form {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     return remember(context) { Form({ scope.launch { it() } }) { it.words.text(context) } }
 }
 
-@Composable private fun Field(
+@Composable fun Field(
     text: String, onChange: (String) -> Unit, name: Int, form: Form, modifier: Modifier = Modifier, tag: String, example: String? = null,
     keyboard: KeyboardType, content: ContentType? = null, action: ImeAction, onDone: () -> Unit
 ) = TextField(
@@ -160,11 +160,11 @@ private class Form(private val launch: (suspend () -> Unit) -> Unit, private val
     )
 )
 
-@Composable private fun Problem(form: Form) {
+@Composable fun Problem(form: Form) {
     form.problem?.let { Text(it, Modifier.testTag("problem").padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
 }
 
-@Composable private fun MainButton(name: Int, form: Form, enabled: Boolean, onClick: () -> Unit) =
+@Composable fun MainButton(name: Int, form: Form, enabled: Boolean, onClick: () -> Unit) =
     Button(onClick, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("go"), enabled) {
         if (form.isBusy) CircularProgressIndicator(Modifier.size(24.dp), LocalContentColor.current, 2.dp) else Text(stringResource(name), style = MaterialTheme.typography.titleMedium)
     }

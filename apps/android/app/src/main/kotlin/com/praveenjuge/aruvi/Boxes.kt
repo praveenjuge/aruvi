@@ -75,22 +75,34 @@ import androidx.compose.ui.unit.dp
 
 /** A row that does something. What it's set to sits at its end, or under its name when the text is large. */
 @Composable fun BoxRow(
-    title: String, icon: ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, count: Int = 0, value: String? = null, depth: Int = 0,
-    enabled: Boolean = true, onLongClick: (() -> Unit)? = null, end: @Composable () -> Unit = {}, onClick: () -> Unit
+    title: String, icon: ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, count: Int = 0, value: String? = null, below: String? = null, depth: Int = 0,
+    enabled: Boolean = true, onLongClick: (() -> Unit)? = null, end: @Composable () -> Unit = {}, onClick: (() -> Unit)? = null
 ) = Row(
-    modifier.fillMaxWidth().combinedClickable(enabled, onLongClickLabel = if (onLongClick == null) null else stringResource(R.string.item_actions), onLongClick = onLongClick, onClick = onClick)
-        .heightIn(min = 56.dp).padding(start = (16 + depth * 20).dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+    (if (onClick == null) modifier.semantics(mergeDescendants = true) {} else modifier.combinedClickable(enabled, onLongClickLabel = if (onLongClick == null) null else stringResource(R.string.item_actions), onLongClick = onLongClick, onClick = onClick))
+        .fillMaxWidth().heightIn(min = 56.dp).padding(start = (16 + depth * 20).dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
     Arrangement.spacedBy(16.dp), Alignment.CenterVertically
 ) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Symbol(icon, tint = if (enabled) tint else tint.copy(alpha = 0.4f))
     Column(Modifier.weight(1f)) {
         Text(title, color = if (enabled) Color.Unspecified else quiet.copy(alpha = 0.6f), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (below != null) Text(below, color = quiet, style = MaterialTheme.typography.bodyMedium)
         if (value != null && isLargeText) Text(value, color = quiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     if (value != null && !isLargeText) Text(value, Modifier.widthIn(max = 180.dp), quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (count > 0) Text("$count", color = quiet)
     end()
+}
+
+/** What there is to say about the box above it. */
+@Composable fun BoxNote(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
+    Text(text, modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp), color, style = MaterialTheme.typography.bodySmall)
+
+/** A row that's set to one of a few things, from a menu at its end. */
+@Composable fun PickRow(title: String, icon: ImageVector, value: String, tag: String, choices: @Composable ColumnScope.(close: () -> Unit) -> Unit) = Box {
+    var isOpen by remember { mutableStateOf(false) }
+    BoxRow(title, icon, Modifier.testTag(tag), value = value) { isOpen = true }
+    Box(Modifier.align(Alignment.BottomEnd)) { AppMenu(isOpen, { isOpen = false }) { choices { isOpen = false } } }
 }
 
 /** Asks before something that can't be taken back. */

@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.praveenjuge.aruvi.kit.*
@@ -76,6 +77,10 @@ class Store(
 
     /** How many items some places have, for those nobody has open. */
     var counts by mutableStateOf(emptyMap<Place, Int>()); private set
+    /** Goes up each time something may have changed on the server, for pages that ask it themselves. */
+    var refreshes by mutableIntStateOf(0); private set
+    /** How much room the library takes on the server, and nothing until it has been asked once. */
+    var storage by mutableStateOf<Disk.Storage?>(null); private set
     val failures get() = waiting.filter { it.failure != null }
 
     /** The ids the server gave to things made here, for screens that still have the old one. */
@@ -94,6 +99,7 @@ class Store(
         tags = library.tags
         kept = library.lists
         waiting = outbox.pending()
+        storage = disk.storage()
         scope.launch { followOutbox() }
     }
 
@@ -159,6 +165,7 @@ class Store(
     }
 
     suspend fun refresh() = coroutineScope {
+        refreshes++
         launch { read { client.folders() }?.let { new -> folders = waiting.fold(new) { now, entry -> entry.change.on(now) } } }
         launch { read { client.tags() }?.let { tags = it } }
         for (query in visible.keys.toList()) launch { load(query) }
@@ -395,6 +402,25 @@ class Store(
         }
         keepSoon()
     }
+
+    // Storage
+
+    suspend fun loadStorage() {
+        val usage = ask { client.storage() }.getOrNull() ?: return
+        val keeps = ask { client.keepsSnapshots() }.getOrNull() ?: return
+        Disk.Storage(usage, keeps).let { storage = it; keep(it) }
+    }
+    fun keepSnapshots(on: Boolean) {
+        val before = storage ?: return
+        storage = before.copy(keepsSnapshots = on)
+        scope.launch {
+            ask { client.keepSnapshots(on) }.onSuccess { storage?.let { keep(it) } }.onFailure { storage = storage?.copy(keepsSnapshots = before.keepsSnapshots); say(it) }
+        }
+    }
+    private suspend fun keep(new: Disk.Storage) = withContext(Dispatchers.IO) { disk.keep(new) }
+    suspend fun roomHere() = withContext(Dispatchers.IO) { disk.size }
+
+    fun say(error: Throwable) { toast = Toast((error as ApiError).words) }
 
     // Pictures
 

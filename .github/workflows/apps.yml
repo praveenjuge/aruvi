@@ -9,6 +9,7 @@ on:
       - .github/workflows/apps.yml
       - apps/android/**
       - apps/ios/**
+      - '!apps/*/store/**'
       - packages/api/**
       - tooling/scripts/test/installed-apps.txt
   pull_request:

@@ -66,7 +66,7 @@ struct DetailsView: View {
             }
             .boxes()
             .navigationTitle("Details")
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitle(.small)
             .toolbar { ToolbarItem(placement: .confirmationAction) { DoneButton() } }
             .sheet(isPresented: $isEditing) { if let item = store.items[id] { NoteEditor(item: item) } }
         }

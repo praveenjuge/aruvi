@@ -12,6 +12,15 @@ enum Theme: String, CaseIterable {
         case .dark: "Dark"
         }
     }
+    #if os(macOS)
+    fileprivate var style: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+    #else
     fileprivate var style: UIUserInterfaceStyle {
         switch self {
         case .system: .unspecified
@@ -19,6 +28,7 @@ enum Theme: String, CaseIterable {
         case .dark: .dark
         }
     }
+    #endif
 }
 
 extension View {
@@ -28,9 +38,16 @@ extension View {
 
 private struct Themed: ViewModifier {
     @AppStorage(Theme.key) private var theme = Theme.system
-    func body(content: Content) -> some View { content.background(WindowStyle(style: theme.style)) }
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.onChange(of: theme, initial: true) { NSApplication.shared.appearance = theme.style }
+        #else
+        content.background(WindowStyle(style: theme.style))
+        #endif
+    }
 }
 
+#if !os(macOS)
 private struct WindowStyle: UIViewRepresentable {
     let style: UIUserInterfaceStyle
 
@@ -42,3 +59,4 @@ private struct WindowStyle: UIViewRepresentable {
     func makeUIView(context: Context) -> Probe { Probe() }
     func updateUIView(_ probe: Probe, context: Context) { probe.style = style }
 }
+#endif

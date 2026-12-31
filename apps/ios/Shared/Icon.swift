@@ -13,24 +13,39 @@ enum Icon: String {
     var name: String { "i.\(rawValue)" }
 }
 
-/// An icon. A menu draws them at a size of its own, and everywhere else they're a little smaller. Both sizes follow the text.
+/// An icon. Menus and a Mac's sidebar draw them as big as Apple's own, and everywhere else they're a little smaller. Both sizes follow the text.
 struct IconImage: View {
     let icon: Icon
-    @Environment(\.isInMenu) private var isInMenu
+    @Environment(\.hasFullIcons) private var isFull
+    @Environment(\.isLit) private var isLit
 
     init(_ icon: Icon) { self.icon = icon }
 
     /// The words beside an icon, or its button's label, say what it is. VoiceOver would read out the file's name.
-    var body: some View { Image(decorative: isInMenu ? icon.name : "\(icon.name).small") }
+    var body: some View {
+        let image = Image(decorative: isFull ? icon.name : "\(icon.name).small")
+        // A Mac's sidebar gives icons a colour of its own, which stays when the row is picked.
+        if isLit { image.foregroundStyle(.white) } else { image }
+    }
 }
 
 extension EnvironmentValues {
-    @Entry fileprivate var isInMenu = false
+    @Entry fileprivate var hasFullIcons = false
+    /// Whether it's on the colour of what's picked, where any other colour is hard to see.
+    @Entry var isLit = false
 }
 
 extension View {
     /// For what's inside a menu.
-    func inMenu() -> some View { environment(\.isInMenu, true) }
+    func inMenu() -> some View { environment(\.hasFullIcons, true) }
+
+    func inSidebar() -> some View {
+        #if os(macOS)
+        environment(\.hasFullIcons, true)
+        #else
+        self
+        #endif
+    }
 }
 
 extension Label where Title == Text, Icon == IconImage {

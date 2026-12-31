@@ -39,7 +39,7 @@ public struct Client: Sendable {
         let version = Bundle(for: StayHome.self).object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let number = "\(os.majorVersion).\(os.minorVersion)" + (os.patchVersion > 0 ? ".\(os.patchVersion)" : "")
-        #if targetEnvironment(macCatalyst)
+        #if os(macOS)
         return "Aruvi/\(version) (Mac; macOS \(number))"
         #else
         var info = utsname()

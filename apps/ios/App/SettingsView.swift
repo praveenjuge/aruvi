@@ -70,7 +70,7 @@ struct SettingsView: View {
         }
         .boxes()
         .navigationTitle("Settings")
-        .toolbarTitleDisplayMode(navigator.isWide ? .inline : .inlineLarge)
+        .pageTitle(navigator.isWide ? .small : .inlineLarge)
         .task { await store.loadStorage() }
     }
 }
@@ -102,7 +102,7 @@ struct DevicesView: View {
         }
         .boxes()
         .navigationTitle("Devices")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle(.small)
         .refreshable { await load() }
         .task { await load() }
     }
@@ -148,6 +148,6 @@ private struct DeleteAccountView: View {
         }
         .boxes()
         .navigationTitle("Delete account")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle(.small)
     }
 }

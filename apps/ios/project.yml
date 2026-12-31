@@ -1,7 +1,7 @@
 name: Aruvi
 options:
   bundleIdPrefix: com.praveenjuge
-  deploymentTarget: { iOS: "27.0" }
+  deploymentTarget: { iOS: "27.0", macOS: "27.0" }
   developmentLanguage: en
   createIntermediateGroups: true
   groupSortPosition: top
@@ -11,12 +11,11 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "6.0"
+    APP_ID: com.praveenjuge.aruvi
     # From the root package.json, by generate.sh. Never write a version here.
     MARKETING_VERSION: ${APP_VERSION}
     CURRENT_PROJECT_VERSION: ${APP_BUILD}
-    SUPPORTS_MACCATALYST: YES
-    DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
-    TARGETED_DEVICE_FAMILY: "1,2,6"
+    TARGETED_DEVICE_FAMILY: "1,2"
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
     ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -25,7 +24,8 @@ settings:
 targets:
   AruviKit:
     type: framework
-    platform: iOS
+    platform: auto
+    supportedDestinations: [iOS, macOS]
     sources: [Kit]
     settings:
       base:
@@ -35,7 +35,8 @@ targets:
         SKIP_INSTALL: YES
   Aruvi:
     type: application
-    platform: iOS
+    platform: auto
+    supportedDestinations: [iOS, macOS]
     sources: [App, Shared]
     dependencies:
       - target: AruviKit
@@ -55,6 +56,11 @@ targets:
         # Only for an Aruvi on this machine, in debug builds: Address.swift refuses it in the others.
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
         LSApplicationCategoryType: public.app-category.productivity
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.praveenjuge.aruvi.carried
+            UTTypeDescription: Aruvi
+            UTTypeConformsTo: [public.data]
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: { }
         UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: true }
@@ -73,12 +79,16 @@ targets:
         com.apple.security.files.user-selected.read-only: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi
+        # Tests on a Mac give it another id, so they can't reach the settings of the app someone uses.
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks"
+        "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "@executable_path/../Frameworks"
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
   AruviShare:
     type: app-extension
-    platform: iOS
+    platform: auto
+    supportedDestinations: [iOS, macOS]
     sources: [Share, Shared]
     dependencies: [{ target: AruviKit, embed: false }]
     info:
@@ -108,12 +118,13 @@ targets:
         com.apple.security.network.client: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi.share
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).share
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks @executable_path/../../Frameworks @executable_path/../../../../Frameworks"
   AruviWidget:
     type: app-extension
-    platform: iOS
+    platform: auto
+    supportedDestinations: [iOS, macOS]
     sources: [Widget, Shared]
     dependencies: [{ target: AruviKit, embed: false }]
     info:
@@ -132,22 +143,33 @@ targets:
         com.apple.security.network.client: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi.widget
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).widget
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks @executable_path/../../Frameworks @executable_path/../../../../Frameworks"
   AruviKitTests:
     type: bundle.unit-test
-    platform: iOS
+    platform: auto
+    supportedDestinations: [iOS, macOS]
     sources: [Tests]
     dependencies: [{ target: AruviKit }]
     settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi.tests } }
+  AruviMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [MacTests]
+    dependencies: [{ target: Aruvi }, { target: AruviKit, embed: false }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi.mactests, TEST_HOST: $(BUILT_PRODUCTS_DIR)/Aruvi.app/Contents/MacOS/Aruvi, BUNDLE_LOADER: $(TEST_HOST) } }
   AruviUITests:
     type: bundle.ui-testing
-    platform: iOS
+    platform: auto
+    supportedDestinations: [iOS, macOS]
     sources: [UITests]
     dependencies: [{ target: Aruvi }]
     settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi.uitests } }
 schemes:
+  AruviMac:
+    build: { targets: { Aruvi: all, AruviMacTests: [test] } }
+    test: { targets: [AruviMacTests] }
   Aruvi:
     build: { targets: { Aruvi: all, AruviKitTests: [test], AruviUITests: [test] } }
     test: { targets: [AruviKitTests, AruviUITests] }

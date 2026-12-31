@@ -40,7 +40,7 @@ struct ExploreView: View {
         }
         .boxes()
         .navigationTitle("Explore")
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .pageTitle(.inlineLarge)
         .refreshable { await store.sync() }
         .task { await store.loadCounts() }
         .folderSheets(naming: $naming, moving: $moving)
@@ -85,7 +85,7 @@ struct HighlightsView: View {
         .boxes()
         // An empty list is white otherwise.
         .scrollContentBackground(.hidden)
-        .background(Color(.systemGroupedBackground))
+        .background(Color.page)
         .overlay {
             if let problem, highlights == nil {
                 ContentUnavailableView { Label("Something went wrong", icon: .offline) } description: { Text(verbatim: problem) } actions: { Button("Try again") { Task { await load() } } }
@@ -96,7 +96,7 @@ struct HighlightsView: View {
             }
         }
         .navigationTitle("Highlights")
-        .toolbarTitleDisplayMode(navigator.isWide ? .inline : .large)
+        .pageTitle(navigator.isWide ? .small : .large)
         .refreshable { await load() }
         .task { await load() }
     }
@@ -136,7 +136,7 @@ struct ShuffleView: View {
         .boxes()
         // An empty list is white otherwise.
         .scrollContentBackground(.hidden)
-        .background(Color(.systemGroupedBackground))
+        .background(Color.page)
         .overlay {
             if let problem {
                 ContentUnavailableView { Label("Something went wrong", icon: .offline) } description: { Text(verbatim: problem) } actions: { Button("Try again") { Task { await another() } } }
@@ -147,9 +147,9 @@ struct ShuffleView: View {
             }
         }
         .navigationTitle("Shuffle")
-        .toolbarTitleDisplayMode(navigator.isWide ? .inline : .large)
+        .pageTitle(navigator.isWide ? .small : .large)
         .toolbar {
-            if shown?.items.isEmpty == false { ToolbarItem(placement: .topBarTrailing) { Button("Another", icon: .shuffle) { Task { await another() } } } }
+            if shown?.items.isEmpty == false { ToolbarItem(placement: .primaryAction) { Button("Another", icon: .shuffle) { Task { await another() } } } }
         }
         .task { if shown == nil { await another() } }
     }

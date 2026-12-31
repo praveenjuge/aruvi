@@ -17,15 +17,21 @@ struct ReadLaterWidget: Widget {
         }
         .configurationDisplayName("Read later")
         .description("What you saved to read, newest first.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular])
+        .supportedFamilies(Self.families)
     }
+
+    #if os(macOS)
+    private static let families: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge]
+    #else
+    private static let families: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular]
+    #endif
 }
 
 struct ReadingEntry: TimelineEntry {
     var date = Date.now
     var items: [Item] = []
     var total = 0
-    var pictures: [String: UIImage] = [:]
+    var pictures: [String: PlatformImage] = [:]
     var isSignedIn = true
 }
 
@@ -62,6 +68,7 @@ struct ReadLaterView: View {
 
     var body: some View {
         switch family {
+        #if !os(macOS)
         case .accessoryCircular:
             VStack(spacing: 2) {
                 IconImage(.later)
@@ -77,6 +84,7 @@ struct ReadLaterView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(entry.items.first.map(address) ?? later)
+        #endif
         case .systemSmall:
             VStack(alignment: .leading, spacing: 8) {
                 header
@@ -128,9 +136,9 @@ struct ReadLaterView: View {
     private func thumbnail(_ item: Item, size: CGFloat) -> some View {
         ZStack {
             if let picture = entry.pictures[item.id] {
-                Image(uiImage: picture).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill()
+                Image(platform: picture).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill()
             } else {
-                Color(.tertiarySystemFill)
+                Color.fill
                 IconImage(item.type.icon).foregroundStyle(item.type.color)
             }
         }

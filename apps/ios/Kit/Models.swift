@@ -400,10 +400,14 @@ public struct FolderRow: Identifiable, Hashable, Sendable {
 
 public extension [Folder] {
     /// Every folder under its parent, in order. One whose parent is missing still shows, at the top level.
+    /// Each folder's own folders by its id, and those at the top by "".
+    var children: [String: [Folder]] {
+        let ids = Set(map(\.id))
+        return Dictionary(grouping: self) { folder in folder.parentId.flatMap { ids.contains($0) ? $0 : nil } ?? "" }
+    }
+
     func tree(filing: Bool = false) -> [FolderRow] {
-        let shown = filing ? filter { !$0.isSmart } : self
-        let ids = Set(shown.map(\.id))
-        let children = Dictionary(grouping: shown) { folder in folder.parentId.flatMap { ids.contains($0) ? $0 : nil } ?? "" }
+        let children = (filing ? filter { !$0.isSmart } : self).children
         var rows: [FolderRow] = []
         var seen: Set<String> = []
         func walk(_ parent: String, _ depth: Int) {

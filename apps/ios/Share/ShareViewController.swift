@@ -1,21 +1,35 @@
 import AruviKit
 import SwiftUI
-import UIKit
 
+#if os(macOS)
+final class ShareViewController: NSViewController {
+    override func loadView() {
+        let saver = saver
+        let host = NSHostingView(rootView: ShareView(saver: saver).frame(width: 420, height: 440))
+        view = host
+        Task { await saver.save(items) }
+    }
+}
+#else
 final class ShareViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
-        let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
-        let saver = Saver { [weak self] in self?.extensionContext?.completeRequest(returningItems: nil) }
+        let saver = saver
         let host = UIHostingController(rootView: ShareView(saver: saver))
         addChild(host)
         host.view.frame = view.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(host.view)
         host.didMove(toParent: self)
-        // Nobody should have to press Save: it's saved by the time the sheet is up.
         Task { await saver.save(items) }
     }
+}
+#endif
+
+private extension ShareViewController {
+    var items: [NSExtensionItem] { extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? [] }
+    /// Nobody should have to press Save: it's saved by the time the sheet is up.
+    var saver: Saver { Saver { [weak self] in self?.extensionContext?.completeRequest(returningItems: nil) } }
 }
 
 @Observable final class Saver {
@@ -156,7 +170,7 @@ struct ShareView: View {
             }
             .boxes()
             .navigationTitle("Aruvi")
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitle(.small)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button { saver.done() } label: { Label("Done", icon: .check) }.accessibilityIdentifier("done") }
                 if case .saved = saver.state { ToolbarItem(placement: .cancellationAction) { Button("Undo") { saver.undo() }.accessibilityIdentifier("undo") } }

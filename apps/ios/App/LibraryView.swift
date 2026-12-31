@@ -39,17 +39,12 @@ struct LibraryView: View {
         }
         .navigationTitle(place.title(in: store.folders))
         // With a search field that always shows, a plain large title starts out small.
-        .toolbarTitleDisplayMode(navigator.isWide ? .inline : place == .everything ? .inlineLarge : .large)
-        .searchable(text: $text, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
-        .searchSuggestions {
-            if text.isEmpty {
-                SearchSuggestions(recent: RecentSearches(text: recent).all) { text = $0 } go: { place in
-                    isSearching = false
-                    navigator.go(to: place)
-                }
-            }
-        }
-        .textInputAutocapitalization(.never)
+        .pageTitle(navigator.isWide ? .small : place == .everything ? .inlineLarge : .large)
+        #if !os(macOS)
+        .searchField(text: $text, isPresented: $isSearching, prompt: prompt)
+        .searchSuggestions { suggestions }
+        #endif
+        .exactWords()
         .onSubmit(of: .search) { recent = RecentSearches(text: recent).adding(text) }
         .task(id: typed) {
             if !settled.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
@@ -61,14 +56,47 @@ struct LibraryView: View {
             isSearching = true
             if let words = navigator.words { (text, navigator.words) = (words, nil) }
         }
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { viewMenu } }
+        #if !os(macOS)
+        .toolbar { ToolbarItem(placement: .primaryAction) { viewMenu } }
+        #endif
         .confirmationDialog("Empty trash?", isPresented: $isEmptyingTrash, titleVisibility: .visible) {
             Button("Empty trash", role: .destructive) { store.make(.emptyTrash) }
         } message: { Text("Everything in it goes for good. This can't be undone.") }
         .onChange(of: place) { (narrowing, text, isSearching) = (Narrowing(), "", false) }
     }
 
-    private var pills: SearchPills { SearchPills(place: place, narrowing: $narrowing) }
+    @ViewBuilder private var suggestions: some View {
+        if text.isEmpty {
+            SearchSuggestions(recent: RecentSearches(text: recent).all) { text = $0 } go: { place in
+                isSearching = false
+                navigator.go(to: place)
+            }
+        }
+    }
+
+    #if os(macOS)
+    /// The end of the toolbar, where a Mac puts a search, is above an open item. This one stays with what it searches.
+    private var bar: some View {
+        HStack(spacing: 8) {
+            SearchBar(text: $text, isFocused: $isSearching, prompt: prompt, suggestions: suggestions)
+            viewMenu.labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .frame(width: 30, height: 30).background(Color.card, in: .circle)
+        }
+        .padding(.horizontal)
+        .padding(.top, 10)
+    }
+    #endif
+
+    private var pills: some View {
+        VStack(spacing: 0) {
+            #if os(macOS)
+            bar
+            #endif
+            SearchPills(place: place, narrowing: $narrowing)
+        }
+        // However wide it would like to be, it doesn't decide how narrow the list can get.
+        .frame(minWidth: 0, maxWidth: .infinity)
+    }
     private var prompt: Text { place == .everything ? Text("Search your library") : Text("Search \(place.title(in: store.folders))") }
 
     private var viewMenu: some View {
@@ -97,7 +125,7 @@ struct LibraryView: View {
         } else {
             switch place {
             case .everything: ContentUnavailableView { Label("Nothing saved yet", icon: .everything) } description: { Text("Save a link here, or share one from another app.") } actions: {
-                Button("Add") { navigator.tab = .add }.buttonStyle(.borderedProminent).foregroundStyle(Color("OnAccent"))
+                Button("Add") { navigator.add() }.buttonStyle(.borderedProminent).foregroundStyle(Color("OnAccent"))
             }
             case .later: ContentUnavailableView { Label("Nothing to read", icon: .later) } description: { Text("Things you save for later show here.") }
             case .pinned: ContentUnavailableView { Label("Nothing pinned", icon: .pin) } description: { Text("Pin the things you come back to.") }
@@ -113,15 +141,20 @@ struct LibraryView: View {
 }
 
 /// A list of items that loads more as it's scrolled, wherever its query comes from.
-struct ItemsView<Empty: View>: View {
+struct ItemsView<Pills: View, Empty: View>: View {
     let query: ItemQuery
-    let pills: SearchPills
+    let pills: Pills
     @ViewBuilder let empty: () -> Empty
     @AppStorage(Layout.key) private var layout = Layout.grid
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(Store.self) private var store
     @Environment(Navigator.self) private var navigator
     @State private var filing: ItemMenu.Filing?
+    @State private var width: CGFloat = 0
+    @FocusState private var isFocused: Bool
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+    #endif
 
     var body: some View {
         @Bindable var store = store
@@ -130,11 +163,26 @@ struct ItemsView<Empty: View>: View {
         let state = store.lists[query]
         Group {
             if layout == .grid || items.isEmpty {
-                ScrollView {
-                    pills
-                    if items.isEmpty { nothing(state) } else { grid(items) }
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        pills
+                        if items.isEmpty { nothing(state) } else { grid(items) }
+                    }
+                    // Clicking beside the items closes the one that's open.
+                    .background { Color.page.ignoresSafeArea().onTapGesture { navigator.selected = nil } }
+                    .scrollEdgeEffectStyle(.soft, for: .top)
+                    .focusable(navigator.isWide)
+                    .focusEffectDisabled()
+                    .focused($isFocused)
+                    .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { step($0.key, in: items, scroll) }
+                    .onChange(of: navigator.selected) {
+                        guard let id = navigator.selected else { return }
+                        isFocused = true
+                        // The column takes some of the room, so what was picked may have moved.
+                        withAnimation { scroll.scrollTo(id) }
+                    }
                 }
-                .background(Color(.systemGroupedBackground))
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             } else {
                 list(items)
             }
@@ -168,7 +216,7 @@ struct ItemsView<Empty: View>: View {
     }
 
     private func list(_ items: [Item]) -> some View {
-        List(selection: navigator.isWide ? Binding { navigator.selected } set: { navigator.selected = $0 } : nil) {
+        List(selection: navigator.isWide ? Binding { navigator.selected } set: { if let id = $0 { navigator.openDetails(id) } else { navigator.selected = nil } } : nil) {
             pills.listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
             ForEach(items) { item in
                 Group {
@@ -181,6 +229,7 @@ struct ItemsView<Empty: View>: View {
                 .tag(item.id)
                 .listRowBackground(navigator.isWide && navigator.selected == item.id ? nil : Color.clear)
                 .accessibilityIdentifier("item")
+                .carried(item.id, if: navigator.isWide)
                 .contextMenu { ItemMenu(item: item, filing: $filing).inMenu() } preview: { ItemPreview(item: item).environment(store) }
                 .swipeActions(edge: .leading) {
                     if item.state != .trashed {
@@ -203,22 +252,31 @@ struct ItemsView<Empty: View>: View {
         .listStyle(.plain)
         // The pills are white, and need the page to be grey.
         .scrollContentBackground(.hidden)
-        .background(Color(.systemGroupedBackground))
+        .background(Color.page)
     }
 
     private func grid(_ items: [Item]) -> some View {
         VStack(spacing: 0) {
             LazyVGrid(columns: columns, spacing: 16) {
                 ForEach(items) { item in
-                    Button { if navigator.isWide { navigator.selected = item.id } else { navigator.open(item) } } label: { ItemCard(item: item, isSelected: navigator.isWide && navigator.selected == item.id) }
+                    Button { if navigator.isWide { navigator.pick(item.id) } else { navigator.open(item) } } label: { ItemCard(item: item, isSelected: navigator.isWide && navigator.selected == item.id) }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("item")
+                        .accessibilityAddTraits(navigator.selected == item.id ? .isSelected : [])
+                        .carried(item.id, if: navigator.isWide)
+                        #if os(macOS)
+                        .simultaneousGesture(TapGesture(count: 2).onEnded { openWindow(id: ItemWindow.id, value: item.id) })
+                        #endif
                         .contextMenu { ItemMenu(item: item, filing: $filing).inMenu() } preview: { ItemPreview(item: item).environment(store) }
                         .onAppear { if item.id == items.last?.id { Task { await store.loadMore(query) } } }
                 }
             }
             .padding(.horizontal)
+            #if os(macOS)
+            .padding(.bottom, 16)
+            #else
             .padding(.vertical, 8)
+            #endif
             more
         }
     }
@@ -226,7 +284,25 @@ struct ItemsView<Empty: View>: View {
     private var columns: [GridItem] {
         let column = GridItem(.flexible(), spacing: 16, alignment: .top)
         if textSize.isAccessibilitySize { return [column] }
-        return navigator.isWide ? [GridItem(.adaptive(minimum: 150, maximum: 280), spacing: 16, alignment: .top)] : [column, column]
+        return Array(repeating: column, count: navigator.isWide ? wideColumns : 2)
+    }
+
+    /// As many as fit. Beside an open item that may be one.
+    private var wideColumns: Int { max(1, Int((width - 16) / 166)) }
+
+    /// Goes to the item beside, above or below the one that's open.
+    private func step(_ key: KeyEquivalent, in items: [Item], _ scroll: ScrollViewProxy) -> KeyPress.Result {
+        let by = switch key {
+        case .leftArrow: -1
+        case .rightArrow: 1
+        case .upArrow: -wideColumns
+        default: wideColumns
+        }
+        let at = items.firstIndex { $0.id == navigator.selected }
+        guard let next = at.map({ $0 + by }) ?? items.indices.first, items.indices.contains(next) else { return .ignored }
+        navigator.openDetails(items[next].id)
+        withAnimation { scroll.scrollTo(items[next].id) }
+        return .handled
     }
 
     @ViewBuilder private var more: some View {
@@ -248,7 +324,7 @@ private struct StatusBar: View {
         } else if store.isOffline {
             line(store.waitingCount == 0 ? "You're offline" : "Offline. \(store.waitingCount) changes wait to be sent.", icon: .offline)
         } else if !store.failures.isEmpty {
-            Button { navigator.tab = .settings } label: { line("\(store.failures.count) saves didn't go through", icon: .info) }.buttonStyle(.plain)
+            Button { navigator.settings() } label: { line("\(store.failures.count) saves didn't go through", icon: .info) }.buttonStyle(.plain)
         }
     }
 

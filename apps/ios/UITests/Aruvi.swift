@@ -17,7 +17,7 @@ import XCTest
 
     override func setUp() async throws {
         continueAfterFailure = false
-        #if !targetEnvironment(macCatalyst)
+        #if os(iOS)
         XCUIDevice.shared.orientation = UIDevice.current.userInterfaceIdiom == .pad ? .landscapeLeft : .portrait
         #endif
     }

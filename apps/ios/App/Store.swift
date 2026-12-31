@@ -24,7 +24,7 @@ import WidgetKit
 
         var hasButton: Bool { undo != nil || made != nil }
         /// VoiceOver needs longer to get to a button.
-        fileprivate var time: Duration { .seconds(UIAccessibility.isVoiceOverRunning ? 15 : hasButton ? 5 : 3) }
+        fileprivate var time: Duration { .seconds(isVoiceOverOn ? 15 : hasButton ? 5 : 3) }
     }
 
     let account: Account

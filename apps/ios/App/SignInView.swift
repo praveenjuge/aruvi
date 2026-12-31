@@ -10,6 +10,7 @@ struct SignInView: View {
     @State private var problem: String?
     @State private var isBusy = false
     @State private var found: Found?
+    @FocusState private var isTyping: Bool
 
     struct Found: Hashable {
         var origin: URL
@@ -21,28 +22,25 @@ struct SignInView: View {
 
     var body: some View {
         NavigationStack {
-            SignInForm {
-                Section {
-                    Welcome()
-                }
-                Section {
+            SignInPage {
+                Welcome()
+                Fields(title: Text("Address"), problem: problem) {
                     TextField("Address", text: $address, prompt: Text(verbatim: "aruvi.example.com"))
-                        .textContentType(.URL)
-                        .keyboardType(.URL)
+                        .keys(for: .address)
                         .submitLabel(.go)
                         .onSubmit(check)
+                        .focused($isTyping)
                         .accessibilityIdentifier("address")
-                } header: {
-                    Text("Address")
-                } footer: {
-                    Problem(text: problem)
                 }
             } actions: {
                 MainButton(title: "Continue", isBusy: isBusy, action: check).disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
-                Link("Get Your Own Aruvi", destination: URL(string: "https://aruvi.praveenjuge.com")!).multilineTextAlignment(.center).frame(minHeight: 44).buttonStyle(.borderless)
+                Link("Get Your Own Aruvi", destination: URL(string: "https://aruvi.praveenjuge.com")!).multilineTextAlignment(.center).foregroundStyle(.tint).frame(minHeight: rowHeight).buttonStyle(.plain)
             }
             .navigationDestination(item: $found) { PasswordView(found: $0, email: again?.email ?? session.lastEmail) }
         }
+        #if os(macOS)
+        .onAppear { isTyping = true }
+        #endif
         .onAppear { if address.isEmpty { address = again?.origin.absoluteString ?? session.lastAddress } }
         .onChange(of: address) { problem = nil }
     }
@@ -69,14 +67,13 @@ private struct Welcome: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if !type.isAccessibilitySize { Image("Icon").padding(.bottom, 8).accessibilityHidden(true) }
+            if !type.isAccessibilitySize { Image("Icon").resizable().frame(width: iconSize, height: iconSize).padding(.bottom, iconSize == 56 ? 4 : 8).accessibilityHidden(true) }
             Text("Welcome to Aruvi").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text("Enter your Aruvi's address to sign in.").foregroundStyle(.secondary)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets())
+        .padding(.top, topSpace)
     }
 }
 
@@ -91,38 +88,34 @@ private struct PasswordView: View {
     private enum Field { case email, password }
 
     var body: some View {
-        SignInForm {
-            Section {
+        SignInPage {
+            Fields(title: Text(verbatim: found.name), problem: problem) {
                 EmailField(email: $email)
                     .submitLabel(.next)
                     .focused($focus, equals: .email)
                     .onSubmit { focus = .password }
+                Divider()
                 SecureField("Password", text: $password)
                     .textContentType(.password)
                     .submitLabel(.go)
                     .focused($focus, equals: .password)
                     .onSubmit(signIn)
                     .accessibilityIdentifier("password")
-            } header: {
-                Text(verbatim: found.name)
-            } footer: {
-                Problem(text: problem)
             }
-            Section {
-                NavigationLink("Forgot Password?") { EmailLinkView(kind: .reset, found: found, email: $email) }
-                if found.canRegister { NavigationLink("Create Account") { EmailLinkView(kind: .register, found: found, email: $email) } }
+            VStack(spacing: 0) {
+                NavigationLink { EmailLinkView(kind: .reset, found: found, email: $email) } label: { link("Forgot Password?") }
+                if found.canRegister { NavigationLink { EmailLinkView(kind: .register, found: found, email: $email) } label: { link("Create Account") } }
             }
-            .navigationLinkIndicatorVisibility(.hidden)
+            .buttonStyle(.plain)
             .foregroundStyle(.tint)
-            .frame(maxWidth: .infinity)
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
         } actions: {
             MainButton(title: "Sign In", isBusy: isBusy, action: signIn).disabled(email.isEmpty || password.isEmpty)
         }
         .navigationTitle("Sign In")
         .onAppear { focus = email.isEmpty ? .email : .password }
     }
+
+    private func link(_ title: LocalizedStringKey) -> some View { Text(title).frame(maxWidth: .infinity, minHeight: rowHeight).contentShape(.rect) }
 
     private func signIn() {
         guard !email.isEmpty, !password.isEmpty, !isBusy else { return }
@@ -170,19 +163,15 @@ private struct EmailLinkView: View {
                     Button("Sign In") { dismiss() }
                 }
             } else {
-                SignInForm {
-                    Section {
+                SignInPage {
+                    Fields(title: Text(verbatim: found.name), hint: "We'll email you a link to choose a password.", problem: problem) {
                         EmailField(email: $email).submitLabel(.send).onSubmit(send)
-                    } header: {
-                        Text(verbatim: found.name)
-                    } footer: {
-                        if problem == nil { Text("We'll email you a link to choose a password.") } else { Problem(text: problem) }
                     }
                 } actions: { MainButton(title: "Email Me a Link", isBusy: isBusy, action: send).disabled(email.isEmpty) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemGroupedBackground))
+        .background(Color.page)
         .navigationTitle(kind == .reset ? "Forgot Password" : "Create Account")
     }
 
@@ -209,7 +198,7 @@ private struct EmailLinkView: View {
 private struct EmailField: View {
     @Binding var email: String
     var body: some View {
-        TextField("Email", text: $email).textContentType(.username).keyboardType(.emailAddress).accessibilityIdentifier("email")
+        TextField("Email", text: $email).keys(for: .email).accessibilityIdentifier("email")
     }
 }
 
@@ -218,7 +207,7 @@ private struct Problem: View {
     var body: some View {
         if let text {
             Text(verbatim: text).foregroundStyle(.red).accessibilityIdentifier("problem")
-                .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+                .onAppear { AccessibilityNotification.Announcement(text).post() }
         }
     }
 }
@@ -235,37 +224,112 @@ private struct MainButton: View {
                 Text(title).opacity(isBusy ? 0 : 1)
                 if isBusy { ProgressView().tint(Color("OnAccent")) }
             }
+            #if !os(macOS)
             .foregroundStyle(isEnabled ? AnyShapeStyle(Color("OnAccent")) : AnyShapeStyle(.secondary))
+            #endif
             .frame(maxWidth: .infinity)
         }
+        #if os(macOS)
+        .buttonStyle(MacMainButton())
+        #else
         .buttonStyle(.glassProminent)
         .controlSize(.large)
+        #endif
         .allowsHitTesting(!isBusy)
         .accessibilityIdentifier("go")
     }
 }
 
-/// A form with what to do next at the bottom.
-private struct SignInForm<Content: View, Actions: View>: View {
+#if os(macOS)
+/// A Mac's own prominent button turns pale until it can be pressed, and then looks like another field.
+private struct MacMainButton: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.semibold)
+            .foregroundStyle(.white)
+            .frame(height: 38)
+            .background(Color.selected, in: .capsule)
+            .contentShape(.capsule)
+            .opacity(isEnabled ? configuration.isPressed ? 0.8 : 1 : 0.45)
+    }
+}
+
+private let rowHeight: CGFloat = 32
+private let iconSize: CGFloat = 56
+private let topSpace: CGFloat = 0
+private let fieldHeight: CGFloat = 38
+#else
+private let rowHeight: CGFloat = 44
+private let iconSize: CGFloat = 72
+private let topSpace: CGFloat = 27
+private let fieldHeight: CGFloat = 52
+#endif
+
+/// Fields in one white box, with what they're for above and what's wrong below. A form would lay these out another way on a Mac.
+private struct Fields<Content: View>: View {
+    let title: Text
+    var hint: LocalizedStringKey?
+    let problem: String?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            title.font(.headline).foregroundStyle(.secondary).padding(.horizontal, 16).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                Group(subviews: content) { fields in
+                    ForEach(fields) { $0.frame(minHeight: $0.id == fields.first?.id || $0.id == fields.last?.id ? fieldHeight : 0) }
+                }
+            }
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 16)
+            .background(Color.card, in: .rect(cornerRadius: fieldHeight / 2))
+            Group { if problem == nil, let hint { Text(hint).foregroundStyle(.secondary) } else { Problem(text: problem) } }
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 16)
+        }
+    }
+}
+
+/// What to fill in, and what to do next. An iPhone has that at the bottom, near the thumb. With more room it's all one group in the middle.
+private struct SignInPage<Content: View, Actions: View>: View {
     @ViewBuilder let content: Content
     @ViewBuilder let actions: Actions
     @Environment(\.dynamicTypeSize) private var type
+    #if os(macOS)
+    private let isCentred = true
+    #else
+    @Environment(\.horizontalSizeClass) private var width
+    private var isCentred: Bool { width == .regular }
+    #endif
+    /// The largest text needs the whole screen, so there the buttons come after the fields.
+    private var isBelow: Bool { !isCentred && !type.isAccessibilitySize }
 
     var body: some View {
-        Form {
-            content
-            // The largest text needs the whole screen, so there they come after the fields.
-            if type.isAccessibilitySize { Section { buttons.listRowBackground(Color.clear).listRowInsets(EdgeInsets()) } }
+        GeometryReader { page in
+            ScrollView {
+                VStack(spacing: isCentred ? 24 : 32) {
+                    content
+                    if !isBelow { buttons }
+                }
+                .frame(maxWidth: isCentred ? groupWidth : 560)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: isCentred ? page.size.height : nil)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .safeAreaBar(edge: .bottom) { if isBelow { buttons.padding(.horizontal, 20).padding(.vertical, 8).frame(maxWidth: 560) } }
         }
-        .boxes()
-        .textInputAutocapitalization(.never)
+        .exactWords()
         .autocorrectionDisabled()
-        .scrollBounceBehavior(.basedOnSize)
-        .safeAreaBar(edge: .bottom) { if !type.isAccessibilitySize { buttons.padding(.horizontal, 20).padding(.vertical, 8) } }
-        .frame(maxWidth: 560)
-        .frame(maxWidth: .infinity)
-        .background(Color(.systemGroupedBackground))
+        .background(Color.page.ignoresSafeArea())
     }
 
+    #if os(macOS)
+    private let groupWidth: CGFloat = 320
+    #else
+    private let groupWidth: CGFloat = 400
+    #endif
     private var buttons: some View { VStack(spacing: 8) { actions }.frame(maxWidth: .infinity) }
 }

@@ -6,6 +6,7 @@ import SwiftUI
     var url: URL?
 }
 
+#if !os(macOS)
 /// Only for what holding the app's icon offers, which SwiftUI has no way to hear about.
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -39,3 +40,4 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 private extension Doorway {
     func take(_ item: UIApplicationShortcutItem) { url = URL(string: "aruvi://\(item.type)") }
 }
+#endif

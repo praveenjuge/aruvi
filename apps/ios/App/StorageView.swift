@@ -27,7 +27,7 @@ struct StorageView: View {
         }
         .boxes()
         .navigationTitle("Storage")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle(.small)
         .refreshable { await load() }
         .task { await load() }
     }
@@ -54,7 +54,7 @@ struct StorageView: View {
                 ForEach(usage.parts, id: \.kind) { part in color(part.kind) }
             }
             .frame(height: 8)
-            .background(Color(.tertiarySystemFill))
+            .background(Color.fill)
             .clipShape(.capsule)
             .accessibilityHidden(true)
             VStack(spacing: 6) {
@@ -86,7 +86,7 @@ struct StorageView: View {
         case .files: .accentColor
         case .snapshots: .accentColor.opacity(0.62)
         case .text: .accentColor.opacity(0.34)
-        case .items: Color(.systemGray)
+        case .items: Color.plain
         }
     }
 }

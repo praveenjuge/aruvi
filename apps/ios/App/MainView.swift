@@ -2,22 +2,46 @@ import AruviKit
 import SwiftUI
 
 struct MainView: View {
+    #if os(macOS)
+    static let leastWidth: CGFloat = 620
+    #endif
     @Environment(Store.self) private var store
+    #if os(macOS)
+    private let isWide = true
+    @Environment(\.openSettings) private var openSettings
+    #else
     @Environment(\.horizontalSizeClass) private var width
+    private var isWide: Bool { width == .regular }
+    #endif
     @Environment(\.scenePhase) private var phase
     @State private var navigator = Navigator()
 
     var body: some View {
         @Bindable var navigator = navigator
         Group {
-            if width == .regular { WideView() } else { PhoneView() }
+            #if os(macOS)
+            WideView()
+            #else
+            if isWide { WideView() } else { PhoneView() }
+            #endif
         }
-        .overlay(alignment: .bottom) { ToastView().padding(.bottom, width == .regular ? 24 : 64) }
+        .overlay(alignment: .bottom) { ToastView().padding(.bottom, isWide ? 24 : 64) }
         .focusedSceneValue(\.navigator, navigator)
         .focusedSceneValue(\.store, store)
         // It isn't known for a moment at first, and a title that starts small stays small.
-        .onChange(of: width, initial: true) { navigator.adapt(isWide: width == .regular) }
+        .onChange(of: isWide, initial: true) { navigator.adapt(isWide: isWide) }
+        #if os(macOS)
+        .onChange(of: navigator.wantsSettings) {
+            guard navigator.wantsSettings else { return }
+            navigator.wantsSettings = false
+            openSettings()
+        }
+        #endif
         .onOpenURL { navigator.open($0) }
+        #if os(macOS)
+        // A link goes to the window that's there, not to one more.
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+        #endif
         .onChange(of: Doorway.shared.url, initial: true) {
             guard let url = Doorway.shared.url else { return }
             Doorway.shared.url = nil
@@ -34,10 +58,13 @@ struct MainView: View {
         })
         .sheet(item: $navigator.sheet) { sheet in
             switch sheet {
-            case .signIn: SignInView(again: store.account)
+            case .signIn: SignInView(again: store.account).sheetSize()
+            case .add: NavigationStack { AddView() }.environment(navigator).sheetSize()
             }
         }
+        #if !os(macOS)
         .sheet(item: $navigator.page) { SafariView(url: $0.url).ignoresSafeArea() }
+        #endif
         // After the sheets, which only get what's given further out than they are.
         .environment(navigator)
         // While the app is in the background the line is closed, and it catches up when it's back.
@@ -46,6 +73,7 @@ struct MainView: View {
     }
 }
 
+#if !os(macOS)
 private struct PhoneView: View {
     @Environment(Navigator.self) private var navigator
 
@@ -64,38 +92,131 @@ private struct PhoneView: View {
         NavigationStack(path: navigator.path(of: tab)) { content().routes() }
     }
 }
+#endif
 
+/// The sidebar and what's picked in it. An item opens in a column of its own on the right, which is only there while one is.
 private struct WideView: View {
+    @Environment(Store.self) private var store
     @Environment(Navigator.self) private var navigator
-    @State private var columns = NavigationSplitViewVisibility.all
+    @State private var columns = NavigationSplitViewVisibility.automatic
+    /// How wide it is right of the sidebar, for the list and an open item together.
+    @State private var room: CGFloat = 0
+    #if os(macOS)
+    @State private var frame: NSWindow?
+    #endif
+
+    /// On a Mac the end of the toolbar is above an open item, and is left to that item's buttons.
+    private static var addPlace: ToolbarItemPlacement {
+        #if os(macOS)
+        .navigation
+        #else
+        .primaryAction
+        #endif
+    }
+    /// The most an open item can take before the list gets too narrow.
+    private var spare: CGFloat { max(Navigator.readerWidth.least, room - Navigator.listWidth) }
 
     var body: some View {
+        @Bindable var navigator = navigator
         NavigationSplitView(columnVisibility: $columns) {
-            SidebarView().navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
-        } content: {
+            SidebarView().navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 340)
+        } detail: {
             NavigationStack(path: navigator.path(of: navigator.tab)) {
+                Group { if navigator.tab == .settings { SettingsView() } else { RouteView(route: navigator.root) } }
+                    .routes()
+                    .toolbar {
+                        if navigator.tab != .settings {
+                            ToolbarItem(placement: Self.addPlace) { Button("Add", icon: .plus) { navigator.add() }.accessibilityIdentifier("add") }
+                        }
+                    }
+            }
+            // Around the split view instead, macOS 26 counts this column's width twice, which pushes the sidebar out of the window or crashes.
+            .inspector(isPresented: $navigator.isReading) {
                 Group {
-                    switch navigator.tab {
-                    case .everything, .explore: RouteView(route: navigator.root)
-                    case .add: AddView()
-                    case .settings: SettingsView()
+                    if let id = navigator.selected {
+                        #if os(macOS)
+                        ItemView(id: id).id(id)
+                        #else
+                        NavigationStack { ItemView(id: id).id(id) }
+                        #endif
                     }
                 }
-                .routes()
+                .inspectorColumnWidth(min: Navigator.readerWidth.least, ideal: min(Navigator.readerWidth.first, spare), max: spare)
             }
-            .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 520)
-        } detail: {
-            NavigationStack {
-                if let id = navigator.selected {
-                    ItemView(id: id).id(id)
-                } else {
-                    ContentUnavailableView { Label("Pick something to read", icon: .later) }
-                }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                room = $0
+                navigator.adapt(room: $0)
             }
         }
         .navigationSplitViewStyle(.balanced)
+        #if os(macOS)
+        .background(WindowReader { frame = $0 })
+        .onAppear {
+            navigator.makeRoom = {
+                guard let frame, let screen = frame.screen?.visibleFrame, !frame.styleMask.contains(.fullScreen) else { return }
+                let needed = (frame.frame.width - room + Navigator.listWidth + Navigator.readerWidth.first).rounded(.up)
+                guard needed <= screen.width else { return }
+                var place = frame.frame
+                place.size.width = needed
+                place.origin.x = min(place.origin.x, screen.maxX - needed)
+                frame.setFrame(place, display: true, animate: true)
+                navigator.adapt(room: Navigator.listWidth + Navigator.readerWidth.first)
+            }
+        }
+        #endif
+        .onChange(of: isGone) { if isGone { navigator.selected = nil } }
+    }
+
+    /// Whether what's open was put away, and isn't in the list beside it any more.
+    private var isGone: Bool {
+        guard let id = navigator.selected, let state = store.items[store.current(id)]?.state, case .place(let place) = navigator.root else { return false }
+        return state == .trashed && place != .trash || state == .archived && [.everything, .later, .pinned].contains(place)
     }
 }
+
+#if os(macOS)
+private struct WindowReader: NSViewRepresentable {
+    let found: (NSWindow?) -> Void
+
+    final class Probe: NSView {
+        var found: ((NSWindow?) -> Void)?
+        override func viewDidMoveToWindow() { found?(window) }
+    }
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.found = { window in Task { found(window) } }
+        return probe
+    }
+    func updateNSView(_ probe: Probe, context: Context) {}
+}
+
+/// One item in a window of its own.
+struct ItemWindow: View {
+    static let id = "item"
+    let item: String
+    @State private var navigator = Navigator()
+
+    var body: some View {
+        NavigationStack { ItemView(id: item) }.frame(minWidth: 380, minHeight: 320).environment(navigator)
+    }
+}
+
+struct SettingsWindow: View {
+    @Environment(Session.self) private var session
+    @State private var navigator = Navigator()
+
+    var body: some View {
+        Group {
+            if let store = session.store {
+                NavigationStack { SettingsView().routes() }.environment(store).environment(navigator)
+            } else {
+                ContentUnavailableView { Label("Sign in to continue.", icon: .user) }
+            }
+        }
+        .frame(width: 520, height: 560)
+    }
+}
+#endif
 
 private extension View {
     func routes() -> some View { navigationDestination(for: Navigator.Route.self) { RouteView(route: $0) } }

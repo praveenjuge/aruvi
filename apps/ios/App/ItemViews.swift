@@ -11,14 +11,14 @@ struct Picture: View {
     /// Shows when there's no picture to be had, like a site's icon in a format only browsers draw.
     var otherwise: ItemType?
     @Environment(Store.self) private var store
-    @State private var image: UIImage?
+    @State private var image: PlatformImage?
     @State private var isMissing = false
 
     var body: some View {
         Color.clear
             .overlay {
                 if let image {
-                    Image(uiImage: image).resizable().aspectRatio(contentMode: fits ? .fit : .fill).transition(.opacity)
+                    Image(platform: image).resizable().aspectRatio(contentMode: fits ? .fit : .fill).transition(.opacity)
                 } else if isMissing, let otherwise {
                     IconImage(otherwise.icon).foregroundStyle(otherwise.color).fixedSize()
                 }
@@ -139,11 +139,13 @@ struct ItemCard: View {
             Color.clear.aspectRatio(4 / 3, contentMode: .fit).overlay { ItemMedia(item: item, iconFont: .largeTitle, showsText: true) }.clipped()
             ItemName(item: item).font(.subheadline.weight(.medium)).padding(12)
         }
-        .background(Color(.secondarySystemGroupedBackground))
+        .background(Color.card)
         .clipShape(.rect(cornerRadius: 16))
         .overlay { if isSelected { RoundedRectangle(cornerRadius: 16).strokeBorder(.tint, lineWidth: 2) } }
         .contentShape(.rect(cornerRadius: 16))
+        #if !os(macOS)
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 16))
+        #endif
     }
 }
 
@@ -154,11 +156,11 @@ private struct ItemMedia: View {
     let showsText: Bool
 
     var body: some View {
-        Color(.tertiarySystemFill).overlay(alignment: showsText && isNote ? .topLeading : .center) {
+        Color.card.overlay(alignment: showsText && isNote ? .topLeading : .center) {
             if let picture = item.picture {
                 Picture(address: picture, size: showsText ? 600 : 160, otherwise: item.type)
             } else if showsText, isNote {
-                Text(verbatim: item.blurb).font(.footnote).foregroundStyle(.secondary).padding(12)
+                Text(verbatim: item.blurb).font(.footnote).padding(12)
             } else if let icon = item.faviconUrl {
                 Picture(address: icon, size: 128, otherwise: item.type).frame(width: showsText ? 40 : 22, height: showsText ? 40 : 22).clipShape(.rect(cornerRadius: showsText ? 8 : 4))
             } else {
@@ -185,7 +187,7 @@ struct ItemPreview: View {
             .padding()
         }
         .frame(width: 340)
-        .background(Color(.systemBackground))
+        .background(Color.paper)
     }
 }
 
@@ -220,7 +222,7 @@ struct ItemMenu: View {
             if let url = item.webURL {
                 Section {
                     Button("Copy link", icon: .copy) {
-                        UIPasteboard.general.url = url
+                        copy(url)
                         store.toast = .init(text: String(localized: "Link copied"))
                     }
                     ShareLink(item: url) { Label("Share", icon: .share) }
@@ -263,6 +265,7 @@ private struct FilingSheets: ViewModifier {
                 .toolbar { ToolbarItem(placement: .confirmationAction) { DoneButton() } }
             }
             .presentationDetents([.medium, .large])
+            .sheetSize()
         }
     }
 }

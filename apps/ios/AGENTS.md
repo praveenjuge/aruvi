@@ -1,6 +1,6 @@
 # The iPhone, iPad and Mac app
 
-Swift 6 and SwiftUI, iOS 27 and later, Apple's own frameworks only. The Mac app is the iPad one, through Mac Catalyst.
+Swift 6 and SwiftUI, iOS 27 and later, Apple's own frameworks only. The Mac app is a real one from the same code. What the three do differently is in `Shared/Platform.swift`.
 
 - `Kit`: everything without a screen: the API, the outbox, what's kept on the device, the reader's text. Tested by `Tests`.
 - `App`, `Share`, `Widget`: the app, its share sheet and its widget. `Shared` is in all three.
@@ -15,11 +15,13 @@ Swift 6 and SwiftUI, iOS 27 and later, Apple's own frameworks only. The Mac app 
 - An older Aruvi has to keep working: read what's new as optional, and check `api` before sending something new.
 - Icons come from Vadivam, by the list in `scripts/icons.txt`. Run `scripts/icons.sh` after changing it (`brew install swiftdraw`). Give what's in a menu `.inMenu()`, which draws them at the size menus need.
 - Someone has to see it without doing anything first: say so in a flow test when a control matters, such as the search field.
+- On a Mac, a `Form` puts a field's title on the left and what's typed on the far right. Give a field `.labelsHidden()` and a `prompt`.
 - Look at each screen in light, dark and the largest text before calling it done.
 
 ## Tests
 
 - `./test.sh unit` needs nothing else.
 - `./test.sh flows` signs in, saves, undoes and goes offline against a local Aruvi: `pnpm dev`, then `pnpm seed`. `PORT` says where it is.
+- `./test.sh mac` opens the Mac app's window at many sizes and measures it, and checks the colours. It has an id and a home of its own, so it leaves a library someone uses alone.
 - `./test.sh tour` and `./test.sh signin` take pictures of every screen into `PICTURES`.
 - `./test.sh build` builds once. `BUILT=1` runs on that, so several simulators can go at the same time.

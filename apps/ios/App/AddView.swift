@@ -3,7 +3,9 @@ import PDFKit
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
+#if !os(macOS)
 import VisionKit
+#endif
 
 /// Saves something new: a link, a note, photos, a scan or a PDF.
 struct AddView: View {
@@ -20,7 +22,9 @@ struct AddView: View {
         @Bindable var draft = navigator.draft
         Form {
             Section {
-                TextField("Paste a link, or write a note", text: $draft.text, axis: .vertical)
+                TextField("Paste a link, or write a note", text: $draft.text, prompt: Text("Paste a link, or write a note"), axis: .vertical)
+                    // A Mac would put the words on the left and what's typed on the far right.
+                    .labelsHidden()
                     .lineLimit(4...12)
                     .focused($isFocused)
                     .accessibilityIdentifier("add-text")
@@ -32,7 +36,9 @@ struct AddView: View {
             }
             Section {
                 Button { isPickingPhotos = true } label: { Label("Photos", icon: .image) }
+                #if !os(macOS)
                 if VNDocumentCameraViewController.isSupported { Button { isScanning = true } label: { Label("Scan a document", icon: .scan) } }
+                #endif
                 Button { isPickingFile = true } label: { Label("PDF or image file", icon: .pdf) }
             }
             Section {
@@ -52,15 +58,21 @@ struct AddView: View {
         .disabled(isReading)
         .overlay { if isReading { ProgressView() } }
         .navigationTitle("Add")
-        .toolbarTitleDisplayMode(navigator.isWide ? .inline : .inlineLarge)
+        .pageTitle(navigator.isWide ? .small : .inlineLarge)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { saveButton }
+            if navigator.isWide {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { navigator.sheet = nil } }
+                ToolbarItem(placement: .confirmationAction) { saveButton }
+            } else {
+                ToolbarItem(placement: .primaryAction) { saveButton }
+            }
         }
         .photosPicker(isPresented: $isPickingPhotos, selection: $photos, maxSelectionCount: 20, matching: .images)
         .onChange(of: photos) { if !photos.isEmpty { savePhotos() } }
         .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: true) { result in
             if case .success(let files) = result { saveFiles(files) }
         }
+        #if !os(macOS)
         .fullScreenCover(isPresented: $isScanning) {
             Scanner { pages in
                 isScanning = false
@@ -68,6 +80,7 @@ struct AddView: View {
             }
             .ignoresSafeArea()
         }
+        #endif
     }
 
     /// Filled only when there's something to save: a filled button that's off is a grey disc.
@@ -88,6 +101,7 @@ struct AddView: View {
     private func finish() {
         isFocused = false
         navigator.draft.clear()
+        if navigator.sheet == .add { navigator.sheet = nil }
     }
 
     /// Words that were typed but not saved stay.
@@ -121,7 +135,8 @@ struct AddView: View {
         finishFiles()
     }
 
-    private func saveScan(_ pages: [UIImage]) {
+    #if !os(macOS)
+    private func saveScan(_ pages: [PlatformImage]) {
         let document = PDFDocument()
         for (index, image) in pages.enumerated() { if let page = PDFPage(image: image) { document.insert(page, at: index) } }
         guard let data = document.dataRepresentation() else { return }
@@ -129,10 +144,12 @@ struct AddView: View {
         store.save(data, name: "Scan \(day).pdf", mime: "application/pdf", folder: folder, tags: tags)
         finishFiles()
     }
+    #endif
 }
 
+#if !os(macOS)
 private struct Scanner: UIViewControllerRepresentable {
-    let done: ([UIImage]) -> Void
+    let done: ([PlatformImage]) -> Void
     func makeCoordinator() -> Coordinator { Coordinator(done: done) }
     func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
         let controller = VNDocumentCameraViewController()
@@ -142,10 +159,11 @@ private struct Scanner: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: VNDocumentCameraViewController, context: Context) {}
 
     final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
-        let done: ([UIImage]) -> Void
-        init(done: @escaping ([UIImage]) -> Void) { self.done = done }
+        let done: ([PlatformImage]) -> Void
+        init(done: @escaping ([PlatformImage]) -> Void) { self.done = done }
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) { done((0..<scan.pageCount).map(scan.imageOfPage)) }
         func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { done([]) }
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: any Error) { done([]) }
     }
 }
+#endif

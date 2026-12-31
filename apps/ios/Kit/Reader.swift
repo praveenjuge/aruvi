@@ -1,21 +1,43 @@
-import UIKit
+import SwiftUI
 
 public extension NSAttributedString.Key {
     /// Marks what this app drew and the page doesn't have, such as a list's bullets.
     static let aruviDrawn = NSAttributedString.Key("aruvi.drawn")
+    /// The id of the highlight drawn there, which can be clicked or tapped.
+    #if os(macOS)
+    static let aruviHighlight = NSAttributedString.Key("aruvi.highlight")
+    #else
+    static let aruviHighlight = NSAttributedString.Key.textItemTag
+    #endif
 }
 
 /// Draws a page's saved markdown as native text. The page is untrusted: nothing in it runs, its HTML is dropped, and
 /// its links open only web and mail addresses.
 @MainActor public struct ReaderText {
     public struct Style {
+        #if os(macOS)
+        public var text: NSColor = .labelColor
+        public var muted: NSColor = .secondaryLabelColor
+        public var tint: NSColor = .controlAccentColor
+        #else
         public var text: UIColor = .label
         public var muted: UIColor = .secondaryLabel
         public var tint: UIColor = .tintColor
-        public var codeBackground: UIColor = .secondarySystemFill
-        public var highlight: UIColor = .systemYellow
         public var traits: UITraitCollection = .current
+        #endif
+        public var codeBackground: PlatformColor = .secondarySystemFill
+        public var highlight: PlatformColor = .systemYellow
         public init() {}
+
+        func font(_ textStyle: PlatformFont.TextStyle) -> PlatformFont {
+            #if os(macOS)
+            // A Mac's body text is for controls, and small for a page.
+            let font = NSFont.preferredFont(forTextStyle: textStyle)
+            return NSFont(descriptor: font.fontDescriptor, size: (font.pointSize * 1.2).rounded()) ?? font
+            #else
+            UIFont.preferredFont(forTextStyle: textStyle, compatibleWith: traits)
+            #endif
+        }
     }
 
     public static let itemScheme = "aruvi"
@@ -27,7 +49,7 @@ public extension NSAttributedString.Key {
             .filter { ($0.hasPrefix("/") || webAddress($0) != nil) && seen.insert($0).inserted }
     }
 
-    public static func render(_ markdown: String, links: [ItemLink] = [], pictures: [String: UIImage] = [:], highlights: [Highlight] = [], style: Style = Style()) -> NSAttributedString {
+    public static func render(_ markdown: String, links: [ItemLink] = [], pictures: [String: PlatformImage] = [:], highlights: [Highlight] = [], style: Style = Style()) -> NSAttributedString {
         let out = Writer(pictures: pictures, style: style).write(parse(linkingItems(in: markdown, links)))
         paint(highlights, on: out, color: style.highlight)
         return out
@@ -57,12 +79,12 @@ public extension NSAttributedString.Key {
         return ranges
     }
 
-    static func paint(_ highlights: [Highlight], on text: NSMutableAttributedString, color: UIColor) {
+    static func paint(_ highlights: [Highlight], on text: NSMutableAttributedString, color: PlatformColor) {
         guard !highlights.isEmpty else { return }
         let finder = HighlightFinder(text.string, skipping: drawnRanges(in: text))
         for highlight in highlights {
             guard let range = finder.range(quote: highlight.quote, prefix: highlight.prefix) else { continue }
-            text.addAttributes([.backgroundColor: color, .textItemTag: highlight.id], range: range)
+            text.addAttributes([.backgroundColor: color, .aruviHighlight: highlight.id], range: range)
         }
     }
 
@@ -83,11 +105,11 @@ public extension NSAttributedString.Key {
 }
 
 @MainActor private final class Writer {
-    private let pictures: [String: UIImage]
+    private let pictures: [String: PlatformImage]
     private let style: ReaderText.Style
     private let out = NSMutableAttributedString()
 
-    init(pictures: [String: UIImage], style: ReaderText.Style) {
+    init(pictures: [String: PlatformImage], style: ReaderText.Style) {
         self.pictures = pictures
         self.style = style
     }
@@ -183,10 +205,14 @@ public extension NSAttributedString.Key {
         ["http", "https", "mailto", ReaderText.itemScheme].contains(link.scheme?.lowercased() ?? "")
     }
 
-    private func attach(_ picture: UIImage, alt: String, _ block: Block) {
+    private func attach(_ picture: PlatformImage, alt: String, _ block: Block) {
         let attachment = PictureAttachment()
         attachment.image = picture
+        #if os(macOS)
+        picture.accessibilityDescription = alt
+        #else
         attachment.accessibilityLabel = alt
+        #endif
         let part = NSMutableAttributedString(attachment: attachment)
         part.addAttributes(attributes(block), range: NSRange(location: 0, length: part.length))
         out.append(part)
@@ -194,26 +220,21 @@ public extension NSAttributedString.Key {
 
     private func attributes(_ block: Block, inline: InlinePresentationIntent = []) -> [NSAttributedString.Key: Any] {
         let isMono = block.isCode || inline.contains(.code)
-        let textStyle: UIFont.TextStyle = switch block.header {
+        let textStyle: PlatformFont.TextStyle = switch block.header {
         case 0: isMono ? .callout : .body
         case 1: .title2
         case 2: .title3
         default: .headline
         }
-        var font = UIFont.preferredFont(forTextStyle: textStyle, compatibleWith: style.traits)
-        var traits: UIFontDescriptor.SymbolicTraits = []
-        if block.header > 0 || block.isHeaderRow || inline.contains(.stronglyEmphasized) { traits.insert(.traitBold) }
-        if inline.contains(.emphasized) { traits.insert(.traitItalic) }
+        var font = style.font(textStyle)
         if isMono { font = .monospacedSystemFont(ofSize: font.pointSize, weight: .regular) }
-        if !traits.isEmpty, let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(traits)) {
-            font = UIFont(descriptor: descriptor, size: font.pointSize)
-        }
+        font = font.with(bold: block.header > 0 || block.isHeaderRow || inline.contains(.stronglyEmphasized), italic: inline.contains(.emphasized))
 
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = block.header > 0 || block.isCode ? 1.1 : 1.25
         paragraph.paragraphSpacing = block.isCode ? 0 : block.item != nil ? font.pointSize * 0.35 : font.pointSize * 0.8
         paragraph.paragraphSpacingBefore = block.header > 0 ? font.pointSize * 0.5 : 0
-        let step = UIFont.preferredFont(forTextStyle: .body, compatibleWith: style.traits).pointSize * 1.5
+        let step = style.font(.body).pointSize * 1.5
         let indent = CGFloat(block.depth) * step + (block.isQuote ? step : 0)
         paragraph.headIndent = indent
         paragraph.firstLineHeadIndent = block.item == nil ? indent : max(0, indent - step)
@@ -227,6 +248,21 @@ public extension NSAttributedString.Key {
         if isMono { attributes[.backgroundColor] = style.codeBackground }
         if inline.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         return attributes
+    }
+}
+
+private extension PlatformFont {
+    func with(bold: Bool, italic: Bool) -> PlatformFont {
+        var traits = fontDescriptor.symbolicTraits
+        #if os(macOS)
+        if bold { traits.insert(.bold) }
+        if italic { traits.insert(.italic) }
+        return NSFont(descriptor: fontDescriptor.withSymbolicTraits(traits), size: pointSize) ?? self
+        #else
+        if bold { traits.insert(.traitBold) }
+        if italic { traits.insert(.traitItalic) }
+        return fontDescriptor.withSymbolicTraits(traits).map { UIFont(descriptor: $0, size: pointSize) } ?? self
+        #endif
     }
 }
 

@@ -26,10 +26,10 @@ struct FolderChooser: View {
                 Button { make(typed); dismiss() } label: { Label("Make “\(typed)”", icon: .folderPlus) }
             }
         }
-        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: make == nil ? "Find a folder" : "Find or make a folder")
+        .searchField(text: $text, prompt: make == nil ? Text("Find a folder") : Text("Find or make a folder"))
         .boxes()
         .navigationTitle("Folder")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle(.small)
     }
 
     private func row(_ id: String?, isPicked: Bool, @ViewBuilder title: () -> Text, @ViewBuilder icon: () -> some View) -> some View {
@@ -77,12 +77,12 @@ struct TagChooser: View {
                     .buttonStyle(.plain)
             }
         }
-        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Add tags")
+        .searchField(text: $text, prompt: Text("Add tags"))
         .onSubmit(of: .search) { if !typed.isEmpty { add(typed) } }
-        .textInputAutocapitalization(.never)
+        .exactWords()
         .boxes()
         .navigationTitle("Tags")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle(.small)
     }
 
     private func add(_ tag: String) {

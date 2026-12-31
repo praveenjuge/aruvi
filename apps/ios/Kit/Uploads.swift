@@ -1,5 +1,5 @@
 import ImageIO
-import UIKit
+import Foundation
 import UniformTypeIdentifiers
 
 /// Gets a file ready for the server, which takes PDFs and the images every browser shows.

@@ -32,7 +32,7 @@ struct FoldersView: View {
         .refreshable { await store.loadFolders() }
         .boxes()
         .navigationTitle("Folders")
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New folder", icon: .folderPlus) { naming = .new(parent: nil) } } }
+        .toolbar { ToolbarItem(placement: .primaryAction) { Button("New folder", icon: .folderPlus) { naming = .new(parent: nil) } } }
         .folderSheets(naming: $naming, moving: $moving)
     }
 }
@@ -126,7 +126,7 @@ struct TagsView: View {
         .boxes()
         .navigationTitle("Tags")
         .alert("Rename tag", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }, presenting: renaming) { tag in
-            TextField("New name", text: $name).textInputAutocapitalization(.never)
+            TextField("New name", text: $name).exactWords()
             Button("Cancel", role: .cancel) {}
             Button("Save") {
                 let new = name.trimmingCharacters(in: .whitespaces)
@@ -144,82 +144,4 @@ struct TagsView: View {
         renaming = tag
     }
     private func remove(_ tag: TagSummary) { store.make(.deleteTag(name: tag.name), saying: String(localized: "Removed \(tag.name)")) }
-}
-
-/// The library's places, folders and tags, beside it on iPad and Mac.
-struct SidebarView: View {
-    @Environment(Store.self) private var store
-    @Environment(Navigator.self) private var navigator
-    @State private var naming: FolderNaming?
-    @State private var moving: Folder?
-    @AppStorage("sidebar.folders") private var showsFolders = true
-    @AppStorage("sidebar.tags") private var showsTags = true
-    @AppStorage("sidebar.loose") private var showsLoose = false
-
-    var body: some View {
-        List(selection: shown) {
-            Section {
-                place(.everything)
-                Label("Add", icon: .plus).tag(Spot.tab(.add))
-                Label("Settings", icon: .settings).tag(Spot.tab(.settings))
-            }
-            Section {
-                place(.later)
-                place(.pinned)
-                Label("Highlights", icon: .highlighter).tag(Spot.route(.highlights))
-                place(.reminders)
-                Label("Shuffle", icon: .shuffle).tag(Spot.route(.shuffle))
-            }
-            Section("To sort out", isExpanded: $showsLoose) { ForEach(Place.loose, id: \.self) { place($0) } }
-            Section {
-                Label("Activity", icon: .activity).tag(Spot.route(.activity))
-                place(.archive)
-                place(.trash)
-            }
-            Section("Folders", isExpanded: $showsFolders) { folders }
-            if !store.tags.isEmpty { Section("Tags", isExpanded: $showsTags) { tags } }
-        }
-        .listStyle(.sidebar)
-        .navigationTitle("Aruvi")
-        .folderSheets(naming: $naming, moving: $moving)
-    }
-
-    private enum Spot: Hashable { case route(Navigator.Route), tab(Navigator.Tab) }
-
-    private var shown: Binding<Spot?> {
-        Binding {
-            switch navigator.tab {
-            case .everything, .explore: .route(navigator.root)
-            default: .tab(navigator.tab)
-            }
-        } set: {
-            switch $0 {
-            case .route(let route): navigator.go(to: route)
-            case .tab(let tab): navigator.tab = tab
-            case nil: break
-            }
-        }
-    }
-
-    private func place(_ place: Place) -> some View {
-        Label { Text(place.fixedTitle) } icon: { IconImage(place.icon) }.tag(Spot.route(.place(place)))
-    }
-
-    @ViewBuilder private var folders: some View {
-        ForEach(store.folders.tree()) { row in
-            FolderLabel(folder: row.folder)
-                .badge(row.folder.itemCount)
-                .padding(.leading, CGFloat(row.depth) * 16)
-                .tag(Spot.route(.place(.folder(row.folder.id))))
-                .contextMenu { FolderMenu(folder: row.folder, naming: $naming, moving: $moving).inMenu() }
-        }
-        Button("New folder", icon: .folderPlus) { naming = .new(parent: nil) }.foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder private var tags: some View {
-        ForEach(store.tags.sorted { $0.count > $1.count }.prefix(40)) { tag in
-            Label(verbatim: tag.name, icon: .tag).badge(tag.count).tag(Spot.route(.place(.tag(tag.name))))
-        }
-        Button("All tags", icon: .tags) { navigator.go(to: .tags) }.foregroundStyle(.secondary)
-    }
 }

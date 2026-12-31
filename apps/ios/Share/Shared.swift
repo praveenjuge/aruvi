@@ -1,5 +1,5 @@
 import AruviKit
-import UIKit
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// What another app shared, as something to save.

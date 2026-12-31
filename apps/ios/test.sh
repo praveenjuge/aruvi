@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs the app's tests in a simulator: ./test.sh [build|unit|flows|tour|signin] [simulator]
+# Runs the app's tests in a simulator: ./test.sh [build|unit|flows|tour|signin] [simulator], or ./test.sh mac
 # `./test.sh build` builds once, and BUILT=1 then runs on that, so several simulators can go at the same time.
 # The flows and the tour need a local Aruvi (`pnpm dev`, then `pnpm seed`); PORT says where, and PICTURES where the tour keeps its pictures.
 set -e
@@ -10,6 +10,13 @@ account=../../.dev-account
 if [ -f "$account" ]; then
   email=$(sed -n 's/^email=//p' "$account")
   password=$(sed -n 's/^password=//p' "$account")
+fi
+if [ "$what" = mac ]; then
+  # An id and a home of its own, so it never touches the app or the library of whoever runs it.
+  [ -n "$BUILT" ] || ./generate.sh > /dev/null
+  export TEST_RUNNER_ARUVI_HOME="$PWD/build/mac-home"
+  exec xcodebuild test -project Aruvi.xcodeproj -scheme AruviMac -destination "platform=macOS" -derivedDataPath build/mactests \
+    APP_ID=com.praveenjuge.aruvi.test CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual CODE_SIGN_ENTITLEMENTS= DEVELOPMENT_TEAM= MACOSX_DEPLOYMENT_TARGET=26.0 "${@:2}"
 fi
 export TEST_RUNNER_ARUVI_ADDRESS="http://localhost:${PORT:-4100}" TEST_RUNNER_ARUVI_EMAIL="$email" TEST_RUNNER_ARUVI_PASSWORD="$password"
 [ -n "$TEXT_SIZE" ] && export TEST_RUNNER_ARUVI_TEXT="$TEXT_SIZE"

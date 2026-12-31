@@ -9,6 +9,10 @@ public struct Disk: Sendable {
     }
 
     public static let shared: Disk = {
+        #if DEBUG && os(macOS)
+        // A copy that's being tested keeps away from what the real one holds.
+        if let home = ProcessInfo.processInfo.environment["ARUVI_HOME"] { return Disk(root: URL(filePath: home, directoryHint: .isDirectory)) }
+        #endif
         let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AccountStore.group)
         return Disk(root: (group ?? URL.applicationSupportDirectory).appending(path: "Aruvi", directoryHint: .isDirectory))
     }()

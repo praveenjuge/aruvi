@@ -8,7 +8,7 @@ struct ItemView: View {
     @Environment(Store.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.dismiss) private var dismiss
-    @State private var pictures: [String: UIImage] = [:]
+    @State private var pictures: [String: PlatformImage] = [:]
     @State private var problem: APIError?
     @State private var filing: ItemMenu.Filing?
     @State private var showsDetails = false
@@ -42,8 +42,15 @@ struct ItemView: View {
                 }
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitle(.small)
+        #if os(macOS)
+        // The column would let the desktop's colours through, which is hard to read on.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.paper.ignoresSafeArea())
+        .navigationTitle(isBeside ? "" : item?.shownTitle ?? "")
+        #else
         .toolbarVisibility(.hidden, for: .tabBar)
+        #endif
         .filing($filing)
         .sheet(item: $noting) { HighlightNote(noting: $0, item: current) }
         .task(id: current) {
@@ -108,33 +115,77 @@ struct ItemView: View {
         }
     }
 
+    /// Whether it's in the column beside the list, and not over it.
+    private var isBeside: Bool { navigator.selected == id }
+
     @ToolbarContentBuilder private func toolbar(_ item: Item) -> some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if item.type == .note { Button("Edit", icon: .pencil) { isEditing = true } }
-            if let url = item.webURL { ShareLink(item: url) { Label("Share", icon: .share) } }
-            Menu { ItemMenu(item: item, showsOpen: false, filing: $filing).inMenu() } label: { Label("Item actions", icon: .ellipsis) }.accessibilityIdentifier("actions")
-        }
-        ToolbarItemGroup(placement: .bottomBar) {
-            Button(item.state == .archived ? "Unarchive" : "Archive", icon: item.state == .archived ? .unarchive : .archive) {
-                store.toggleArchive(item)
-                if !navigator.isWide { dismiss() }
+        if isBeside {
+            ToolbarItem(placement: closePlace) {
+                Button("Close", icon: .x) { navigator.selected = nil }.keyboardShortcut(.cancelAction).accessibilityIdentifier("close-item")
             }
-            Button(item.readLaterAt == nil ? "Read later" : "Mark read", icon: item.readLaterAt == nil ? .later : .read) { store.toggleLater(item) }
-            Button("Details", icon: .info) { showsDetails = true }.accessibilityIdentifier("details")
+        }
+        #if os(macOS)
+        ToolbarItemGroup(placement: .primaryAction) {
+            later(item)
+            archive(item)
+            more(item)
+        }
+        #else
+        ToolbarItemGroup(placement: .primaryAction) { more(item) }
+        ToolbarItemGroup(placement: .bottomBar) {
+            archive(item)
+            later(item)
+            details
         }
         if let url = item.webURL {
             ToolbarSpacer(.flexible, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) { Button("Open original", icon: .external) { navigator.visit(url) }.accessibilityIdentifier("original") }
         }
+        #endif
+    }
+
+    private var closePlace: ToolbarItemPlacement {
+        #if os(macOS)
+        .primaryAction
+        #else
+        .cancellationAction
+        #endif
+    }
+
+    private func archive(_ item: Item) -> some View {
+        Button(item.state == .archived ? "Unarchive" : "Archive", icon: item.state == .archived ? .unarchive : .archive) {
+            store.toggleArchive(item)
+            if !isBeside { dismiss() }
+        }
+    }
+    private func later(_ item: Item) -> some View {
+        Button(item.readLaterAt == nil ? "Read later" : "Mark read", icon: item.readLaterAt == nil ? .later : .read) { store.toggleLater(item) }
+    }
+    private var details: some View { Button("Details", icon: .info) { showsDetails = true }.accessibilityIdentifier("details") }
+
+    @ViewBuilder private func more(_ item: Item) -> some View {
+        #if os(macOS)
+        // The column is narrow, and buttons that don't fit end up behind two arrows.
+        if let url = item.webURL { ShareLink(item: url) { Label("Share", icon: .share) } }
+        Menu { Group {
+            if item.type == .note { Button("Edit", icon: .pencil) { isEditing = true } }
+            details
+            ItemMenu(item: item, showsOpen: false, filing: $filing)
+        }.inMenu() } label: { Label("Item actions", icon: .ellipsis) }.menuIndicator(.hidden).accessibilityIdentifier("actions")
+        #else
+        if item.type == .note { Button("Edit", icon: .pencil) { isEditing = true } }
+        if let url = item.webURL { ShareLink(item: url) { Label("Share", icon: .share) } }
+        Menu { ItemMenu(item: item, showsOpen: false, filing: $filing).inMenu() } label: { Label("Item actions", icon: .ellipsis) }.accessibilityIdentifier("actions")
+        #endif
     }
 
     private func loadPictures() async {
         guard let markdown else { return }
         // They come in together, so the text moves once and not with each of them.
         let client = store.client
-        let found = await withTaskGroup(of: (String, UIImage?).self) { group in
+        let found = await withTaskGroup(of: (String, PlatformImage?).self) { group in
             for address in ReaderText.pictures(in: markdown).prefix(40) { group.addTask { (address, await Pictures.shared.picture(address, for: client, size: 1600)) } }
-            var found: [String: UIImage] = [:]
+            var found: [String: PlatformImage] = [:]
             for await (address, image) in group { found[address] = image }
             return found
         }
@@ -156,7 +207,7 @@ private struct ZoomablePicture: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .fullScreenCover(isPresented: $isOpen) {
+        .wholeScreen(isPresented: $isOpen) {
             NavigationStack {
                 GeometryReader { frame in
                     ScrollView([.horizontal, .vertical]) {
@@ -173,7 +224,7 @@ private struct ZoomablePicture: View {
     }
 }
 
-private struct FileView: View {
+struct FileView: View {
     let file: ItemFile
     @Environment(Store.self) private var store
     @State private var document: PDFDocument?
@@ -195,17 +246,28 @@ private struct FileView: View {
         }
     }
 
-    private struct PDFKitView: UIViewRepresentable {
+    struct PDFKitView {
         let document: PDFDocument
-        func makeUIView(context: Context) -> PDFView {
+        func make() -> PDFView {
             let view = PDFView()
             view.autoScales = true
             view.document = document
             return view
         }
-        func updateUIView(_ view: PDFView, context: Context) {}
     }
 }
+
+#if os(macOS)
+extension FileView.PDFKitView: NSViewRepresentable {
+    func makeNSView(context: Context) -> PDFView { make() }
+    func updateNSView(_ view: PDFView, context: Context) {}
+}
+#else
+extension FileView.PDFKitView: UIViewRepresentable {
+    func makeUIView(context: Context) -> PDFView { make() }
+    func updateUIView(_ view: PDFView, context: Context) {}
+}
+#endif
 
 private struct HighlightNote: View {
     @State var noting: ItemView.Noting
@@ -227,7 +289,7 @@ private struct HighlightNote: View {
             }
             .boxes()
             .navigationTitle("Highlight")
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitle(.small)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Label("Cancel", icon: .x) } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -258,7 +320,7 @@ struct NoteEditor: View {
                 TextEditor(text: $note).focused($isFocused).padding(.horizontal, 16).accessibilityLabel("Note")
             }
             .navigationTitle(item.type == .note ? "Edit" : "Note")
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitle(.small)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Label("Cancel", icon: .x) } }
                 ToolbarItem(placement: .confirmationAction) {

@@ -31,8 +31,10 @@ import WidgetKit
         guard AccountStore.save(account) else { throw .refused(status: 0, message: "", code: nil) }
         UserDefaults.standard.set(origin.absoluteString, forKey: "address")
         UserDefaults.standard.set(email, forKey: "email")
-        store = Store(account)
+        open(account)
     }
+
+    func open(_ account: Account) { store = Store(account) }
 
     func signOut() async {
         let client = store?.client

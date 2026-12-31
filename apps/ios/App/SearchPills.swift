@@ -33,6 +33,10 @@ struct Narrowing: Hashable {
 struct SearchPills: View {
     let place: Place
     @Binding var narrowing: Narrowing
+    #if os(macOS)
+    /// A window behind others loses its colours, and white words with them.
+    @Environment(\.appearsActive) private var isActive
+    #endif
 
     var body: some View {
         ScrollViewReader { scroll in ScrollView(.horizontal) {
@@ -46,6 +50,9 @@ struct SearchPills: View {
                 }
             }
             .padding(.horizontal)
+            #if os(macOS)
+            .padding(.vertical, 10)
+            #endif
         }
         .scrollIndicators(.hidden)
         // Results come with a row of their own, which starts where the chosen pill can be seen.
@@ -63,21 +70,46 @@ struct SearchPills: View {
     }
 
     private func pill(_ title: LocalizedStringKey, icon: Icon, isOn: Bool, id: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(title, icon: icon).foregroundStyle(isOn ? Color("OnAccent") : .primary) }
-        .buttonStyle(.borderedProminent)
-        .tint(isOn ? .accentColor : Color(.secondarySystemGroupedBackground))
+        Group {
+            #if os(macOS)
+            Button(action: action) { Label(title, icon: icon) }.buttonStyle(MacPill(isOn: isOn && isActive, isQuiet: isOn && !isActive))
+            #else
+            Button(action: action) { Label(title, icon: icon).foregroundStyle(isOn ? Color.white : .primary) }
+                .buttonStyle(.borderedProminent)
+                .tint(isOn ? .selected : .card)
+            #endif
+        }
         .font(.subheadline)
         .labelStyle(PillLabelStyle())
         .buttonBorderShape(.capsule)
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier("pill-\(id)")
+        #if !os(macOS)
         // A capsule is lower than a finger needs, so the room above and below it counts too.
         .frame(minHeight: 44)
+        #endif
         .contentShape(.rect)
         .onTapGesture(perform: action)
         .id(id)
     }
 }
+
+#if os(macOS)
+/// A Mac writes white on every prominent button, whatever its tint, and its bordered ones are grey on grey.
+private struct MacPill: ButtonStyle {
+    let isOn: Bool
+    let isQuiet: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isOn ? Color.white : .primary)
+            .padding(.horizontal, 11)
+            .frame(height: 26)
+            .background(isOn ? Color.selected : isQuiet ? Color.fill : .card, in: .capsule)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+#endif
 
 /// A list would give a label a row's wide column for its icon.
 private struct PillLabelStyle: LabelStyle {
@@ -88,6 +120,41 @@ private struct PillLabelStyle: LabelStyle {
         }
     }
 }
+
+#if os(macOS)
+struct SearchBar<Suggestions: View>: View {
+    @Binding var text: String
+    @Binding var isFocused: Bool
+    let prompt: Text
+    let suggestions: Suggestions
+    @FocusState private var hasKeys: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            IconImage(.search).foregroundStyle(.secondary)
+            TextField("Search", text: $text, prompt: prompt)
+                .labelsHidden()
+                .textFieldStyle(.plain)
+                .focused($hasKeys)
+                .textInputSuggestions { suggestions }
+                .onKeyPress(.escape) {
+                    if text.isEmpty { hasKeys = false } else { text = "" }
+                    return .handled
+                }
+                .accessibilityIdentifier("search")
+            if !text.isEmpty { Button("Clear", icon: .x) { text = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary) }
+        }
+        .padding(.horizontal, 11)
+        .frame(height: 30)
+        .background(Color.card, in: .capsule)
+        .overlay { if hasKeys { Capsule().strokeBorder(.tint, lineWidth: 2) } }
+        .onChange(of: isFocused) { hasKeys = isFocused }
+        .onChange(of: hasKeys) { isFocused = hasKeys }
+        .contentShape(.capsule)
+        .onTapGesture { hasKeys = true }
+    }
+}
+#endif
 
 /// The last few searches made on this device.
 struct RecentSearches {

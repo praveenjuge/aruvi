@@ -15,12 +15,16 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("Add", icon: .plus) { navigator?.tab = .add }.keyboardShortcut("n").disabled(navigator == nil)
+            Button("Add", icon: .plus) { navigator?.add() }.keyboardShortcut("n").disabled(navigator == nil)
             Button("New Folder", icon: .folderPlus) { store?.makeFolder(String(localized: "New folder")) }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(store == nil)
         }
+        SidebarCommands()
+        InspectorCommands()
+        #if !os(macOS)
         CommandGroup(replacing: .appSettings) {
-            Button("Settings…", icon: .settings) { navigator?.tab = .settings }.keyboardShortcut(",").disabled(navigator == nil)
+            Button("Settings…", icon: .settings) { navigator?.settings() }.keyboardShortcut(",").disabled(navigator == nil)
         }
+        #endif
         CommandGroup(after: .toolbar) {
             Button("Refresh", icon: .refresh) { Task { await store?.sync() } }.keyboardShortcut("r").disabled(store == nil)
         }

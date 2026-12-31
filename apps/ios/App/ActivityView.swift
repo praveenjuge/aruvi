@@ -21,7 +21,7 @@ struct ActivityView: View {
         .boxes()
         // An empty list is white otherwise.
         .scrollContentBackground(.hidden)
-        .background(Color(.systemGroupedBackground))
+        .background(Color.page)
         .overlay {
             if let problem, entries == nil {
                 ContentUnavailableView { Label("Something went wrong", icon: .offline) } description: { Text(verbatim: problem) } actions: { Button("Try again") { Task { await load() } } }
@@ -32,7 +32,7 @@ struct ActivityView: View {
             }
         }
         .navigationTitle("Activity")
-        .toolbarTitleDisplayMode(navigator.isWide ? .inline : .large)
+        .pageTitle(navigator.isWide ? .small : .large)
         .toolbar {
             Menu {
                 Picker("Show changes by", selection: $by) {

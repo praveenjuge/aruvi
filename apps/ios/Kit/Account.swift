@@ -59,7 +59,7 @@ public enum AccountStore {
 
     /// A debug build for the Mac that no team signed can't use the Keychain at all. A release always can.
     private static func unsigned(_ status: OSStatus) -> Bool {
-        #if DEBUG && targetEnvironment(macCatalyst)
+        #if DEBUG && os(macOS)
         status == errSecMissingEntitlement
         #else
         false

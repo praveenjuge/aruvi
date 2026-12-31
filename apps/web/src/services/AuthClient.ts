@@ -1,9 +1,6 @@
+import type { AuthErrorCode } from "@aruvi/api/AuthErrors"
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { strings } from "../strings.ts"
-
-class AuthFailed extends Schema.TaggedError<AuthFailed>()("AuthFailed", {
-  message: Schema.String
-}) {}
 
 type Json = Readonly<Record<string, unknown>>
 
@@ -23,18 +20,30 @@ const words = {
   INVALID_EMAIL: "emailInvalid",
   INVALID_TOKEN: "linkUsed",
   REGISTRATION_CLOSED: "registrationClosed",
-  EMAIL_NOT_SET_UP: "emailMissing"
-} as const
+  EMAIL_NOT_SET_UP: "emailMissing",
+  INVALID_PASSWORD: "wrongPassword",
+  PASSWORD_TOO_LONG: "passwordTooLong",
+  PASSWORD_TOO_SHORT: "passwordTooShort"
+} as const satisfies Record<AuthErrorCode, keyof typeof strings.auth>
+
+class AuthFailed extends Schema.TaggedError<AuthFailed>()("AuthFailed", {
+  message: Schema.String,
+  code: Schema.optionalKey(Schema.Literals(Object.keys(words) as Array<AuthErrorCode>))
+}) {}
+
 const isKnown = (code: unknown): code is keyof typeof words => typeof code === "string" && Object.hasOwn(words, code)
 
-const messageOf = ({ code, message, error_description }: Json) =>
-  isKnown(code) ? strings.auth[words[code]] : typeof message === "string" ? message : typeof error_description === "string" ? error_description : strings.auth.genericError
+/** Never the server's own words, which are always English. */
+const failed = (status: number, code: unknown) =>
+  isKnown(code)
+    ? new AuthFailed({ message: strings.auth[words[code]], code })
+    : new AuthFailed({ message: status === 429 ? strings.auth.tooManyTries : strings.auth.genericError })
 
 /** Goes where the answer says. Only to a site or an app, never to something that runs here. */
 const follow = (url: unknown) => {
   if (typeof url !== "string") return
-  const { href, protocol } = new URL(url, location.href)
-  if (!["javascript:", "data:", "vbscript:", "blob:"].includes(protocol)) location.href = href
+  const address = URL.parse(url, location.href)
+  if (address !== null && !["javascript:", "data:", "vbscript:", "blob:"].includes(address.protocol)) location.href = address.href
 }
 
 /**
@@ -50,11 +59,11 @@ const send = (method: "GET" | "POST", path: string, body?: Json, headers?: Recor
         headers: { ...headers, ...(method === "POST" ? { "content-type": "application/json" } : {}) },
         ...(method === "POST" ? { body: JSON.stringify({ ...body, ...(oauthQuery === undefined ? {} : { oauth_query: oauthQuery }) }) } : {})
       })
-      return { ok: response.ok, data: await response.json().catch(() => null) as Json | null }
+      return { ok: response.ok, status: response.status, data: await response.json().catch(() => null) as Json | null }
     },
     catch: () => new AuthFailed({ message: strings.auth.genericError })
   }).pipe(
-    Effect.filterOrFail(({ ok }) => ok, ({ data }) => new AuthFailed({ message: messageOf(data ?? {}) })),
+    Effect.filterOrFail(({ ok }) => ok, ({ status, data }) => failed(status, data?.["code"])),
     Effect.map(({ data }) => {
       const redirecting = data?.["redirect"] === true
       if (redirecting) follow(data["url"])

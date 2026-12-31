@@ -91,7 +91,7 @@ describe("settings", () => {
 
     await confirm.getByLabel("Password").fill("not-the-password")
     await confirm.getByRole("button", { name: "Delete forever" }).click()
-    await expect(confirm.getByText("Invalid password")).toBeVisible()
+    await expect(confirm.getByText("Wrong password")).toBeVisible()
 
     await confirm.getByLabel("Password").fill(password)
     await confirm.getByRole("button", { name: "Delete forever" }).click()

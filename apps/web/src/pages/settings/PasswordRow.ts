@@ -49,7 +49,7 @@ class ChangePassword extends Command.Service<ChangePassword>()("aruvi/ChangePass
         Effect.tap(() => changes.notify(t.passwordChanged)),
         Effect.match({
           onSuccess: () => PasswordMessage.Changed(),
-          onFailure: ({ message }) => /invalid password/i.test(message) ? PasswordMessage.RejectedCurrent() : PasswordMessage.Failed({ message })
+          onFailure: ({ code, message }) => code === "INVALID_PASSWORD" ? PasswordMessage.RejectedCurrent() : PasswordMessage.Failed({ message })
         })
       )
   }))

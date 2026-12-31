@@ -17,6 +17,7 @@ import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Base64Url } from "effect/encoding"
 import { SqlClient } from "effect/sql"
+import type { AuthErrorCode } from "@aruvi/api/AuthErrors"
 import { BUILT_IN_CLIENTS } from "@aruvi/api/Authorization"
 import { effectSqliteDialect } from "./AuthDatabase.ts"
 import { linkEmail, type LinkKind } from "./Emails.ts"
@@ -56,7 +57,7 @@ const stringIn = (body: unknown, field: string) => {
   return typeof value === "string" ? value : ""
 }
 
-const refuse = (code: string, message: string) => new APIError("FORBIDDEN", { code, message })
+const refuse = (code: AuthErrorCode, message: string, status: "FORBIDDEN" | "BAD_REQUEST" = "FORBIDDEN") => new APIError(status, { code, message })
 const needEmail = async (options: MakeAuthOptions) => {
   if (!(await options.emailWorks())) throw refuse("EMAIL_NOT_SET_UP", "Email isn't set up on this Aruvi yet.")
 }
@@ -88,7 +89,7 @@ const registration = (options: MakeAuthOptions) => ({
   endpoints: {
     register: createAuthEndpoint("/register", { method: "POST" }, async (ctx) => {
       const email = stringIn(ctx.body, "email").trim().toLowerCase()
-      if (!isEmail(email)) throw new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "That doesn't look like an email address." })
+      if (!isEmail(email)) throw refuse("INVALID_EMAIL", "That doesn't look like an email address.", "BAD_REQUEST")
       await needEmail(options)
       // The same for every email, so it doesn't tell who has an account, nor whose the admin's will be.
       if (!(await options.registering())) throw refuse("REGISTRATION_CLOSED", "Nobody can create an account here right now.")
@@ -98,9 +99,9 @@ const registration = (options: MakeAuthOptions) => ({
     join: createAuthEndpoint("/join", { method: "POST" }, async (ctx) => {
       const password = stringIn(ctx.body, "newPassword")
       const { minPasswordLength, maxPasswordLength } = ctx.context.password.config
-      if (password.length < minPasswordLength) throw new APIError("BAD_REQUEST", { code: "PASSWORD_TOO_SHORT", message: "Password too short" })
-      if (password.length > maxPasswordLength) throw new APIError("BAD_REQUEST", { code: "PASSWORD_TOO_LONG", message: "Password too long" })
-      if (!(await options.join(stringIn(ctx.body, "token"), password))) throw new APIError("BAD_REQUEST", { code: "INVALID_TOKEN", message: "Invalid token" })
+      if (password.length < minPasswordLength) throw refuse("PASSWORD_TOO_SHORT", "Password too short", "BAD_REQUEST")
+      if (password.length > maxPasswordLength) throw refuse("PASSWORD_TOO_LONG", "Password too long", "BAD_REQUEST")
+      if (!(await options.join(stringIn(ctx.body, "token"), password))) throw refuse("INVALID_TOKEN", "Invalid token", "BAD_REQUEST")
       return ctx.json({ status: true })
     })
   }
@@ -195,7 +196,7 @@ const makeAuth = (options: MakeAuthOptions) => {
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         // Better Auth would do without it for a day after signing in.
-        if (ctx.path === "/delete-user" && stringIn(ctx.body, "password") === "") throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Invalid password" })
+        if (ctx.path === "/delete-user" && stringIn(ctx.body, "password") === "") throw refuse("INVALID_PASSWORD", "Invalid password", "BAD_REQUEST")
         if (ctx.path !== "/request-password-reset") return
         await needEmail(options)
         inBackground(options.offerAdminAccount(stringIn(ctx.body, "email").toLowerCase(), ctx.headers))

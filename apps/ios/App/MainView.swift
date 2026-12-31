@@ -29,6 +29,8 @@ struct MainView: View {
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, isWide ? 24 : 64) }
         .focusedSceneValue(\.navigator, navigator)
         .focusedSceneValue(\.store, store)
+        .onChange(of: phase, initial: true) { if phase == .active { Front.shared.came(navigator, store) } }
+        .onDisappear { Front.shared.went(navigator) }
         // It isn't known for a moment at first, and a title that starts small stays small.
         .onChange(of: isWide, initial: true) { navigator.adapt(isWide: isWide) }
         #if os(macOS)
@@ -109,6 +111,10 @@ private struct WideView: View {
     @State private var room: CGFloat = 0
     #if os(macOS)
     @State private var frame: NSWindow?
+    #else
+    @State private var whole: CGFloat = 0
+    @State private var list: CGFloat = 0
+    @State private var sidebar: CGFloat = 0
     #endif
 
     /// On a Mac the end of the toolbar is above an open item, and is left to that item's buttons.
@@ -136,25 +142,24 @@ private struct WideView: View {
                         }
                     }
             }
-            // Around the split view instead, macOS 26 counts this column's width twice, which pushes the sidebar out of the window or crashes.
-            .inspector(isPresented: $navigator.isReading) {
-                Group {
-                    if let id = navigator.selected {
-                        #if os(macOS)
-                        ItemView(id: id).id(id)
-                        #else
-                        NavigationStack { ItemView(id: id).id(id) }
-                        #endif
-                    }
-                }
-                .inspectorColumnWidth(min: Navigator.readerWidth.least, ideal: min(Navigator.readerWidth.first, spare), max: spare)
-            }
+            #if os(macOS)
+            // Around the split view, macOS 26 counts this column's width twice, which pushes the sidebar out of the window or crashes.
+            .inspector(isPresented: $navigator.isReading) { reader }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
                 room = $0
                 navigator.adapt(room: $0)
             }
+            #else
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { list = $0 }
+            #endif
         }
         .navigationSplitViewStyle(.balanced)
+        #if !os(macOS)
+        // Around the split view, so the list and the item each have a bar of their own.
+        .inspector(isPresented: $navigator.isReading) { reader }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { whole = $0 }
+        .onChange(of: [whole, list], initial: true) { measure() }
+        #endif
         #if os(macOS)
         .background(WindowReader { frame = $0 })
         .onAppear {
@@ -172,6 +177,31 @@ private struct WideView: View {
         #endif
         .onChange(of: isGone) { if isGone { navigator.selected = nil } }
     }
+
+    private var reader: some View {
+        Group {
+            if let id = navigator.selected {
+                #if os(macOS)
+                ItemView(id: id).id(id)
+                #else
+                NavigationStack { ItemView(id: id).id(id) }
+                    // In the dark both sides are black.
+                    .overlay(alignment: .leading) { Rectangle().fill(.separator).frame(width: 1).ignoresSafeArea() }
+                #endif
+            }
+        }
+        .inspectorColumnWidth(min: Navigator.readerWidth.least, ideal: min(Navigator.readerWidth.first, spare), max: spare)
+    }
+
+    #if !os(macOS)
+    /// The list's width says how wide the sidebar is, but only while no item takes some of it.
+    private func measure() {
+        guard whole > 0, list > 0 else { return }
+        if navigator.selected == nil { sidebar = max(0, whole - list) }
+        room = whole - (columns == .detailOnly ? 0 : sidebar)
+        navigator.adapt(room: room)
+    }
+    #endif
 
     /// Whether what's open was put away, and isn't in the list beside it any more.
     private var isGone: Bool {

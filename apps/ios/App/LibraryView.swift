@@ -263,11 +263,11 @@ struct ItemsView<Pills: View, Empty: View>: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("item")
                         .accessibilityAddTraits(navigator.selected == item.id ? .isSelected : [])
-                        .carried(item.id, if: navigator.isWide)
                         #if os(macOS)
                         .simultaneousGesture(TapGesture(count: 2).onEnded { openWindow(id: ItemWindow.id, value: item.id) })
                         #endif
                         .contextMenu { ItemMenu(item: item, filing: $filing).inMenu() } preview: { ItemPreview(item: item).environment(store) }
+                        .carried(item.id, if: navigator.isWide)
                         .onAppear { if item.id == items.last?.id { Task { await store.loadMore(query) } } }
                 }
             }

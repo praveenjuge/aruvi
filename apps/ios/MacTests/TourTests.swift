@@ -19,6 +19,9 @@ import XCTest
     func testTour() async throws {
         let settings = ProcessInfo.processInfo.environment
         guard settings["ARUVI_PICTURES"] != nil, let address = settings["ARUVI_ADDRESS"], let email = settings["ARUVI_EMAIL"], let password = settings["ARUVI_PASSWORD"] else { throw XCTSkip("Nowhere to keep the pictures") }
+        let home = try XCTUnwrap(settings["ARUVI_HOME"], "Run ./test.sh mac")
+        // Another test's changes would go to this library otherwise.
+        Disk(root: URL(filePath: home, directoryHint: .isDirectory)).wipe()
         let account = try await Client(origin: URL(string: address)!).signIn(email: email, password: password)
         let store = Store(account)
         await store.sync()

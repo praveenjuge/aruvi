@@ -114,13 +114,21 @@ private struct FolderBranch: View {
     @Binding var naming: FolderNaming?
     @Binding var moving: Folder?
     @Environment(Store.self) private var store
+    @Environment(Navigator.self) private var navigator
     @State private var isTarget = false
 
     var body: some View {
         if let inside = children[folder.id] {
             DisclosureGroup(isExpanded: isOpen) {
                 ForEach(inside) { FolderBranch(folder: $0, children: children, open: $open, naming: $naming, moving: $moving) }
-            } label: { row }
+            } label: {
+                #if os(macOS)
+                row
+                #else
+                // A tap on the name would only unfold it, and leave no way to open the folder itself.
+                Button { navigator.go(to: .folder(folder.id)) } label: { row.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain)
+                #endif
+            }
         } else { row }
     }
 

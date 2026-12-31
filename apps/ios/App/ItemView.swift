@@ -50,6 +50,8 @@ struct ItemView: View {
         .navigationTitle(isBeside ? "" : item?.shownTitle ?? "")
         #else
         .toolbarVisibility(.hidden, for: .tabBar)
+        .frame(maxWidth: isBeside ? .infinity : nil, maxHeight: isBeside ? .infinity : nil)
+        .background { if isBeside { Color.paper.ignoresSafeArea() } }
         #endif
         .filing($filing)
         .sheet(item: $noting) { HighlightNote(noting: $0, item: current) }
@@ -229,20 +231,21 @@ struct FileView: View {
     @Environment(Store.self) private var store
     @State private var document: PDFDocument?
     @State private var problem: APIError?
+    @State private var isBroken = false
 
     var body: some View {
         Group {
             if let document {
                 PDFKitView(document: document).ignoresSafeArea(edges: .bottom)
-            } else if let problem {
-                ContentUnavailableView { Label("Couldn't open this PDF", icon: .pdf) } description: { Text(verbatim: problem.text) }
+            } else if isBroken || problem != nil {
+                ContentUnavailableView { Label("Couldn't open this PDF", icon: .pdf) } description: { if let problem { Text(verbatim: problem.text) } }
             } else {
                 ProgressView()
             }
         }
         .task {
             do throws(APIError) { document = PDFDocument(data: try await store.client.picture("/api/v1/files/\(file.id)")) } catch { problem = error }
-            if document == nil, problem == nil { problem = .notAruvi }
+            isBroken = document == nil
         }
     }
 

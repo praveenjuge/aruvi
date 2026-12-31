@@ -6,10 +6,23 @@ extension FocusedValues {
     @Entry var store: Store?
 }
 
+/// The window that came to the front last. Nothing has the focus until the first tap, and the shortcuts should work before that.
+@Observable final class Front {
+    static let shared = Front()
+    private(set) var navigator: Navigator?
+    private(set) var store: Store?
+
+    func came(_ navigator: Navigator, _ store: Store) { (self.navigator, self.store) = (navigator, store) }
+    func went(_ navigator: Navigator) { if self.navigator === navigator { (self.navigator, store) = (nil, nil) } }
+}
+
 /// The menus on a Mac, and what holding ⌘ shows on an iPad.
 struct AppCommands: Commands {
-    @FocusedValue(\.navigator) private var navigator
-    @FocusedValue(\.store) private var store
+    @FocusedValue(\.navigator) private var focused
+    @FocusedValue(\.store) private var focusedStore
+
+    private var navigator: Navigator? { focused ?? Front.shared.navigator }
+    private var store: Store? { focusedStore ?? Front.shared.store }
 
     private var item: Item? { navigator?.selected.flatMap { store?.items[store!.current($0)] } }
 
@@ -38,7 +51,7 @@ struct AppCommands: Commands {
         InspectorCommands()
         #if !os(macOS)
         CommandGroup(replacing: .appSettings) {
-            Button("Settings…", icon: .settings) { navigator?.settings() }.keyboardShortcut(",").disabled(navigator == nil)
+            Button("Settings…", icon: .settings) { navigator?.settings() }.keyboardShortcut(",")
         }
         #endif
         CommandGroup(after: .toolbar) {

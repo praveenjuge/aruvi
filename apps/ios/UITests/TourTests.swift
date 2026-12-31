@@ -78,23 +78,32 @@ import XCTest
     }
 
     private func wide() throws {
-        items.firstMatch.tap()
+        row("Colors to try").tap()
         Thread.sleep(forTimeInterval: 2)
         try shoot("03-reader")
+        XCUIDevice.shared.orientation = .portrait
+        try shoot("04-reader-upright")
+        XCUIDevice.shared.orientation = .landscapeLeft
         app.buttons["details"].tap()
-        try shoot("04-details")
+        try shoot("05-details")
         app.buttons["done"].tap()
         app.buttons["view"].tap()
         app.buttons["List"].firstMatch.tap()
-        try shoot("05-list")
+        try shoot("06-list")
         app.buttons["view"].tap()
         app.buttons["Grid"].firstMatch.tap()
-        app.staticTexts["Add"].firstMatch.tap()
-        try shoot("06-add")
-        app.staticTexts["Highlights"].firstMatch.tap()
-        try shoot("07-highlights")
+        app.buttons["add"].firstMatch.tap()
+        try shoot("07-add")
+        app.buttons["Cancel"].firstMatch.tap()
+        for (index, page) in ["Highlights", "Reminders", "Shuffle", "Trips"].enumerated() {
+            app.staticTexts[page].firstMatch.tap()
+            try shoot("\(String(format: "%02d", index + 8))-\(page.lowercased())")
+        }
+        app.collectionViews["sidebar"].firstMatch.swipeUp()
         app.staticTexts["Settings"].firstMatch.tap()
-        try shoot("08-settings")
+        try shoot("12-settings")
+        app.staticTexts["Storage"].firstMatch.tap()
+        try shoot("13-storage")
     }
 
     /// Puts the widget on the home screen, the way a person does.

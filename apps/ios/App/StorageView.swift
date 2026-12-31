@@ -6,6 +6,8 @@ struct StorageView: View {
     @Environment(Store.self) private var store
     @State private var kept: Int?
 
+    @Environment(\.dynamicTypeSize) private var type
+
     var body: some View {
         Form {
             if let storage = store.storage {
@@ -57,13 +59,17 @@ struct StorageView: View {
             .background(Color.fill)
             .clipShape(.capsule)
             .accessibilityHidden(true)
-            VStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
                 ForEach(usage.parts, id: \.kind) { part in
-                    HStack(spacing: 8) {
+                    HStack(alignment: type.isAccessibilitySize ? .firstTextBaseline : .center, spacing: 8) {
                         Circle().fill(color(part.kind)).frame(width: 8, height: 8)
-                        Text(name(part.kind))
-                        Spacer()
-                        Text(verbatim: part.bytes.asSize).foregroundStyle(.secondary)
+                        // Side by side, the largest text breaks a size in two.
+                        let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+                        row {
+                            Text(name(part.kind))
+                            if !type.isAccessibilitySize { Spacer(minLength: 8) }
+                            Text(verbatim: part.bytes.asSize).foregroundStyle(.secondary)
+                        }
                     }
                     .accessibilityElement(children: .combine)
                 }

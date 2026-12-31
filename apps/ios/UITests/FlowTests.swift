@@ -3,6 +3,27 @@ import XCTest
 @MainActor final class FlowTests: AruviTest {
     override func tearDownWithError() throws { try tidy("by \(Self.run)") }
 
+    func testSearchKeepsThePagesGrey() throws {
+        launch(fresh: true)
+        try signIn()
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10))
+        let page = try edge()
+        app.searchFields.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Folders"].waitForExistence(timeout: 5))
+        XCTAssertEqual(try edge(), page, "What search opens has the same background as the page")
+    }
+
+    /// The colour beside what's on the page, once nothing moves.
+    private func edge() throws -> [UInt8] {
+        Thread.sleep(forTimeInterval: 1)
+        let picture = try XCTUnwrap(app.screenshot().image.cgImage)
+        var colour = [UInt8](repeating: 0, count: 4)
+        let one = try XCTUnwrap(CGContext(data: &colour, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let spot = try XCTUnwrap(picture.cropping(to: CGRect(x: picture.width / 100, y: picture.height * 2 / 5, width: 1, height: 1)))
+        one.draw(spot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return colour
+    }
+
     func testSignInRefusesAWrongAddressAndPassword() throws {
         launch(fresh: true)
         type("localhost:1\n", in: app.textFields["address"])

@@ -28,21 +28,25 @@ struct LibraryView: View {
         // The place stays under what's found in it, so cancelling comes back to where it was scrolled.
         ZStack {
             ItemsView(query: ItemQuery(place: place, narrowing: narrowing, sort: sort), pills: pills) { empty }
-                .opacity(typed.isEmpty ? 1 : 0)
-                .accessibilityHidden(!typed.isEmpty)
-                .allowsHitTesting(typed.isEmpty)
+                .opacity(isCovered ? 0 : 1)
+                .accessibilityHidden(isCovered)
+                .allowsHitTesting(!isCovered)
             if !typed.isEmpty {
                 ItemsView(query: ItemQuery(place: place, narrowing: narrowing, text: settled.isEmpty ? typed : settled, sort: sort), pills: pills) {
                     ContentUnavailableView { Label("No matches", icon: .search) } description: { Text("Try fewer words or filters.") }
                 }
             }
+            #if !os(macOS)
+            // The system's own list of these is white, where every other page is grey.
+            if isSuggesting { List { suggestions }.scrollDismissesKeyboard(.immediately) }
+            #endif
         }
         .navigationTitle(place.title(in: store.folders))
         // With a search field that always shows, a plain large title starts out small.
         .pageTitle(navigator.isWide ? .small : place == .everything ? .inlineLarge : .large)
         #if !os(macOS)
         .searchField(text: $text, isPresented: $isSearching, prompt: prompt)
-        .searchSuggestions { suggestions }
+        .searchSuggestions { if navigator.isWide { suggestions } }
         #endif
         .exactWords()
         .onSubmit(of: .search) { recent = RecentSearches(text: recent).adding(text) }
@@ -64,6 +68,15 @@ struct LibraryView: View {
         } message: { Text("Everything in it goes for good. This can't be undone.") }
         .onChange(of: place) { (narrowing, text, isSearching) = (Narrowing(), "", false) }
     }
+
+    private var isSuggesting: Bool {
+        #if os(macOS)
+        false
+        #else
+        isSearching && text.isEmpty && !navigator.isWide && !(recent.isEmpty && store.folders.isEmpty && store.tags.isEmpty)
+        #endif
+    }
+    private var isCovered: Bool { !typed.isEmpty || isSuggesting }
 
     @ViewBuilder private var suggestions: some View {
         if text.isEmpty {

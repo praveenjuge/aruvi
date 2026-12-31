@@ -36,7 +36,7 @@ import UIKit
         let page = ReaderText.render("Intro\n\n- First thing\n- Second thing", highlights: [Highlight(id: "h", itemId: "i", quote: "First thing\nSecond", prefix: "Intro\n")])
         #expect(page.string == "Intro\n•\tFirst thing\n•\tSecond thing")
         var painted = NSRange()
-        #expect(page.attribute(.textItemTag, at: 8, longestEffectiveRange: &painted, in: NSRange(location: 0, length: page.length)) as? String == "h")
+        #expect(page.attribute(.aruviHighlight, at: 8, longestEffectiveRange: &painted, in: NSRange(location: 0, length: page.length)) as? String == "h")
         #expect((page.string as NSString).substring(with: painted) == "First thing\n•\tSecond")
         #expect(ReaderText.quote(painted, in: page)?.quote == "First thing\nSecond")
         #expect(ReaderText.quote(painted, in: page)?.prefix == "Intro\n")

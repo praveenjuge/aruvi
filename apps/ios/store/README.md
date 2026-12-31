@@ -17,7 +17,7 @@ Apple keeps these from one version to the next. Change them there, and here too.
 - **Price:** free, everywhere but mainland China, which asks for a security assessment first.
 - **Release:** by itself, once approved.
 - **App Privacy:** Data Not Collected. Apple counts what the developer or a partner can reach. What someone saves goes to the server they signed in to, which Aruvi's makers can't reach, and the app holds no analytics or other company's code.
-- **Age rating:** 4+, with no to every question. The ones to think about: **Unrestricted web access** is no, as a saved page opens in Safari's own view with no address bar. **User-generated content, social media and messaging** are no, as a library is private to its owner.
+- **Age rating:** 4+, with no or none to every question. The ones to think about: **Unrestricted web access** is no, as a saved page opens in Safari's own view with no address bar. **User-generated content, social media and messaging** are no, as a library is private to its owner.
 - **Content rights:** no third-party content. What it shows is the person's own private library.
 - **Encryption:** only HTTPS and what the system has, so it's exempt. The builds say so.
 - **Account deletion:** **Delete account** in the app's Settings.

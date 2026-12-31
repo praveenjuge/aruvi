@@ -3,6 +3,8 @@
 @layer reset {
   *, *::before, *::after { box-sizing: border-box; }
   * { margin: 0; padding: 0; }
+  /* A grid's column otherwise grows with a wide table or a long word in it, and the page with it. */
+  * { grid-auto-columns: minmax(0, 1fr); }
   html {
     -webkit-text-size-adjust: none;
     text-size-adjust: none;
@@ -213,9 +215,11 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
+    max-width: 100%;
     padding: 1px var(--space-2);
     border-radius: 999px;
     background: var(--bg-hover);
+    overflow-wrap: anywhere;
     color: var(--text-muted);
     font-size: var(--text-xs);
     line-height: 1.6;

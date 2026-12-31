@@ -1,3 +1,4 @@
+import { signedInPages } from "../../support/pages.ts"
 import { describe, expect, signedIn, test, web } from "../../support/test.ts"
 
 describe("on a phone", () => {
@@ -16,9 +17,12 @@ describe("on a phone", () => {
 
   test("every page fits, with controls that don't cover each other and fields a phone won't zoom in on", web, async ({ app, screen, browser, admin }) => {
     await browser.setCookies(admin.cookies.map((cookie) => ({ ...cookie, url: admin.origin })))
+    const word = "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch".repeat(2)
+    const { body: { folder } } = await admin.json("/api/v1/folders", { method: "POST", body: { name: word } })
+    const { body: { item } } = await admin.json("/api/v1/items/notes", { method: "POST", body: { title: word, note: `${word}\n\n| ${`${word} | `.repeat(4)}\n|${"---|".repeat(4)}\n| ${"a | ".repeat(4)}`, tags: [word.slice(0, 50)], folder: folder.id } })
     for (const width of [320, 390]) {
       await browser.setViewport({ width, height: 844 })
-      for (const path of ["/", "/?q=river", "/add", "/folders", "/tags", "/settings", ...["account", "connections", "automation", "data", "activity", "people", "system"].map((page) => `/settings/${page}`)]) {
+      for (const path of signedInPages({ item: item.id, folder: folder.id })) {
         await app.open(path)
         await expect(screen.getByRole("heading", { level: 1 })).toHaveCount(1)
         await expect(browser.locator("[aria-busy=true]")).toHaveCount(0)

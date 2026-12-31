@@ -1,6 +1,7 @@
 import type { Browser } from "@e2e-dev/web"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
+import { signedInPages, signedOutPages } from "../../support/pages.ts"
 import { describe, expect, test, web } from "../../support/test.ts"
 
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8")
@@ -25,7 +26,7 @@ describe("accessibility", () => {
       await browser.emulateMedia({ colorScheme, reducedMotion: "reduce" })
       await browser.addInitScript(axeSource)
 
-      for (const path of ["/login", "/signup", "/password"]) {
+      for (const path of signedOutPages) {
         await app.open(path)
         await expect(screen.getByRole("heading", { level: 1 })).toBeVisible()
         await check(browser, path)
@@ -36,6 +37,8 @@ describe("accessibility", () => {
         method: "POST",
         body: { note: "# Trip notes\n\nTrain at 6. Bring a **raincoat**.\n\n- tickets\n- water", tags: ["travel"] }
       })
+
+      const { body: { folder } } = await admin.json("/api/v1/folders", { method: "POST", body: { name: `Trips in the ${colorScheme}` } })
 
       await app.open("/")
       await expect(screen.getByText("Trip notes").first()).toBeVisible()
@@ -66,7 +69,7 @@ describe("accessibility", () => {
       await check(browser, "item, with its details open on a phone")
       await browser.keyboard.press("Escape")
       await browser.setViewport({ width: 1280, height: 720 })
-      for (const path of ["/add", "/later", "/archive", "/trash", "/settings", "/settings/connections", "/settings/automation", "/folders", "/tags", "/settings/data", "/settings/activity", "/settings/people", "/settings/system", "/device", "/nowhere"]) {
+      for (const path of signedInPages({ item: body.item.id, folder: folder.id })) {
         await app.open(path)
         await expect(screen.getByRole("heading", { level: 1 })).toBeVisible()
         await check(browser, path)
@@ -75,10 +78,6 @@ describe("accessibility", () => {
       await screen.getByRole("button", { name: "Connect", exact: true }).click()
       await expect(screen.getByRole("dialog", { name: "What do you want to connect?" })).toBeVisible()
       await check(browser, "choosing what to connect")
-      await browser.keyboard.press("Escape")
-      await app.open("/consent")
-      await expect(screen.getByRole("alert")).toBeVisible()
-      await check(browser, "/consent")
     })
   }
 })

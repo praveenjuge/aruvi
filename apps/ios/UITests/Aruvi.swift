@@ -38,6 +38,12 @@ import XCTest
         type(address + "\n", in: app.textFields["address"])
         type(email + "\n", in: app.textFields["email"])
         type(password + "\n", in: app.secureTextFields["password"])
+        // Several simulators share the server's limit on signing in.
+        let problem = app.descendants(matching: .any)["problem"].firstMatch
+        if problem.waitForExistence(timeout: 2) {
+            Thread.sleep(forTimeInterval: 11)
+            type(password + "\n", in: app.secureTextFields["password"])
+        }
         // iOS offers to keep the password, over whatever comes next.
         let notNow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Not Now"]
         if notNow.waitForExistence(timeout: 6) { notNow.tap() } else if app.buttons["Not Now"].exists { app.buttons["Not Now"].tap() }
@@ -59,22 +65,45 @@ import XCTest
         let field = app.descendants(matching: .any).matching(identifier: "add-text").firstMatch
         type(text, in: field)
         app.buttons["save"].tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["undo"].waitForExistence(timeout: 5), "It says it was saved")
+        app.buttons["Everything"].firstMatch.tap()
     }
 
     func row(_ text: String) -> XCUIElement { items.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
 
     /// What the server itself has, so a test can tell what was sent from what only shows here.
-    func serverHas(_ text: String) async throws -> Bool {
-        let origin = try XCTUnwrap(URL(string: address))
-        var signIn = URLRequest(url: origin.appending(path: "api/auth/sign-in/email"))
-        signIn.httpMethod = "POST"
-        signIn.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        signIn.setValue(address, forHTTPHeaderField: "Origin")
-        signIn.httpBody = try JSONEncoder().encode(["email": settings["ARUVI_EMAIL"], "password": settings["ARUVI_PASSWORD"]])
-        let session = URLSession(configuration: .ephemeral)
-        _ = try await session.data(for: signIn)
-        let (data, _) = try await session.data(from: origin.appending(path: "api/v1/items").appending(queryItems: [URLQueryItem(name: "limit", value: "20")]))
-        return String(decoding: data, as: UTF8.self).contains(text)
+    func serverHas(_ text: String) async throws -> Bool { try await serverItems().contains { $0.note?.contains(text) == true } }
+
+    /// Puts what a test saved in the trash, so the next one starts from the same library.
+    func tidy(_ text: String) async throws {
+        let ids = try await serverItems().filter { $0.note?.contains(text) == true }.map(\.id)
+        if !ids.isEmpty { _ = try await ask("api/v1/items/trash", ["ids": ids]) }
+    }
+
+    private struct Items: Decodable {
+        struct Item: Decodable { var id: String; var note: String? }
+        var items: [Item]
+    }
+    private func serverItems() async throws -> [Items.Item] {
+        // Once for each test: the server slows down who signs in again and again.
+        for _ in 0..<5 where !Self.hasSession {
+            let answer = try await ask("api/auth/sign-in/email", ["email": settings["ARUVI_EMAIL"], "password": settings["ARUVI_PASSWORD"]])
+            Self.hasSession = String(decoding: answer, as: UTF8.self).contains("\"user\"")
+            if !Self.hasSession { try await Task.sleep(for: .seconds(5)) }
+        }
+        return try JSONDecoder().decode(Items.self, from: try await ask("api/v1/items", Never?.none)).items
+    }
+    // One for all the tests: the server lets someone sign in ten times a minute.
+    private static var hasSession = false
+    private static let server = URLSession(configuration: .ephemeral)
+    private func ask(_ path: String, _ body: (some Encodable)?) async throws -> Data {
+        var request = URLRequest(url: try XCTUnwrap(URL(string: address)).appending(path: path))
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = try JSONEncoder().encode(body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(address, forHTTPHeaderField: "Origin")
+        }
+        return try await Self.server.data(for: request).0
     }
 }

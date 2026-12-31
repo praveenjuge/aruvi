@@ -14,6 +14,7 @@ Swift 6 and SwiftUI, iOS 27 and later, Apple's own frameworks only. The Mac app 
 - Never keep the password. The session lives in the Keychain, shared with the share sheet and widget.
 - An older Aruvi has to keep working: read what's new as optional, and check `api` before sending something new.
 - Icons come from Vadivam, by the list in `scripts/icons.txt`. Run `scripts/icons.sh` after changing it (`brew install swiftdraw`). Give what's in a menu `.inMenu()`, which draws them at the size menus need.
+- Someone has to see it without doing anything first: say so in a flow test when a control matters, such as the search field.
 - Look at each screen in light, dark and the largest text before calling it done.
 
 ## Tests

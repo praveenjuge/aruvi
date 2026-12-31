@@ -118,6 +118,11 @@ describe("the look of the app", () => {
 })
 
 describe("the iPhone, iPad and Mac app", () => {
+  it("does everything in Settings itself, without sending anyone to the web", () => {
+    const settings = readFileSync(join(root, "apps/ios/App/SettingsView.swift"), "utf8")
+    expect(settings.match(/https?:|origin\.appending|\bLink\(|\bopenURL\b|\.open\(|\bvisit\(|SafariView/g) ?? []).toEqual([])
+  })
+
   const swift = files("apps/ios/App/*.swift", "apps/ios/Share/*.swift", "apps/ios/Widget/*.swift", "apps/ios/Shared/*.swift", "apps/ios/Kit/*.swift")
   const folder = "apps/ios/Shared/Assets.xcassets/Icons"
   const listed = read("apps/ios/scripts/icons.txt").trim().split("\n").map((line) => line.split(" ")[0]!)

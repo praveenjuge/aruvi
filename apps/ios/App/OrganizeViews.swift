@@ -14,11 +14,7 @@ struct FoldersView: View {
         List {
             ForEach(rows) { row in
                 NavigationLink(value: Navigator.Route.place(.folder(row.folder.id))) {
-                    HStack {
-                        FolderLabel(folder: row.folder)
-                        Spacer()
-                        Text(row.folder.itemCount, format: .number).foregroundStyle(.secondary)
-                    }
+                    FolderLabel(folder: row.folder).count(row.folder.itemCount)
                     .padding(.leading, text.isEmpty ? CGFloat(row.depth) * 20 : 0)
                 }
                 .contextMenu { FolderMenu(folder: row.folder, naming: $naming, moving: $moving).inMenu() }
@@ -113,11 +109,7 @@ struct TagsView: View {
         let tags = store.tags.filter { text.isEmpty || $0.name.localizedCaseInsensitiveContains(text) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         List(tags) { tag in
             NavigationLink(value: Navigator.Route.place(.tag(tag.name))) {
-                HStack {
-                    Label { Text(verbatim: tag.name) } icon: { IconImage(.tag).foregroundStyle(.secondary) }
-                    Spacer()
-                    Text(tag.count, format: .number).foregroundStyle(.secondary)
-                }
+                Label { Text(verbatim: tag.name) } icon: { IconImage(.tag).foregroundStyle(.secondary) }.count(tag.count)
             }
             .contextMenu { menu(tag).inMenu() }
             .swipeActions {

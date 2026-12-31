@@ -19,7 +19,7 @@ struct ExploreView: View {
             }
             Section {
                 ForEach(store.folders.sorted { $0.itemCount > $1.itemCount }.prefix(5)) { folder in
-                    NavigationLink(value: Navigator.Route.place(.folder(folder.id))) { FolderLabel(folder: folder).badge(folder.itemCount) }
+                    NavigationLink(value: Navigator.Route.place(.folder(folder.id))) { FolderLabel(folder: folder).count(folder.itemCount) }
                         .contextMenu { FolderMenu(folder: folder, naming: $naming, moving: $moving).inMenu() }
                 }
                 if store.folders.isEmpty { Button("New folder", icon: .folderPlus) { naming = .new(parent: nil) } }
@@ -27,7 +27,7 @@ struct ExploreView: View {
             if !store.tags.isEmpty {
                 Section {
                     ForEach(store.tags.sorted { $0.count > $1.count }.prefix(5)) { tag in
-                        NavigationLink(value: Navigator.Route.place(.tag(tag.name))) { Label(verbatim: tag.name, icon: .tag).badge(tag.count) }
+                        NavigationLink(value: Navigator.Route.place(.tag(tag.name))) { Label(verbatim: tag.name, icon: .tag).count(tag.count) }
                     }
                 } header: { header("Tags", all: .tags, id: "all-tags") }
             }
@@ -48,7 +48,7 @@ struct ExploreView: View {
 
     private func row(_ place: Place) -> some View {
         NavigationLink(value: Navigator.Route.place(place)) {
-            Label { Text(place.fixedTitle) } icon: { IconImage(place.icon) }.badge(store.counts[place] ?? 0)
+            Label { Text(place.fixedTitle) } icon: { IconImage(place.icon) }.count(store.counts[place] ?? 0)
         }
     }
 
@@ -96,6 +96,7 @@ struct HighlightsView: View {
             }
         }
         .navigationTitle("Highlights")
+        .toolbarTitleDisplayMode(navigator.isWide ? .inline : .large)
         .refreshable { await load() }
         .task { await load() }
     }
@@ -146,6 +147,7 @@ struct ShuffleView: View {
             }
         }
         .navigationTitle("Shuffle")
+        .toolbarTitleDisplayMode(navigator.isWide ? .inline : .large)
         .toolbar {
             if shown?.items.isEmpty == false { ToolbarItem(placement: .topBarTrailing) { Button("Another", icon: .shuffle) { Task { await another() } } } }
         }

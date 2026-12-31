@@ -63,16 +63,14 @@ import XCTest
         try shoot("19-add")
         open("Settings")
         try shoot("20-settings")
-        app.buttons["Devices"].firstMatch.tap()
-        try shoot("21-devices")
-        back()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Storage'")).firstMatch.tap()
-        try shoot("22-storage")
+        try page("Devices", "21-devices")
+        try page("Storage", "22-storage")
     }
 
     private func page(_ name: String, _ picture: String, then: () throws -> Void = {}) throws {
-        let row = app.buttons[name].firstMatch
-        if !row.exists || !row.isHittable { app.swipeUp(velocity: .slow) }
+        // At the largest text a row also says how many.
+        let row = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@", name, name, "\(name),")).firstMatch
+        for _ in 0..<10 where !row.exists || !row.isHittable { app.swipeUp(velocity: .slow) }
         row.tap()
         try shoot(picture)
         try then()

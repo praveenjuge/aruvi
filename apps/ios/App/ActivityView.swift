@@ -32,6 +32,7 @@ struct ActivityView: View {
             }
         }
         .navigationTitle("Activity")
+        .toolbarTitleDisplayMode(navigator.isWide ? .inline : .large)
         .toolbar {
             Menu {
                 Picker("Show changes by", selection: $by) {

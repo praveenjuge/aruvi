@@ -6,6 +6,27 @@ extension View {
     func boxes() -> some View { formStyle(.grouped).listStyle(.insetGrouped).contentMargins(.top, 8, for: .scrollContent) }
 }
 
+extension View {
+    func count(_ count: Int) -> some View { modifier(Count(count: count)) }
+}
+
+/// How many things a row leads to. The largest text needs the whole width for the name, so there it goes below.
+private struct Count: ViewModifier {
+    let count: Int
+    @Environment(\.dynamicTypeSize) private var type
+
+    func body(content: Content) -> some View {
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading) {
+                content
+                if count > 0 { Text(count, format: .number).foregroundStyle(.secondary) }
+            }
+        } else {
+            content.badge(count)
+        }
+    }
+}
+
 extension Tone {
     var color: Color { Color(rawValue) }
 }

@@ -66,6 +66,7 @@ import WidgetKit
     private var refreshing: Task<Void, Never>?
     private var isStopped = false
     private let edits = Edits()
+    private let undone = Undone()
     private let snapshots = Choice()
 
     init(_ account: Account) {
@@ -224,6 +225,7 @@ import WidgetKit
             for entry in waiting.reversed() {
                 if let item = entry.change.placeholder, query.holds(items[item.id] ?? item, folders: folders) == true, !ids.contains(item.id) { ids.insert(item.id, at: 0) }
             }
+            ids = undone.into(ids, shown: lists[query]?.ids ?? [])
             ids.removeAll { id in items[id].map { query.holds($0, folders: folders) == false } ?? true }
             lists[query] = List(ids: ids, total: page.total, nextOffset: page.nextOffset, isFresh: true)
             keepSoon(query)
@@ -251,7 +253,7 @@ import WidgetKit
 
     /// Takes the server's word for items, with what's still waiting here on top.
     private func merge(_ new: [Item], tidying: Bool = true) {
-        for var item in new {
+        for var item in new.compactMap(undone.over) {
             for entry in waiting { entry.change.apply(to: &item) }
             items[item.id] = item
             if details[item.id] != nil { details[item.id]!.item = item }
@@ -366,7 +368,14 @@ import WidgetKit
         toast = Toast(text: text, undo: { [weak self] in
             guard let self else { return }
             // Only what this change touched goes back. The rest may have changed since.
-            for (id, old) in before.items where self.items[id] != old && self.touches(change, id) { self.items[id] = old }
+            edits.note()
+            var back: [String: Item?] = [:]
+            for (id, old) in before.items where self.items[id] != old && self.touches(change, id) {
+                self.items[id] = old
+                back[id] = .some(old)
+            }
+            if let made = change.placeholder?.id { for id in [made, self.current(made)] { back[id] = .some(nil) } }
+            let held = undone.hold(back)
             for (id, old) in before.details where self.touches(change, id) { self.details[id] = old }
             if let made = change.placeholder?.id { self.items[self.current(made)] = nil }
             switch change {
@@ -380,6 +389,8 @@ import WidgetKit
                 await self.outbox.undo(entry.value.id)
                 await self.updateWaiting()
                 await self.send()
+                self.undone.release(held)
+                self.edits.note()
                 await self.refresh()
             }
         }, made: change.placeholder?.id)

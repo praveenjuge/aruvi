@@ -7,12 +7,15 @@ import org.junit.Test
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
-/** Goes between the app and its Aruvi, and can be cut. The phone's own connection has no part in reaching this Mac. */
+/** Goes between the app and its Aruvi, and can be cut or slowed. The phone's own connection has no part in reaching this Mac. */
 private class Relay(private val to: Int) {
     private var door: ServerSocket? = null
     private val open = mutableListOf<Socket>()
+    /** How long each answer waits, in milliseconds. */
+    @Volatile var wait = 0L
 
     fun start(port: Int = 0): Int {
         val door = ServerSocket(port, 50, InetAddress.getByName("127.0.0.1")).also { this.door = it }
@@ -21,7 +24,21 @@ private class Relay(private val to: Int) {
                 val near = runCatching { door.accept() }.getOrNull() ?: break
                 val far = runCatching { Socket("127.0.0.1", to) }.getOrNull() ?: continue.also { near.close() }
                 synchronized(open) { open += near; open += far }
-                for ((from, into) in listOf(near to far, far to near)) thread(isDaemon = true) { runCatching { from.getInputStream().copyTo(into.getOutputStream(), 1) }; near.close(); far.close() }
+                val asked = AtomicBoolean()
+                fun pass(from: Socket, into: Socket, before: () -> Unit) = thread(isDaemon = true) {
+                    runCatching {
+                        val some = ByteArray(1 shl 14)
+                        while (true) {
+                            val count = from.getInputStream().read(some)
+                            if (count < 0) break
+                            before()
+                            into.getOutputStream().write(some, 0, count)
+                        }
+                    }
+                    near.close(); far.close()
+                }
+                pass(near, far) { asked.set(true) }
+                pass(far, near) { if (asked.getAndSet(false)) Thread.sleep(wait) }
             }
         }
         return door.localPort
@@ -80,5 +97,38 @@ class OfflineTests : AruviTest() {
         app.onNode(item(name)).performTouchInput { longClick() }
         app.onNodeWithText(words(R.string.move_to_trash)).performClick()
         awaitGone(item(name))
+    }
+
+    /** Holds an item, and sees its menu stay for as long as the server's answers keep coming. */
+    private fun menuStays(name: String) {
+        app.onNode(item(name)).performTouchInput { longClick() }
+        await(hasText(words(R.string.move_to_trash)))
+        val until = System.currentTimeMillis() + 9_000
+        while (System.currentTimeMillis() < until) {
+            app.onNodeWithText(words(R.string.move_to_trash)).assertExists("The menu stays open")
+            Thread.sleep(50)
+        }
+    }
+
+    @Test fun aMenuStaysOpenWhileTheServerIsSlow() {
+        val name = "Slow ${System.currentTimeMillis()}"
+        relay.wait = 1_500
+        tag("tab-Add").performClick()
+        tag("new").performTextInput(name)
+        tag("save").performClick()
+        tag("tab-Everything").performClick()
+        await(item(name))
+        // The server gives it an id of its own meanwhile.
+        menuStays(name)
+        app.onNodeWithText(words(R.string.move_to_trash)).performClick()
+        awaitGone(item(name))
+        // The trash has been sent by now, and a list without the item is on its way.
+        Thread.sleep(2_500)
+        app.onNodeWithText(words(R.string.undo)).performClick()
+        await(item(name))
+        menuStays(name)
+        app.onNodeWithText(words(R.string.move_to_trash)).performClick()
+        awaitGone(item(name))
+        relay.wait = 0
     }
 }

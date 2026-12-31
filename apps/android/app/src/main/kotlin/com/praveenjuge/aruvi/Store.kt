@@ -94,6 +94,7 @@ class Store(
     /** Counts the changes made here, to notice an answer that's older than one of them. */
     private var edits = 0
     private val snapshots = Choice()
+    private val undone = Undone()
 
     init {
         val library = disk.library()
@@ -235,7 +236,7 @@ class Store(
         answer { client.items(query.q, query.folder, query.sort, limit = wanted) }.onSuccess { page ->
             merge(page.items, tidying = false)
             val made = waiting.mapNotNull { it.change.placeholder?.id }.filter { id -> items[id]?.let { query.holds(it, folders) } == true }.reversed()
-            val ids = (made + page.items.map { it.id }).distinct().filter { id -> items[id]?.let { query.holds(it, folders) != false } == true }
+            val ids = undone.into((made + page.items.map { it.id }).distinct(), lists[query]?.ids.orEmpty()).filter { id -> items[id]?.let { query.holds(it, folders) != false } == true }
             lists = lists + (query to Listing(ids, page.total, page.nextOffset, isFresh = true))
             keepSoon(query)
         }.onFailure { error -> change(query) { it.copy(isLoading = false, problem = (error as ApiError).takeIf { _ -> it.ids.isEmpty() }) } }
@@ -253,7 +254,7 @@ class Store(
 
     /** Takes the server's word for items, with what's still waiting here on top. */
     private fun merge(new: List<Item>, tidying: Boolean = true) {
-        val known = new.map { item -> waiting.fold(item) { now, entry -> entry.change.on(now) } }
+        val known = new.mapNotNull(undone::over).map { item -> waiting.fold(item) { now, entry -> entry.change.on(now) } }
         items = items + known.associateBy { it.id }
         for (item in known) detail(item.id) { it.copy(item = item) }
         if (tidying) tidyLists()
@@ -301,7 +302,11 @@ class Store(
         val undo = {
             // Only what this change touched goes back. The rest may have changed since.
             fun touches(id: String) = change is Change.RenameTag || change is Change.DeleteTag || change is Change.DeleteFolder || change.mentions(id)
-            items = items + before.first.filterKeys(::touches)
+            edits++
+            val back = before.first.filter { (id, old) -> touches(id) && items[id] != old }
+            val gone = change.placeholder?.let { listOf(it.id, current(it.id)) }.orEmpty()
+            val release = undone.hold(back + gone.associateWith { null })
+            items = items + back
             details = details + before.second.filterKeys(::touches)
             change.placeholder?.let { items = items - current(it.id) }
             if (change is Change.MakeFolder || change is Change.RenameFolder || change is Change.MoveFolder || change is Change.DeleteFolder) folders = old.first
@@ -309,9 +314,14 @@ class Store(
             lists = lists.mapValues { (query, list) -> before.third[query]?.let { list.copy(ids = it.ids.map(::current)) } ?: list }
             tidyLists()
             scope.launch {
-                withContext(Dispatchers.IO) { outbox.undo(entry.await().id) }
-                updateWaiting()
-                send()
+                try {
+                    withContext(Dispatchers.IO) { outbox.undo(entry.await().id) }
+                    updateWaiting()
+                    send()
+                } finally {
+                    release()
+                    edits++
+                }
                 refresh()
             }
             Unit

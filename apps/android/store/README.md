@@ -15,12 +15,14 @@ Change these there, and here too.
 
 - **Package:** `com.praveenjuge.aruvi`, which can never change. **Category:** Productivity. **Price:** free, no ads, no purchases.
 - **Website:** https://aruvi.praveenjuge.com. **Privacy policy:** https://aruvi.praveenjuge.com/privacy#apps
-- **Government, finance, health or news app:** no.
-- **App access:** all of it needs a sign-in.
+- **Government, finance or health app:** no.
+- **Sign-in details:** all of it needs a sign-in. Google won't save them without the password.
+- **Advertising ID:** not used.
+- **Countries:** all but mainland China. The closed test and production each have their own list.
 - **Content rating:** the utility and productivity category, and no throughout. Nobody sees anyone else's content in the app.
 - **Audience:** 18 and over. The app isn't made for children.
 
-The contact email, the reviewers' sign-in and the test server's address are only there, because this repository is public.
+The contact email, trader status, the reviewers' sign-in and the test server's address are only there, because this repository is public.
 
 ### Data safety
 
@@ -28,6 +30,7 @@ Google counts everything that leaves the phone, whoever's server it goes to, so 
 
 - **Collects or shares data:** collects. It shares none, since it only goes where the person sends it.
 - **Encrypted in transit:** yes, HTTPS only. **Can ask for deletion:** yes.
+- **Account creation:** user name and password. **Processed ephemerally:** no, for all of it.
 - **Delete account link:** https://aruvi.praveenjuge.com/privacy#delete-your-account
 
 | Data | Required | Why |

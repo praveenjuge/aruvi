@@ -8,7 +8,10 @@ iphone=${IPHONE:-iPhone 18 Pro} ipad=${IPAD:-iPad Pro 13-inch (M5)}
 export PORT=${PORT:-4180}
 address="http://localhost:$PORT"
 [ -n "$BUILT" ] || ./generate.sh >/dev/null
-keep() { mkdir -p "store/$1"; for picture in "$2"/[1-6]-*.png; do sips -s format jpeg -s formatOptions 30 "$picture" --out "store/$1/$(basename "$picture" .png).jpg" >/dev/null; done; }
+keep() { mkdir -p "store/$1"; for picture in "$2"/[1-6]-*.png; do sips -s format jpeg -s formatOptions 30 "$picture" --out "store/$1/$(basename "$picture" .png).jpg" >/dev/null; done
+  # sips turns a picture and leaves the mark that says to turn it.
+  perl -0777 -pi -e 's/\x01\x12\0\x03\0\0\0\x01\0\K./\x01/s' "store/$1"/*.jpg
+}
 account() { sed -n "s/^export const $1 = \"\(.*\)\"$/\1/p" ../../tooling/scripts/local.ts; }
 export TEST_RUNNER_ARUVI_ADDRESS=$address TEST_RUNNER_ARUVI_EMAIL=$(account localAdminEmail) TEST_RUNNER_ARUVI_PASSWORD=$(account localPassword)
 for kind in ${1:-iphone ipad mac}; do

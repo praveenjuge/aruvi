@@ -207,3 +207,12 @@ describe("the Android app", () => {
     expect(Object.entries(own).filter(([, texts]) => !["en", "es", "de", "fr", "pt", "ja", "ta"].every((language) => texts[language] && blanks(texts[language]) === blanks(texts["en"]!))).map(([name]) => name)).toEqual([])
   })
 })
+
+it("the stores' pictures don't ask to be turned: the stores do as they're told, and show them on their side", () => {
+  const turned = files("apps/*/store/*.jpg", "apps/*/store/*.png").filter((file) => {
+    const start = readFileSync(join(root, file)).subarray(0, 4096)
+    const [big, little] = [start.indexOf("011200030000000100", "hex"), start.indexOf("1201030001000000", "hex")]
+    return (big >= 0 && start[big + 9] !== 1) || (little >= 0 && start[little + 8] !== 1)
+  })
+  expect(turned).toEqual([])
+})

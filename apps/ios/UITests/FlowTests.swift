@@ -1,7 +1,7 @@
 import XCTest
 
 @MainActor final class FlowTests: AruviTest {
-    override func tearDownWithError() throws { try tidy("by a flow test") }
+    override func tearDownWithError() throws { try tidy("by \(Self.run)") }
 
     func testSignInRefusesAWrongAddressAndPassword() throws {
         launch(fresh: true)
@@ -18,7 +18,7 @@ import XCTest
 
     func testSaveAndUndo() throws {
         try signIn()
-        let note = "Saved by a flow test \(UUID().uuidString.prefix(8))"
+        let note = "Saved by \(Self.run) \(UUID().uuidString.prefix(8))"
         save(note, andStay: true)
         app.buttons["undo"].tap()
         open("Everything")
@@ -31,7 +31,7 @@ import XCTest
         launch(offline: true)
         XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10), "What was here before still is")
         XCTAssertTrue(app.descendants(matching: .any)["status"].firstMatch.waitForExistence(timeout: 10), "It says it's offline")
-        let note = "Written offline by a flow test \(UUID().uuidString.prefix(8))"
+        let note = "Written offline by \(Self.run) \(UUID().uuidString.prefix(8))"
         save(note)
         XCTAssertTrue(row(note).waitForExistence(timeout: 5))
         let early = try serverHas(note)
@@ -102,7 +102,7 @@ import XCTest
     }
 
     func testToastsGoAway() throws {
-        let texts = (1...2).map { _ in "A toast by a flow test \(UUID().uuidString.prefix(6))" }
+        let texts = (1...2).map { _ in "A toast by \(Self.run) \(UUID().uuidString.prefix(6))" }
         try signIn()
         let undo = app.buttons["undo"]
         func assertGoes(_ when: String) { XCTAssertTrue(undo.waitForNonExistence(timeout: 14), "It goes by itself, \(when)") }
@@ -138,6 +138,69 @@ import XCTest
         XCTAssertTrue(app.buttons["Everything"].waitForExistence(timeout: 20))
     }
 
+    func testShareFromSafari() throws {
+        try signIn()
+        try share(says: "Saved", picture: "share-sheet")
+    }
+
+    func testShareSheetSpeaksTheLanguagePickedInTheApp() throws {
+        try signIn()
+        app.launchEnvironment = [:]
+        app.launchArguments = ["-AppleLanguages", "(ta)"]
+        app.launch()
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20))
+        try share(says: "சேமிக்கப்பட்டது", picture: "share-sheet-tamil")
+        app.launchArguments = []
+        app.launch()
+    }
+
+    private func share(says saved: String, picture: String) throws {
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.launch()
+        XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "\(address)/sign-in?by=a+flow+test")))
+        XCTAssertTrue(safari.webViews.firstMatch.waitForExistence(timeout: 20))
+        let share = safari.buttons["ShareButton"]
+        if !share.waitForExistence(timeout: 5) { safari.buttons["MoreMenuButton"].tap() }
+        (share.exists ? share : safari.buttons["Share"].firstMatch).tap()
+        let aruvi = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Aruvi' AND elementType IN %@", [XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue])).firstMatch
+        XCTAssertTrue(aruvi.waitForExistence(timeout: 10), safari.debugDescription)
+        aruvi.tap()
+        XCTAssertTrue(safari.staticTexts[saved].waitForExistence(timeout: 20), "It's saved without pressing anything")
+        try? shoot(picture)
+        safari.buttons["undo"].tap()
+        XCTAssertTrue(safari.buttons["undo"].waitForNonExistence(timeout: 10))
+    }
+
+    func testLinksOpenTheRightPlace() throws {
+        try signIn()
+        // Each of these opens the app again, and a fresh one would be signed out.
+        app.launchEnvironment = [:]
+        app.open(try XCTUnwrap(URL(string: "aruvi://later")))
+        XCTAssertTrue(app.navigationBars["Read later"].waitForExistence(timeout: 10))
+        app.open(try XCTUnwrap(URL(string: "aruvi://search?q=dal")))
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.searchFields.firstMatch.value as? String, "dal")
+        app.open(try XCTUnwrap(URL(string: "aruvi://add")))
+        XCTAssertTrue(app.navigationBars["Add"].waitForExistence(timeout: 10))
+    }
+
+    func testEveryPageStartsRightUnderItsTitle() throws {
+        try signIn()
+        var gaps: [String: CGFloat] = [:]
+        for page in ["Explore", "Add", "Settings"] {
+            open(page)
+            let title = app.navigationBars[page].staticTexts[page].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 5))
+            // The first text on the page is in its first box, unless it's a heading.
+            let box = app.collectionViews.firstMatch.cells.firstMatch
+            XCTAssertTrue(box.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            gaps[page] = (box.frame.minY - title.frame.maxY).rounded()
+        }
+        XCTAssertLessThanOrEqual(gaps.values.max()!, 20, "\(gaps)")
+        XCTAssertLessThanOrEqual(gaps.values.max()! - gaps.values.min()!, 1, "\(gaps)")
+    }
+
     func testThemeStaysAfterOpeningAgain() throws {
         try signIn()
         XCTAssertGreaterThan(brightness(), 0.5, "Light to begin with")
@@ -152,7 +215,7 @@ import XCTest
     }
 
     func testUndoFromActivity() throws {
-        let text = "Trashed by a flow test \(UUID().uuidString.prefix(6))"
+        let text = "Trashed by \(Self.run) \(UUID().uuidString.prefix(6))"
         try signIn()
         save(text)
         row(text).press(forDuration: 1)
@@ -160,6 +223,7 @@ import XCTest
         XCTAssertTrue(row(text).waitForNonExistence(timeout: 10))
         open("Explore")
         app.swipeUp()
+        for _ in 0..<8 where !app.buttons["Activity"].firstMatch.exists { app.swipeUp() }
         app.buttons["Activity"].firstMatch.tap()
         let undo = app.buttons.matching(identifier: "undo-change").firstMatch
         XCTAssertTrue(undo.waitForExistence(timeout: 10))
@@ -186,7 +250,9 @@ import XCTest
         open("Add")
         let field = app.descendants(matching: .any).matching(identifier: "add-text").firstMatch
         type("Half a thought", in: field)
-        // The keyboard covers the tabs, and goes down with a finger.
+        // Typing here counts as a hardware keyboard, so the one on screen leaves for a second and comes back.
+        Thread.sleep(forTimeInterval: 2)
+        // It covers the tabs, and goes down with a finger.
         if app.keyboards.firstMatch.exists { app.swipeDown() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         open("Explore")

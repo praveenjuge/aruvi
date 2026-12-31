@@ -143,9 +143,8 @@ describe("the iPhone, iPad and Mac app", () => {
   })
 
   it("takes its icons from Vadivam: add yours to apps/ios/scripts/icons.txt and run icons.sh beside it", () => {
-    // Apple takes only its own symbols in these places.
-    const allowed: ReadonlyArray<string> = []
-    const wrong = swift.flatMap((file) => lines(file, /\bsystem(?:Name|Image|SymbolName|ImageName)\b/)).filter((line) => !allowed.some((place) => line.startsWith(place)))
+    // Shortcuts takes only Apple's own symbols for its tiles.
+    const wrong = swift.flatMap((file) => lines(file, /\bsystem(?:Name|Image|SymbolName|ImageName)\b/)).filter((line) => !/^\S+ AppShortcut\(/.test(line))
     expect(wrong).toEqual([])
   })
 

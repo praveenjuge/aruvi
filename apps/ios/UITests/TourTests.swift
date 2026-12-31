@@ -26,7 +26,7 @@ import XCTest
         try shoot("05-pill")
         items.firstMatch.press(forDuration: 1.2)
         try shoot("06-menu")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
         app.buttons["view"].tap()
         try shoot("07-view")
         app.buttons["List"].firstMatch.tap()
@@ -97,5 +97,32 @@ import XCTest
         try shoot("07-highlights")
         app.staticTexts["Settings"].firstMatch.tap()
         try shoot("08-settings")
+    }
+
+    /// Puts the widget on the home screen, the way a person does.
+    func testWidget() throws {
+        try signIn()
+        XCUIDevice.shared.press(.home)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2)
+        home.buttons["Edit"].firstMatch.tap()
+        home.buttons["Add Widget"].firstMatch.tap()
+        let search = home.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 15), home.debugDescription)
+        search.tap()
+        search.typeText("Aruvi")
+        let found = home.collectionViews.cells.containing(NSPredicate(format: "label CONTAINS 'Aruvi'")).firstMatch
+        (found.waitForExistence(timeout: 5) ? found : home.staticTexts["Aruvi"].firstMatch).tap()
+        Thread.sleep(forTimeInterval: 3)
+        try shoot("24-widget-gallery")
+        home.swipeLeft()
+        Thread.sleep(forTimeInterval: 1)
+        let add = home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), home.debugDescription)
+        add.tap()
+        Thread.sleep(forTimeInterval: 2)
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 4)
+        try shoot("25-widget")
     }
 }

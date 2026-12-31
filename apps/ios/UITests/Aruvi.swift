@@ -40,9 +40,10 @@ import XCTest
         type(password + "\n", in: app.secureTextFields["password"])
         // Several simulators share the server's limit on signing in.
         let problem = app.descendants(matching: .any)["problem"].firstMatch
-        if problem.waitForExistence(timeout: 2) {
-            Thread.sleep(forTimeInterval: 11)
+        for _ in 0..<5 where problem.waitForExistence(timeout: 2) {
+            Thread.sleep(forTimeInterval: 15)
             type(password + "\n", in: app.secureTextFields["password"])
+            Thread.sleep(forTimeInterval: 2)
         }
         // iOS offers to keep the password, over whatever comes next.
         let notNow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Not Now"]
@@ -81,6 +82,9 @@ import XCTest
 
     /// What the server itself has, so a test can tell what was sent from what only shows here.
     func serverHas(_ text: String) throws -> Bool { try serverItems().contains { $0.note?.contains(text) == true } }
+
+    /// In everything these tests save. Several simulators can share a library, and each tidies up only its own.
+    static let run = "a flow test on \(UUID().uuidString.prefix(4))"
 
     /// Puts what a test saved in the trash, so the next one starts from the same library.
     func tidy(_ text: String) throws {

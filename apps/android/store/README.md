@@ -19,7 +19,7 @@ Change these there, and here too.
 - **Sign-in details:** all of it needs a sign-in. Google won't save them without the password.
 - **Advertising ID:** not used.
 - **Countries:** all but mainland China. The closed test and production each have their own list.
-- **Content rating:** the utility and productivity category, and no throughout. Nobody sees anyone else's content in the app.
+- **Content rating:** "All other app types", and no throughout. The app shows what people saved, and features nothing itself. Nobody sees anyone else's content in the app.
 - **Audience:** 18 and over. The app isn't made for children.
 
 The contact email, trader status, the reviewers' sign-in and the test server's address are only there, because this repository is public.

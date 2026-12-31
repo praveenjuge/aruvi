@@ -117,9 +117,10 @@ describe("requests to other sites", () => {
       return Math.round(((await alarm())! - Date.now()) / MINUTE)
     }
     vi.spyOn(console, "error").mockImplementation(() => {})
-    // An alarm that something earlier left would break a shift of its own, before the first one counted here.
-    await runInDurableObject(library(), (_, state) => state.storage.deleteAlarm())
     await exec("ALTER TABLE effect_queue RENAME TO queue_away")
+    // An alarm that something earlier left can break a shift of its own, so the count starts after it.
+    await wait()
+    await runInDurableObject(library(), (_, state) => state.storage.delete("broken-shifts"))
     const waits: Array<number> = []
     for (let n = 0; n < 8; n++) waits.push(await wait())
     await exec("ALTER TABLE queue_away RENAME TO effect_queue")

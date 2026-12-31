@@ -151,9 +151,10 @@ public extension Item {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
+    /// Its title, or the best there is: a file's name, the first words of a note, or a page's address.
     var displayTitle: String? {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? url : trimmed
+        let first = note.split(whereSeparator: \.isNewline).lazy.map { plain(String($0)) }.first { !$0.isEmpty }
+        return [title, file?.name, first, url].lazy.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
     }
 
     var minutes: Int? {
@@ -168,11 +169,14 @@ public extension Item {
     var blurb: String {
         if let summary, !summary.isEmpty { return summary }
         var lines = note.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n")
-        if let first = lines.first, first.replacing(/^#+\s*/, with: "").trimmingCharacters(in: .whitespaces) == title.trimmingCharacters(in: .whitespaces) {
+        if let first = lines.first, plain(first) == displayTitle.map(plain) {
             lines.removeFirst()
         }
-        return String(lines.joined(separator: " ").replacing(/[#*_>`\[\]]/, with: "").replacing(/\s+/, with: " ")
-            .trimmingCharacters(in: .whitespaces).prefix(220))
+        return String(plain(lines.joined(separator: " ")).prefix(220))
+    }
+
+    private func plain(_ text: String) -> String {
+        text.replacing(/[#*_>`\[\]]/, with: "").replacing(/\s+/, with: " ").trimmingCharacters(in: .whitespaces)
     }
 
     /// The picture that stands for it: an image under the Aruvi's own address, or anywhere on the web.
@@ -257,6 +261,39 @@ public struct ItemLink: Codable, Hashable, Sendable {
     public struct Target: Codable, Hashable, Sendable { public var id: String }
     public var label: String
     public var item: Target?
+}
+
+/// Highlights with the name of what they're from.
+public struct HighlightPage: Decodable, Sendable {
+    public struct Entry: Decodable, Identifiable, Sendable {
+        public var highlight: Highlight
+        public var title: String
+        public var id: String { highlight.id }
+
+        private struct Source: Decodable { var title: String?; var url: String? }
+        private enum CodingKeys: String, CodingKey { case item }
+        public init(from decoder: any Decoder) throws {
+            highlight = try Highlight(from: decoder)
+            let source = try? decoder.container(keyedBy: CodingKeys.self).decode(Source.self, forKey: .item)
+            title = [source?.title, source?.url].compactMap(\.self).first { !$0.isEmpty } ?? ""
+        }
+    }
+    public var highlights: [Entry]
+    public var nextOffset: Int?
+}
+
+/// An old save to look at again, and how many there are.
+public struct ShuffledItem: Decodable, Sendable {
+    public var items: [Item]
+    public var left: Int
+}
+
+/// Somewhere the account is signed in.
+public struct Device: Decodable, Identifiable, Sendable {
+    public var id: String
+    public var device: String
+    public var lastActiveAt: Millis
+    public var current: Bool
 }
 
 public struct ItemPage: Decodable, Sendable {

@@ -69,4 +69,13 @@ struct DecodingTests {
         #expect(folders.path(of: "b") == "A / B")
         #expect(folders.inside("a") == ["a", "b"])
     }
+
+    @Test func namesAnItemWithTheBestThereIs() {
+        #expect(Item(id: "1", type: .note, title: "Title", note: "Words").displayTitle == "Title")
+        let note = Item(id: "2", type: .note, note: "\n## First *line*\nand more")
+        #expect(note.displayTitle == "First line")
+        #expect(note.blurb == "and more", "Its name isn't repeated")
+        #expect(Item(id: "3", type: .link, url: "https://example.com/a").displayTitle == "https://example.com/a")
+        #expect(Item(id: "4", type: .note).displayTitle == nil)
+    }
 }

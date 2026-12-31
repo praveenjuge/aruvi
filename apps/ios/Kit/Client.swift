@@ -153,6 +153,11 @@ public struct Client: Sendable {
     }
     public func item(_ id: String) async throws(APIError) -> ItemDetail { try await get("/api/v1/items/\(id)") }
     public func related(_ id: String) async throws(APIError) -> [Item] { try await get("/api/v1/items/\(id)/related", query: ["limit": "6"]) }
+    public func highlights(offset: Int = 0) async throws(APIError) -> HighlightPage { try await get("/api/v1/highlights", query: ["offset": "\(offset)", "limit": "50"]) }
+    public func shuffle() async throws(APIError) -> ShuffledItem { try await get("/api/v1/items/shuffle") }
+    public func keep(_ id: String) async throws(APIError) { try await send("POST", "/api/v1/items/keep", body: ["ids": JSON([id])]) }
+    public func devices() async throws(APIError) -> [Device] { try await get("/api/v1/account/sessions") }
+    public func signOut(device id: String) async throws(APIError) { try await send("DELETE", "/api/v1/account/sessions/\(id)") }
     public func folders() async throws(APIError) -> [Folder] { try await get("/api/v1/folders") }
     public func tags() async throws(APIError) -> [TagSummary] { try await get("/api/v1/tags") }
 

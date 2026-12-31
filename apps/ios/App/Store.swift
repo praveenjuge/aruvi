@@ -66,6 +66,7 @@ import WidgetKit
     private var refreshing: Task<Void, Never>?
     private var isStopped = false
     private let edits = Edits()
+    private let snapshots = Choice()
 
     init(_ account: Account) {
         self.account = account
@@ -294,7 +295,8 @@ import WidgetKit
 
     func loadStorage() async {
         guard let usage = try? await ask({ client async throws(APIError) in try await client.storage() }),
-              let keeps = try? await ask({ client async throws(APIError) in try await client.keepsSnapshots() }), !isStopped else { return }
+              let answer = try? await snapshots.read({ () async throws(APIError) in try await ask { client async throws(APIError) in try await client.keepsSnapshots() } }),
+              let keeps = answer ?? storage?.keepsSnapshots, !isStopped else { return }
         storage = Disk.Storage(usage: usage, keepsSnapshots: keeps)
         disk.keep(storage!)
     }
@@ -303,7 +305,7 @@ import WidgetKit
         let before = storage?.keepsSnapshots
         storage?.keepsSnapshots = on
         do throws(APIError) {
-            try await ask { client async throws(APIError) in try await client.keepSnapshots(on) }
+            try await snapshots.send { () async throws(APIError) in try await ask { client async throws(APIError) in try await client.keepSnapshots(on) } }
             if let storage, !isStopped { disk.keep(storage) }
         } catch {
             if let before { storage?.keepsSnapshots = before }

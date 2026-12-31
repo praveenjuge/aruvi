@@ -45,7 +45,7 @@ class FlowTests : AruviTest() {
         val all = app.onAllNodesWithTag("item").fetchSemanticsNodes().size
         tag("pill-Note").performClick().assertIsSelected()
         tag("pill-all").assertIsNotSelected()
-        app.waitUntil(15_000) { app.onAllNodesWithTag("item").fetchSemanticsNodes().let { it.isNotEmpty() && it.size <= all } }
+        app.waitUntil(patience) { app.onAllNodesWithTag("item").fetchSemanticsNodes().let { it.isNotEmpty() && it.size <= all } }
         tag("pill-all").performClick().assertIsSelected()
     }
 
@@ -190,7 +190,7 @@ class FlowTests : AruviTest() {
             tag("tab-Settings").performClick()
             tag("theme").performClick()
             app.onNodeWithText(words(R.string.dark)).performClick()
-            app.waitUntil("it's dark", 10_000) { app.activity.resources.configuration.isNightModeActive }
+            app.waitUntil("it's dark", patience) { app.activity.resources.configuration.isNightModeActive }
             await(hasTestTag("language"))
             tag("language").performClick()
             app.onNodeWithText("Español").performScrollTo().performClick()
@@ -216,7 +216,7 @@ class FlowTests : AruviTest() {
         await(hasTestTag("device") and hasText(words(R.string.this_device)))
         val before = app.onAllNodesWithTag("device").fetchSemanticsNodes().size
         app.onAllNodesWithContentDescription(words(R.string.sign_out)).onFirst().performClick()
-        app.waitUntil("one less", 10_000) { app.onAllNodesWithTag("device").fetchSemanticsNodes().size == before - 1 }
+        app.waitUntil("one less", patience) { app.onAllNodesWithTag("device").fetchSemanticsNodes().size == before - 1 }
         assertEquals(ApiError.SignedOut, runCatching { runBlocking { Client(account).storage() } }.exceptionOrNull())
     }
 
@@ -227,6 +227,7 @@ class FlowTests : AruviTest() {
         tag("snapshots").assertIsOn().performClick().assertIsOff()
         back()
         press(R.string.storage)
+        await(hasTestTag("snapshots"))
         tag("snapshots").assertIsOff().performClick().assertIsOn()
     }
 

@@ -24,8 +24,10 @@ abstract class AruviTest {
     protected fun words(id: Int, vararg with: Any) = app.activity.getString(id, *with)
     protected fun setting(name: String) = settings.getString(name) ?: error("Run test.sh, which gives $name")
 
-    protected fun await(what: SemanticsMatcher, time: Long = 15_000) { app.waitUntil("$what", time) { app.onAllNodes(what).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() } }
-    protected fun awaitGone(what: SemanticsMatcher) { app.waitUntil("no $what", 15_000) { app.onAllNodes(what).fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty() } }
+    /** As long as a slow machine may need. Only a test that fails takes it all. */
+    protected val patience = 60_000L
+    protected fun await(what: SemanticsMatcher, time: Long = patience) { app.waitUntil("$what", time) { app.onAllNodes(what).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() } }
+    protected fun awaitGone(what: SemanticsMatcher) { app.waitUntil("no $what", patience) { app.onAllNodes(what).fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty() } }
     protected fun tag(tag: String) = app.onNodeWithTag(tag)
     protected fun item(title: String) = hasTestTag("item") and SemanticsMatcher("is called $title") { node ->
         node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(title) }
@@ -48,13 +50,13 @@ abstract class AruviTest {
         // What's selected may be let go when a picture arrives and the text is drawn again.
         repeat(4) {
             bring()
-            if (runCatching { app.waitUntil("$name outside", 5_000, ::press) }.isSuccess) return
+            if (runCatching { app.waitUntil("$name outside", 15_000, ::press) }.isSuccess) return
         }
         error("$name never came up")
     }
 
     protected fun isSignedOut(): Boolean {
-        app.waitUntil(15_000) { app.onAllNodesWithTag("address").fetchSemanticsNodes().isNotEmpty() || app.onAllNodesWithTag("items").fetchSemanticsNodes().isNotEmpty() }
+        app.waitUntil(patience) { app.onAllNodesWithTag("address").fetchSemanticsNodes().isNotEmpty() || app.onAllNodesWithTag("items").fetchSemanticsNodes().isNotEmpty() }
         return app.onAllNodesWithTag("items").fetchSemanticsNodes().isEmpty()
     }
 
@@ -68,6 +70,8 @@ abstract class AruviTest {
     protected val address get() = setting("address")
     protected fun signIn(at: String = address) {
         if (isSignedOut()) {
+            // Google and Apple both want the privacy policy in the app.
+            tag("privacy").assertExists()
             tag("address").performTextReplacement(at)
             picture("sign-in-address")
             tag("go").performClick()

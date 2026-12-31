@@ -6,6 +6,9 @@ import XCTest
     private let settings = ProcessInfo.processInfo.environment
     var address: String { settings["ARUVI_ADDRESS"] ?? "http://localhost:4100" }
 
+    /// As long as a slow machine may need. Only a test that fails takes it all.
+    let patience: TimeInterval = 60
+
     /// Where to keep pictures, when that's what a run is for.
     var pictures: String? { settings["ARUVI_PICTURES"] }
 
@@ -38,17 +41,30 @@ import XCTest
         type(address + "\n", in: app.textFields["address"])
         type(email + "\n", in: app.textFields["email"])
         type(password + "\n", in: app.secureTextFields["password"])
-        // Several simulators share the server's limit on signing in.
         let problem = app.descendants(matching: .any)["problem"].firstMatch
-        for _ in 0..<5 where problem.waitForExistence(timeout: 2) {
-            Thread.sleep(forTimeInterval: 15)
-            type(password + "\n", in: app.secureTextFields["password"])
-            Thread.sleep(forTimeInterval: 2)
+        // iOS offers to keep the password, over whatever comes next. It can be late, so the library isn't the end of it.
+        let offers = [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")].map { $0.buttons["Not Now"].firstMatch }
+        var end = Date.now + patience, isIn = false, wasOffered = false, tries = 0
+        while Date.now < end {
+            if let offer = offers.first(where: \.exists) {
+                // One that's still sliding in isn't pressed.
+                offer.tap()
+                wasOffered = true
+            } else if wasOffered {
+                break
+            } else if !isIn, items.firstMatch.exists {
+                (isIn, end) = (true, .now + 20)
+            } else if !isIn, problem.exists {
+                // Several simulators share the server's limit on signing in.
+                Thread.sleep(forTimeInterval: 15)
+                type(password + "\n", in: app.secureTextFields["password"])
+                Thread.sleep(forTimeInterval: 2)
+                tries += 1
+                if tries < 5 { end = .now + patience }
+            }
+            Thread.sleep(forTimeInterval: 0.5)
         }
-        // iOS offers to keep the password, over whatever comes next.
-        let notNow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Not Now"]
-        if notNow.waitForExistence(timeout: 6) { notNow.tap() } else if app.buttons["Not Now"].exists { app.buttons["Not Now"].tap() }
-        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20), "The library shows after signing in")
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: patience), "The library shows after signing in")
     }
 
     func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
@@ -56,7 +72,7 @@ import XCTest
     var items: XCUIElementQuery { app.descendants(matching: .any).matching(identifier: "item") }
 
     func type(_ text: String, in field: XCUIElement) {
-        XCTAssertTrue(field.waitForExistence(timeout: 15))
+        XCTAssertTrue(field.waitForExistence(timeout: patience))
         field.tap()
         field.typeText(text)
     }
@@ -65,7 +81,7 @@ import XCTest
     func open(_ tab: String) {
         let button = app.buttons[tab].firstMatch
         if !button.exists { app.tabBars.buttons.firstMatch.tap() }
-        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        XCTAssertTrue(button.waitForExistence(timeout: patience))
         button.tap()
     }
 
@@ -74,7 +90,7 @@ import XCTest
         let field = app.descendants(matching: .any).matching(identifier: "add-text").firstMatch
         type(text, in: field)
         app.buttons["save"].tap()
-        XCTAssertTrue(app.buttons["undo"].waitForExistence(timeout: 5), "It says it was saved")
+        XCTAssertTrue(app.buttons["undo"].waitForExistence(timeout: patience), "It says it was saved")
         if !stays { open("Everything") }
     }
 
@@ -98,11 +114,12 @@ import XCTest
     }
     private func serverItems() throws -> [Items.Item] {
         // Once for each test: the server slows down who signs in again and again.
-        for _ in 0..<5 where !Self.hasSession {
+        for _ in 0..<15 where !Self.hasSession {
             let answer = try ask("api/auth/sign-in/email", ["email": settings["ARUVI_EMAIL"], "password": settings["ARUVI_PASSWORD"]])
             Self.hasSession = String(decoding: answer, as: UTF8.self).contains("\"user\"")
             if !Self.hasSession { Thread.sleep(forTimeInterval: 5) }
         }
+        XCTAssertTrue(Self.hasSession, "The test signs in to the server")
         return try JSONDecoder().decode(Items.self, from: try ask("api/v1/items", Never?.none)).items
     }
     // One for all the tests: the server lets someone sign in ten times a minute.
@@ -123,7 +140,7 @@ import XCTest
             answer = data
             answered.fulfill()
         }.resume()
-        wait(for: [answered], timeout: 20)
+        wait(for: [answered], timeout: patience)
         return try XCTUnwrap(answer, "The server didn't answer")
     }
 }

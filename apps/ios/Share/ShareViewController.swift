@@ -33,7 +33,7 @@ private extension ShareViewController {
 }
 
 @Observable final class Saver {
-    enum State: Equatable { case saving, saved(isSent: Bool), refused(String), signedOut, nothing }
+    enum State: Equatable { case saving, saved(isSent: Bool), refused(String), signedOut, unloaded, nothing }
     private(set) var state = State.saving
     private(set) var title = ""
     private(set) var icon = Icon.link
@@ -64,6 +64,7 @@ private extension ShareViewController {
             let id = newId()
             let change: Change
             switch one {
+            case .unloaded: return state = .unloaded
             case .link(let url, let name, let html):
                 change = .saveLink(id: id, url: url, html: html)
                 title = name ?? url
@@ -165,6 +166,7 @@ struct ShareView: View {
                 case .saved: saved
                 case .refused(let why): message("Couldn't save", why: why, icon: .info)
                 case .signedOut: message("Sign in first", why: say( "Open Aruvi and sign in, then share this again."), icon: .user)
+                case .unloaded: message("Still loading", why: say( "Share it again when the page is there."), icon: .info)
                 case .nothing: message("Nothing to save", why: say( "Aruvi keeps links, notes, images and PDFs."), icon: .info)
                 }
             }

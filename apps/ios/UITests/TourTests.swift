@@ -5,7 +5,7 @@ import XCTest
     func testTour() throws {
         try XCTSkipIf(pictures == nil, "Only for looking at")
         launch(fresh: true)
-        _ = app.textFields["address"].waitForExistence(timeout: 10)
+        _ = app.textFields["address"].waitForExistence(timeout: patience)
         try shoot("01-address")
         try signIn()
         Thread.sleep(forTimeInterval: 2)
@@ -21,7 +21,7 @@ import XCTest
         try shoot("04-results")
         app.terminate()
         launch()
-        _ = items.firstMatch.waitForExistence(timeout: 10)
+        _ = items.firstMatch.waitForExistence(timeout: patience)
         app.buttons["pill-link"].tap()
         try shoot("05-pill")
         items.firstMatch.press(forDuration: 1.2)
@@ -45,7 +45,7 @@ import XCTest
         try shoot("11-explore-end")
         app.swipeDown()
         try page("Read later", "12-read-later") {
-            guard items.firstMatch.waitForExistence(timeout: 5) else { return }
+            guard items.firstMatch.waitForExistence(timeout: patience) else { return }
             items.firstMatch.tap()
             Thread.sleep(forTimeInterval: 2)
             try shoot("13-reader")
@@ -115,17 +115,17 @@ import XCTest
         home.buttons["Edit"].firstMatch.tap()
         home.buttons["Add Widget"].firstMatch.tap()
         let search = home.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 15), home.debugDescription)
+        XCTAssertTrue(search.waitForExistence(timeout: patience), home.debugDescription)
         search.tap()
         search.typeText("Aruvi")
         let found = home.collectionViews.cells.containing(NSPredicate(format: "label CONTAINS 'Aruvi'")).firstMatch
-        (found.waitForExistence(timeout: 5) ? found : home.staticTexts["Aruvi"].firstMatch).tap()
+        (found.waitForExistence(timeout: patience) ? found : home.staticTexts["Aruvi"].firstMatch).tap()
         Thread.sleep(forTimeInterval: 3)
         try shoot("24-widget-gallery")
         home.swipeLeft()
         Thread.sleep(forTimeInterval: 1)
         let add = home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 5), home.debugDescription)
+        XCTAssertTrue(add.waitForExistence(timeout: patience), home.debugDescription)
         add.tap()
         Thread.sleep(forTimeInterval: 2)
         XCUIDevice.shared.press(.home)

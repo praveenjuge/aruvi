@@ -1,3 +1,4 @@
+import Network
 import XCTest
 
 @MainActor final class FlowTests: AruviTest {
@@ -6,10 +7,10 @@ import XCTest
     func testSearchKeepsThePagesGrey() throws {
         launch(fresh: true)
         try signIn()
-        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: patience))
         let page = try edge()
         app.searchFields.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Folders"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Folders"].waitForExistence(timeout: patience))
         XCTAssertEqual(try edge(), page, "What search opens has the same background as the page")
     }
 
@@ -26,23 +27,24 @@ import XCTest
 
     func testSignInRefusesAWrongAddressAndPassword() throws {
         launch(fresh: true)
+        XCTAssertTrue(app.descendants(matching: .any)["privacy"].firstMatch.waitForExistence(timeout: patience), "Apple and Google both want the privacy policy in the app")
         type("localhost:1\n", in: app.textFields["address"])
-        XCTAssertTrue(app.descendants(matching: .any)["problem"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any)["problem"].firstMatch.waitForExistence(timeout: patience))
         let field = app.textFields["address"]
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
         type(address + "\n", in: field)
         type("someone@example.com\n", in: app.textFields["email"])
         type("not the password\n", in: app.secureTextFields["password"])
-        XCTAssertTrue(app.descendants(matching: .any)["problem"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any)["problem"].firstMatch.waitForExistence(timeout: patience))
     }
 
     func testTheKeyboardLeavesTheAddressInSight() throws {
         launch(fresh: true)
         let field = app.textFields["address"], next = app.buttons["continue"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(field.waitForExistence(timeout: patience))
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: patience))
         Thread.sleep(forTimeInterval: 1)
         // The white around the words is taller than they are.
         XCTAssertLessThanOrEqual(field.frame.midY + 26, next.frame.minY - 6, "Nothing covers its lower edge")
@@ -54,24 +56,24 @@ import XCTest
         save(note, andStay: true)
         app.buttons["undo"].tap()
         open("Everything")
-        XCTAssertTrue(row(note).waitForNonExistence(timeout: 10), "Undo takes it back")
+        XCTAssertTrue(row(note).waitForNonExistence(timeout: patience), "Undo takes it back")
         XCTAssertFalse(try serverHas(note), "On the server too")
     }
 
     func testSaveOfflineThenReconnect() throws {
         try signIn()
         launch(offline: true)
-        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10), "What was here before still is")
-        XCTAssertTrue(app.descendants(matching: .any)["status"].firstMatch.waitForExistence(timeout: 10), "It says it's offline")
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: patience), "What was here before still is")
+        XCTAssertTrue(app.descendants(matching: .any)["status"].firstMatch.waitForExistence(timeout: patience), "It says it's offline")
         let note = "Written offline by \(Self.run) \(UUID().uuidString.prefix(8))"
         save(note)
-        XCTAssertTrue(row(note).waitForExistence(timeout: 5))
+        XCTAssertTrue(row(note).waitForExistence(timeout: patience))
         let early = try serverHas(note)
         XCTAssertFalse(early, "Nothing was sent yet")
 
         // Closed and opened again with a connection.
         launch()
-        XCTAssertTrue(row(note).waitForExistence(timeout: 10))
+        XCTAssertTrue(row(note).waitForExistence(timeout: patience))
         var sent = false
         for _ in 0..<20 where !sent {
             sent = try serverHas(note)
@@ -86,9 +88,9 @@ import XCTest
         openSettings()
         app.buttons["sign-out"].tap()
         app.buttons.matching(NSPredicate(format: "label ==[c] 'Sign out' AND identifier != 'sign-out'")).firstMatch.tap()
-        XCTAssertTrue(app.textFields["address"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.textFields["address"].waitForExistence(timeout: patience))
         launch(offline: true)
-        XCTAssertTrue(app.textFields["address"].waitForExistence(timeout: 10), "Still signed out after opening it again")
+        XCTAssertTrue(app.textFields["address"].waitForExistence(timeout: patience), "Still signed out after opening it again")
         XCTAssertEqual(items.count, 0)
     }
 
@@ -96,14 +98,14 @@ import XCTest
         try signIn()
         let field = app.searchFields.firstMatch
         func assertShown(_ when: String) {
-            XCTAssertTrue(field.waitForExistence(timeout: 5) && field.isHittable, "The search field shows without scrolling, \(when)")
+            XCTAssertTrue(field.waitForExistence(timeout: patience) && field.isHittable, "The search field shows without scrolling, \(when)")
             XCTAssertFalse(app.keyboards.firstMatch.exists, "And waits to be tapped")
         }
         assertShown("after signing in")
         launch()
         assertShown("as soon as it opens")
         row("Colors to try").tap()
-        XCTAssertTrue(app.buttons["details"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["details"].waitForExistence(timeout: patience))
         back()
         assertShown("back from an item")
         open("Explore")
@@ -111,12 +113,12 @@ import XCTest
         assertShown("back from another tab")
         field.tap()
         field.typeText("Kyoto")
-        XCTAssertTrue(row("Kyoto plan").waitForExistence(timeout: 10))
-        XCTAssertTrue(row("Weeknight dal").waitForNonExistence(timeout: 10), "Only what matches")
+        XCTAssertTrue(row("Kyoto plan").waitForExistence(timeout: patience))
+        XCTAssertTrue(row("Weeknight dal").waitForNonExistence(timeout: patience), "Only what matches")
         app.buttons["pill-pdf"].tap()
-        XCTAssertTrue(row("Kyoto plan").waitForNonExistence(timeout: 10), "A note isn't a PDF")
+        XCTAssertTrue(row("Kyoto plan").waitForNonExistence(timeout: patience), "A note isn't a PDF")
         app.buttons["pill-note"].tap()
-        XCTAssertTrue(row("Kyoto plan").waitForExistence(timeout: 10))
+        XCTAssertTrue(row("Kyoto plan").waitForExistence(timeout: patience))
         XCTAssertTrue(app.buttons["pill-note"].isSelected)
     }
 
@@ -126,7 +128,7 @@ import XCTest
         func width(in layout: String) -> CGFloat {
             app.buttons["view"].tap()
             app.buttons[layout].firstMatch.tap()
-            _ = pill.waitForExistence(timeout: 5)
+            _ = pill.waitForExistence(timeout: patience)
             Thread.sleep(forTimeInterval: 1)
             return pill.frame.width
         }
@@ -137,14 +139,14 @@ import XCTest
         let texts = (1...2).map { _ in "A toast by \(Self.run) \(UUID().uuidString.prefix(6))" }
         try signIn()
         let undo = app.buttons["undo"]
-        func assertGoes(_ when: String) { XCTAssertTrue(undo.waitForNonExistence(timeout: 14), "It goes by itself, \(when)") }
+        func assertGoes(_ when: String) { XCTAssertTrue(undo.waitForNonExistence(timeout: patience), "It goes by itself, \(when)") }
         save(texts[0])
         save(texts[1])
         assertGoes("when one follows another")
         func pin() {
             row("Colors to try").press(forDuration: 1)
             app.buttons.matching(NSPredicate(format: "label IN {'Pin', 'Unpin'}")).firstMatch.tap()
-            XCTAssertTrue(undo.waitForExistence(timeout: 5))
+            XCTAssertTrue(undo.waitForExistence(timeout: patience))
         }
         pin()
         open("Explore")
@@ -162,12 +164,12 @@ import XCTest
         app.buttons["language"].tap()
         app.buttons["Deutsch"].firstMatch.tap()
         launch()
-        XCTAssertTrue(app.buttons["Alles"].waitForExistence(timeout: 20), "Everything, in German")
+        XCTAssertTrue(app.buttons["Alles"].waitForExistence(timeout: patience), "Everything, in German")
         open("Einstellungen")
         app.buttons["language"].tap()
         app.buttons["Wie das Gerät"].firstMatch.tap()
         launch()
-        XCTAssertTrue(app.buttons["Everything"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Everything"].waitForExistence(timeout: patience))
     }
 
     func testShareFromSafari() throws {
@@ -180,27 +182,53 @@ import XCTest
         app.launchEnvironment = [:]
         app.launchArguments = ["-AppleLanguages", "(ta)"]
         app.launch()
-        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: patience))
         try share(says: "சேமிக்கப்பட்டது", picture: "share-sheet-tamil")
         app.launchArguments = []
         app.launch()
     }
 
+    /// Safari shares one that isn't there yet as a blank page, without its address.
+    func testSaysWhenAPageIsStillLoading() throws {
+        try signIn()
+        let silent = try NWListener(using: .tcp)
+        silent.newConnectionHandler = { $0.start(queue: .global()) }
+        let isUp = expectation(description: "It listens")
+        silent.stateUpdateHandler = { if case .ready = $0 { isUp.fulfill() } }
+        silent.start(queue: .global())
+        defer { silent.cancel() }
+        wait(for: [isUp], timeout: patience)
+        let safari = try openShareSheet(try XCTUnwrap(URL(string: "http://localhost:\(silent.port!.rawValue)/by-a-flow-test")))
+        XCTAssertTrue(safari.staticTexts["Still loading"].waitForExistence(timeout: patience))
+        safari.buttons["done"].tap()
+    }
+
     private func share(says saved: String, picture: String) throws {
-        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-        safari.launch()
-        XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "\(address)/sign-in?by=a+flow+test")))
-        XCTAssertTrue(safari.webViews.firstMatch.waitForExistence(timeout: 20))
-        let share = safari.buttons["ShareButton"]
-        if !share.waitForExistence(timeout: 5) { safari.buttons["MoreMenuButton"].tap() }
-        (share.exists ? share : safari.buttons["Share"].firstMatch).tap()
-        let aruvi = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Aruvi' AND elementType IN %@", [XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue])).firstMatch
-        XCTAssertTrue(aruvi.waitForExistence(timeout: 10), safari.debugDescription)
-        aruvi.tap()
-        XCTAssertTrue(safari.staticTexts[saved].waitForExistence(timeout: 20), "It's saved without pressing anything")
+        let safari = try openShareSheet(try XCTUnwrap(URL(string: "\(address)/sign-in?by=a+flow+test")), shows: "Sign in to Aruvi")
+        XCTAssertTrue(safari.staticTexts[saved].waitForExistence(timeout: patience), "It's saved without pressing anything")
         try? shoot(picture)
         safari.buttons["undo"].tap()
-        XCTAssertTrue(safari.buttons["undo"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(safari.buttons["undo"].waitForNonExistence(timeout: patience))
+    }
+
+    /// Opens a page in Safari and shares it with Aruvi.
+    private func openShareSheet(_ url: URL, shows words: String? = nil) throws -> XCUIApplication {
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.launch()
+        XCUIDevice.shared.system.open(url)
+        // Safari's own start page is there first, and is shared just as readily.
+        if let words { XCTAssertTrue(safari.webViews.staticTexts[words].firstMatch.waitForExistence(timeout: patience)) }
+        XCTAssertTrue(safari.webViews.firstMatch.waitForExistence(timeout: patience))
+        let share = safari.buttons["ShareButton"]
+        if !share.waitForExistence(timeout: 5) {
+            safari.buttons["MoreMenuButton"].tap()
+            XCTAssertTrue(share.waitForExistence(timeout: patience))
+        }
+        share.tap()
+        let aruvi = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Aruvi' AND elementType IN %@", [XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue])).firstMatch
+        XCTAssertTrue(aruvi.waitForExistence(timeout: patience), safari.debugDescription)
+        aruvi.tap()
+        return safari
     }
 
     func testLinksOpenTheRightPlace() throws {
@@ -208,12 +236,12 @@ import XCTest
         // Each of these opens the app again, and a fresh one would be signed out.
         app.launchEnvironment = [:]
         app.open(try XCTUnwrap(URL(string: "aruvi://later")))
-        XCTAssertTrue(app.navigationBars["Read later"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Read later"].waitForExistence(timeout: patience))
         app.open(try XCTUnwrap(URL(string: "aruvi://search?q=dal")))
-        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: patience))
         XCTAssertEqual(app.searchFields.firstMatch.value as? String, "dal")
         app.open(try XCTUnwrap(URL(string: "aruvi://add")))
-        XCTAssertTrue(app.navigationBars["Add"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Add"].waitForExistence(timeout: patience))
     }
 
     func testEveryPageStartsRightUnderItsTitle() throws {
@@ -222,10 +250,10 @@ import XCTest
         for page in ["Explore", "Add", "Settings"] {
             open(page)
             let title = app.navigationBars[page].staticTexts[page].firstMatch
-            XCTAssertTrue(title.waitForExistence(timeout: 5))
+            XCTAssertTrue(title.waitForExistence(timeout: patience))
             // The first text on the page is in its first box, unless it's a heading.
             let box = app.collectionViews.firstMatch.cells.firstMatch
-            XCTAssertTrue(box.waitForExistence(timeout: 5))
+            XCTAssertTrue(box.waitForExistence(timeout: patience))
             Thread.sleep(forTimeInterval: 1)
             gaps[page] = (box.frame.minY - title.frame.maxY).rounded()
         }
@@ -242,7 +270,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 1)
         XCTAssertLessThan(brightness(), 0.5, "It changes at once")
         launch()
-        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: patience))
         XCTAssertLessThan(brightness(), 0.5, "And stays")
     }
 
@@ -252,18 +280,18 @@ import XCTest
         save(text)
         row(text).press(forDuration: 1)
         app.buttons["Move to trash"].tap()
-        XCTAssertTrue(row(text).waitForNonExistence(timeout: 10))
+        XCTAssertTrue(row(text).waitForNonExistence(timeout: patience))
         open("Explore")
         app.swipeUp()
         for _ in 0..<8 where !app.buttons["Activity"].firstMatch.exists { app.swipeUp() }
         app.buttons["Activity"].firstMatch.tap()
         let undo = app.buttons.matching(identifier: "undo-change").firstMatch
-        XCTAssertTrue(undo.waitForExistence(timeout: 10))
+        XCTAssertTrue(undo.waitForExistence(timeout: patience))
         XCTAssertTrue(undo.label.contains("trash"), "The newest change comes first: \(undo.label)")
         undo.tap()
-        XCTAssertTrue(app.buttons.matching(identifier: "redo-change").firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons.matching(identifier: "redo-change").firstMatch.waitForExistence(timeout: patience))
         open("Everything")
-        XCTAssertTrue(row(text).waitForExistence(timeout: 10), "It's back in the list")
+        XCTAssertTrue(row(text).waitForExistence(timeout: patience), "It's back in the list")
         let isBack = try serverHas(text)
         XCTAssertTrue(isBack)
     }
@@ -286,7 +314,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 2)
         // It covers the tabs, and goes down with a finger.
         if app.keyboards.firstMatch.exists { app.swipeDown() }
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: patience))
         open("Explore")
         open("Add")
         XCTAssertEqual(field.value as? String, "Half a thought")
@@ -294,6 +322,6 @@ import XCTest
 
     private func openSettings() {
         open("Settings")
-        XCTAssertTrue(app.buttons["sign-out"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["sign-out"].waitForExistence(timeout: patience))
     }
 }

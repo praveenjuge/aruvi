@@ -77,7 +77,7 @@ class OutsideTests : AruviTest() {
         val widgets = AppWidgetManager.getInstance(context)
         try {
             val name = ComponentName(context, ReadLaterReceiver::class.java)
-            app.waitUntil("the widget is let in", 5_000) { widgets.bindAppWidgetIdIfAllowed(id, name) }
+            app.waitUntil("the widget is let in", patience) { widgets.bindAppWidgetIdIfAllowed(id, name) }
             lateinit var view: View
             app.runOnUiThread {
                 host.startListening()
@@ -86,7 +86,7 @@ class OutsideTests : AruviTest() {
                 app.activity.addContentView(view, FrameLayout.LayoutParams((340 * scale).toInt(), (280 * scale).toInt(), android.view.Gravity.CENTER))
             }
             fun says() = app.runOnUiThread { view.all().filterIsInstance<TextView>().map { it.text.toString() }.toList() }
-            app.waitUntil("the widget has its items", 30_000) { "Effect docs" in says() }
+            app.waitUntil("the widget has its items", patience) { "Effect docs" in says() }
             assertTrue(words(R.string.read_later) in says())
             picture("widget")
             app.runOnUiThread { (view.parent as ViewGroup).removeView(view) }

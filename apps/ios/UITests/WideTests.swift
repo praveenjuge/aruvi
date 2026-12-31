@@ -14,36 +14,36 @@ import XCTest
         let close = app.buttons["close-item"]
         for side in [UIDeviceOrientation.landscapeLeft, .portrait] {
             XCUIDevice.shared.orientation = side
-            XCTAssertTrue(close.waitForExistence(timeout: 5), "It stays open")
+            XCTAssertTrue(close.waitForExistence(timeout: patience), "It stays open")
             Thread.sleep(forTimeInterval: 1.5)
             let edge = close.frame.minX
             for own in [app.searchFields.firstMatch, app.buttons["add"], app.buttons["view"]] { XCTAssertLessThanOrEqual(own.frame.maxX, edge, "\(own) stays over the list") }
             for own in ["details", "actions"] { XCTAssertGreaterThan(app.buttons[own].frame.minX, edge, "\(own) is with the item") }
         }
         close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(close.waitForNonExistence(timeout: patience))
     }
 
     func testAFolderInAFolderOpensFromTheSidebar() throws {
         try signIn()
         app.staticTexts["Trips"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Trips"].waitForExistence(timeout: 5), "One with folders inside opens too")
+        XCTAssertTrue(app.navigationBars["Trips"].waitForExistence(timeout: patience), "One with folders inside opens too")
         let inside = app.staticTexts["Japan"].firstMatch
         if !inside.exists { app.buttons["Trips"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.89, dy: 0.5)).tap() }
-        XCTAssertTrue(inside.waitForExistence(timeout: 5))
+        XCTAssertTrue(inside.waitForExistence(timeout: patience))
         inside.tap()
-        XCTAssertTrue(app.navigationBars["Japan"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Japan"].waitForExistence(timeout: patience))
     }
 
     /// ⌘, needs a row of the sidebar to have the focus. Until then iPadOS opens its own Settings app, whatever the menu says.
     func testShortcutsWork() throws {
         try signIn()
         launch()
-        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: patience))
         app.typeKey("2", modifierFlags: .command)
-        XCTAssertTrue(app.navigationBars["Read later"].waitForExistence(timeout: 5), "Before anything has the focus")
+        XCTAssertTrue(app.navigationBars["Read later"].waitForExistence(timeout: patience), "Before anything has the focus")
         app.staticTexts["Pinned"].firstMatch.tap()
         app.typeKey(",", modifierFlags: .command)
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: patience))
     }
 }

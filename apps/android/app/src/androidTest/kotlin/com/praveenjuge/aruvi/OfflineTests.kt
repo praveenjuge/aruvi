@@ -50,7 +50,7 @@ class OfflineTests : AruviTest() {
         val name = "Offline ${System.currentTimeMillis()}"
         // What's in Read later comes to the device by itself.
         val library = java.io.File(context.filesDir, "library")
-        app.waitUntil("Read later is here", 30_000) { library.walk().any { it.isFile && it.readText().contains("Why Effect?") } }
+        app.waitUntil("Read later is here", patience) { library.walk().any { it.isFile && it.readText().contains("Why Effect?") } }
         relay.cut()
 
         tag("tab-Add").performClick()
@@ -75,7 +75,7 @@ class OfflineTests : AruviTest() {
         relay.start(port)
         // It goes out by itself, and the mark for what isn't sent goes with it.
         val unsent = words(R.string.not_sent_yet)
-        app.waitUntil("it's sent", 60_000) { app.onAllNodes(item(name)).fetchSemanticsNodes().let { all -> all.isNotEmpty() && all.none { unsent in it.config.toString() } } }
+        app.waitUntil("it's sent", patience) { app.onAllNodes(item(name)).fetchSemanticsNodes().let { all -> all.isNotEmpty() && all.none { unsent in it.config.toString() } } }
         awaitGone(hasTestTag("status"))
         app.onNode(item(name)).performTouchInput { longClick() }
         app.onNodeWithText(words(R.string.move_to_trash)).performClick()

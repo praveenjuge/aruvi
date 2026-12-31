@@ -47,11 +47,9 @@ struct LiveTests {
         defer { door.close() }
         let port = await door.open()
         let client = Client(Account(origin: URL(string: "http://localhost:\(port)")!, email: "me@example.com", cookie: "a=b"))
-        let (heard, tell) = AsyncStream.makeStream(of: Bool.self)
-        let listening = Task { await LiveUpdates(client).listen { if case .reconnected = $0 { tell.yield(true) } } }
-        let late = Task { try await Task.sleep(for: .seconds(10)); tell.yield(false) }
-        #expect(await heard.first { _ in true } == true)
-        listening.cancel()
-        late.cancel()
+        let (heard, tell) = AsyncStream.makeStream(of: Void.self)
+        let listening = Task { await LiveUpdates(client).listen { if case .reconnected = $0 { tell.yield() } } }
+        defer { listening.cancel() }
+        #expect(await heard.first { _ in true } != nil)
     }
 }

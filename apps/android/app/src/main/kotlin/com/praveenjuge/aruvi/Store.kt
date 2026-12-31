@@ -93,6 +93,7 @@ class Store(
     private var refreshing: Job? = null
     /** Counts the changes made here, to notice an answer that's older than one of them. */
     private var edits = 0
+    private val snapshots = Choice()
 
     init {
         val library = disk.library()
@@ -410,14 +411,15 @@ class Store(
 
     suspend fun loadStorage() {
         val usage = ask { client.storage() }.getOrNull() ?: return
-        val keeps = ask { client.keepsSnapshots() }.getOrNull() ?: return
+        val answer = snapshots.read { ask { client.keepsSnapshots() } }
+        val keeps = (if (answer == null) storage?.keepsSnapshots else answer.getOrNull()) ?: return
         Disk.Storage(usage, keeps).let { storage = it; keep(it) }
     }
     fun keepSnapshots(on: Boolean) {
         val before = storage ?: return
         storage = before.copy(keepsSnapshots = on)
         scope.launch {
-            ask { client.keepSnapshots(on) }.onSuccess { storage?.let { keep(it) } }.onFailure { storage = storage?.copy(keepsSnapshots = before.keepsSnapshots); say(it) }
+            snapshots.send { ask { client.keepSnapshots(on) } }.onSuccess { storage?.let { keep(it) } }.onFailure { storage = storage?.copy(keepsSnapshots = before.keepsSnapshots); say(it) }
         }
     }
     private suspend fun keep(new: Disk.Storage) = withContext(Dispatchers.IO) { disk.keep(new) }

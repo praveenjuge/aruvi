@@ -7,6 +7,8 @@ enum Shared {
     case link(url: String, title: String?, html: String?)
     case note(String)
     case file(Uploads.Ready, name: String)
+    /// A page Safari hasn't got anything of yet. It doesn't say which.
+    case unloaded
 
     static func read(_ items: [NSExtensionItem]) async -> [Shared] {
         let providers = items.flatMap { $0.attachments ?? [] }
@@ -36,7 +38,7 @@ enum Shared {
         await withCheckedContinuation { done in
             provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier) { value, _ in
                 let page = (value as? [String: Any])?[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any]
-                guard let url = page?["url"] as? String, webAddress(url) != nil else { return done.resume(returning: nil) }
+                guard let url = page?["url"] as? String, webAddress(url) != nil else { return done.resume(returning: page?["url"] as? String == "about:blank" ? .unloaded : nil) }
                 let html = page?["html"] as? String
                 done.resume(returning: .link(url: url, title: page?["title"] as? String, html: html?.isEmpty == false ? html : nil))
             }

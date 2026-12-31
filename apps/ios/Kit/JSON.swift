@@ -36,4 +36,5 @@ public enum JSON: Codable, Hashable, Sendable, ExpressibleByStringLiteral, Expre
 
     public subscript(key: String) -> JSON? { if case .object(let fields) = self { fields[key] } else { nil } }
     public var text: String? { if case .string(let value) = self { value } else { nil } }
+    public var flag: Bool? { if case .bool(let value) = self { value } else { nil } }
 }

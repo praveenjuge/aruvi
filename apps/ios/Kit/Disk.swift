@@ -37,6 +37,24 @@ public struct Disk: Sendable {
     public func library() -> Library { read(libraryFile) ?? Library() }
     public func keep(_ library: Library) { write(library, to: libraryFile) }
 
+    /// How much room the library took, when it was last asked.
+    public struct Storage: Codable, Equatable, Sendable {
+        public var usage: StorageUsage
+        public var keepsSnapshots: Bool
+        public init(usage: StorageUsage, keepsSnapshots: Bool) { (self.usage, self.keepsSnapshots) = (usage, keepsSnapshots) }
+    }
+    private var storageFile: URL { root.appending(path: "storage.json") }
+    public func storage() -> Storage? { read(storageFile) }
+    public func keep(_ storage: Storage) { write(storage, to: storageFile) }
+
+    /// The room all of this takes on the device, in bytes.
+    public var size: Int {
+        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
+        var size = 0
+        while let file = files?.nextObject() as? URL { size += (try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0 }
+        return size
+    }
+
     public func detail(_ id: String) -> ItemDetail? { read(detailFile(id)) }
     public func keep(_ detail: ItemDetail) { write(detail, to: detailFile(detail.id)) }
     public func forget(_ id: String) { try? FileManager.default.removeItem(at: detailFile(id)) }

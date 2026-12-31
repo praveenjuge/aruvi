@@ -78,4 +78,12 @@ struct DecodingTests {
         #expect(Item(id: "3", type: .link, url: "https://example.com/a").displayTitle == "https://example.com/a")
         #expect(Item(id: "4", type: .note).displayTitle == nil)
     }
+
+    @Test func `the storage bar adds up to the total`() throws {
+        let json = #"{"items":{"count":24,"bytes":1629},"files":{"count":2,"bytes":5000},"snapshots":{"count":6,"bytes":6106789},"text":{"count":6,"bytes":179553},"searchIndex":70,"trash":{"count":14,"bytes":792},"total":6293041,"room":{"used":6111789,"limit":null}}"#
+        let usage = try JSONDecoder().decode(StorageUsage.self, from: Data(json.utf8))
+        #expect(usage.parts.map(\.bytes).reduce(0, +) == usage.total)
+        #expect(usage.room.limit == nil)
+        #expect(try JSONDecoder().decode(StorageUsage.self, from: JSONEncoder().encode(usage)) == usage, "It's kept for offline")
+    }
 }

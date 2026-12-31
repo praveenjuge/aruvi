@@ -296,6 +296,63 @@ public struct Device: Decodable, Identifiable, Sendable {
     public var current: Bool
 }
 
+/// How much room a library takes, in bytes.
+public struct StorageUsage: Codable, Equatable, Sendable {
+    public enum Kind: Sendable { case files, snapshots, text, items }
+    public struct Usage: Codable, Equatable, Sendable { public var count: Int; public var bytes: Int }
+    /// Room for files. There's a limit only when the owner set one.
+    public struct Room: Codable, Equatable, Sendable { public var used: Int; public var limit: Int? }
+
+    public var items: Usage
+    public var files: Usage
+    public var snapshots: Usage
+    public var text: Usage
+    public var searchIndex: Int
+    public var trash: Usage
+    public var total: Int
+    public var room: Room
+
+    /// What the total is made of. The trash is inside these.
+    public var parts: [(kind: Kind, bytes: Int)] {
+        [(.files, files.bytes), (.snapshots, snapshots.bytes), (.text, text.bytes), (.items, items.bytes + searchIndex)]
+    }
+}
+
+/// A change to the library, and whether it can be taken back.
+public struct ActivityEntry: Decodable, Identifiable, Sendable {
+    public enum Actor: String, Decodable, Sendable { case person, agent, system }
+    public var id: String
+    public var actor: Actor
+    public var clientName: String?
+    public var summary: String
+    public var reason: String?
+    public var itemIds: [String]
+    public var canUndo: Bool
+    public var canRedo: Bool
+    public var undoneAt: Millis?
+    public var createdAt: Millis
+
+    private enum CodingKeys: String, CodingKey { case id, actor = "actorKind", clientName, summary, reason, itemIds, canUndo, canRedo, undoneAt, createdAt }
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        actor = c.lenient(.actor, .system)
+        clientName = c.maybe(.clientName)
+        summary = c.lenient(.summary, "")
+        reason = c.maybe(.reason)
+        itemIds = c.list(.itemIds)
+        canUndo = c.lenient(.canUndo, false)
+        canRedo = c.lenient(.canRedo, false)
+        undoneAt = c.maybe(.undoneAt)
+        createdAt = c.lenient(.createdAt, 0)
+    }
+}
+
+public struct ActivityPage: Decodable, Sendable {
+    public var entries: [ActivityEntry]
+    public var nextOffset: Int?
+}
+
 public struct ItemPage: Decodable, Sendable {
     public var items: [Item]
     public var total: Int

@@ -158,6 +158,17 @@ public struct Client: Sendable {
     public func keep(_ id: String) async throws(APIError) { try await send("POST", "/api/v1/items/keep", body: ["ids": JSON([id])]) }
     public func devices() async throws(APIError) -> [Device] { try await get("/api/v1/account/sessions") }
     public func signOut(device id: String) async throws(APIError) { try await send("DELETE", "/api/v1/account/sessions/\(id)") }
+    public func storage() async throws(APIError) -> StorageUsage { try await get("/api/v1/me/storage") }
+    public func keepsSnapshots() async throws(APIError) -> Bool {
+        let settings: JSON = try await get("/api/v1/me/settings")
+        guard let keeps = settings["snapshots"]?.flag else { throw .notAruvi }
+        return keeps
+    }
+    public func keepSnapshots(_ on: Bool) async throws(APIError) { try await send("PATCH", "/api/v1/me/settings", body: ["snapshots": .bool(on)]) }
+    public func activity(by actor: ActivityEntry.Actor? = nil, offset: Int = 0) async throws(APIError) -> ActivityPage {
+        try await get("/api/v1/activity", query: ["by": actor?.rawValue, "offset": offset == 0 ? nil : "\(offset)", "limit": "50"])
+    }
+    public func takeBack(activity id: String, again: Bool) async throws(APIError) { try await send("POST", "/api/v1/activity/\(id)/\(again ? "redo" : "undo")") }
     public func folders() async throws(APIError) -> [Folder] { try await get("/api/v1/folders") }
     public func tags() async throws(APIError) -> [TagSummary] { try await get("/api/v1/tags") }
 

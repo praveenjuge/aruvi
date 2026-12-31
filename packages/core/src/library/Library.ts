@@ -181,7 +181,7 @@ export class Library extends Context.Service<Library, {
     const fullId = Effect.fnUntraced(function*(table: "items" | "activity", id: string) {
       if (!/^[0-9a-f]{8}$/i.test(id)) return id
       const rows = yield* orDie(sql<{ id: string }>`
-        SELECT id FROM ${sql(table)} WHERE id LIKE ${`%-____${id.toLowerCase()}`} LIMIT 2
+        SELECT id FROM ${sql(table)} WHERE substr(id, -8) = ${id.toLowerCase()} LIMIT 2
       `)
       if (rows.length > 1) return yield* new NotFound({ message: `More than one ${table === "items" ? "item" : "change"} ends in ${id}. Use the full id.` })
       return rows[0]?.id ?? id

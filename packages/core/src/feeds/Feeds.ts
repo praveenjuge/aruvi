@@ -1,6 +1,6 @@
 import type { Feed, FeedCheck, FeedInput, FeedPatch } from "@aruvi/api/domain/Feed"
 import { BadRequest, Conflict, NotFound } from "@aruvi/api/Errors"
-import { normalizeUrl } from "@aruvi/api/urls"
+import { hostOf, normalizeUrl } from "@aruvi/api/urls"
 import { Clock, Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { decodeRows, inList, newId } from "../Database.ts"
@@ -202,7 +202,7 @@ export class Feeds extends Context.Service<Feeds, {
         if (existing !== undefined) return yield* new Conflict({ message: "You already follow that feed." })
         const id = newId()
         const now = yield* Clock.currentTimeMillis
-        const title = parsed.title || new URL(url).hostname
+        const title = parsed.title || hostOf(url) || url
         yield* orDie(sql`INSERT INTO feeds ${
           sql.insert({ id, url, title, folder_id: folderId, read_later: input.readLater === true ? 1 : 0, created_at: now, checked_at: now })
         }`)

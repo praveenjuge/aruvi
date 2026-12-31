@@ -32,13 +32,7 @@ class LoadClient extends Command.Service<LoadClient>()("aruvi/LoadConsentClient"
       return auth.publicClient(clientId).pipe(
         Effect.map((client) => {
           // A Client ID Metadata Document's URL is the identity the person can check.
-          const host = (() => {
-            try {
-              return new URL(clientId).host
-            } catch {
-              return client?.client_uri ? new URL(client.client_uri).host : null
-            }
-          })()
+          const host = (URL.parse(clientId) ?? URL.parse(client?.client_uri ?? ""))?.host ?? null
           return ConsentMessage.LoadedClient({
             info: { name: client?.client_name ?? host ?? clientId, host, logo: client?.logo_uri ?? null }
           })
@@ -92,7 +86,7 @@ export const ConsentPage = Html.component({
         model.info === null
           ? model.error === null
             ? loading(h)
-            : h.p.class("notice", "error").attr("role", "alert").children(model.error)
+            : [h.h1(t.title), h.p.class("notice", "error").attr("role", "alert").children(model.error)]
           : [
             h.header(
               model.info.logo !== null &&

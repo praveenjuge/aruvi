@@ -140,6 +140,13 @@ describe("fetching links", () => {
         expect((yield* Effect.flip(library.updateItem(alice, item.id, { coverUrl: "javascript:alert(1)" }))).message).toBe("A cover needs the web address of an image.")
       }))
 
+    it.effect("says so when a page sends on to an address that's broken", () =>
+      Effect.gen(function*() {
+        const server = yield* fakeServer(Effect.succeed(HttpServerResponse.empty({ status: 302, headers: { location: "http://" } })))
+        const fetcher = yield* SafeFetch
+        expect((yield* Effect.flip(fetcher.get(server)))._tag).toBe("FetchFailed")
+      }))
+
     it.effect("only ever asks for web addresses, also after a redirect", () =>
       Effect.gen(function*() {
         const server = yield* fakeServer(Effect.succeed(HttpServerResponse.redirect("ftp://files.example/kaveri", { status: 302 })))

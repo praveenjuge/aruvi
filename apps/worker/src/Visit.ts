@@ -23,4 +23,5 @@ export const VISIT = "x-aruvi-visit"
 export const isForAccounts = (path: string) => /^\/(?:health|\.well-known|api\/auth|api\/v1\/(?:session|account|admin|openapi\.json))(?:\/|$)/.test(path)
 
 export const writeVisit = (visit: Visit) => encodeURIComponent(JSON.stringify(visit))
+// oxlint-disable-next-line aruvi/outside-text-can-be-broken -- Only `writeVisit` writes it, so a broken one must stop the request.
 export const readVisit = (header: string) => JSON.parse(decodeURIComponent(header)) as Visit

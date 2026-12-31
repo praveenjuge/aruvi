@@ -38,6 +38,11 @@ const maxRedirects = 5
  */
 const NAME_NOT_FOUND = "error code: 1016"
 
+const parseAddress = (address: string, base?: URL) => {
+  const url = URL.parse(address, base)
+  return url === null ? new FetchFailed({ message: "That isn't a web address.", retryable: false }) : Effect.succeed(url)
+}
+
 const checkProtocol = (url: URL) =>
   url.protocol === "http:" || url.protocol === "https:"
     ? Effect.void
@@ -98,7 +103,7 @@ export class SafeFetch extends Context.Service<SafeFetch, {
 
       const get = Effect.fn("SafeFetch.get")(function*(input: string, options?: FetchOptions) {
         const maxBytes = options?.maxBytes ?? 15 * 1024 * 1024
-        let url = new URL(input)
+        let url = yield* parseAddress(input)
         for (let hop = 0; hop <= maxRedirects; hop++) {
           yield* checkProtocol(url)
           const response = yield* client.get(url, { headers: { accept: options?.accept ?? "text/html,application/xhtml+xml,application/pdf,image/*;q=0.9,*/*;q=0.8" } }).pipe(
@@ -111,7 +116,7 @@ export class SafeFetch extends Context.Service<SafeFetch, {
             )
           )
           if (response.status >= 300 && response.status < 400 && response.headers["location"] !== undefined) {
-            url = new URL(response.headers["location"], url)
+            url = yield* parseAddress(response.headers["location"], url)
             continue
           }
           if (response.status === 530 && new TextDecoder().decode(yield* readBody(response.stream, 64 * 1024).pipe(Effect.orElseSucceed(() => new Uint8Array()))).includes(NAME_NOT_FOUND)) {
@@ -145,10 +150,7 @@ export class SafeFetch extends Context.Service<SafeFetch, {
       })
 
       const postJson = Effect.fn("SafeFetch.postJson")(function*(input: string, body: string, headers: Record<string, string>) {
-        const url = yield* Effect.try({
-          try: () => new URL(input),
-          catch: () => new FetchFailed({ message: "That isn't a web address.", retryable: false })
-        })
+        const url = yield* parseAddress(input)
         yield* checkProtocol(url)
         const request = HttpClientRequest.post(url, { headers }).pipe(HttpClientRequest.bodyText(body, "application/json"))
         const response = yield* client.execute(request).pipe(
@@ -167,8 +169,8 @@ export class SafeFetch extends Context.Service<SafeFetch, {
       const services = yield* Effect.context<never>()
       const run = Effect.runPromiseWith(services)
       const videoFetch = (input: string | URL | Request, init?: RequestInit) => {
-        const url = new URL(input instanceof Request ? input.url : input)
-        if (!isVideoApi(url)) return Promise.reject(new TypeError("Only YouTube can be reached here."))
+        const url = URL.parse(input instanceof Request ? input.url : input)
+        if (url === null || !isVideoApi(url)) return Promise.reject(new TypeError("Only YouTube can be reached here."))
         const headers = new Headers(init?.headers)
         const method = init?.method?.toUpperCase() === "POST" ? "POST" : "GET"
         let request = HttpClientRequest.make(method)(url, { headers: Object.fromEntries(headers) })

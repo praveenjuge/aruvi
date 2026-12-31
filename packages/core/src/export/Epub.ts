@@ -1,4 +1,5 @@
 import { escapeHtml } from "@aruvi/api/html"
+import { hostOf } from "@aruvi/api/urls"
 import { Marked } from "marked"
 import { Effect } from "effect"
 import { zip } from "./Zip.ts"
@@ -62,7 +63,7 @@ const chapterBody = (chapter: EpubChapter) =>
   [
     `<h1>${escapeHtml(chapter.title)}</h1>`,
     chapter.url !== null && /^https?:\/\//i.test(chapter.url)
-      ? `<p class="source"><a href="${escapeHtml(chapter.url)}">${escapeHtml(chapter.site ?? new URL(chapter.url).host)}</a></p>`
+      ? `<p class="source"><a href="${escapeHtml(chapter.url)}">${escapeHtml(chapter.site ?? hostOf(chapter.url) ?? chapter.url)}</a></p>`
       : "",
     chapter.note.trim() === "" ? "" : `<div class="note">${render(chapter.note)}</div>`,
     chapter.highlights.length === 0 ? "" : [

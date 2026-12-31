@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { type Comment, commentsHtml, count, day, esc, facts, link, opt, plain, postTitle, type Site, trimThread } from "./Site.ts"
+import { type Comment, commentsHtml, count, day, esc, facts, opt, plain, postTitle, type Site, siteLink, trimThread } from "./Site.ts"
 
 interface HnItem {
   readonly id: number
@@ -41,7 +41,7 @@ export const hackerNews: Site = (url, t) => {
       siteName: "Hacker News",
       html: [
         facts(
-          item.url && link(item.url, new URL(item.url).hostname.replace(/^www\./, "")),
+          siteLink(item.url),
           count(item.points, "point"),
           item.author && `by <strong>${esc(item.author)}</strong>`,
           day(item.created_at)

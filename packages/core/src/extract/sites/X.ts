@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { parseHTML } from "linkedom"
+import { parsePiece } from "../Html.ts"
 import { esc, facts, link, Oembed, postTitle, type Site, unavailable } from "./Site.ts"
 
 export const x: Site = (url, t) => {
@@ -8,8 +8,8 @@ export const x: Site = (url, t) => {
   if (match === null) return undefined
   const post = `https://twitter.com/${match[1]}/status/${match[2]}`
   return t.json(Oembed, `https://publish.twitter.com/oembed?url=${encodeURIComponent(post)}&omit_script=1&dnt=true`).pipe(Effect.flatMap((embed) => {
-    const { document } = parseHTML(`<!doctype html><html><body>${embed.html ?? ""}</body></html>`)
-    const text = (document as unknown as Document).querySelector("blockquote > p")
+    const doc = parsePiece(embed.html ?? "")
+    const text = doc.querySelector("blockquote > p")
     if (text === null) return Effect.fail(unavailable())
     for (const anchor of text.querySelectorAll("a[href]")) {
       if (/^https?:\/\/t\.co\//.test(anchor.getAttribute("href") ?? "") && /^(https?:\/\/|[\w-]+\.[\w.]+\/)/.test(anchor.textContent ?? "")) {
@@ -18,7 +18,7 @@ export const x: Site = (url, t) => {
       }
     }
     const author = embed.author_name ?? match[1]!
-    const date = (document as unknown as Document).querySelector("blockquote > a")?.textContent?.trim()
+    const date = doc.querySelector("blockquote > a")?.textContent?.trim()
     return Effect.succeed({
       title: postTitle(`${author} on X`, text.textContent ?? ""),
       siteName: "X",

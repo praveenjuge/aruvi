@@ -197,7 +197,7 @@ export class Files extends Context.Service<Files, {
       }, (effect, _caller, _id, file) => Effect.onError(effect, () => discard(file)))
 
       const attachToLink = Effect.fn("Files.attachToLink")(function*(itemId: string, { id, key, kind, size }: NewFile, url: string) {
-        const name = new URL(url).pathname.split("/").pop() || null
+        const name = URL.parse(url)?.pathname.split("/").pop() || null
         const now = yield* Clock.currentTimeMillis
         const kept = yield* Effect.gen(function*() {
           yield* sql`

@@ -1,7 +1,8 @@
 import { escapeHtml } from "@aruvi/api/html"
+import { hostOf } from "@aruvi/api/urls"
 import { DateTime, Effect, Option, Schema } from "effect"
-import { parseHTML } from "linkedom"
 import { marked } from "marked"
+import { parsePiece } from "../Html.ts"
 import { FetchFailed, type SafeFetch } from "../SafeFetch.ts"
 
 export type Get = SafeFetch["Service"]["get"]
@@ -39,10 +40,7 @@ export const paragraphs = (value: string) =>
 
 export const markdownToHtml = (markdown: string) => marked.parse(markdown, { async: false, gfm: true })
 
-export const plain = (html: string) => {
-  const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`)
-  return ((document as unknown as Document).body.textContent ?? "").replace(/\s+/g, " ").trim()
-}
+export const plain = (html: string) => (parsePiece(html).body.textContent ?? "").replace(/\s+/g, " ").trim()
 
 export const count = (n: number | null | undefined, one: string, many = `${one}s`) =>
   n == null ? undefined : `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`
@@ -55,6 +53,9 @@ export const day = (value: string | number | null | undefined) => {
 
 export const link = (href: string | null | undefined, label: string) =>
   href == null || href === "" ? esc(label) : `<a href="${esc(href)}">${esc(label)}</a>`
+
+/** A link to another site, named after it. */
+export const siteLink = (href: string | null | undefined) => href ? link(href, hostOf(href) ?? href) : undefined
 
 export const facts = (...parts: ReadonlyArray<string | undefined | null | false>) => {
   const kept = parts.filter((part): part is string => typeof part === "string" && part !== "")

@@ -1,3 +1,4 @@
+import { decodeEscapes } from "@aruvi/api/urls"
 import { creditOf, pageAt, type PageName, pictureFile } from "../sample/pages.ts"
 import { feedAt } from "../sample/feed.ts"
 import { writePage } from "./readers/Extract.ts"
@@ -10,7 +11,7 @@ export const makeWeb = (readText: (name: PageName) => Promise<string>) => async 
   if (feed !== undefined) return new Response(feed, { headers: { "content-type": "application/rss+xml" } })
   const known = pageAt(url.href)
   if (known === undefined) {
-    const title = `${url.hostname.replace(/^www\./, "")}${decodeURI(url.pathname).replace(/\/$/, "")}`
+    const title = `${url.hostname.replace(/^www\./, "")}${decodeEscapes(url.pathname).replace(/\/$/, "")}`
     return writePage({ title, markdown: unread, wordCount: 0, imageUrl: null, faviconUrl: null, siteName: null })
   }
   const [name, page] = known

@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { type Comment, commentsHtml, count, day, esc, facts, link, opt, type Site, trimThread } from "./Site.ts"
+import { type Comment, commentsHtml, count, day, esc, facts, opt, type Site, siteLink, trimThread } from "./Site.ts"
 
 const LobstersStory = Schema.Struct({
   title: Schema.String,
@@ -41,7 +41,7 @@ export const lobsters: Site = (url, t) => {
       siteName: "Lobsters",
       html: [
         facts(
-          story.url && link(story.url, new URL(story.url).hostname.replace(/^www\./, "")),
+          siteLink(story.url),
           story.tags && story.tags.map(esc).join(", "),
           count(story.score, "point"),
           story.submitter_user && `by <strong>${esc(username(story.submitter_user))}</strong>`,

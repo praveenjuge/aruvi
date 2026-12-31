@@ -44,9 +44,11 @@ const button = (className: string, onclick: () => unknown, ...children: Readonly
 const field = (label: string, id: string, ...children: ReadonlyArray<Child>) =>
   h("div", { className: "field" }, h("label", { htmlFor: id }, label), ...children)
 
+const siteOf = (url: string) => URL.parse(url)?.host ?? url
+
 /** Who's signed in and the way out, behind the button at the end of the header. */
 const accountMenu = ({ email, url }: Connected) => {
-  const host = new URL(url).host
+  const host = siteOf(url)
   const menu = h(
     "div",
     { className: "menu popup-menu", id: "account", popover: "auto" },
@@ -219,7 +221,7 @@ const showSaved = (connection: Connected, { change, item: savedItem, merged }: S
   }
 
   const title = item.title || item.url!
-  const site = item.siteName ?? new URL(item.url!).host
+  const site = item.siteName ?? siteOf(item.url!)
   const undone = () =>
     show(
       header(merged ? t.saved.undoneAgain : t.saved.undone, { action: button("small", start, t.saved.saveAgain), connection }),
@@ -250,7 +252,7 @@ const start = async (): Promise<void> => {
   if (!isWebPage(tab?.url)) {
     return show(header(t.cantSave.title, { connection }), h("p", { className: "muted" }, t.cantSave.hint))
   }
-  show(header(t.saved.saving, { connection }), pageLine(tab.title || tab.url, new URL(tab.url).host))
+  show(header(t.saved.saving, { connection }), pageLine(tab.title || tab.url, siteOf(tab.url)))
   try {
     const saved = await savePage({ url: tab.url, title: tab.title, html: await pageHtml(tab.id) })
     showSaved(connection, saved)

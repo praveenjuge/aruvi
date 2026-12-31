@@ -64,7 +64,7 @@ const languageOf = (acceptLanguage: string) =>
 export const linkEmail = (kind: LinkKind, url: string, acceptLanguage: string) => {
   const code = languageOf(acceptLanguage)
   const { [kind]: { subject, intro, button }, lasts, ignore } = languages[code]!
-  const { host } = new URL(url)
+  const host = URL.parse(url)?.host ?? "Aruvi"
   return {
     subject,
     text: `${intro}\n\n${url}\n\n${lasts}\n\n${ignore}\n\nAruvi · ${host}\n`,

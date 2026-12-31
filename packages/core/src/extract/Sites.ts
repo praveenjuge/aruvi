@@ -1,6 +1,6 @@
 import { Defuddle } from "defuddle/node"
 import { Effect, Schema } from "effect"
-import { parseHTML } from "linkedom"
+import { parsePiece } from "./Html.ts"
 import { type ExtractedPage, tidyMarkdown } from "./Extract.ts"
 import { applePodcasts } from "./sites/ApplePodcasts.ts"
 import { arxivSite } from "./sites/Arxiv.ts"
@@ -48,8 +48,7 @@ const markdownOptions = {
 
 export const htmlToMarkdown = (html: string, base: string, imageBase = base) =>
   Effect.tryPromise(async () => {
-    const { document } = parseHTML(`<!doctype html><html><head><title></title></head><body><main id="${contentId}">${html}</main></body></html>`)
-    const doc = document as unknown as Document
+    const doc = parsePiece(`<main id="${contentId}">${html}</main>`)
     for (const element of doc.querySelectorAll("script, style, noscript, template, iframe, object, embed, form, svg, button, input")) element.remove()
     // Markdown has no small print; keep what these wrap so links inside them stay links.
     for (const element of doc.querySelectorAll("sub, sup, small, u, font, center")) element.replaceWith(...element.childNodes)

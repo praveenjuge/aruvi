@@ -1,7 +1,7 @@
 import { Defuddle } from "defuddle/node"
 import { Effect } from "effect"
 import { hostOf, siteKey } from "@aruvi/api/urls"
-import { parseHTML } from "linkedom"
+import { parsePage, parsePiece } from "./Html.ts"
 
 export interface ExtractedPage {
   readonly title: string
@@ -40,8 +40,7 @@ const longestForwardWait = 5
 export const forwardsTo = (html: string, url: string) => {
   // Parsing takes long on a large page, and very few have one.
   if (!/http-equiv\s*=\s*["']?refresh/i.test(html)) return null
-  const { document } = parseHTML(html)
-  for (const element of (document as unknown as Document).querySelectorAll("meta[http-equiv]")) {
+  for (const element of parsePage(html).querySelectorAll("meta[http-equiv]")) {
     if (element.getAttribute("http-equiv")!.toLowerCase() !== "refresh" || element.closest("noscript") !== null) continue
     const [, seconds, address] = /^\s*([\d.]+)\s*[;,]\s*(?:url\s*=\s*)?["']?([^"']+)/i.exec(element.getAttribute("content") ?? "") ?? []
     const next = webUrl(address, url)
@@ -54,8 +53,7 @@ const cellText = (cell: Element) =>
   (cell.textContent ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|").trim()
 
 const tableToMarkdown = (html: string) => {
-  const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`)
-  const rows = [...(document as unknown as Document).querySelectorAll("tr")]
+  const rows = [...parsePiece(html).querySelectorAll("tr")]
     .map((row) => [...row.querySelectorAll("th, td")].map(cellText))
     .filter((cells) => cells.some((cell) => cell !== ""))
   if (rows.length === 0) return ""
@@ -103,14 +101,13 @@ export const isYoutubeVideo = (url: string) => {
  */
 export const extractPage = (html: string, url: string, options?: { readonly videoFetch?: typeof globalThis.fetch }) =>
   Effect.tryPromise(async (): Promise<ExtractedPage> => {
-    const { document } = parseHTML(html)
+    const doc = parsePage(html)
     const videoFetch = isYoutubeVideo(url) ? options?.videoFetch : undefined
-    const result = await Defuddle(document as unknown as Document, url, {
+    const result = await Defuddle(doc, url, {
       markdown: true,
       useAsync: videoFetch !== undefined,
       ...(videoFetch === undefined ? {} : { fetch: videoFetch })
     })
-    const doc = document as unknown as Document
     const markdown = tidyMarkdown(result.content ?? "")
     const icon = doc.querySelector('link[rel~="icon"], link[rel="apple-touch-icon"]')?.getAttribute("href")
     return {

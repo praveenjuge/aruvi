@@ -73,8 +73,8 @@ export const startServer = async (saved: Saved) => {
   // Links go past `fetch`: exports download from here, and the API's reference is a page of the docs.
   addEventListener("click", (event) => {
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null
-    const url = link === null ? undefined : new URL(link.href)
-    if (url === undefined || url.origin !== location.origin || !isForServer(url.pathname)) return
+    const url = link === null ? undefined : URL.parse(link.href)
+    if (url == null || url.origin !== location.origin || !isForServer(url.pathname)) return
     event.preventDefault()
     if (url.pathname === "/api/v1/docs") return location.assign("/api")
     void answer(new Request(url)).then(async (response) => {

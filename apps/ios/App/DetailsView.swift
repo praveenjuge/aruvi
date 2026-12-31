@@ -64,6 +64,7 @@ struct DetailsView: View {
                     }
                 }
             }
+            .boxes()
             .navigationTitle("Details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { DoneButton() } }

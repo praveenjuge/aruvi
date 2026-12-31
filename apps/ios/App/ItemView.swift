@@ -225,6 +225,7 @@ private struct HighlightNote: View {
                     }
                 }
             }
+            .boxes()
             .navigationTitle("Highlight")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

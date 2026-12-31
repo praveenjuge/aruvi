@@ -65,6 +65,7 @@ import WidgetKit
     private var keeping: Task<Void, Never>?
     private var refreshing: Task<Void, Never>?
     private var isStopped = false
+    private let edits = Edits()
 
     init(_ account: Account) {
         self.account = account
@@ -106,6 +107,7 @@ import WidgetKit
         for await event in outbox.events {
             switch event {
             case .sent(let entry, let outcome):
+                edits.note()
                 if let made = entry.change.newId, let given = outcome.serverId, given != made { rename(made, to: given) }
                 await updateWaiting()
                 if let item = outcome.item { merge([item]) }
@@ -171,6 +173,11 @@ import WidgetKit
         if !counts.isEmpty { await loadCounts() }
     }
 
+    /// Asks for something that changes made here show up in.
+    private func read<T: Sendable>(_ work: (Client) async throws(APIError) -> T) async throws(APIError) -> T {
+        try await edits.read { () async throws(APIError) -> T in try await ask(work) }
+    }
+
     @discardableResult
     private func ask<T: Sendable>(_ work: (Client) async throws(APIError) -> T) async throws(APIError) -> T {
         do throws(APIError) {
@@ -210,7 +217,7 @@ import WidgetKit
         // A list someone has scrolled down stays as long as it was.
         let wanted = min(max(60, lists[query]?.isFresh == true ? lists[query]!.ids.count : 60), 200)
         do throws(APIError) {
-            let page = try await ask { client async throws(APIError) in try await client.items(q: query.q, folder: query.folder, sort: query.sort, limit: wanted) }
+            let page = try await read { client async throws(APIError) in try await client.items(q: query.q, folder: query.folder, sort: query.sort, limit: wanted) }
             merge(page.items, tidying: false)
             var ids = page.items.map(\.id)
             for entry in waiting.reversed() {
@@ -265,13 +272,13 @@ import WidgetKit
     }
 
     func loadFolders() async {
-        if var new = try? await ask({ client async throws(APIError) in try await client.folders() }) {
+        if var new = try? await read({ client async throws(APIError) in try await client.folders() }) {
             for entry in waiting { entry.change.apply(to: &new) }
             folders = new
         }
     }
     func loadTags() async {
-        if let new = try? await ask({ client async throws(APIError) in try await client.tags() }) { tags = new }
+        if let new = try? await read({ client async throws(APIError) in try await client.tags() }) { tags = new }
     }
 
     func loadCounts() async {
@@ -324,7 +331,7 @@ import WidgetKit
     @discardableResult
     func loadDetail(_ id: String) async -> APIError? {
         do throws(APIError) {
-            var detail = try await ask { client async throws(APIError) in try await client.item(id) }
+            var detail = try await read { client async throws(APIError) in try await client.item(id) }
             disk.keep(detail)
             for entry in waiting { entry.change.apply(to: &detail) }
             details[id] = detail
@@ -384,6 +391,7 @@ import WidgetKit
     }
 
     private func apply(_ change: Change) {
+        edits.note()
         for id in items.keys { change.apply(to: &items[id]!) }
         for id in details.keys { change.apply(to: &details[id]!) }
         change.apply(to: &folders)

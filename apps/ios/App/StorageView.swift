@@ -25,7 +25,7 @@ struct StorageView: View {
                 LabeledContent { if let kept { Text(verbatim: kept.asSize) } } label: { Label("On this device", icon: .device) }
             } footer: { Text("Read later and items you've opened are here when you're offline.") }
         }
-        .formStyle(.grouped)
+        .boxes()
         .navigationTitle("Storage")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }

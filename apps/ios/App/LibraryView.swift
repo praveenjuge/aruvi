@@ -59,6 +59,7 @@ struct LibraryView: View {
             guard navigator.searching == place else { return }
             navigator.searching = nil
             isSearching = true
+            if let words = navigator.words { (text, navigator.words) = (words, nil) }
         }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { viewMenu } }
         .confirmationDialog("Empty trash?", isPresented: $isEmptyingTrash, titleVisibility: .visible) {
@@ -133,7 +134,7 @@ struct ItemsView<Empty: View>: View {
                     pills
                     if items.isEmpty { nothing(state) } else { grid(items) }
                 }
-                .background(layout == .grid ? Color(.systemGroupedBackground) : Color(.systemBackground))
+                .background(Color(.systemGroupedBackground))
             } else {
                 list(items)
             }
@@ -168,7 +169,7 @@ struct ItemsView<Empty: View>: View {
 
     private func list(_ items: [Item]) -> some View {
         List(selection: navigator.isWide ? Binding { navigator.selected } set: { navigator.selected = $0 } : nil) {
-            pills.listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+            pills.listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
             ForEach(items) { item in
                 Group {
                     if navigator.isWide {
@@ -178,6 +179,7 @@ struct ItemsView<Empty: View>: View {
                     }
                 }
                 .tag(item.id)
+                .listRowBackground(navigator.isWide && navigator.selected == item.id ? nil : Color.clear)
                 .accessibilityIdentifier("item")
                 .contextMenu { ItemMenu(item: item, filing: $filing).inMenu() } preview: { ItemPreview(item: item).environment(store) }
                 .swipeActions(edge: .leading) {
@@ -199,6 +201,9 @@ struct ItemsView<Empty: View>: View {
             more
         }
         .listStyle(.plain)
+        // The pills are white, and need the page to be grey.
+        .scrollContentBackground(.hidden)
+        .background(Color(.systemGroupedBackground))
     }
 
     private func grid(_ items: [Item]) -> some View {
@@ -225,7 +230,7 @@ struct ItemsView<Empty: View>: View {
     }
 
     @ViewBuilder private var more: some View {
-        if store.lists[query]?.nextOffset != nil { ProgressView().frame(maxWidth: .infinity).listRowSeparator(.hidden) }
+        if store.lists[query]?.nextOffset != nil { ProgressView().frame(maxWidth: .infinity).listRowSeparator(.hidden).listRowBackground(Color.clear) }
     }
 }
 

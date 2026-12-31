@@ -38,7 +38,7 @@ struct ExploreView: View {
                 row(.trash)
             }
         }
-        .listStyle(.insetGrouped)
+        .boxes()
         .navigationTitle("Explore")
         .toolbarTitleDisplayMode(.inlineLarge)
         .refreshable { await store.sync() }
@@ -82,7 +82,7 @@ struct HighlightsView: View {
             .buttonStyle(.plain)
             .onAppear { if entry.id == highlights?.last?.id, let next { Task { await load(from: next) } } }
         }
-        .listStyle(.insetGrouped)
+        .boxes()
         // An empty list is white otherwise.
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground))
@@ -132,7 +132,7 @@ struct ShuffleView: View {
                 } footer: { Text("Kept items rest for three months. Everything else can be undone.") }
             }
         }
-        .listStyle(.insetGrouped)
+        .boxes()
         // An empty list is white otherwise.
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground))

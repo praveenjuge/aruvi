@@ -257,7 +257,7 @@ private struct SignInForm<Content: View, Actions: View>: View {
             // The largest text needs the whole screen, so there they come after the fields.
             if type.isAccessibilitySize { Section { buttons.listRowBackground(Color.clear).listRowInsets(EdgeInsets()) } }
         }
-        .formStyle(.grouped)
+        .boxes()
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .scrollBounceBehavior(.basedOnSize)

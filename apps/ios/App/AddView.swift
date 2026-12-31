@@ -46,21 +46,15 @@ struct AddView: View {
                 }
             }
         }
-        .formStyle(.grouped)
-        .scrollDismissesKeyboard(.interactively)
+        .boxes()
+        // It hides the tabs, so any swipe puts it away. Following the finger takes one that reaches the keys.
+        .scrollDismissesKeyboard(.immediately)
         .disabled(isReading)
         .overlay { if isReading { ProgressView() } }
         .navigationTitle("Add")
         .toolbarTitleDisplayMode(navigator.isWide ? .inline : .inlineLarge)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button {
-                    store.save(draft.text, folder: draft.folder, tags: draft.tags)
-                    finish()
-                } label: { Label("Save", icon: .check) }
-                .disabled(draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityIdentifier("save")
-            }
+            ToolbarItem(placement: .topBarTrailing) { saveButton }
         }
         .photosPicker(isPresented: $isPickingPhotos, selection: $photos, maxSelectionCount: 20, matching: .images)
         .onChange(of: photos) { if !photos.isEmpty { savePhotos() } }
@@ -76,6 +70,17 @@ struct AddView: View {
         }
     }
 
+    /// Filled only when there's something to save: a filled button that's off is a grey disc.
+    @ViewBuilder private var saveButton: some View {
+        let button = Button {
+            store.save(navigator.draft.text, folder: folder, tags: tags)
+            finish()
+        } label: { Label("Save", icon: .check) }
+        .accessibilityIdentifier("save")
+        if hasText { button.buttonStyle(.glassProminent) } else { button.disabled(true) }
+    }
+
+    private var hasText: Bool { !navigator.draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var folder: String? { navigator.draft.folder }
     private var tags: [String] { navigator.draft.tags }
 

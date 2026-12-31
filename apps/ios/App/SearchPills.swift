@@ -63,13 +63,9 @@ struct SearchPills: View {
     }
 
     private func pill(_ title: LocalizedStringKey, icon: Icon, isOn: Bool, id: String, _ action: @escaping () -> Void) -> some View {
-        Group {
-            if isOn {
-                Button(action: action) { Label(title, icon: icon).foregroundStyle(Color("OnAccent")) }.buttonStyle(.borderedProminent)
-            } else {
-                Button(action: action) { Label(title, icon: icon).foregroundStyle(Color.primary) }.buttonStyle(.bordered).tint(.secondary)
-            }
-        }
+        Button(action: action) { Label(title, icon: icon).foregroundStyle(isOn ? Color("OnAccent") : .primary) }
+        .buttonStyle(.borderedProminent)
+        .tint(isOn ? .accentColor : Color(.secondarySystemGroupedBackground))
         .font(.subheadline)
         .labelStyle(PillLabelStyle())
         .buttonBorderShape(.capsule)

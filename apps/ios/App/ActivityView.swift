@@ -18,7 +18,7 @@ struct ActivityView: View {
             }
             if next != nil { ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).onAppear { Task { await loadMore() } } }
         }
-        .listStyle(.insetGrouped)
+        .boxes()
         // An empty list is white otherwise.
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground))

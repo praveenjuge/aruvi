@@ -1,6 +1,11 @@
 import AruviKit
 import SwiftUI
 
+extension View {
+    /// How every page of boxes looks. A grouped list leaves 35 points above its first box, which is a gap under a title.
+    func boxes() -> some View { formStyle(.grouped).listStyle(.insetGrouped).contentMargins(.top, 8, for: .scrollContent) }
+}
+
 extension Tone {
     var color: Color { Color(rawValue) }
 }

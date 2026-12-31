@@ -34,6 +34,7 @@ struct FoldersView: View {
         }
         .searchable(text: $text, prompt: "Find a folder")
         .refreshable { await store.loadFolders() }
+        .boxes()
         .navigationTitle("Folders")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New folder", icon: .folderPlus) { naming = .new(parent: nil) } } }
         .folderSheets(naming: $naming, moving: $moving)
@@ -130,6 +131,7 @@ struct TagsView: View {
         }
         .searchable(text: $text, prompt: "Find a tag")
         .refreshable { await store.loadTags() }
+        .boxes()
         .navigationTitle("Tags")
         .alert("Rename tag", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }, presenting: renaming) { tag in
             TextField("New name", text: $name).textInputAutocapitalization(.never)

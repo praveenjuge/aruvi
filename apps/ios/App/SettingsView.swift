@@ -11,7 +11,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Account") {
+            Section {
                 LabeledContent { Text(verbatim: store.account.email) } label: { Label("Email", icon: .user) }
                 LabeledContent { Text(verbatim: store.account.origin.host() ?? "") } label: { Label("Address", icon: .site) }
             }
@@ -24,7 +24,7 @@ struct SettingsView: View {
                 } label: { Label("Language", icon: .language) }
                 .accessibilityIdentifier("language")
                 .onChange(of: language) { Language.picked = language }
-            } header: { Text("Appearance") } footer: {
+            } footer: {
                 if language != nil && language != "en" || Language.needsReopening {
                     VStack(alignment: .leading, spacing: 4) {
                         if Language.needsReopening { Text("Close Aruvi and open it again to change the language.").foregroundStyle(Color.primary) }
@@ -68,7 +68,7 @@ struct SettingsView: View {
                 Text("Aruvi \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").frame(maxWidth: .infinity).padding(.top, 12)
             }
         }
-        .formStyle(.grouped)
+        .boxes()
         .navigationTitle("Settings")
         .toolbarTitleDisplayMode(navigator.isWide ? .inline : .inlineLarge)
         .task { await store.loadStorage() }
@@ -100,6 +100,7 @@ struct DevicesView: View {
         .overlay {
             if let problem { ContentUnavailableView { Label("Something went wrong", icon: .offline) } description: { Text(verbatim: problem) } } else if devices == nil { ProgressView() }
         }
+        .boxes()
         .navigationTitle("Devices")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
@@ -145,6 +146,7 @@ private struct DeleteAccountView: View {
             }
             .disabled(password.isEmpty || isBusy)
         }
+        .boxes()
         .navigationTitle("Delete account")
         .navigationBarTitleDisplayMode(.inline)
     }

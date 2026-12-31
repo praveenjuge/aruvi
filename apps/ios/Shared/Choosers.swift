@@ -27,6 +27,7 @@ struct FolderChooser: View {
             }
         }
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: make == nil ? "Find a folder" : "Find or make a folder")
+        .boxes()
         .navigationTitle("Folder")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -79,6 +80,7 @@ struct TagChooser: View {
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Add tags")
         .onSubmit(of: .search) { if !typed.isEmpty { add(typed) } }
         .textInputAutocapitalization(.never)
+        .boxes()
         .navigationTitle("Tags")
         .navigationBarTitleDisplayMode(.inline)
     }

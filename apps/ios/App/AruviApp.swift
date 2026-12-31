@@ -81,37 +81,43 @@ struct RootView: View {
 
 #if os(macOS)
 /// Signing in happens in a small window. The library has the size and place it had before.
-private struct SignInWindow: NSViewRepresentable {
+struct SignInWindow: NSViewRepresentable {
     static let size = CGSize(width: 440, height: 560)
-    private static let key = "libraryWindow"
+    static let key = "libraryWindow"
     let isSignedIn: Bool
 
     final class Probe: NSView {
-        var isSignedIn: Bool? { didSet { if oldValue != isSignedIn { fit(from: oldValue) } } }
-        override func viewDidMoveToWindow() { fit(from: nil) }
+        var isSignedIn: Bool? { didSet { if oldValue != isSignedIn { change(from: oldValue) } } }
+        private var isWaiting = false
+        override func viewDidMoveToWindow() { change(from: nil) }
+        override func setFrameSize(_ size: NSSize) {
+            super.setFrameSize(size)
+            fitOnceReady()
+        }
 
-        private func fit(from old: Bool?) {
+        private func change(from old: Bool?) {
             guard let window, let isSignedIn else { return }
-            if !isSignedIn {
-                if window.frame.width >= MainView.leastWidth, old == true { UserDefaults.standard.set(NSStringFromRect(window.frame), forKey: SignInWindow.key) }
-                window.titleVisibility = .hidden
-                window.titlebarSeparatorStyle = .none
-                window.titlebarAppearsTransparent = true
+            if !isSignedIn, old == true, window.frame.width >= MainView.leastWidth { UserDefaults.standard.set(NSStringFromRect(window.frame), forKey: SignInWindow.key) }
+            if !isSignedIn || old == false {
+                window.titleVisibility = isSignedIn ? .visible : .hidden
+                window.titlebarSeparatorStyle = isSignedIn ? .automatic : .none
+                window.titlebarAppearsTransparent = !isSignedIn
             }
-            // The page has to change first, as a window is never smaller than what's in it.
+            isWaiting = !isSignedIn || old == false
+            fitOnceReady()
+        }
+
+        /// The page has to change first: the one before takes a size that isn't its own straight back. This is as wide as the page.
+        private func fitOnceReady() {
+            guard isWaiting, let isSignedIn, isSignedIn ? frame.width >= MainView.leastWidth : frame.width == SignInWindow.size.width else { return }
+            isWaiting = false
             Task {
-                if !isSignedIn {
-                    window.setContentSize(SignInWindow.size)
+                guard let window, isSignedIn == self.isSignedIn, !window.inLiveResize else { return }
+                if isSignedIn, let last = UserDefaults.standard.string(forKey: SignInWindow.key).map(NSRectFromString) {
+                    window.setFrame(last, display: true, animate: true)
+                } else {
+                    window.setContentSize(isSignedIn ? AruviApp.firstSize : SignInWindow.size)
                     window.center()
-                } else if old == false {
-                    window.titleVisibility = .visible
-                    window.titlebarSeparatorStyle = .automatic
-                    window.titlebarAppearsTransparent = false
-                    let last = UserDefaults.standard.string(forKey: SignInWindow.key).map(NSRectFromString)
-                    if let last { window.setFrame(last, display: true, animate: true) } else {
-                        window.setContentSize(AruviApp.firstSize)
-                        window.center()
-                    }
                 }
             }
         }

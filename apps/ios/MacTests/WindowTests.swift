@@ -26,6 +26,7 @@ import XCTest
     override func tearDown() async throws {
         store.stop()
         shut()
+        UserDefaults.standard.removeObject(forKey: SignInWindow.key)
     }
 
     /// Its views have to go too, or they'd take the links meant for the next window.
@@ -106,6 +107,34 @@ import XCTest
         session.store?.stop()
     }
 
+    /// On a slow Mac the small page is laid out once more after signing in, and takes a size that was set too soon back.
+    func testTheWindowGrowsWhenTheLibraryComesLate() async throws {
+        shut()
+        let pages = Pages()
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 600), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = NSHostingController(rootView: LatePage(pages: pages))
+        window.orderFront(nil)
+        try await settle { window.frame.width == 440 }
+        pages.isSignedIn = true
+        try await Task.sleep(for: .milliseconds(300))
+        pages.isLibrary = true
+        try await settle { window.frame.width > 1000 }
+        XCTAssertGreaterThan(window.frame.width, 1000, "It grows once the library is there")
+        window.setContentSize(NSSize(width: 900, height: 640))
+        let chosen = window.frame
+        pages.isSignedIn = false
+        try await Task.sleep(for: .milliseconds(300))
+        pages.isLibrary = false
+        try await settle { window.frame.width == 440 }
+        XCTAssertEqual(window.frame.width, 440, "It's small again after signing out")
+        pages.isSignedIn = true
+        try await Task.sleep(for: .milliseconds(300))
+        pages.isLibrary = true
+        try await settle { window.frame == chosen }
+        XCTAssertEqual(window.frame, chosen, "And back where it was")
+    }
+
     func testAnItemOpensAndCloses() async throws {
         try await open(width: 1200, showing: "item3")
         XCTAssertNotNil(reader, about)
@@ -137,5 +166,19 @@ import XCTest
             XCTAssertEqual(columns.first?.minX ?? -1, before.first?.minX ?? -2, accuracy: 0.5, about)
             XCTAssertEqual(columns.first?.width ?? -1, before.first?.width ?? -2, accuracy: 0.5, about)
         }
+    }
+}
+
+@MainActor @Observable private final class Pages {
+    var isSignedIn = false
+    var isLibrary = false
+}
+private struct LatePage: View {
+    let pages: Pages
+    var body: some View {
+        Group {
+            if pages.isLibrary { Color.clear.frame(minWidth: MainView.leastWidth, minHeight: 420) } else { Color.clear.frame(width: SignInWindow.size.width).frame(minHeight: SignInWindow.size.height) }
+        }
+        .background(SignInWindow(isSignedIn: pages.isSignedIn))
     }
 }

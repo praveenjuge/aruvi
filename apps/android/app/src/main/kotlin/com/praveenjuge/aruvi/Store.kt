@@ -87,6 +87,7 @@ class Store(
 
     /** The ids the server gave to things made here, for screens that still have the old one. */
     private var renamed by mutableStateOf(emptyMap<String, String>())
+    private var firstIds by mutableStateOf(emptyMap<String, String>())
     private val visible = mutableMapOf<ItemQuery, Int>()
     private var kept = emptyMap<String, List<String>>()
     private var keeping: Job? = null
@@ -275,6 +276,9 @@ class Store(
 
     fun current(id: String) = renamed[id] ?: id
 
+    /** The id an item has had since it was made here. A list goes by it, or an open menu would close when the server gives another. */
+    fun firstId(id: String) = firstIds[id] ?: id
+
     /** Reads an item, from the device first. Says why when there's nothing to show. */
     suspend fun open(id: String): ApiError? {
         if (id !in details) withContext(Dispatchers.IO) { disk.detail(id) }?.let { found ->
@@ -370,6 +374,7 @@ class Store(
 
     private fun rename(old: String, new: String) {
         renamed = renamed + (old to new)
+        firstIds = firstIds + (new to old)
         fun <T> Map<String, T>.moved(how: (T) -> T) = this[old]?.let { value -> if (new in this) this - old else this - old + (new to how(value)) } ?: this
         items = items.moved { it.copy(id = new) }
         details = details.moved { it.copy(item = it.item.copy(id = new)) }.mapValues { (_, detail) ->

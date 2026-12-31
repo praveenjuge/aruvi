@@ -269,7 +269,7 @@ private val Narrowing.Status.icon get() = when (this) {
                     else -> empty()
                 }
             }
-            itemsIndexed(items, { _, item -> item.id }) { index, item ->
+            itemsIndexed(items, { _, item -> store.firstId(item.id) }) { index, item ->
                 val isOpen = navigator.isWide && navigator.reading == item.id
                 if (isList) ItemRow(item, isOpen, Modifier.animateItem()) else ItemCard(item, isOpen, Modifier.animateItem())
             }

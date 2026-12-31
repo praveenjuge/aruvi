@@ -16,6 +16,8 @@ private class Relay(private val to: Int) {
     private val open = mutableListOf<Socket>()
     /** How long each answer waits, in milliseconds. */
     @Volatile var wait = 0L
+    /** Acts like Aruvi 0.4.2 and older, which give what's saved an id of their own and don't know the app's. */
+    @Volatile var isOlder = false
 
     fun start(port: Int = 0): Int {
         val door = ServerSocket(port, 50, InetAddress.getByName("127.0.0.1")).also { this.door = it }
@@ -25,20 +27,23 @@ private class Relay(private val to: Int) {
                 val far = runCatching { Socket("127.0.0.1", to) }.getOrNull() ?: continue.also { near.close() }
                 synchronized(open) { open += near; open += far }
                 val asked = AtomicBoolean()
-                fun pass(from: Socket, into: Socket, before: () -> Unit) = thread(isDaemon = true) {
+                fun pass(from: Socket, into: Socket, change: (ByteArray) -> ByteArray) = thread(isDaemon = true) {
                     runCatching {
                         val some = ByteArray(1 shl 14)
                         while (true) {
                             val count = from.getInputStream().read(some)
                             if (count < 0) break
-                            before()
-                            into.getOutputStream().write(some, 0, count)
+                            into.getOutputStream().write(change(some.copyOf(count)))
                         }
                     }
                     near.close(); far.close()
                 }
-                pass(near, far) { asked.set(true) }
-                pass(far, near) { if (asked.getAndSet(false)) Thread.sleep(wait) }
+                pass(near, far) {
+                    asked.set(true)
+                    // As long as it was, so the length the app gave still holds.
+                    if (isOlder) String(it, Charsets.ISO_8859_1).replace("\"id\":", "\"no\":").toByteArray(Charsets.ISO_8859_1) else it
+                }
+                pass(far, near) { it.also { if (asked.getAndSet(false)) Thread.sleep(wait) } }
             }
         }
         return door.localPort
@@ -113,6 +118,7 @@ class OfflineTests : AruviTest() {
     @Test fun aMenuStaysOpenWhileTheServerIsSlow() {
         val name = "Slow ${System.currentTimeMillis()}"
         relay.wait = 1_500
+        relay.isOlder = true
         tag("tab-Add").performClick()
         tag("new").performTextInput(name)
         tag("save").performClick()
@@ -130,5 +136,6 @@ class OfflineTests : AruviTest() {
         app.onNodeWithText(words(R.string.move_to_trash)).performClick()
         awaitGone(item(name))
         relay.wait = 0
+        relay.isOlder = false
     }
 }

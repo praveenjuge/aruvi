@@ -10,12 +10,13 @@ struct MainView: View {
     var body: some View {
         @Bindable var navigator = navigator
         Group {
-            if width == .compact { PhoneView() } else { WideView() }
+            if width == .regular { WideView() } else { PhoneView() }
         }
-        .overlay(alignment: .bottom) { ToastView().padding(.bottom, width == .compact ? 64 : 24) }
+        .overlay(alignment: .bottom) { ToastView().padding(.bottom, width == .regular ? 24 : 64) }
         .focusedSceneValue(\.navigator, navigator)
         .focusedSceneValue(\.store, store)
-        .onChange(of: width, initial: true) { navigator.isWide = width != .compact }
+        // It isn't known for a moment at first, and a title that starts small stays small.
+        .onChange(of: width, initial: true) { navigator.adapt(isWide: width == .regular) }
         .onOpenURL { navigator.open($0) }
         .environment(\.openURL, OpenURLAction { url in
             if url.scheme == ReaderText.itemScheme {
@@ -28,8 +29,6 @@ struct MainView: View {
         })
         .sheet(item: $navigator.sheet) { sheet in
             switch sheet {
-            case .add(let start): AddView(start: start)
-            case .settings: SettingsView()
             case .signIn: SignInView(again: store.account)
             }
         }
@@ -47,21 +46,17 @@ private struct PhoneView: View {
 
     var body: some View {
         @Bindable var navigator = navigator
-        TabView(selection: Binding { navigator.tab } set: { tab in
-            // Add isn't a place to be, so it opens over the one you're in.
-            if tab == .add { navigator.sheet = .add(.empty) } else { navigator.tab = tab }
-        }) {
-            Tab(value: Navigator.Tab.library) {
-                NavigationStack(path: $navigator.path) {
-                    LibraryView(place: navigator.place ?? .everything).routes()
-                }
-            } label: { Label("Everything", icon: .everything) }
-            Tab(value: Navigator.Tab.add) { Color.clear } label: { Label("Add", icon: .plus) }
-            Tab(value: Navigator.Tab.search, role: .search) {
-                NavigationStack(path: $navigator.searchPath) { SearchView().routes() }
-            } label: { Label("Search", icon: .search) }
+        TabView(selection: $navigator.tab) {
+            Tab(value: Navigator.Tab.everything) { page(.everything) { LibraryView(place: .everything) } } label: { Label("Everything", icon: .everything) }
+            Tab(value: Navigator.Tab.explore) { page(.explore) { ExploreView() } } label: { Label("Explore", icon: .explore) }
+            Tab(value: Navigator.Tab.add) { page(.add) { AddView() } } label: { Label("Add", icon: .plus) }
+            Tab(value: Navigator.Tab.settings) { page(.settings) { SettingsView() } } label: { Label("Settings", icon: .settings) }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+    }
+
+    private func page(_ tab: Navigator.Tab, @ViewBuilder _ content: () -> some View) -> some View {
+        NavigationStack(path: navigator.path(of: tab)) { content().routes() }
     }
 }
 
@@ -70,13 +65,16 @@ private struct WideView: View {
     @State private var columns = NavigationSplitViewVisibility.all
 
     var body: some View {
-        @Bindable var navigator = navigator
         NavigationSplitView(columnVisibility: $columns) {
             SidebarView().navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
         } content: {
-            NavigationStack(path: $navigator.path) {
+            NavigationStack(path: navigator.path(of: navigator.tab)) {
                 Group {
-                    if navigator.tab == .search { SearchView() } else { LibraryView(place: navigator.place ?? .everything) }
+                    switch navigator.tab {
+                    case .everything, .explore: RouteView(route: navigator.root)
+                    case .add: AddView()
+                    case .settings: SettingsView()
+                    }
                 }
                 .routes()
             }
@@ -95,14 +93,20 @@ private struct WideView: View {
 }
 
 private extension View {
-    func routes() -> some View {
-        navigationDestination(for: Navigator.Route.self) { route in
-            switch route {
-            case .item(let id): ItemView(id: id)
-            case .folders: FoldersView()
-            case .tags: TagsView()
-            case .place(let place): LibraryView(place: place)
-            }
+    func routes() -> some View { navigationDestination(for: Navigator.Route.self) { RouteView(route: $0) } }
+}
+
+private struct RouteView: View {
+    let route: Navigator.Route
+
+    var body: some View {
+        switch route {
+        case .item(let id): ItemView(id: id)
+        case .folders: FoldersView()
+        case .tags: TagsView()
+        case .highlights: HighlightsView()
+        case .shuffle: ShuffleView()
+        case .place(let place): LibraryView(place: place)
         }
     }
 }
@@ -110,6 +114,7 @@ private extension View {
 /// Says what just happened, and takes it back.
 private struct ToastView: View {
     @Environment(Store.self) private var store
+    @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -117,18 +122,8 @@ private struct ToastView: View {
             if let toast = store.toast {
                 HStack(spacing: 16) {
                     Text(verbatim: toast.text).lineLimit(2)
-                    if let undo = toast.undo {
-                        Button("Undo") {
-                            store.toast = nil
-                            undo()
-                        }
-                        .fontWeight(.semibold)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.tint)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(.rect)
-                        .accessibilityIdentifier("undo")
-                    }
+                    if let undo = toast.undo { button("Undo", id: "undo", undo) }
+                    if let made = toast.made { button("Open", id: "open") { navigator.openDetails(store.current(made)) } }
                 }
                 .font(.subheadline)
                 .padding(.horizontal, 20)
@@ -141,12 +136,25 @@ private struct ToastView: View {
                 .task {
                     AccessibilityNotification.Announcement(toast.text).post()
                     // VoiceOver needs longer to get to Undo.
-                    try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 15 : 5))
+                    try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 15 : toast.undo == nil ? 4 : 8))
                     if !Task.isCancelled, store.toast?.id == toast.id { store.toast = nil }
                 }
             }
         }
         .animation(.snappy, value: store.toast?.id)
         .sensoryFeedback(.success, trigger: store.toast?.id) { $1 != nil }
+    }
+
+    private func button(_ title: LocalizedStringKey, id: String, _ action: @escaping () -> Void) -> some View {
+        Button(title) {
+            store.toast = nil
+            action()
+        }
+        .fontWeight(.semibold)
+        .buttonStyle(.plain)
+        .foregroundStyle(.tint)
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(.rect)
+        .accessibilityIdentifier(id)
     }
 }

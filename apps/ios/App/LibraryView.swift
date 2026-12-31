@@ -7,34 +7,68 @@ enum Layout: String {
     static let key = "layout"
 }
 
-/// The items of one place, as a list or a grid.
+/// The items of one place, as a list or a grid, with a search of it on top.
 struct LibraryView: View {
     let place: Place
     @Environment(Store.self) private var store
     @Environment(Navigator.self) private var navigator
     @AppStorage(Layout.key) private var layout = Layout.grid
-    @State private var type: ItemType?
+    @AppStorage(RecentSearches.key) private var recent = ""
+    @State private var narrowing = Narrowing()
     @State private var sort: ItemSort?
+    @State private var text = ""
+    /// What's typed, once there's a pause in it.
+    @State private var settled = ""
+    @State private var isSearching = false
     @State private var isEmptyingTrash = false
 
-    private var query: ItemQuery { ItemQuery(place: place, type: type, sort: sort) }
+    private var typed: String { text.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
-        ItemsView(query: query) { empty }
-            .navigationTitle(place.title(in: store.folders))
-            .navigationBarTitleDisplayMode(navigator.isWide ? .inline : .large)
-            .toolbar {
-                if !navigator.isWide { ToolbarItem(placement: .topBarLeading) { PlaceMenu(place: place) } }
-                ToolbarItem(placement: .topBarTrailing) { viewMenu }
-                if navigator.isWide {
-                    ToolbarItem(placement: .topBarTrailing) { Button("Add", icon: .plus) { navigator.sheet = .add(.empty) } }
+        // The place stays under what's found in it, so cancelling comes back to where it was scrolled.
+        ZStack {
+            ItemsView(query: ItemQuery(place: place, narrowing: narrowing, sort: sort), pills: pills) { empty }
+                .opacity(typed.isEmpty ? 1 : 0)
+                .accessibilityHidden(!typed.isEmpty)
+                .allowsHitTesting(typed.isEmpty)
+            if !typed.isEmpty {
+                ItemsView(query: ItemQuery(place: place, narrowing: narrowing, text: settled.isEmpty ? typed : settled, sort: sort), pills: pills) {
+                    ContentUnavailableView { Label("No matches", icon: .search) } description: { Text("Try fewer words or filters.") }
                 }
             }
-            .confirmationDialog("Empty trash?", isPresented: $isEmptyingTrash, titleVisibility: .visible) {
-                Button("Empty trash", role: .destructive) { store.make(.emptyTrash) }
-            } message: { Text("Everything in it goes for good. This can't be undone.") }
-            .onChange(of: place) { type = nil }
+        }
+        .navigationTitle(place.title(in: store.folders))
+        // With a search field that always shows, a plain large title starts out small.
+        .toolbarTitleDisplayMode(navigator.isWide ? .inline : place == .everything ? .inlineLarge : .large)
+        .searchable(text: $text, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+        .searchSuggestions {
+            if text.isEmpty {
+                SearchSuggestions(recent: RecentSearches(text: recent).all) { text = $0 } go: { place in
+                    isSearching = false
+                    navigator.go(to: place)
+                }
+            }
+        }
+        .textInputAutocapitalization(.never)
+        .onSubmit(of: .search) { recent = RecentSearches(text: recent).adding(text) }
+        .task(id: typed) {
+            if !settled.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+            if !Task.isCancelled { settled = typed }
+        }
+        .onChange(of: navigator.searching, initial: true) {
+            guard navigator.searching == place else { return }
+            navigator.searching = nil
+            isSearching = true
+        }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { viewMenu } }
+        .confirmationDialog("Empty trash?", isPresented: $isEmptyingTrash, titleVisibility: .visible) {
+            Button("Empty trash", role: .destructive) { store.make(.emptyTrash) }
+        } message: { Text("Everything in it goes for good. This can't be undone.") }
+        .onChange(of: place) { (narrowing, text, isSearching) = (Narrowing(), "", false) }
     }
+
+    private var pills: SearchPills { SearchPills(place: place, narrowing: $narrowing) }
+    private var prompt: Text { place == .everything ? Text("Search your library") : Text("Search \(place.title(in: store.folders))") }
 
     private var viewMenu: some View {
         Menu { Group {
@@ -42,18 +76,13 @@ struct LibraryView: View {
                 Label("List", icon: .list).tag(Layout.list)
                 Label("Grid", icon: .grid).tag(Layout.grid)
             }
-            Picker("Type", selection: $type) {
-                Text("All").tag(ItemType?.none)
-                ForEach(ItemType.known, id: \.self) { Label($0.plural, icon: $0.icon).tag(ItemType?.some($0)) }
+            Picker("Sort", selection: $sort) {
+                Label("Newest", icon: .newest).tag(ItemSort?.none)
+                Label("Oldest", icon: .oldest).tag(ItemSort?.some(.oldest))
+                Label("Title", icon: .title).tag(ItemSort?.some(.title))
+                Label("Site", icon: .site).tag(ItemSort?.some(.site))
+                Label("Recently changed", icon: .pencil).tag(ItemSort?.some(.updated))
             }
-            Picker(selection: $sort) {
-                Text("Newest").tag(ItemSort?.none)
-                Text("Oldest").tag(ItemSort?.some(.oldest))
-                Text("Title").tag(ItemSort?.some(.title))
-                Text("Site").tag(ItemSort?.some(.site))
-                Text("Recently changed").tag(ItemSort?.some(.updated))
-            } label: { Text("Sort") }
-            .pickerStyle(.menu)
             if place == .trash { Button("Empty trash", icon: .trash, role: .destructive) { isEmptyingTrash = true } }
         }.inMenu() } label: {
             Label("View", icon: .sliders)
@@ -62,54 +91,30 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private var empty: some View {
-        if type != nil {
+        if !narrowing.isEmpty {
             ContentUnavailableView { Label("No matches", icon: .search) }
         } else {
             switch place {
             case .everything: ContentUnavailableView { Label("Nothing saved yet", icon: .everything) } description: { Text("Save a link here, or share one from another app.") } actions: {
-                Button("Add") { navigator.sheet = .add(.empty) }.buttonStyle(.borderedProminent).foregroundStyle(Color("OnAccent"))
+                Button("Add") { navigator.tab = .add }.buttonStyle(.borderedProminent).foregroundStyle(Color("OnAccent"))
             }
             case .later: ContentUnavailableView { Label("Nothing to read", icon: .later) } description: { Text("Things you save for later show here.") }
             case .pinned: ContentUnavailableView { Label("Nothing pinned", icon: .pin) } description: { Text("Pin the things you come back to.") }
+            case .reminders: ContentUnavailableView { Label("No reminders", icon: .clock) } description: { Text("Set one from an item's details.") }
             case .archive: ContentUnavailableView { Label("Nothing archived", icon: .archive) }
             case .trash: ContentUnavailableView { Label("Trash is empty", icon: .trash) }
             case .folder: ContentUnavailableView { Label("Empty folder", icon: .folder) }
-            case .tag, .search: ContentUnavailableView { Label("No matches", icon: .search) }
+            case .untagged, .unfiled, .broken: ContentUnavailableView { Label("All caught up", icon: .check) }
+            case .tag: ContentUnavailableView { Label("No matches", icon: .search) }
             }
         }
-    }
-}
-
-/// Everywhere else in the library, from the top of it.
-private struct PlaceMenu: View {
-    let place: Place
-    @Environment(Store.self) private var store
-    @Environment(Navigator.self) private var navigator
-
-    var body: some View {
-        Menu { Group {
-            Section {
-                ForEach(Place.main + [.trash], id: \.self) { other in
-                    Toggle(isOn: Binding { place == other } set: { _ in navigator.go(to: other) }) {
-                        Label { Text(other.fixedTitle) } icon: { IconImage(other.icon) }
-                    }
-                }
-            }
-            Section {
-                Button("Folders", icon: .folders) { navigator.path.append(.folders) }
-                Button("Tags", icon: .tags) { navigator.path.append(.tags) }
-            }
-            Section { Button("Settings", icon: .settings) { navigator.sheet = .settings } }
-        }.inMenu() } label: {
-            Label("Browse", icon: .panel)
-        }
-        .accessibilityIdentifier("places")
     }
 }
 
 /// A list of items that loads more as it's scrolled, wherever its query comes from.
 struct ItemsView<Empty: View>: View {
     let query: ItemQuery
+    let pills: SearchPills
     @ViewBuilder let empty: () -> Empty
     @AppStorage(Layout.key) private var layout = Layout.grid
     @Environment(\.dynamicTypeSize) private var textSize
@@ -123,28 +128,17 @@ struct ItemsView<Empty: View>: View {
         let items = store.items(in: query)
         let state = store.lists[query]
         Group {
-            if items.isEmpty {
+            if layout == .grid || items.isEmpty {
                 ScrollView {
-                    Group {
-                        if state == nil || state!.isLoading && !state!.isFresh {
-                            ProgressView()
-                        } else if let problem = state?.problem {
-                            ContentUnavailableView {
-                                Label(store.isOffline ? "You're offline" : "Something went wrong", icon: .offline)
-                            } description: { Text(verbatim: problem) } actions: { Button("Try again") { Task { await store.sync() } } }
-                        } else {
-                            empty()
-                        }
-                    }
-                    .containerRelativeFrame([.horizontal, .vertical])
+                    pills
+                    if items.isEmpty { nothing(state) } else { grid(items) }
                 }
-            } else if layout == .grid {
-                grid(items)
+                .background(layout == .grid ? Color(.systemGroupedBackground) : Color(.systemBackground))
             } else {
                 list(items)
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { StatusBar() }
+        .safeAreaInset(edge: .top, spacing: 0) { StatusBar(isSearching: !query.text.isEmpty) }
         .refreshable { await store.sync() }
         .task(id: query) {
             await store.show(query)
@@ -157,8 +151,24 @@ struct ItemsView<Empty: View>: View {
         } message: { _ in Text("This can't be undone.") }
     }
 
+    private func nothing(_ state: Store.List?) -> some View {
+        Group {
+            if state == nil || state!.isLoading && !state!.isFresh {
+                ProgressView()
+            } else if let problem = state?.problem {
+                ContentUnavailableView {
+                    Label(store.isOffline ? "You're offline" : "Something went wrong", icon: .offline)
+                } description: { Text(verbatim: problem) } actions: { Button("Try again") { Task { await store.sync() } } }
+            } else {
+                empty()
+            }
+        }
+        .containerRelativeFrame(.vertical) { height, _ in height * 0.6 }
+    }
+
     private func list(_ items: [Item]) -> some View {
         List(selection: navigator.isWide ? Binding { navigator.selected } set: { navigator.selected = $0 } : nil) {
+            pills.listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
             ForEach(items) { item in
                 Group {
                     if navigator.isWide {
@@ -192,7 +202,7 @@ struct ItemsView<Empty: View>: View {
     }
 
     private func grid(_ items: [Item]) -> some View {
-        ScrollView {
+        VStack(spacing: 0) {
             LazyVGrid(columns: columns, spacing: 16) {
                 ForEach(items) { item in
                     Button { if navigator.isWide { navigator.selected = item.id } else { navigator.open(item) } } label: { ItemCard(item: item, isSelected: navigator.isWide && navigator.selected == item.id) }
@@ -206,7 +216,6 @@ struct ItemsView<Empty: View>: View {
             .padding(.vertical, 8)
             more
         }
-        .background(Color(.systemGroupedBackground))
     }
 
     private var columns: [GridItem] {
@@ -222,16 +231,19 @@ struct ItemsView<Empty: View>: View {
 
 /// Says when the device is offline, and when it's time to sign in again.
 private struct StatusBar: View {
+    var isSearching = false
     @Environment(Store.self) private var store
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
         if store.needsSignIn {
             Button { navigator.sheet = .signIn } label: { line("Sign in again to go on", icon: .user) }.buttonStyle(.plain)
+        } else if store.isOffline, isSearching {
+            line("Offline. Searching what's on this device.", icon: .offline)
         } else if store.isOffline {
             line(store.waitingCount == 0 ? "You're offline" : "Offline. \(store.waitingCount) changes wait to be sent.", icon: .offline)
         } else if !store.failures.isEmpty {
-            Button { navigator.sheet = .settings } label: { line("\(store.failures.count) saves didn't go through", icon: .info) }.buttonStyle(.plain)
+            Button { navigator.tab = .settings } label: { line("\(store.failures.count) saves didn't go through", icon: .info) }.buttonStyle(.plain)
         }
     }
 

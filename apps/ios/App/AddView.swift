@@ -7,13 +7,8 @@ import VisionKit
 
 /// Saves something new: a link, a note, photos, a scan or a PDF.
 struct AddView: View {
-    let start: Navigator.AddStart
     @Environment(Store.self) private var store
     @Environment(Navigator.self) private var navigator
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-    @State private var folder: String?
-    @State private var tags: [String] = []
     @State private var photos: [PhotosPickerItem] = []
     @State private var isPickingPhotos = false
     @State private var isPickingFile = false
@@ -22,55 +17,50 @@ struct AddView: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Paste a link, or write a note", text: $text, axis: .vertical)
-                        .lineLimit(4...12)
-                        .focused($isFocused)
-                        .accessibilityIdentifier("add-text")
-                    if text.isEmpty {
-                        PasteButton(payloadType: String.self) { strings in Task { @MainActor in text = strings.joined(separator: "\n") } }
-                            .labelStyle(.titleAndIcon)
-                            .buttonBorderShape(.capsule)
-                    }
-                }
-                Section {
-                    Button { isPickingPhotos = true } label: { Label("Photos", icon: .image) }
-                    if VNDocumentCameraViewController.isSupported { Button { isScanning = true } label: { Label("Scan a document", icon: .scan) } }
-                    Button { isPickingFile = true } label: { Label("PDF or image file", icon: .pdf) }
-                }
-                Section {
-                    NavigationLink {
-                        FolderChooser(folders: store.folders, selected: folder, make: { folder = store.makeFolder($0) }) { folder = $0 }
-                    } label: {
-                        LabeledContent { Text(verbatim: folder.map { store.folders.path(of: store.current($0)) } ?? String(localized: "None")) } label: { Label("Folder", icon: .folder) }
-                    }
-                    NavigationLink { TagChooser(known: store.tags.map(\.name), tags: $tags) } label: {
-                        LabeledContent { Text(verbatim: tags.isEmpty ? String(localized: "None") : tags.formatted(.list(type: .and, width: .narrow))) } label: { Label("Tags", icon: .tag) }
-                    }
+        @Bindable var draft = navigator.draft
+        Form {
+            Section {
+                TextField("Paste a link, or write a note", text: $draft.text, axis: .vertical)
+                    .lineLimit(4...12)
+                    .focused($isFocused)
+                    .accessibilityIdentifier("add-text")
+                if draft.text.isEmpty {
+                    PasteButton(payloadType: String.self) { strings in Task { @MainActor in draft.text = strings.joined(separator: "\n") } }
+                        .labelStyle(.titleAndIcon)
+                        .buttonBorderShape(.capsule)
                 }
             }
-            .disabled(isReading)
-            .overlay { if isReading { ProgressView() } }
-            .navigationTitle("Add")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Label("Cancel", icon: .x) } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        store.save(text, folder: folder, tags: tags)
-                        dismiss()
-                    } label: { Label("Save", icon: .check) }
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("save")
+            Section {
+                Button { isPickingPhotos = true } label: { Label("Photos", icon: .image) }
+                if VNDocumentCameraViewController.isSupported { Button { isScanning = true } label: { Label("Scan a document", icon: .scan) } }
+                Button { isPickingFile = true } label: { Label("PDF or image file", icon: .pdf) }
+            }
+            Section {
+                NavigationLink {
+                    FolderChooser(folders: store.folders, selected: draft.folder, make: { draft.folder = store.makeFolder($0) }) { draft.folder = $0 }
+                } label: {
+                    LabeledContent { Text(verbatim: draft.folder.map { store.folders.path(of: store.current($0)) } ?? String(localized: "None")) } label: { Label("Folder", icon: .folder) }
+                }
+                NavigationLink { TagChooser(known: store.tags.map(\.name), tags: $draft.tags) } label: {
+                    LabeledContent { Text(verbatim: draft.tags.isEmpty ? String(localized: "None") : draft.tags.formatted(.list(type: .and, width: .narrow))) } label: { Label("Tags", icon: .tag) }
                 }
             }
         }
-        .onAppear {
-            if case .link(let url) = start { text = url } else { isFocused = true }
-            if case .folder(let id) = navigator.place, store.folders.first(where: { $0.id == id })?.isSmart == false { folder = id }
-            if case .tag(let name) = navigator.place { tags = [name] }
+        .formStyle(.grouped)
+        .scrollDismissesKeyboard(.interactively)
+        .disabled(isReading)
+        .overlay { if isReading { ProgressView() } }
+        .navigationTitle("Add")
+        .toolbarTitleDisplayMode(navigator.isWide ? .inline : .inlineLarge)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button {
+                    store.save(draft.text, folder: draft.folder, tags: draft.tags)
+                    finish()
+                } label: { Label("Save", icon: .check) }
+                .disabled(draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("save")
+            }
         }
         .photosPicker(isPresented: $isPickingPhotos, selection: $photos, maxSelectionCount: 20, matching: .images)
         .onChange(of: photos) { if !photos.isEmpty { savePhotos() } }
@@ -86,15 +76,29 @@ struct AddView: View {
         }
     }
 
+    private var folder: String? { navigator.draft.folder }
+    private var tags: [String] { navigator.draft.tags }
+
+    /// Ready for the next one. The note at the bottom says it was saved.
+    private func finish() {
+        isFocused = false
+        navigator.draft.clear()
+    }
+
+    /// Words that were typed but not saved stay.
+    private func finishFiles() { if navigator.draft.text.isEmpty { finish() } }
+
     private func savePhotos() {
         isReading = true
         Task {
+            defer { isReading = false }
             for (index, photo) in photos.enumerated() {
                 // The library may read only what a browser shows, so a photo in Apple's own format goes as a JPEG.
                 guard let data = try? await photo.loadTransferable(type: Data.self), let ready = Uploads.ready(data) else { continue }
                 store.save(ready.data, name: photos.count == 1 ? "Photo.\(ready.ending)" : "Photo \(index + 1).\(ready.ending)", mime: ready.mime, folder: folder, tags: tags)
             }
-            dismiss()
+            photos = []
+            finishFiles()
         }
     }
 
@@ -109,7 +113,7 @@ struct AddView: View {
             }
             store.save(ready.data, name: file.deletingPathExtension().lastPathComponent + ".\(ready.ending)", mime: ready.mime, folder: folder, tags: tags)
         }
-        dismiss()
+        finishFiles()
     }
 
     private func saveScan(_ pages: [UIImage]) {
@@ -118,7 +122,7 @@ struct AddView: View {
         guard let data = document.dataRepresentation() else { return }
         let day = Date.now.formatted(.iso8601.year().month().day())
         store.save(data, name: "Scan \(day).pdf", mime: "application/pdf", folder: folder, tags: tags)
-        dismiss()
+        finishFiles()
     }
 }
 

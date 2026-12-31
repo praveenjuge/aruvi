@@ -160,28 +160,54 @@ struct SidebarView: View {
     @State private var moving: Folder?
     @AppStorage("sidebar.folders") private var showsFolders = true
     @AppStorage("sidebar.tags") private var showsTags = true
+    @AppStorage("sidebar.loose") private var showsLoose = false
 
     var body: some View {
         List(selection: shown) {
             Section {
-                ForEach(Place.main + [.trash], id: \.self) { place in
-                    Label { Text(place.fixedTitle) } icon: { IconImage(place.icon) }.tag(place)
-                }
+                place(.everything)
+                Label("Add", icon: .plus).tag(Spot.tab(.add))
+                Label("Settings", icon: .settings).tag(Spot.tab(.settings))
+            }
+            Section {
+                place(.later)
+                place(.pinned)
+                Label("Highlights", icon: .highlighter).tag(Spot.route(.highlights))
+                place(.reminders)
+                Label("Shuffle", icon: .shuffle).tag(Spot.route(.shuffle))
+            }
+            Section("To sort out", isExpanded: $showsLoose) { ForEach(Place.loose, id: \.self) { place($0) } }
+            Section {
+                place(.archive)
+                place(.trash)
             }
             Section("Folders", isExpanded: $showsFolders) { folders }
             if !store.tags.isEmpty { Section("Tags", isExpanded: $showsTags) { tags } }
         }
         .listStyle(.sidebar)
         .navigationTitle("Aruvi")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button("Search", icon: .search) { navigator.tab = .search } }
-            ToolbarItem(placement: .topBarTrailing) { Button("Settings", icon: .settings) { navigator.sheet = .settings } }
-        }
         .folderSheets(naming: $naming, moving: $moving)
     }
 
-    private var shown: Binding<Place?> {
-        Binding { navigator.tab == .search ? nil : navigator.place } set: { if let place = $0 { navigator.go(to: place) } }
+    private enum Spot: Hashable { case route(Navigator.Route), tab(Navigator.Tab) }
+
+    private var shown: Binding<Spot?> {
+        Binding {
+            switch navigator.tab {
+            case .everything, .explore: .route(navigator.root)
+            default: .tab(navigator.tab)
+            }
+        } set: {
+            switch $0 {
+            case .route(let route): navigator.go(to: route)
+            case .tab(let tab): navigator.tab = tab
+            case nil: break
+            }
+        }
+    }
+
+    private func place(_ place: Place) -> some View {
+        Label { Text(place.fixedTitle) } icon: { IconImage(place.icon) }.tag(Spot.route(.place(place)))
     }
 
     @ViewBuilder private var folders: some View {
@@ -189,7 +215,7 @@ struct SidebarView: View {
             FolderLabel(folder: row.folder)
                 .badge(row.folder.itemCount)
                 .padding(.leading, CGFloat(row.depth) * 16)
-                .tag(Place.folder(row.folder.id))
+                .tag(Spot.route(.place(.folder(row.folder.id))))
                 .contextMenu { FolderMenu(folder: row.folder, naming: $naming, moving: $moving).inMenu() }
         }
         Button("New folder", icon: .folderPlus) { naming = .new(parent: nil) }.foregroundStyle(.secondary)
@@ -197,8 +223,8 @@ struct SidebarView: View {
 
     @ViewBuilder private var tags: some View {
         ForEach(store.tags.sorted { $0.count > $1.count }.prefix(40)) { tag in
-            Label(verbatim: tag.name, icon: .tag).badge(tag.count).tag(Place.tag(tag.name))
+            Label(verbatim: tag.name, icon: .tag).badge(tag.count).tag(Spot.route(.place(.tag(tag.name))))
         }
-        Button("All tags", icon: .tags) { navigator.path = [.tags] }.foregroundStyle(.secondary)
+        Button("All tags", icon: .tags) { navigator.go(to: .tags) }.foregroundStyle(.secondary)
     }
 }

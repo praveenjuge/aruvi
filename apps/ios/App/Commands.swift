@@ -15,11 +15,11 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("Add…", icon: .plus) { navigator?.sheet = .add(.empty) }.keyboardShortcut("n").disabled(navigator == nil)
+            Button("Add", icon: .plus) { navigator?.tab = .add }.keyboardShortcut("n").disabled(navigator == nil)
             Button("New Folder", icon: .folderPlus) { store?.makeFolder(String(localized: "New folder")) }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(store == nil)
         }
         CommandGroup(replacing: .appSettings) {
-            Button("Settings…", icon: .settings) { navigator?.sheet = .settings }.keyboardShortcut(",").disabled(navigator == nil)
+            Button("Settings…", icon: .settings) { navigator?.tab = .settings }.keyboardShortcut(",").disabled(navigator == nil)
         }
         CommandGroup(after: .toolbar) {
             Button("Refresh", icon: .refresh) { Task { await store?.sync() } }.keyboardShortcut("r").disabled(store == nil)
@@ -30,7 +30,7 @@ struct AppCommands: Commands {
             Button("Pinned", icon: .pin) { navigator?.go(to: .pinned) }.keyboardShortcut("3")
             Button("Archive", icon: .archive) { navigator?.go(to: .archive) }.keyboardShortcut("4")
             Divider()
-            Button("Search", icon: .search) { navigator?.tab = .search }.keyboardShortcut("f")
+            Button("Search", icon: .search) { navigator?.search() }.keyboardShortcut("f")
         }
         CommandMenu("Item") {
             Group {

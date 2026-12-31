@@ -4,41 +4,71 @@ import SwiftUI
 
 /// Where someone is in the app, one for each window.
 @Observable final class Navigator {
-    enum Tab: Hashable { case library, add, search }
-    enum Route: Hashable { case item(String), folders, tags, place(Place) }
+    enum Tab: Hashable { case everything, explore, add, settings }
+    enum Route: Hashable { case item(String), folders, tags, highlights, shuffle, place(Place) }
     enum Sheet: Identifiable, Hashable {
-        case add(AddStart), settings, signIn
+        case signIn
         var id: Self { self }
     }
-    enum AddStart: Hashable { case empty, link(String) }
 
-    var tab = Tab.library
-    var place: Place? = .everything
-    var path: [Route] = []
-    var searchPath: [Route] = []
+    var tab = Tab.everything
+    private var paths: [Tab: [Route]] = [:]
+    /// What the second column lists, on iPad and Mac.
+    private(set) var root = Route.place(.everything)
+    /// The place whose search field should be typed in next.
+    var searching: Place?
     var sheet: Sheet?
     var page: WebPage?
-    /// The item in the second pane, on iPad and Mac.
+    /// The item in the last column, on iPad and Mac.
     var selected: String?
-    var isWide = false
+    private(set) var isWide = false
+    /// What's half typed on the Add page. It stays when someone goes elsewhere.
+    let draft = Draft()
+
+    @Observable final class Draft {
+        var text = ""
+        var folder: String?
+        var tags: [String] = []
+
+        func clear() { (text, folder, tags) = ("", nil, []) }
+    }
 
     struct WebPage: Identifiable {
         let url: URL
         var id: URL { url }
     }
 
+    func path(of tab: Tab) -> Binding<[Route]> { Binding { self.paths[tab] ?? [] } set: { self.paths[tab] = $0 } }
+
     /// Opens an item to read, or its page when there's no text to read.
     func open(_ item: Item) {
         if !item.isReadable, let url = item.webURL { visit(url) } else { openDetails(item.id) }
     }
-    func openDetails(_ id: String) {
-        if isWide { selected = id } else if tab == .search { searchPath.append(.item(id)) } else { path.append(.item(id)) }
-    }
-    func go(to place: Place) {
-        tab = .library
-        path = []
+    func openDetails(_ id: String) { if isWide { selected = id } else { push(.item(id)) } }
+    func push(_ route: Route) { paths[tab, default: []].append(route) }
+
+    func go(to place: Place) { go(to: .place(place)) }
+    /// Everything has a tab of its own on iPhone, and the rest is in Explore.
+    func go(to route: Route) {
+        root = route
         selected = nil
-        self.place = place
+        tab = route == .place(.everything) ? .everything : .explore
+        paths[tab] = isWide || tab == .everything ? [] : [route]
+    }
+
+    /// Searches the place that's open on iPad and Mac, or else everything.
+    func search() {
+        if isWide, tab == .explore, case .place(let place) = root { searching = place } else {
+            if root != .place(.everything) || tab != .everything { go(to: .everything) }
+            searching = .everything
+        }
+    }
+
+    /// Keeps someone where they were when an iPad's window gets narrow or wide.
+    func adapt(isWide wide: Bool) {
+        guard wide != isWide else { return }
+        isWide = wide
+        if tab == .everything { root = .place(.everything) } else if tab == .explore, wide { go(to: paths[.explore]?.first ?? .place(.everything)) } else if tab == .explore { go(to: root) }
     }
 
     func visit(_ url: URL) {
@@ -54,9 +84,10 @@ import SwiftUI
         guard url.scheme == ReaderText.itemScheme else { return }
         switch url.host() {
         case "item": openDetails(url.lastPathComponent)
+        case "everything": go(to: .everything)
         case "later": go(to: .later)
-        case "add": sheet = .add(.empty)
-        case "search": tab = .search
+        case "add": tab = .add
+        case "search": search()
         default: break
         }
     }

@@ -19,6 +19,8 @@ import WidgetKit
         let id = UUID()
         var text: String
         var undo: (() -> Void)?
+        /// The item it was about, when it was just saved.
+        var made: String?
     }
 
     let account: Account
@@ -29,6 +31,8 @@ import WidgetKit
     private(set) var folders: [Folder] = []
     private(set) var tags: [TagSummary] = []
     private(set) var waiting: [Outbox.Entry] = []
+    /// How many items a few places hold, once someone has looked.
+    private(set) var counts: [Place: Int] = [:]
     private(set) var isOffline = false
     /// The sign-in ended on the server. Nothing is wiped, so changes that wait can go out after signing in again.
     private(set) var needsSignIn = false
@@ -149,6 +153,7 @@ import WidgetKit
         async let tags: Void = loadTags()
         _ = await (folders, tags)
         for query in visible.keys { await load(query) }
+        if !counts.isEmpty { await loadCounts() }
     }
 
     @discardableResult
@@ -173,7 +178,10 @@ import WidgetKit
     }
     func hide(_ query: ItemQuery) {
         visible[query, default: 1] -= 1
-        if visible[query] == 0 { visible[query] = nil }
+        if visible[query] == 0 {
+            visible[query] = nil
+            if !query.text.isEmpty { lists[query] = nil }
+        }
     }
 
     private func fromDevice(_ query: ItemQuery) -> List {
@@ -251,7 +259,21 @@ import WidgetKit
         if let new = try? await ask({ client async throws(APIError) in try await client.tags() }) { tags = new }
     }
 
+    func loadCounts() async {
+        let client = client
+        await withTaskGroup(of: (Place, Int?).self) { group in
+            for place in [.later, .pinned, .reminders, .archive, .trash] + Place.loose {
+                let words = ItemQuery(place: place).q
+                group.addTask { (place, try? await client.items(q: words, limit: 1).total) }
+            }
+            for await (place, total) in group { if let total { counts[place] = total } }
+        }
+    }
+
     // MARK: One item
+
+    /// Takes in an item that came from somewhere other than a list, so it can be changed here.
+    func know(_ item: Item) { if items[item.id] == nil { items[item.id] = item } }
 
     func current(_ id: String) -> String { renamed[id] ?? id }
 
@@ -298,7 +320,7 @@ import WidgetKit
             await send()
         }
         guard let text else { return }
-        toast = Toast(text: text) { [weak self] in
+        toast = Toast(text: text, undo: { [weak self] in
             guard let self else { return }
             // Only what this change touched goes back. The rest may have changed since.
             for (id, old) in before.items where self.items[id] != old && self.touches(change, id) { self.items[id] = old }
@@ -317,7 +339,7 @@ import WidgetKit
                 await self.send()
                 await self.refresh()
             }
-        }
+        }, made: change.placeholder?.id)
     }
 
     private func touches(_ change: Change, _ id: String) -> Bool {
@@ -402,7 +424,7 @@ import WidgetKit
     // MARK: Offline
 
     private func keepSoon(_ query: ItemQuery?) {
-        if let query, Place.main.contains(query.place), query.type == nil { kept[query.key] = lists[query]?.ids.prefix(200).map { $0 } }
+        if let query, Place.main.contains(query.place), query.isWhole { kept[query.key] = lists[query]?.ids.prefix(200).map { $0 } }
         keeping?.cancel()
         keeping = Task {
             try? await Task.sleep(for: .seconds(1))

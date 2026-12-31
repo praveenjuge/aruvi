@@ -73,24 +73,60 @@ struct ItemMeta: View {
     }
 }
 
-struct ItemRow: View {
+/// An item's name on one line, with a small mark for what's unfinished or wrong. Every list and grid shows it like this.
+struct ItemName: View {
     let item: Item
-    @Environment(\.dynamicTypeSize) private var type
+    @Environment(Store.self) private var store
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: item.shownTitle).font(.headline).lineLimit(type.isAccessibilitySize ? 4 : 2)
-                if !item.blurb.isEmpty { Text(verbatim: item.blurb).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
-                ItemMeta(item: item).padding(.top, 2)
-            }
-            if let picture = item.picture, !type.isAccessibilitySize {
-                Picture(address: picture, size: 240, otherwise: item.type).frame(width: 72, height: 72).background(.quaternary).clipShape(.rect(cornerRadius: 10))
-            }
+        HStack(spacing: 6) {
+            Text(verbatim: item.shownTitle).lineLimit(textSize.isAccessibilitySize ? 2 : 1).truncationMode(.tail)
+            Spacer(minLength: 0)
+            ForEach(marks, id: \.icon) { mark in IconImage(mark.icon).font(.footnote).foregroundStyle(mark.color) }
         }
-        .padding(.vertical, 4)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: spoken))
+    }
+
+    private struct Mark {
+        var icon: Icon
+        var color: Color
+        var words: LocalizedStringResource
+    }
+
+    private var marks: [Mark] {
+        var marks: [Mark] = []
+        if let entry = store.waiting.first(where: { $0.change.placeholder?.id == item.id }) {
+            marks.append(entry.failure == nil ? Mark(icon: .unsent, color: .secondary, words: "Not sent yet") : Mark(icon: .problem, color: .red, words: "Couldn't save"))
+        } else if item.fetchStatus == "pending" {
+            marks.append(Mark(icon: .fetching, color: .secondary, words: "Fetching…"))
+        } else if item.fetchStatus == "failed" {
+            marks.append(Mark(icon: .problem, color: .red, words: "Couldn't fetch"))
+        } else if item.brokenAt != nil {
+            marks.append(Mark(icon: .broken, color: .red, words: "Broken"))
+        }
+        if item.pinnedAt != nil { marks.append(Mark(icon: .pin, color: Tone.amber.color, words: "Pinned")) }
+        return marks
+    }
+
+    /// What it is and where it's from aren't drawn, but VoiceOver still says them.
+    private var spoken: String {
+        ([item.shownTitle, String(localized: item.type.label), item.site].compactMap(\.self) + marks.map { String(localized: $0.words) }).joined(separator: ", ")
+    }
+}
+
+struct ItemRow: View {
+    let item: Item
+    @ScaledMetric private var size = 44
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ItemMedia(item: item, iconFont: .body, showsText: false).frame(width: size, height: size).clipShape(.rect(cornerRadius: 8))
+            ItemName(item: item)
+        }
+        .padding(.vertical, 2)
         .contentShape(.rect)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -100,40 +136,39 @@ struct ItemCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            media.frame(maxWidth: .infinity).aspectRatio(4 / 3, contentMode: .fit).clipped()
-            VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: item.shownTitle).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
-                ItemMeta(item: item)
-            }
-            .padding(12)
+            Color.clear.aspectRatio(4 / 3, contentMode: .fit).overlay { ItemMedia(item: item, iconFont: .largeTitle, showsText: true) }.clipped()
+            ItemName(item: item).font(.subheadline.weight(.medium)).padding(12)
         }
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(.rect(cornerRadius: 16))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16).strokeBorder(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator.opacity(0.5)), lineWidth: isSelected ? 2 : 0.5)
-        }
+        .overlay { if isSelected { RoundedRectangle(cornerRadius: 16).strokeBorder(.tint, lineWidth: 2) } }
         .contentShape(.rect(cornerRadius: 16))
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 16))
-        .accessibilityElement(children: .combine)
     }
+}
 
-    @ViewBuilder private var media: some View {
-        if let picture = item.picture {
-            Picture(address: picture, size: 600, otherwise: item.type).background(.quaternary)
-        } else if item.type == .note, !item.blurb.isEmpty {
-            Tone.amber.color.opacity(0.1).overlay(alignment: .topLeading) {
+/// An item's picture, or a note's words, or the icon of where it's from.
+private struct ItemMedia: View {
+    let item: Item
+    let iconFont: Font
+    let showsText: Bool
+
+    var body: some View {
+        Color(.tertiarySystemFill).overlay(alignment: showsText && isNote ? .topLeading : .center) {
+            if let picture = item.picture {
+                Picture(address: picture, size: showsText ? 600 : 160, otherwise: item.type)
+            } else if showsText, isNote {
                 Text(verbatim: item.blurb).font(.footnote).foregroundStyle(.secondary).padding(12)
-            }
-        } else {
-            item.type.color.opacity(0.1).overlay {
-                if let icon = item.faviconUrl {
-                    Picture(address: icon, size: 128, otherwise: item.type).frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 8))
-                } else {
-                    IconImage(item.type.icon).font(.largeTitle).foregroundStyle(item.type.color)
-                }
+            } else if let icon = item.faviconUrl {
+                Picture(address: icon, size: 128, otherwise: item.type).frame(width: showsText ? 40 : 22, height: showsText ? 40 : 22).clipShape(.rect(cornerRadius: showsText ? 8 : 4))
+            } else {
+                IconImage(item.type.icon).font(iconFont).foregroundStyle(item.type.color)
             }
         }
+        .accessibilityHidden(true)
     }
+
+    private var isNote: Bool { item.type == .note && item.picture == nil && !item.blurb.isEmpty }
 }
 
 /// What a long press shows of an item.

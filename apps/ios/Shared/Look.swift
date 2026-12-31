@@ -27,7 +27,7 @@ extension ItemType {
         case .pdf: Tone.rose.color
         }
     }
-    var label: LocalizedStringKey {
+    var label: LocalizedStringResource {
         switch self {
         case .link: "Link"
         case .note, .other: "Note"

@@ -117,6 +117,13 @@ jobs:
         env:
           BUILT: "1"
         run: ./test.sh flows
+      - name: Say why it failed
+        if: failure()
+        # xcodebuild's log only names the tests.
+        run: |
+          for result in build/Logs/Test/*.xcresult; do
+            xcrun xcresulttool get test-results summary --path "$result" | jq -r '.testFailures[]? | "\(.testName): \(.failureText)"'
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:

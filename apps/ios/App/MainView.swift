@@ -18,6 +18,11 @@ struct MainView: View {
         // It isn't known for a moment at first, and a title that starts small stays small.
         .onChange(of: width, initial: true) { navigator.adapt(isWide: width == .regular) }
         .onOpenURL { navigator.open($0) }
+        .onChange(of: Doorway.shared.url, initial: true) {
+            guard let url = Doorway.shared.url else { return }
+            Doorway.shared.url = nil
+            navigator.open(url)
+        }
         .environment(\.openURL, OpenURLAction { url in
             if url.scheme == ReaderText.itemScheme {
                 navigator.open(url)

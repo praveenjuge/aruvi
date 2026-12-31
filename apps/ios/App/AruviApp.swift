@@ -2,7 +2,10 @@ import AruviKit
 import SwiftUI
 
 @main struct AruviApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var session = Session()
+
+    init() { Language.tellExtensions() }
 
     var body: some Scene {
         WindowGroup {

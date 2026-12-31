@@ -17,6 +17,8 @@ import SwiftUI
     private(set) var root = Route.place(.everything)
     /// The place whose search field should be typed in next.
     var searching: Place?
+    /// What to look for there, when Siri or Shortcuts said.
+    var words: String?
     var sheet: Sheet?
     var page: WebPage?
     /// The item in the last column, on iPad and Mac.
@@ -90,7 +92,10 @@ import SwiftUI
         case "everything": go(to: .everything)
         case "later": go(to: .later)
         case "add": tab = .add
-        case "search": search()
+        case "search":
+            words = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value
+            go(to: .everything)
+            searching = .everything
         default: break
         }
     }

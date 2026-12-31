@@ -825,46 +825,6 @@
         }
       }
     },
-    "Account": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuenta"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konto"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compte"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conta"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アカウント"
-          }
-        },
-        "ta": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "கணக்கு"
-          }
-        }
-      }
-    },
     "Active %@": {
       "localizations": {
         "es": {
@@ -1501,46 +1461,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "இன்னொன்று"
-          }
-        }
-      }
-    },
-    "Appearance": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apariencia"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Darstellung"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apparence"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aparência"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "外観"
-          }
-        },
-        "ta": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "தோற்றம்"
           }
         }
       }
@@ -2301,6 +2221,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "சேமிக்க முடியவில்லை"
+          }
+        }
+      }
+    },
+    "Couldn't save: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichern fehlgeschlagen: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrement impossible : %@"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível salvar: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存できませんでした: %@"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "சேமிக்க முடியவில்லை: %@"
           }
         }
       }
@@ -3625,6 +3585,46 @@
         }
       }
     },
+    "Finds things in your library.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encuentra cosas en tu biblioteca."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Findet Dinge in deiner Bibliothek."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouve des éléments dans votre bibliothèque."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encontra coisas na sua biblioteca."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリから探します。"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "உங்கள் நூலகத்தில் தேடிக் கண்டறியும்."
+          }
+        }
+      }
+    },
     "Folder": {
       "localizations": {
         "es": {
@@ -4701,6 +4701,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "இணைப்பு நகலெடுக்கப்பட்டது"
+          }
+        }
+      }
+    },
+    "Link or note": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace o nota"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link oder Notiz"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lien ou note"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link ou nota"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクまたはメモ"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "இணைப்பு அல்லது குறிப்பு"
           }
         }
       }
@@ -6749,6 +6789,46 @@
         }
       }
     },
+    "Open Aruvi and sign in first.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero abre Aruvi e inicia sesión."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne zuerst Aruvi und melde dich an."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez d’abord Aruvi et connectez-vous."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primeiro abra o Aruvi e entre."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先に Aruvi を開いてサインインしてください。"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "முதலில் Aruvi-ஐத் திறந்து உள்நுழையுங்கள்."
+          }
+        }
+      }
+    },
     "Open Aruvi and sign in, then share this again.": {
       "localizations": {
         "es": {
@@ -6785,6 +6865,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aruvi-ஐத் திறந்து உள்நுழைந்து, இதை மீண்டும் பகிருங்கள்."
+          }
+        }
+      }
+    },
+    "Open Read Later": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Leer más tarde"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Später lesen“ öffnen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir « À lire »"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Ler depois"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「あとで読む」を開く"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "பிறகு படிக்க பட்டியலைத் திற"
           }
         }
       }
@@ -6865,6 +6985,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@-க்கு அனுப்பிய இணைப்பைத் திறந்து, கடவுச்சொல்லைத் தேர்ந்தெடுத்து, இங்கே திரும்பி உள்நுழையுங்கள்."
+          }
+        }
+      }
+    },
+    "Opens what you saved to read later.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre lo que guardaste para leer más tarde."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet, was du zum späteren Lesen gespeichert hast."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre ce que vous avez gardé à lire."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre o que você salvou para ler depois."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あとで読むために保存したものを開きます。"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "பிறகு படிக்கச் சேமித்தவற்றைத் திறக்கும்."
           }
         }
       }
@@ -8389,6 +8549,46 @@
         }
       }
     },
+    "Save ${text} to Aruvi": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar ${text} en Aruvi"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${text} in Aruvi speichern"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer ${text} dans Aruvi"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar ${text} no Aruvi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${text}を Aruvi に保存"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${text}-ஐ Aruvi-இல் சேமி"
+          }
+        }
+      }
+    },
     "Save a link here, or share one from another app.": {
       "localizations": {
         "es": {
@@ -8425,6 +8625,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "இங்கே ஒரு இணைப்பைச் சேமியுங்கள், அல்லது வேறு செயலியிலிருந்து பகிருங்கள்."
+          }
+        }
+      }
+    },
+    "Save to Aruvi": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar en Aruvi"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Aruvi speichern"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer dans Aruvi"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar no Aruvi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruvi に保存"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruvi-இல் சேமி"
           }
         }
       }
@@ -8505,6 +8745,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "இந்தச் சாதனத்தில் சேமிக்கப்பட்டது"
+          }
+        }
+      }
+    },
+    "Saves a link or a note to your library.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda un enlace o una nota en tu biblioteca."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichert einen Link oder eine Notiz in deiner Bibliothek."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistre un lien ou une note dans votre bibliothèque."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salva um link ou uma nota na sua biblioteca."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクやメモをライブラリに保存します。"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "இணைப்பையோ குறிப்பையோ உங்கள் நூலகத்தில் சேமிக்கும்."
           }
         }
       }
@@ -8665,6 +8945,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@-இல் தேடு"
+          }
+        }
+      }
+    },
+    "Search Aruvi": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar en Aruvi"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruvi durchsuchen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher dans Aruvi"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar no Aruvi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruvi を検索"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruvi-இல் தேடு"
+          }
+        }
+      }
+    },
+    "Search Aruvi for ${words}": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar ${words} en Aruvi"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Aruvi nach ${words} suchen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher ${words} dans Aruvi"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar ${words} no Aruvi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruvi で${words}を検索"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruvi-இல் ${words} தேடு"
           }
         }
       }
@@ -11069,6 +11429,46 @@
         }
       }
     },
+    "What you saved to read, newest first.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que guardaste para leer, lo más nuevo primero."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du zum Lesen gespeichert hast, Neuestes zuerst."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce que vous avez gardé à lire, du plus récent au plus ancien."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que você salvou para ler, do mais novo ao mais antigo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読むために保存したもの（新しい順）"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "படிக்கச் சேமித்தவை, புதியவை முதலில்."
+          }
+        }
+      }
+    },
     "Why it matters…": {
       "localizations": {
         "es": {
@@ -11145,6 +11545,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "நினைவூட்டல் உள்ளவை"
+          }
+        }
+      }
+    },
+    "Words": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabras"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wörter"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mots"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palavras"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ことば"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "சொற்கள்"
           }
         }
       }

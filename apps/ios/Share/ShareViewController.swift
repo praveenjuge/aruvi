@@ -60,7 +60,7 @@ final class ShareViewController: UIViewController {
             case .file(let ready, let name):
                 guard let file = try? outbox.keep(ready.data) else { continue }
                 change = .saveFile(id: id, file: file, name: name, mime: ready.mime)
-                title = shared.count == 1 ? name : String(localized: "\(shared.count) files")
+                title = shared.count == 1 ? name : say( "\(shared.count) files")
                 icon = ready.mime == "application/pdf" ? .pdf : .image
             }
             saves.append(await outbox.add(change))
@@ -76,7 +76,7 @@ final class ShareViewController: UIViewController {
         let isSent = await outbox.flush(sender)
         let ids = Set(saves.map(\.id))
         if let failure = await outbox.pending().first(where: { ids.contains($0.id) })?.failure {
-            state = .refused(failure.isEmpty ? String(localized: "Something went wrong. Please try again.") : failure)
+            state = .refused(failure.isEmpty ? say( "Something went wrong. Please try again.") : failure)
         } else if state != .signedOut {
             state = .saved(isSent: isSent)
         }
@@ -150,10 +150,11 @@ struct ShareView: View {
                 case .saving: ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
                 case .saved: saved
                 case .refused(let why): message("Couldn't save", why: why, icon: .info)
-                case .signedOut: message("Sign in first", why: String(localized: "Open Aruvi and sign in, then share this again."), icon: .user)
-                case .nothing: message("Nothing to save", why: String(localized: "Aruvi keeps links, notes, images and PDFs."), icon: .info)
+                case .signedOut: message("Sign in first", why: say( "Open Aruvi and sign in, then share this again."), icon: .user)
+                case .nothing: message("Nothing to save", why: say( "Aruvi keeps links, notes, images and PDFs."), icon: .info)
                 }
             }
+            .boxes()
             .navigationTitle("Aruvi")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -162,6 +163,7 @@ struct ShareView: View {
             }
         }
         .tint(Color("AccentColor"))
+        .environment(\.locale, Language.spoken)
     }
 
     @ViewBuilder private var saved: some View {
@@ -177,10 +179,10 @@ struct ShareView: View {
             NavigationLink {
                 FolderChooser(folders: saver.folders, selected: saver.folder, make: { saver.makeFolder($0) }) { saver.folder = $0 }
             } label: {
-                LabeledContent { Text(verbatim: saver.folder.map { saver.folders.path(of: $0) } ?? String(localized: "None")) } label: { Label("Folder", icon: .folder) }
+                LabeledContent { Text(verbatim: saver.folder.map { saver.folders.path(of: $0) } ?? say( "None")) } label: { Label("Folder", icon: .folder) }
             }
             NavigationLink { TagChooser(known: saver.library.tags.map(\.name), tags: $saver.tags) } label: {
-                LabeledContent { Text(verbatim: saver.tags.isEmpty ? String(localized: "None") : saver.tags.formatted(.list(type: .and, width: .narrow))) } label: { Label("Tags", icon: .tag) }
+                LabeledContent { Text(verbatim: saver.tags.isEmpty ? say( "None") : saver.tags.formatted(.list(type: .and, width: .narrow))) } label: { Label("Tags", icon: .tag) }
             }
         }
         if saver.icon != .note {

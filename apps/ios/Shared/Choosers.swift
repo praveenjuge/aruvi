@@ -26,7 +26,7 @@ struct FolderChooser: View {
                 Button { make(typed); dismiss() } label: { Label("Make “\(typed)”", icon: .folderPlus) }
             }
         }
-        .searchField(text: $text, prompt: make == nil ? Text("Find a folder") : Text("Find or make a folder"))
+        .chooserSearch(text: $text, prompt: make == nil ? Text("Find a folder") : Text("Find or make a folder"))
         .boxes()
         .navigationTitle("Folder")
         .pageTitle(.small)
@@ -77,8 +77,7 @@ struct TagChooser: View {
                     .buttonStyle(.plain)
             }
         }
-        .searchField(text: $text, prompt: Text("Add tags"))
-        .onSubmit(of: .search) { if !typed.isEmpty { add(typed) } }
+        .chooserSearch(text: $text, prompt: Text("Add tags")) { if !typed.isEmpty { add(typed) } }
         .exactWords()
         .boxes()
         .navigationTitle("Tags")

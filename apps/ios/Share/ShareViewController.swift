@@ -200,7 +200,7 @@ struct ShareView: View {
             }
         }
         if saver.icon != .note {
-            Section("Note") { TextField("Add a note", text: $saver.note, axis: .vertical).lineLimit(2...6) }
+            Section("Note") { FormField("Add a note", text: $saver.note, axis: .vertical).lineLimit(2...6) }
         }
     }
 

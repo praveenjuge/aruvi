@@ -77,7 +77,7 @@ private struct Welcome: View {
     }
 }
 
-private struct PasswordView: View {
+struct PasswordView: View {
     let found: SignInView.Found
     @State var email: String
     @Environment(Session.self) private var session
@@ -134,7 +134,7 @@ private struct PasswordView: View {
 }
 
 /// Asks for the email with a link to choose a password. The link opens in the browser, and signing in goes on here.
-private struct EmailLinkView: View {
+struct EmailLinkView: View {
     enum Kind { case reset, register }
     let kind: Kind
     let found: SignInView.Found

@@ -37,6 +37,7 @@ struct DetailsView: View {
                             Button { isEditing = true } label: {
                                 Text(verbatim: item.note.isEmpty ? String(localized: "Add a note") : item.note).foregroundStyle(item.note.isEmpty ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary)).multilineTextAlignment(.leading)
                             }
+                            .wholeRow()
                         }
                     }
                     if let highlights = store.details[id]?.highlights, !highlights.isEmpty {
@@ -87,6 +88,7 @@ struct DetailsView: View {
             } label: { Label("Remind me", icon: .clock) }
             .contentShape(.rect)
         }
+        .wholeRow()
         .foregroundStyle(.primary)
         if let time = pickedTime {
             DatePicker("Time", selection: Binding { time } set: { pickedTime = $0 }, in: Date.now...)
@@ -94,6 +96,7 @@ struct DetailsView: View {
                 store.remind(id, at: time)
                 pickedTime = nil
             }
+            .wholeRow()
         }
     }
 

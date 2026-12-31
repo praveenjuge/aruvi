@@ -6,7 +6,20 @@ import SwiftUI
     var url: URL?
 }
 
-#if !os(macOS)
+#if os(macOS)
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        guard AddWindow.open != nil else { return nil }
+        let menu = NSMenu()
+        menu.addItem(withTitle: String(localized: "Add"), action: #selector(add), keyEquivalent: "").target = self
+        return menu
+    }
+    @objc private func add() {
+        NSApp.activate()
+        AddWindow.open?()
+    }
+}
+#else
 /// Only for what holding the app's icon offers, which SwiftUI has no way to hear about.
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {

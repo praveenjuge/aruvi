@@ -25,3 +25,5 @@ Swift 6 and SwiftUI, iOS 27 and later, Apple's own frameworks only. The Mac app 
 - `./test.sh mac` opens the Mac app's window at many sizes and measures it, and checks the colours. It has an id and a home of its own, so it leaves a library someone uses alone.
 - `./test.sh tour` and `./test.sh signin` take pictures of every screen into `PICTURES`.
 - `./test.sh build` builds once. `BUILT=1` runs on that, so several simulators can go at the same time.
+- A field in a form is `FormField`, and a button that fills a row has `.wholeRow()`: a Mac draws the plain ones its own way.
+- `PICTURES=<folder> ./test.sh mac` also keeps a picture of every Mac page.

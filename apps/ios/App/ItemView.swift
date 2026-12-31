@@ -279,7 +279,7 @@ private struct HighlightNote: View {
         NavigationStack {
             Form {
                 Section { Text(verbatim: noting.quote).foregroundStyle(.secondary).lineLimit(6) }
-                Section("Note") { TextField("Why it matters…", text: $noting.note, axis: .vertical).lineLimit(3...10).accessibilityIdentifier("highlight-note") }
+                Section("Note") { FormField("Why it matters…", text: $noting.note, axis: .vertical).lineLimit(3...10).accessibilityIdentifier("highlight-note") }
                 if !noting.isNew {
                     Button("Remove highlight", icon: .trash, role: .destructive) {
                         store.make(.removeHighlight(id: noting.id, item: item), saying: String(localized: "Highlight removed"))

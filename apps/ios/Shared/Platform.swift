@@ -84,6 +84,19 @@ extension View {
         }
     }
 
+    /// The search of a page that picks something. It may be in a popover on a Mac, which has no toolbar for it.
+    func chooserSearch(text: Binding<String>, prompt: Text, submit: @escaping () -> Void = {}) -> some View {
+        #if os(macOS)
+        VStack(spacing: 0) {
+            TextField("Search", text: text, prompt: prompt).labelsHidden().textFieldStyle(.roundedBorder).padding(12).onSubmit(submit)
+            self
+        }
+        .frame(minWidth: 260, minHeight: 300)
+        #else
+        searchField(text: text, prompt: prompt).onSubmit(of: .search, submit)
+        #endif
+    }
+
     /// Covers everything. A Mac's window has no such thing, so there it's a big sheet.
     func wholeScreen(isPresented: Binding<Bool>, @ViewBuilder _ content: @escaping () -> some View) -> some View {
         #if os(macOS)
@@ -97,6 +110,33 @@ extension View {
     func sheetSize() -> some View {
         #if os(macOS)
         frame(width: 460).frame(minHeight: 420, idealHeight: 520)
+        #else
+        self
+        #endif
+    }
+}
+
+/// A field in a form. A Mac puts its title on the left, and what's typed on the far right where it grows backwards.
+struct FormField: View {
+    let title: LocalizedStringKey
+    @Binding var text: String
+    var isSecret = false
+    var axis = Axis.horizontal
+
+    init(_ title: LocalizedStringKey, text: Binding<String>, isSecret: Bool = false, axis: Axis = .horizontal) { (self.title, _text, self.isSecret, self.axis) = (title, text, isSecret, axis) }
+
+    var body: some View {
+        Group { if isSecret { SecureField(title, text: $text, prompt: Text(title)) } else { TextField(title, text: $text, prompt: Text(title), axis: axis) } }
+            .labelsHidden()
+            .multilineTextAlignment(.leading)
+    }
+}
+
+extension View {
+    /// A button or menu that's a whole row, as an iPhone draws it. A Mac would put a small button in the row.
+    func wholeRow() -> some View {
+        #if os(macOS)
+        frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect).menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
         #else
         self
         #endif

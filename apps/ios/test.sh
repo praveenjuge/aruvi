@@ -11,14 +11,16 @@ if [ -f "$account" ]; then
   email=$(sed -n 's/^email=//p' "$account")
   password=$(sed -n 's/^password=//p' "$account")
 fi
+export TEST_RUNNER_ARUVI_ADDRESS="http://localhost:${PORT:-4100}" TEST_RUNNER_ARUVI_EMAIL="$email" TEST_RUNNER_ARUVI_PASSWORD="$password"
 if [ "$what" = mac ]; then
   # An id and a home of its own, so it never touches the app or the library of whoever runs it.
   [ -n "$BUILT" ] || ./generate.sh > /dev/null
   export TEST_RUNNER_ARUVI_HOME="$PWD/build/mac-home"
-  exec xcodebuild test -project Aruvi.xcodeproj -scheme AruviMac -destination "platform=macOS" -derivedDataPath build/mactests \
+  [ -n "$PICTURES" ] && mkdir -p "$PICTURES" && export TEST_RUNNER_ARUVI_PICTURES="$PICTURES"
+  xcodebuild test -project Aruvi.xcodeproj -scheme AruviMac -destination "platform=macOS" -derivedDataPath build/mactests \
     APP_ID=com.praveenjuge.aruvi.test CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual CODE_SIGN_ENTITLEMENTS= DEVELOPMENT_TEAM= MACOSX_DEPLOYMENT_TARGET=26.0 "${@:2}"
+  exec ./scripts/strings.py build/mactests
 fi
-export TEST_RUNNER_ARUVI_ADDRESS="http://localhost:${PORT:-4100}" TEST_RUNNER_ARUVI_EMAIL="$email" TEST_RUNNER_ARUVI_PASSWORD="$password"
 [ -n "$TEXT_SIZE" ] && export TEST_RUNNER_ARUVI_TEXT="$TEXT_SIZE"
 [ -n "$LANGUAGE" ] && export TEST_RUNNER_ARUVI_LANGUAGE="$LANGUAGE"
 case $what in

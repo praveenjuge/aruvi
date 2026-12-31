@@ -13,9 +13,25 @@ struct AppCommands: Commands {
 
     private var item: Item? { navigator?.selected.flatMap { store?.items[store!.current($0)] } }
 
+    /// A Mac's Add is a window of its own, so it works whatever is in front.
+    private var canAdd: Bool {
+        #if os(macOS)
+        AddWindow.open != nil
+        #else
+        navigator != nil
+        #endif
+    }
+    private func add() {
+        #if os(macOS)
+        AddWindow.open?()
+        #else
+        navigator?.add()
+        #endif
+    }
+
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("Add", icon: .plus) { navigator?.add() }.keyboardShortcut("n").disabled(navigator == nil)
+            Button("Add", icon: .plus) { add() }.keyboardShortcut("n").disabled(!canAdd)
             Button("New Folder", icon: .folderPlus) { store?.makeFolder(String(localized: "New folder")) }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(store == nil)
         }
         SidebarCommands()

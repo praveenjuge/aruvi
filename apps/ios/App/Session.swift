@@ -53,6 +53,9 @@ import WidgetKit
         AccountStore.clear()
         Disk.shared.wipe()
         UserDefaults.standard.removeObject(forKey: RecentSearches.key)
+        #if os(macOS)
+        AddWindow.Draft.forget()
+        #endif
         store = nil
         Task { await Pictures.shared.forgetAll() }
         WidgetCenter.shared.reloadAllTimelines()

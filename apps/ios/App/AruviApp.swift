@@ -2,7 +2,9 @@ import AruviKit
 import SwiftUI
 
 @main struct AruviApp: App {
-    #if !os(macOS)
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    #else
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     #endif
     @State private var session = Session()
@@ -30,6 +32,13 @@ import SwiftUI
             if let store = session.store, let id { ItemWindow(item: id).environment(store).environment(session).themed() }
         }
         .defaultSize(width: 720, height: 760)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
+        WindowGroup("Add", id: AddWindow.id) {
+            if let store = session.store { AddWindow().environment(store).themed() }
+        }
+        .defaultSize(width: 480, height: 360)
         .restorationBehavior(.disabled)
         .commandsRemoved()
 

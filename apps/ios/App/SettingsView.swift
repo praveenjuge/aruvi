@@ -55,6 +55,7 @@ struct SettingsView: View {
             }
             Section {
                 Button("Sign out", icon: .logout) { isSigningOut = true }
+                    .wholeRow()
                     .accessibilityIdentifier("sign-out")
                     .confirmationDialog("Sign out?", isPresented: $isSigningOut, titleVisibility: .visible) {
                         Button("Sign out", role: .destructive) { Task { await session.signOut() } }
@@ -85,12 +86,19 @@ struct DevicesView: View {
         List {
             Section {
                 ForEach(devices ?? []) { device in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: device.device)
-                        Group {
-                            if device.current { Text("This device") } else { Text("Active \(Date(millis: device.lastActiveAt), format: .relative(presentation: .named))") }
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: device.device)
+                            Group {
+                                if device.current { Text("This device") } else { Text("Active \(Date(millis: device.lastActiveAt), format: .relative(presentation: .named))") }
+                            }
+                            .font(.subheadline).foregroundStyle(.secondary)
                         }
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        #if os(macOS)
+                        // Nobody would look for a swipe here.
+                        Spacer()
+                        if !device.current { Button("Sign out") { signOut(device) } }
+                        #endif
                     }
                     .swipeActions { if !device.current { Button("Sign out", icon: .logout) { signOut(device) }.tint(.red) } }
                     .contextMenu { if !device.current { Button("Sign out", icon: .logout, role: .destructive) { signOut(device) }.inMenu() } }
@@ -123,7 +131,7 @@ struct DevicesView: View {
     }
 }
 
-private struct DeleteAccountView: View {
+struct DeleteAccountView: View {
     @Environment(Session.self) private var session
     @State private var password = ""
     @State private var problem: String?
@@ -132,7 +140,7 @@ private struct DeleteAccountView: View {
     var body: some View {
         Form {
             Section {
-                SecureField("Password", text: $password).textContentType(.password)
+                FormField("Password", text: $password, isSecret: true).textContentType(.password)
             } header: {
                 Text("Your account and library go for good. Enter your password to confirm.").textCase(nil).font(.body).foregroundStyle(Color.primary).padding(.bottom, 8)
             } footer: { if let problem { Text(verbatim: problem).foregroundStyle(.red) } }
@@ -144,6 +152,7 @@ private struct DeleteAccountView: View {
                     do throws(APIError) { try await session.deleteAccount(password: password) } catch { problem = error.text }
                 }
             }
+            .wholeRow()
             .disabled(password.isEmpty || isBusy)
         }
         .boxes()

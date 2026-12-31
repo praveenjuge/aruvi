@@ -14,5 +14,8 @@ for path in glob.glob(f"{sys.argv[1]}/Build/Intermediates.noindex/**/*.stringsda
 used = {entry["key"] for path in newest.values() for table, entries in json.load(open(path)).get("tables", {}).items() if table != "AppShortcuts" for entry in entries}
 known = set(json.load(open("Shared/Localizable.xcstrings"))["strings"])
 for key in sorted(used - known): print(f"error: “{key}” isn't in Shared/Localizable.xcstrings. Add it in all seven languages.")
-for key in sorted(known - used): print(f"error: “{key}” in Shared/Localizable.xcstrings isn't used anymore. Remove it.")
-sys.exit(1 if used != known else 0)
+# What only the other platform has isn't in this build, but it is in the code.
+code = "".join(open(path).read() for folder in ("App", "Shared", "Share", "Widget") for path in glob.glob(f"{folder}/**/*.swift", recursive=True))
+gone = {key for key in known - used if json.dumps(key, ensure_ascii=False) not in code}
+for key in sorted(gone): print(f"error: “{key}” in Shared/Localizable.xcstrings isn't used anymore. Remove it.")
+sys.exit(1 if used - known or gone else 0)

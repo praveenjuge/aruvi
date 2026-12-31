@@ -31,6 +31,8 @@ struct FoldersView: View {
         .searchable(text: $text, prompt: "Find a folder")
         .refreshable { await store.loadFolders() }
         .boxes()
+        .scrollContentBackground(.hidden)
+        .background(Color.page)
         .navigationTitle("Folders")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("New folder", icon: .folderPlus) { naming = .new(parent: nil) } } }
         .folderSheets(naming: $naming, moving: $moving)
@@ -73,7 +75,7 @@ private struct FolderSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .alert(title, isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }, presenting: naming) { naming in
-                TextField("Folder name", text: $name)
+                FormField("Folder name", text: $name)
                 Button("Cancel", role: .cancel) {}
                 Button("Save") { save(naming) }
             }
@@ -124,6 +126,8 @@ struct TagsView: View {
         .searchable(text: $text, prompt: "Find a tag")
         .refreshable { await store.loadTags() }
         .boxes()
+        .scrollContentBackground(.hidden)
+        .background(Color.page)
         .navigationTitle("Tags")
         .alert("Rename tag", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }, presenting: renaming) { tag in
             TextField("New name", text: $name).exactWords()

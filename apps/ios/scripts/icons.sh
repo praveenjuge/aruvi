@@ -36,4 +36,5 @@ mkdir -p "$icon"
 for look in Default Dark; do
   "$ictool" App/AppIcon.icon --export-image --output-file "$icon/$look.png" --platform iOS --rendition $look --width 72 --height 72 --scale 3 > /dev/null
 done
-printf '{"images":[{"filename":"Default.png","idiom":"universal","scale":"3x"},{"appearances":[{"appearance":"luminosity","value":"dark"}],"filename":"Dark.png","idiom":"universal","scale":"3x"}],"info":{"author":"xcode","version":1}}' > "$icon/Contents.json"
+# A Mac leaves out a picture that's only there three times as large, and says nothing about it.
+printf '{"images":[{"filename":"Default.png","idiom":"universal","scale":"3x"},{"appearances":[{"appearance":"luminosity","value":"dark"}],"filename":"Dark.png","idiom":"universal","scale":"3x"},{"filename":"Default.png","idiom":"mac","scale":"2x"},{"appearances":[{"appearance":"luminosity","value":"dark"}],"filename":"Dark.png","idiom":"mac","scale":"2x"}],"info":{"author":"xcode","version":1}}' > "$icon/Contents.json"

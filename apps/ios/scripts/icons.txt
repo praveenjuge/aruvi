@@ -60,3 +60,4 @@ i.activity list-clock
 i.agent bot
 i.redo redo-2
 i.language languages
+i.attach paperclip

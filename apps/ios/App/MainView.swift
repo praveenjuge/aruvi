@@ -9,6 +9,7 @@ struct MainView: View {
     #if os(macOS)
     private let isWide = true
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     #else
     @Environment(\.horizontalSizeClass) private var width
     private var isWide: Bool { width == .regular }
@@ -31,6 +32,7 @@ struct MainView: View {
         // It isn't known for a moment at first, and a title that starts small stays small.
         .onChange(of: isWide, initial: true) { navigator.adapt(isWide: isWide) }
         #if os(macOS)
+        .onAppear { AddWindow.open = { openWindow(id: AddWindow.id) } }
         .onChange(of: navigator.wantsSettings) {
             guard navigator.wantsSettings else { return }
             navigator.wantsSettings = false
@@ -59,7 +61,11 @@ struct MainView: View {
         .sheet(item: $navigator.sheet) { sheet in
             switch sheet {
             case .signIn: SignInView(again: store.account).sheetSize()
-            case .add: NavigationStack { AddView() }.environment(navigator).sheetSize()
+            #if os(macOS)
+            case .add: EmptyView()
+            #else
+            case .add: NavigationStack { AddView() }.environment(navigator)
+            #endif
             }
         }
         #if !os(macOS)

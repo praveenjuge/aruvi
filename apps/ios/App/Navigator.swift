@@ -67,7 +67,13 @@ import SafariServices
     var isReading: Bool { get { selected != nil } set { selected = newValue ? selected ?? last : nil } }
     var canRead: Bool { selected != nil || last != nil }
 
-    func add() { if isWide { sheet = .add } else { tab = .add } }
+    func add() {
+        #if os(macOS)
+        AddWindow.open?()
+        #else
+        if isWide { sheet = .add } else { tab = .add }
+        #endif
+    }
     func settings() {
         #if os(macOS)
         wantsSettings = true

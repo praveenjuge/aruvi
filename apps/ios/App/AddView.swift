@@ -5,9 +5,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 #if !os(macOS)
 import VisionKit
-#endif
 
-/// Saves something new: a link, a note, photos, a scan or a PDF.
+/// Saves something new: a link, a note, photos, a scan or a PDF. A Mac has `AddWindow`.
 struct AddView: View {
     @Environment(Store.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -22,9 +21,7 @@ struct AddView: View {
         @Bindable var draft = navigator.draft
         Form {
             Section {
-                TextField("Paste a link, or write a note", text: $draft.text, prompt: Text("Paste a link, or write a note"), axis: .vertical)
-                    // A Mac would put the words on the left and what's typed on the far right.
-                    .labelsHidden()
+                TextField("Paste a link, or write a note", text: $draft.text, axis: .vertical)
                     .lineLimit(4...12)
                     .focused($isFocused)
                     .accessibilityIdentifier("add-text")
@@ -36,9 +33,7 @@ struct AddView: View {
             }
             Section {
                 Button { isPickingPhotos = true } label: { Label("Photos", icon: .image) }
-                #if !os(macOS)
                 if VNDocumentCameraViewController.isSupported { Button { isScanning = true } label: { Label("Scan a document", icon: .scan) } }
-                #endif
                 Button { isPickingFile = true } label: { Label("PDF or image file", icon: .pdf) }
             }
             Section {
@@ -72,7 +67,6 @@ struct AddView: View {
         .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: true) { result in
             if case .success(let files) = result { saveFiles(files) }
         }
-        #if !os(macOS)
         .fullScreenCover(isPresented: $isScanning) {
             Scanner { pages in
                 isScanning = false
@@ -80,7 +74,6 @@ struct AddView: View {
             }
             .ignoresSafeArea()
         }
-        #endif
     }
 
     /// Filled only when there's something to save: a filled button that's off is a grey disc.
@@ -135,7 +128,6 @@ struct AddView: View {
         finishFiles()
     }
 
-    #if !os(macOS)
     private func saveScan(_ pages: [PlatformImage]) {
         let document = PDFDocument()
         for (index, image) in pages.enumerated() { if let page = PDFPage(image: image) { document.insert(page, at: index) } }
@@ -144,10 +136,8 @@ struct AddView: View {
         store.save(data, name: "Scan \(day).pdf", mime: "application/pdf", folder: folder, tags: tags)
         finishFiles()
     }
-    #endif
 }
 
-#if !os(macOS)
 private struct Scanner: UIViewControllerRepresentable {
     let done: ([PlatformImage]) -> Void
     func makeCoordinator() -> Coordinator { Coordinator(done: done) }

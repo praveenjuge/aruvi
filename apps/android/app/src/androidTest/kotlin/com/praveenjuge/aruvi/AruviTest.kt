@@ -37,14 +37,20 @@ abstract class AruviTest {
     /** The phone's own way back, which also closes a menu. */
     protected fun back() { app.waitForIdle(); InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK) }
 
-    /** Presses something that isn't the app's own, such as Android's menu for selected text. */
-    protected fun pressOutside(name: String) {
+    /** Presses something that isn't the app's own, such as Android's menu for selected text, which [bring] brings up. */
+    protected fun pressOutside(name: String, bring: () -> Unit) {
         val phone = InstrumentationRegistry.getInstrumentation().uiAutomation
         phone.serviceInfo = phone.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
-        app.waitUntil("$name outside", 10_000) {
+        fun press(): Boolean {
             val found = phone.windows.firstNotNullOfOrNull { window -> window.root?.findAccessibilityNodeInfosByText(name)?.firstOrNull { it.text?.toString() == name || it.contentDescription?.toString() == name } }
-            generateSequence(found) { it.parent }.firstOrNull { it.isClickable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            return generateSequence(found) { it.parent }.firstOrNull { it.isClickable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
         }
+        // What's selected may be let go when a picture arrives and the text is drawn again.
+        repeat(4) {
+            bring()
+            if (runCatching { app.waitUntil("$name outside", 5_000, ::press) }.isSuccess) return
+        }
+        error("$name never came up")
     }
 
     protected fun isSignedOut(): Boolean {

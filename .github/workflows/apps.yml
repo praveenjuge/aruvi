@@ -20,7 +20,8 @@ permissions:
 
 concurrency:
   group: apps-${{ github.ref }}
-  cancel-in-progress: true
+  # On main a run finishes, as it takes long enough for the next push to always stop it.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android:

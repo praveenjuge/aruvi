@@ -55,11 +55,12 @@ class FlowTests : AruviTest() {
         app.onAllNodes(item("Effect docs")).onFirst().performClick()
         await(hasTestTag("text"))
         app.waitForIdle()
-        // Android's own text goes by the real clock, not the test's.
-        tag("text").performTouchInput { down(Offset(120f, 40f)) }
-        Thread.sleep(900)
-        tag("text").performTouchInput { up() }
-        pressOutside(words(R.string.highlight))
+        pressOutside(words(R.string.highlight)) {
+            // Android's own text goes by the real clock, not the test's.
+            tag("text").performTouchInput { down(Offset(120f, 40f)) }
+            Thread.sleep(900)
+            tag("text").performTouchInput { up() }
+        }
         await(hasText(words(R.string.highlighted)))
         app.onNodeWithText(words(R.string.undo)).performClick()
         awaitGone(hasText(words(R.string.highlighted)))

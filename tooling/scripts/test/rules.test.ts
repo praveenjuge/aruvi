@@ -178,3 +178,32 @@ describe("the iPhone, iPad and Mac app", () => {
     expect(median).toBeLessThan(middle[1]!)
   })
 })
+
+describe("the Android app", () => {
+  const kotlin = files("apps/android/app/src/main/*.kt")
+  const symbols = "apps/android/app/src/main/kotlin/com/praveenjuge/aruvi/Symbols.kt"
+
+  it("takes its icons from Vadivam: add yours to Symbols.kt", () => {
+    // The logo is the one picture of its own, and also what the launcher shows.
+    const wrong = kotlin.flatMap((file) => lines(file, file === symbols ? /\bget\(\) =(?! VadivamIcons\.\w+$)/ : /\bVadivam|\bIcons\.|ImageVector\.(?:Builder|vectorResource)|painterResource\((?!R\.drawable\.icon_foreground\))/))
+    expect(wrong).toEqual([])
+    expect(files("apps/android/app/src/main/res/drawable*").map((file) => file.split("/").at(-1))).toEqual(["icon_foreground.xml"])
+  })
+
+  it("uses every icon on its list", () => {
+    const code = kotlin.filter((file) => file !== symbols).map(read).join("\n")
+    const names = Array.from(read(symbols).matchAll(/val (\w+) get/g)).map(([, name]) => name!)
+    expect(names.filter((name) => !new RegExp(`Symbols\\.${name}\\b`).test(code))).toEqual([])
+  })
+
+  it("has no words in its code: they belong in the iPhone app's catalog, or in strings.json when only Android says them", () => {
+    const said = /(?:\bText\(|\b(?:text|title|label|contentDescription|says|onClickLabel|onLongClickLabel|verbatim) = (?:\{ Text\()?)"(?=[^"]*\p{L}{2})(?!\$\w+"|\$\{[^"]*\}")/u
+    expect(kotlin.flatMap((file) => lines(file, said)).concat(files("apps/android/app/src/main/*.xml").flatMap((file) => lines(file, /<string (?![^>]*translatable="false")|android:(?:text|label|contentDescription)="(?!@)/)))).toEqual([])
+  })
+
+  it("says what only it says in seven languages", () => {
+    const own = JSON.parse(read("apps/android/strings.json")) as Record<string, Record<string, string>>
+    const blanks = (text: string) => (text.match(/%(?:\d\$)?(?:@|lld)/g) ?? []).sort().join(" ")
+    expect(Object.entries(own).filter(([, texts]) => !["en", "es", "de", "fr", "pt", "ja", "ta"].every((language) => texts[language] && blanks(texts[language]) === blanks(texts["en"]!))).map(([name]) => name)).toEqual([])
+  })
+})

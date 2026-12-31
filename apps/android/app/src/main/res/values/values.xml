@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Aruvi</string>
+    <color name="green">#2B7A3B</color>
+    <color name="page">#F2F3F2</color>
+    <style name="Aruvi" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:colorAccent">@color/green</item>
+    </style>
+</resources>

@@ -1,0 +1,67 @@
+package com.praveenjuge.aruvi
+
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Context
+import android.graphics.Bitmap
+import android.view.KeyEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Rule
+import java.io.File
+
+/** Drives the app against a real Aruvi. `test.sh` says which, and who to sign in as. */
+abstract class AruviTest {
+    @get:Rule val app = createAndroidComposeRule<MainActivity>()
+    private val settings = InstrumentationRegistry.getArguments()
+    protected val context: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    protected fun words(id: Int, vararg with: Any) = app.activity.getString(id, *with)
+    private fun setting(name: String) = settings.getString(name) ?: error("Run test.sh, which gives $name")
+
+    protected fun await(what: SemanticsMatcher, time: Long = 15_000) { app.waitUntil("$what", time) { app.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() } }
+    protected fun awaitGone(what: SemanticsMatcher) { app.waitUntil("no $what", 15_000) { app.onAllNodes(what).fetchSemanticsNodes().isEmpty() } }
+    protected fun tag(tag: String) = app.onNodeWithTag(tag)
+    protected fun item(title: String) = hasTestTag("item") and SemanticsMatcher("is called $title") { node ->
+        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(title) }
+    }
+
+    /** The phone's own way back, which also closes a menu. */
+    protected fun back() { app.waitForIdle(); InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK) }
+
+    /** Presses something that isn't the app's own, such as Android's menu for selected text. */
+    protected fun pressOutside(name: String) {
+        val phone = InstrumentationRegistry.getInstrumentation().uiAutomation
+        phone.serviceInfo = phone.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        app.waitUntil("$name outside", 10_000) {
+            val found = phone.windows.firstNotNullOfOrNull { window -> window.root?.findAccessibilityNodeInfosByText(name)?.firstOrNull { it.text?.toString() == name || it.contentDescription?.toString() == name } }
+            generateSequence(found) { it.parent }.firstOrNull { it.isClickable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        }
+    }
+
+    protected fun signIn() {
+        app.waitUntil(15_000) { app.onAllNodesWithTag("address").fetchSemanticsNodes().isNotEmpty() || app.onAllNodesWithTag("items").fetchSemanticsNodes().isNotEmpty() }
+        if (app.onAllNodesWithTag("items").fetchSemanticsNodes().isEmpty()) {
+            tag("address").performTextReplacement(setting("address"))
+            picture("sign-in-address")
+            tag("go").performClick()
+            await(hasTestTag("password"))
+            tag("email").performTextReplacement(setting("email"))
+            picture("sign-in-password")
+            tag("password").performTextInput(setting("password"))
+            tag("go").performClick()
+        }
+        await(hasTestTag("item"))
+    }
+
+    /** Keeps what's on screen, when pictures were asked for. */
+    protected fun picture(name: String, settle: Long = 900) {
+        if (settings.getString("pictures") != "yes") return
+        app.waitForIdle()
+        Thread.sleep(settle)
+        val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+        File(context.getExternalFilesDir(null), "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}

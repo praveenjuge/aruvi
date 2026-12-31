@@ -18,6 +18,10 @@ Swift 6 and SwiftUI, iOS 27 and later, Apple's own frameworks only. The Mac app 
 - A field in a form is `FormField`, and a button that fills a row has `.wholeRow()`: a Mac draws the plain ones its own way.
 - Look at each screen in light, dark and the largest text before calling it done.
 
+## Known limits
+
+- On an iPad, ⌘, can open the system's Settings app instead of the app's own until something in the window has been picked.
+
 ## Tests
 
 - `./test.sh unit` needs nothing else.

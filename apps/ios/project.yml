@@ -176,8 +176,8 @@ targets:
     settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.praveenjuge.aruvi.uitests } }
 schemes:
   AruviMac:
-    build: { targets: { Aruvi: all, AruviMacTests: [test] } }
-    test: { targets: [AruviMacTests] }
+    build: { targets: { Aruvi: all, AruviKitTests: [test], AruviMacTests: [test] } }
+    test: { targets: [AruviKitTests, AruviMacTests] }
   Aruvi:
     build: { targets: { Aruvi: all, AruviKitTests: [test], AruviUITests: [test] } }
     test: { targets: [AruviKitTests, AruviUITests] }

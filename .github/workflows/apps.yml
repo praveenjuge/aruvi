@@ -1,7 +1,7 @@
 name: Apps
 
-# The iPhone, iPad, Mac and Android apps, each against an Aruvi started here. Apart from CI, as they take longer
-# and most changes don't touch them.
+# The iPhone, iPad, Mac and Android apps. A change to one gets the quick jobs. The ones that use the apps like a person,
+# in a simulator and an emulator, take most of an hour: start them by hand before an app goes to a store.
 on:
   push:
     branches: [main]
@@ -10,8 +10,7 @@ on:
       - apps/android/**
       - apps/ios/**
       - '!apps/*/store/**'
-      - packages/api/**
-      - tooling/scripts/test/installed-apps.txt
+      - '!apps/**/*.md'
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -20,13 +19,46 @@ permissions:
   contents: read
 
 concurrency:
-  group: apps-${{ github.ref }}
-  # On main a run finishes, as it takes long enough for the next push to always stop it.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # One started by hand isn't stopped by the next push.
+  group: apps-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   android:
     if: github.repository == 'praveenjuge/aruvi'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('apps/android/gradle/**', 'apps/android/**/*.kts') }}
+          restore-keys: gradle-
+      - name: Use Java 21
+        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - run: ./gradlew :kit:test :app:lintDebug
+
+  mac:
+    if: github.repository == 'praveenjuge/aruvi'
+    # The only one with Xcode 27, on macOS 27.
+    runs-on: xcode-27
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: command -v xcodegen || brew install xcodegen
+      - run: ./test.sh mac
+
+  android-phone:
+    if: github.repository == 'praveenjuge/aruvi' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -44,7 +76,7 @@ jobs:
           restore-keys: gradle-
       - name: Use Java 21
         run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-      - run: ./gradlew :kit:test :app:lintDebug :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest
+      - run: ./gradlew :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Start an emulator
         env:
           # Left alone, one tool makes the phone where the other doesn't look.
@@ -82,22 +114,8 @@ jobs:
             apps/android/*/build/reports
           retention-days: 7
 
-  mac:
-    if: github.repository == 'praveenjuge/aruvi'
-    # The only one with Xcode 27, on macOS 27.
-    runs-on: xcode-27
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: apps/ios
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - run: command -v xcodegen || brew install xcodegen
-      - run: ./test.sh unit
-      - run: ./test.sh mac
-
   iphone:
-    if: github.repository == 'praveenjuge/aruvi'
+    if: github.repository == 'praveenjuge/aruvi' && github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 90
     defaults:

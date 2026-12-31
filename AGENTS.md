@@ -26,7 +26,7 @@ Each folder below with rules of its own has an `AGENTS.md`. Read it before chang
 - `pnpm seed`: with dev running, makes a dev account (login in gitignored `.dev-account`) and a sample library.
 - `pnpm aruvi <command>`: the CLI from source.
 - `pnpm typecheck`, `pnpm lint`, `pnpm unused`, `pnpm test`: all four pass before a push. `pnpm test --project` picks one of `cli`, `scripts`, `core` and `worker`.
-- The apps' tests run on GitHub (`apps.yml`) when an app or the API changes. `apps/ios/test.sh` and `apps/android/test.sh` run them here.
+- A change to an app gets a few quick tests on GitHub (`apps.yml`). Before one goes to a store, run them all: `gh workflow run apps.yml`. `apps/ios/test.sh` and `apps/android/test.sh` run them here.
 - `pnpm test:e2e`: run `pnpm exec e2e-web install chromium` in `apps/e2e` first. Set `E2E_TELEMETRY_DISABLED=1` when calling `e2e` directly.
 - `pnpm --dir apps/web brand` redraws the icons from `src/favicon.svg`; `pnpm --dir apps/docs pictures` retakes every picture of the app from the demo's library: the home page's, the README's and the social preview. Run it when the app's looks change (needs `ffmpeg`).
 

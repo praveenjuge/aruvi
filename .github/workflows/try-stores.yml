@@ -1,16 +1,20 @@
 name: Try the stores
 
-# Signs the iPhone, iPad and Mac app with the App Store key and asks Apple what it has, and sends nothing.
-# Start it by hand after changing a key or the signing.
+# Builds and signs an app the way a release does, and sends nothing. Start it by hand after changing a key or the signing.
 on:
   workflow_dispatch:
+    inputs:
+      store:
+        description: Which store
+        type: choice
+        options: [app-store, google-play]
 
 permissions:
   contents: read
 
 jobs:
   app-store:
-    if: github.repository == 'praveenjuge/aruvi'
+    if: github.repository == 'praveenjuge/aruvi' && inputs.store == 'app-store'
     runs-on: xcode-27
     timeout-minutes: 40
     environment: app-store
@@ -34,3 +38,25 @@ jobs:
           apps/ios/release.sh signed
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+  google-play:
+    if: github.repository == 'praveenjuge/aruvi' && inputs.store == 'google-play'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: google-play
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Build and sign
+        run: |
+          export JAVA_HOME=$JAVA_HOME_21_X64 ARUVI_UPLOAD_STORE=$RUNNER_TEMP/upload.jks
+          echo "$UPLOAD_KEY" | base64 -d > "$ARUVI_UPLOAD_STORE"
+          apps/android/release.sh signed
+        env:
+          UPLOAD_KEY: ${{ secrets.ANDROID_UPLOAD_KEY }}
+          ARUVI_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+          ARUVI_UPLOAD_ALIAS: aruvi
+      # Google takes an app's first bundle only by hand, in the Play Console.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: google-play
+          path: apps/android/build/release/*.aab

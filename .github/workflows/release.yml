@@ -205,7 +205,7 @@ jobs:
         run: |
           export JAVA_HOME=$JAVA_HOME_21_X64 ARUVI_UPLOAD_STORE=$RUNNER_TEMP/upload.jks
           echo "$UPLOAD_KEY" | base64 -d > "$ARUVI_UPLOAD_STORE"
-          apps/android/release.sh
+          apps/android/release.sh signed
         env:
           UPLOAD_KEY: ${{ secrets.ANDROID_UPLOAD_KEY }}
           ARUVI_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}

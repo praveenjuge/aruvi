@@ -4,8 +4,8 @@ import { InstanceAi } from "./domain/AiSettings.ts"
 import { User } from "./domain/User.ts"
 import { Hosting } from "./domain/Hosting.ts"
 import { Limits } from "./domain/Limits.ts"
-import { Authorization } from "./Authorization.ts"
-import { BadRequest, Forbidden, NotFound } from "./Errors.ts"
+import { Authorization, OnlyAdmin } from "./Authorization.ts"
+import { BadRequest, NotFound } from "./Errors.ts"
 
 export const AdminSettings = Schema.Struct({
   version: Schema.String,
@@ -22,18 +22,17 @@ export const AdminUser = Schema.Struct({
 
 export class AdminApi extends HttpApiGroup.make("admin")
   .add(
-    HttpApiEndpoint.get("settings", "/settings", { success: AdminSettings, error: Forbidden }),
-    HttpApiEndpoint.get("hosting", "/hosting", { success: Hosting, error: Forbidden }),
-    HttpApiEndpoint.patch("updateHosting", "/hosting", { payload: Schema.Struct({ paid: Schema.Boolean }), success: Hosting, error: Forbidden }),
-    HttpApiEndpoint.get("limits", "/limits", { success: Limits, error: Forbidden }),
+    HttpApiEndpoint.get("settings", "/settings", { success: AdminSettings }),
+    HttpApiEndpoint.get("hosting", "/hosting", { success: Hosting }),
+    HttpApiEndpoint.patch("updateHosting", "/hosting", { payload: Schema.Struct({ paid: Schema.Boolean }), success: Hosting }),
+    HttpApiEndpoint.get("limits", "/limits", { success: Limits }),
     HttpApiEndpoint.patch("setLimits", "/limits", {
       payload: Limits.mapFields(Struct.map(Schema.optionalKey)),
-      success: Limits,
-      error: Forbidden
+      success: Limits
     }),
-    HttpApiEndpoint.get("users", "/users", { success: Schema.Array(AdminUser), error: Forbidden }),
-    HttpApiEndpoint.delete("deleteUser", "/users/:id", { params: { id: Schema.String }, error: [Forbidden, BadRequest, NotFound] }),
-    HttpApiEndpoint.get("ai", "/ai", { success: InstanceAi, error: Forbidden }),
+    HttpApiEndpoint.get("users", "/users", { success: Schema.Array(AdminUser) }),
+    HttpApiEndpoint.delete("deleteUser", "/users/:id", { params: { id: Schema.String }, error: [BadRequest, NotFound] }),
+    HttpApiEndpoint.get("ai", "/ai", { success: InstanceAi }),
     HttpApiEndpoint.patch("setAiJobs", "/ai/jobs", {
       payload: Schema.Struct({
         summaries: Schema.optional(Schema.Boolean),
@@ -42,11 +41,11 @@ export class AdminApi extends HttpApiGroup.make("admin")
         embeddings: Schema.optional(Schema.Boolean),
         enabled: Schema.optional(Schema.Boolean)
       }),
-      success: InstanceAi,
-      error: Forbidden
+      success: InstanceAi
     }),
-    HttpApiEndpoint.post("backfillAi", "/ai/backfill", { success: InstanceAi, error: Forbidden })
+    HttpApiEndpoint.post("backfillAi", "/ai/backfill", { success: InstanceAi })
   )
+  .middleware(OnlyAdmin)
   .middleware(Authorization)
   .prefix("/api/v1/admin")
 {}

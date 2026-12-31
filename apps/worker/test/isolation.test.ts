@@ -1,6 +1,7 @@
+import { Api } from "@aruvi/api/Api"
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { env } from "cloudflare:workers"
-import { beforeAll, describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 import { TAB_OWNER } from "../src/Tabs.ts"
 import { FILE_KEY } from "../src/StoredFile.ts"
 import { VISIT, writeVisit } from "../src/Visit.ts"
@@ -14,6 +15,10 @@ const ids = { alice: "", bob: "" }
 let note: string
 let file: string
 let share: { readonly id: string; readonly url: string }
+
+/** Every endpoint there is, so a new one is in these tests too. */
+const endpoints = Object.values(Api.groups).flatMap((group) =>
+  Object.values(group.endpoints).map(({ identifier, method, path }) => ({ group: group.identifier, name: `${group.identifier}.${identifier}`, method, path: path.replace(/:\w+/g, "x") })))
 
 const makeToken = async (who: typeof alice, access: "read" | "write") =>
   (await (await who.send("/api/v1/account/tokens", { name: "Script", access })).json<{ secret: string }>()).secret
@@ -63,22 +68,28 @@ describe("two people here", () => {
     const [session] = await alice.json("/api/v1/account/sessions")
     expect((await bob.fetch(`/api/v1/account/tokens/${token.id}`, { method: "DELETE" })).status).toBe(404)
     expect((await bob.fetch(`/api/v1/account/sessions/${session.id}`, { method: "DELETE" })).status).toBe(404)
-    for (const path of ["settings", "hosting", "users", "ai"]) expect((await bob.fetch(`/api/v1/admin/${path}`)).status).toBe(403)
-    expect((await bob.fetch(`/api/v1/admin/users/${ids.alice}`, { method: "DELETE" })).status).toBe(403)
+    for (const { name, method, path } of endpoints.filter(({ group }) => group === "admin")) {
+      expect((await bob.fetch(path, { method })).status, name).toBe(403)
+    }
   })
 })
 
+it("a stranger gets nothing from any endpoint but the session", async () => {
+  const open: Array<string> = []
+  for (const { name, method, path } of endpoints) if ((await stranger.fetch(path, { method })).status !== 401) open.push(name)
+  expect(open).toEqual(["session.get"])
+})
+
 describe("being the admin", () => {
-  it("takes the admin themselves, not a token or an agent of theirs", async () => {
-    const secret = await makeToken(alice, "write")
-    const asToken = (path: string, method = "GET") =>
-      stranger.fetch(path, { method, headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, ...method === "GET" || method === "DELETE" ? {} : { body: JSON.stringify({ email: "x@example.com" }) } })
-    expect((await asToken("/api/v1/items")).status).toBe(200)
-    for (const path of ["settings", "hosting", "limits", "users", "ai"]) expect((await asToken(`/api/v1/admin/${path}`)).status).toBe(403)
-    expect((await asToken("/api/v1/admin/limits", "PATCH")).status).toBe(403)
-    expect((await asToken(`/api/v1/admin/users/${ids.bob}`, "DELETE")).status).toBe(403)
-    expect((await asToken("/api/v1/account/agents")).status).toBe(403)
-    expect((await asToken("/api/v1/account/agents/aruvi-cli", "DELETE")).status).toBe(403)
+  it("takes the admin themselves, not a token or an agent of theirs, and so does everything about their account", async () => {
+    const headers = { authorization: `Bearer ${await makeToken(alice, "write")}` }
+    expect((await stranger.fetch("/api/v1/items", { headers })).status).toBe(200)
+    const open: Array<string> = []
+    for (const { name, method, path } of endpoints.filter(({ group }) => ["admin", "account", "me"].includes(group))) {
+      if ((await stranger.fetch(path, { method, headers })).status !== 403) open.push(name)
+    }
+    // Add a new one only if an agent may do it alone.
+    expect(open.toSorted()).toEqual(["me.settings", "me.storage", "me.updateSettings"])
   })
 
   it("can't be asked for when making or changing an account", async () => {
@@ -157,8 +168,10 @@ it("a library with nothing left to do sleeps for good, and takes no part in the 
     await state.storage.delete("changed-at")
   })
   await runDurableObjectAlarm(library)
-  const next = await runInDurableObject(library, (_, state) => state.storage.getAlarm())
-  expect(next === null || next > Date.now() + 60 * 60_000).toBe(true)
+  await vi.waitFor(async () => {
+    const next = await runInDurableObject(library, (_, state) => state.storage.getAlarm())
+    expect(next === null || next > Date.now() + 60 * 60_000).toBe(true)
+  })
 })
 
 it("deleting one leaves nothing of theirs, and everything of the other's", async () => {

@@ -20,7 +20,7 @@ import { PlatformLive } from "@aruvi/core/Platform"
 import { UserSettings } from "@aruvi/core/UserSettings"
 import { Layer } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
-import { AuthorizationLive } from "./http/AuthorizationLive.ts"
+import { AccessLive } from "./http/AuthorizationLive.ts"
 import { ExportHandlers } from "./http/ExportHandlers.ts"
 import { FilesRoute } from "./http/FilesRoute.ts"
 import { LibraryHandlers } from "./http/LibraryHandlers.ts"
@@ -33,7 +33,7 @@ import { McpRoutes } from "./mcp/Mcp.ts"
 
 const ApiRoutes = HttpApiBuilder.layer(LibraryApi).pipe(
   Layer.provide([LibraryHandlers, ExportHandlers, MeHandlers]),
-  Layer.provide(AuthorizationLive)
+  Layer.provide(AccessLive)
 )
 
 export const LibraryRoutes = Layer.mergeAll(ApiRoutes, FilesRoute, McpRoutes, OpdsRoute, SharedRoute, ApiEtags, ExtensionCors, SecurityHeaders).pipe(

@@ -30,3 +30,18 @@ export class Authorization extends HttpApiMiddleware.Service<Authorization, {
 }>()("aruvi/Authorization", {
   error: [Unauthorized, Forbidden]
 }) {}
+
+/** The id of the person, when it's them who asks. */
+export class Themselves extends Context.Service<Themselves, string>()("aruvi/Themselves") {}
+
+/** Keeps out tokens and agents. Goes before `Authorization`, which then runs first. */
+export class OnlyThemselves extends HttpApiMiddleware.Service<OnlyThemselves, {
+  provides: Themselves
+  requires: CurrentUser
+}>()("aruvi/OnlyThemselves", { error: Forbidden }) {}
+
+/** Keeps out everyone but the admin themselves: their tokens and agents only reach their library. */
+export class OnlyAdmin extends HttpApiMiddleware.Service<OnlyAdmin, {
+  provides: Themselves
+  requires: CurrentUser
+}>()("aruvi/OnlyAdmin", { error: Forbidden }) {}

@@ -1,4 +1,4 @@
-import { Authorization, CurrentUser } from "@aruvi/api/Authorization"
+import { Authorization, CurrentUser, OnlyAdmin, OnlyThemselves, Themselves } from "@aruvi/api/Authorization"
 import { Forbidden, Unauthorized } from "@aruvi/api/Errors"
 import { Address } from "@aruvi/core/Address"
 import { Effect, Layer } from "effect"
@@ -7,7 +7,7 @@ import { Who } from "./Who.ts"
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"])
 
-export const AuthorizationLive = Layer.effect(
+const AuthorizationLive = Layer.effect(
   Authorization,
   Effect.gen(function*() {
     const address = yield* Address
@@ -34,12 +34,21 @@ export const AuthorizationLive = Layer.effect(
   })
 )
 
-/** Fails unless it's the admin themselves. Their tokens and agents only reach their library. */
-export const requireAdmin = Effect.gen(function*() {
-  const { user, actor } = yield* CurrentUser
-  if (user.role !== "admin") {
-    return yield* new Forbidden({ message: "Only the admin can do that." })
-  }
-  if (actor._tag !== "Person") return yield* new Forbidden({ message: "Only the admin can do that, from Aruvi itself." })
-  return user
-})
+const OnlyThemselvesLive = Layer.succeed(OnlyThemselves, OnlyThemselves.of((httpEffect) =>
+  Effect.gen(function*() {
+    const { user, actor } = yield* CurrentUser
+    if (actor._tag !== "Person") return yield* new Forbidden({ message: "Only you can do this, from Aruvi itself." })
+    return yield* Effect.provideService(httpEffect, Themselves, user.id)
+  })
+))
+
+const OnlyAdminLive = Layer.succeed(OnlyAdmin, OnlyAdmin.of((httpEffect) =>
+  Effect.gen(function*() {
+    const { user, actor } = yield* CurrentUser
+    if (user.role !== "admin") return yield* new Forbidden({ message: "Only the admin can do that." })
+    if (actor._tag !== "Person") return yield* new Forbidden({ message: "Only the admin can do that, from Aruvi itself." })
+    return yield* Effect.provideService(httpEffect, Themselves, user.id)
+  })
+))
+
+export const AccessLive = Layer.mergeAll(AuthorizationLive, OnlyThemselvesLive, OnlyAdminLive)

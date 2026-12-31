@@ -12,5 +12,6 @@
 - `openPaths` in `Auth.ts` lists the only Better Auth endpoints that answer. Add one only with a test in `test/exposure.test.ts`.
 - Nothing may tell a stranger who has an account: not the answer, and not how long it takes.
 - `ADMIN_EMAIL` says whose account is the admin's. The owner sets it and `EMAIL_FROM` in Cloudflare's dashboard. Never take them in Aruvi itself, or whoever comes first could be the admin.
+- What only the admin may do goes behind `OnlyAdmin`, and what no agent or token may do behind `OnlyThemselves` (`packages/api/src/Authorization.ts`). An endpoint added after `.middleware()` isn't behind it. `isolation.test.ts` tries every endpoint as a stranger, a token and a member.
 - Anyone else can create an account only while the admin has public registration on (`Registration.ts`).
 - Better Auth's tables are written out in `migrations/auth.ts`; `test/auth.test.ts` fails when an upgrade wants more.

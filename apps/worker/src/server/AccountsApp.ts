@@ -16,7 +16,7 @@ import { Auth } from "./Auth.ts"
 import { ConnectedAgents } from "./ConnectedAgents.ts"
 import { AccountHandlers } from "./http/AccountHandlers.ts"
 import { AdminHandlers } from "./http/AdminHandlers.ts"
-import { AuthorizationLive } from "./http/AuthorizationLive.ts"
+import { AccessLive } from "./http/AuthorizationLive.ts"
 import { AuthRoutes } from "./http/AuthRoutes.ts"
 import { EventsRoute } from "./http/EventsRoute.ts"
 import { HealthRoute } from "./http/HealthRoute.ts"
@@ -28,7 +28,7 @@ import { Sessions } from "./Sessions.ts"
 
 const ApiRoutes = HttpApiBuilder.layer(AccountsApi).pipe(
   Layer.provide([SessionHandlers, AccountHandlers, AdminHandlers]),
-  Layer.provide(AuthorizationLive)
+  Layer.provide(AccessLive)
 )
 
 const OpenApiRoute = HttpRouter.add("GET", "/api/v1/openapi.json", Effect.sync(() => HttpServerResponse.jsonUnsafe(OpenApi.fromApi(Api))))

@@ -1,5 +1,5 @@
 import { AccountsApi, Api } from "@aruvi/api/Api"
-import { Authorization, CurrentUser, EXTENSION_CLIENTS } from "@aruvi/api/Authorization"
+import { Authorization, CurrentUser, EXTENSION_CLIENTS, OnlyAdmin, OnlyThemselves, Themselves } from "@aruvi/api/Authorization"
 import type { ActiveSession, ConnectedAgent } from "@aruvi/api/AccountApi"
 import type { AdminUser } from "@aruvi/api/AdminApi"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
@@ -124,7 +124,11 @@ export const startAccounts = (version: string) => {
         }))
       .handle("backfillAi", () => Effect.sync(() => state.ai)))
 
-  const SignedIn = Layer.succeed(Authorization, Authorization.of((httpEffect) => Effect.provideService(httpEffect, CurrentUser, { user: you, actor: thePerson })))
+  const SignedIn = Layer.mergeAll(
+    Layer.succeed(Authorization, Authorization.of((httpEffect) => Effect.provideService(httpEffect, CurrentUser, { user: you, actor: thePerson }))),
+    Layer.succeed(OnlyThemselves, OnlyThemselves.of(Effect.provideService(Themselves, you.id))),
+    Layer.succeed(OnlyAdmin, OnlyAdmin.of(Effect.provideService(Themselves, you.id)))
+  )
 
   return HttpRouter.toWebHandler(
     HttpApiBuilder.layer(AccountsApi).pipe(Layer.provide([Session, Account, Admin]), Layer.provide([SignedIn, HttpServer.layerServices])),

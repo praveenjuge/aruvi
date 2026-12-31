@@ -1,5 +1,6 @@
 import { AiAdmin } from "@aruvi/core/ai/AiAdmin"
 import { Api } from "@aruvi/api/Api"
+import { Themselves } from "@aruvi/api/Authorization"
 import { roleOf } from "@aruvi/api/domain/User"
 import { BadRequest, NotFound } from "@aruvi/api/Errors"
 import { InstanceSettings } from "@aruvi/core/account/InstanceSettings"
@@ -12,7 +13,6 @@ import { DateTime, Effect, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import { Auth } from "../Auth.ts"
-import { requireAdmin } from "./AuthorizationLive.ts"
 
 const UserRow = Schema.Struct({
   id: Schema.String,
@@ -33,25 +33,23 @@ export const AdminHandlers = HttpApiBuilder.group(
     const usage = yield* Usage
 
     const ai = yield* AiAdmin
-    const withAi = <E>(effect: Effect.Effect<void, E>) => requireAdmin.pipe(Effect.andThen(effect), Effect.andThen(ai.instance))
+    const withAi = <E>(effect: Effect.Effect<void, E>) => Effect.andThen(effect, ai.instance)
 
     const config = yield* AppConfig
 
     return handlers
-      .handle("settings", () => requireAdmin.pipe(Effect.andThen(automaticUpdates), Effect.map((automaticUpdates) => ({ version: config.version, automaticUpdates }))))
-      .handle("hosting", () => requireAdmin.pipe(Effect.andThen(hostingStatus), Effect.provideService(SqlClient.SqlClient, sql)))
+      .handle("settings", () => automaticUpdates.pipe(Effect.map((automaticUpdates) => ({ version: config.version, automaticUpdates }))))
+      .handle("hosting", () => hostingStatus.pipe(Effect.provideService(SqlClient.SqlClient, sql)))
       .handle("updateHosting", ({ payload }) =>
-        requireAdmin.pipe(Effect.andThen(settings.update({ paid: payload.paid })), Effect.andThen(ai.catchUpAll), Effect.andThen(hostingStatus), Effect.provideService(SqlClient.SqlClient, sql)))
-      .handle("limits", () => Effect.andThen(requireAdmin, Effect.map(settings.get, limitsOf)))
+        settings.update({ paid: payload.paid }).pipe(Effect.andThen(ai.catchUpAll), Effect.andThen(hostingStatus), Effect.provideService(SqlClient.SqlClient, sql)))
+      .handle("limits", () => Effect.map(settings.get, limitsOf))
       .handle("setLimits", ({ payload }) =>
-        requireAdmin.pipe(
-          Effect.andThen(settings.update(payload)),
+        settings.update(payload).pipe(
           Effect.tap(payload.aiLimit === undefined ? Effect.void : ai.catchUpAll),
           Effect.map(limitsOf)
         ))
       .handle("users", () =>
-        requireAdmin.pipe(
-          Effect.andThen(sql`SELECT id, email, role, createdAt FROM user ORDER BY createdAt`),
+        sql`SELECT id, email, role, createdAt FROM user ORDER BY createdAt`.pipe(
           Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(UserRow))),
           Effect.zipWith(usage.each, (rows, used) =>
             rows.map((row) => ({
@@ -67,8 +65,7 @@ export const AdminHandlers = HttpApiBuilder.group(
         ))
       .handle("deleteUser", ({ params }) =>
         Effect.gen(function*() {
-          const admin = yield* requireAdmin
-          if (params.id === admin.id) {
+          if (params.id === (yield* Themselves)) {
             return yield* new BadRequest({ message: "Delete your own account from Settings." })
           }
           const [row] = yield* sql<{ id: string }>`SELECT id FROM user WHERE id = ${params.id}`.pipe(Effect.orDie)

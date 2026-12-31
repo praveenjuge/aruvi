@@ -44,6 +44,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: google-play
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Build and sign
@@ -55,8 +58,16 @@ jobs:
           UPLOAD_KEY: ${{ secrets.ANDROID_UPLOAD_KEY }}
           ARUVI_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
           ARUVI_UPLOAD_ALIAS: aruvi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
       # Google takes an app's first bundle only by hand, in the Play Console.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: google-play
           path: apps/android/build/release/*.aab
+      - name: Ask Google if it would take it
+        run: node tooling/scripts/stores/google.ts alpha apps/android/build/release/*.aab try
+        env:
+          GOOGLE_PROVIDER: ${{ vars.GOOGLE_PROVIDER }}
+          GOOGLE_ACCOUNT: ${{ vars.GOOGLE_ACCOUNT }}

@@ -4,7 +4,7 @@ import { type GoogleListing, googleListing, type Picture, pictures, text, versio
 /**
  * Puts the Android app on Google Play, with the texts and pictures from `apps/android/store`:
  * `node tooling/scripts/stores/google.ts <track> <file.aab>`. The track is `production` for everyone, or `alpha` for the closed test.
- * Nothing changes on Google Play until the last step, which takes all of it or nothing.
+ * Nothing changes on Google Play until the last step, which takes all of it or nothing. With `try` at the end Google only says if it would take it.
  */
 export type Call = (method: string, path: string, body?: { readonly json: unknown } | { readonly bytes: Uint8Array<ArrayBuffer>; readonly type: string }) => Promise<any>
 
@@ -12,6 +12,7 @@ export interface Putting {
   readonly track: string
   readonly version: string
   readonly versionCode: number
+  readonly onlyTry?: boolean
   readonly listing: GoogleListing
   readonly description: string
   readonly whatsNew: string
@@ -20,7 +21,7 @@ export interface Putting {
   readonly call: Call
 }
 
-export const put = async ({ track, version, versionCode, listing, description, whatsNew, bundle, pictures, call }: Putting): Promise<string> => {
+export const put = async ({ track, version, versionCode, onlyTry = false, listing, description, whatsNew, bundle, pictures, call }: Putting): Promise<string> => {
   const app = `/androidpublisher/v3/applications/${listing.packageName}`
   const { language } = listing
   const edit = `${app}/edits/${(await call("POST", `${app}/edits`, { json: {} })).id}`
@@ -43,6 +44,11 @@ export const put = async ({ track, version, versionCode, listing, description, w
   await call("PUT", `${edit}/tracks/${track}`, {
     json: { track, releases: [{ name: version, versionCodes: [String(versionCode)], status: "completed", releaseNotes: [{ language, text: whatsNew }] }] }
   })
+  if (onlyTry) {
+    await call("POST", `${edit}:validate`)
+    await call("DELETE", edit)
+    return `Google would take Android ${version} (${versionCode}) on ${track}.`
+  }
   await call("POST", `${edit}:commit`)
   return `Android ${version} (${versionCode}) is on its way to ${track}. Google may review it first.`
 }
@@ -91,12 +97,13 @@ const signIn = async () => {
 }
 
 if (import.meta.main) {
-  const [track, file] = process.argv.slice(2)
+  const [track, file, how] = process.argv.slice(2)
   if (!track || !file) throw new Error("Say which track and which .aab file.")
   console.log(await put({
     track,
     version,
     versionCode: versionCode(version),
+    onlyTry: how === "try",
     listing: googleListing(),
     description: text("android", "description"),
     whatsNew: text("android", "whats-new"),

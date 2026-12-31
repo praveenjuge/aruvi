@@ -111,7 +111,7 @@ describe("a release for the App Store", () => {
 })
 
 describe("a release for Google Play", () => {
-  const put = async (there: { bundles?: ReadonlyArray<number>; releases?: ReadonlyArray<object> }) => {
+  const put = async (there: { bundles?: ReadonlyArray<number>; releases?: ReadonlyArray<object> }, onlyTry = false) => {
     const did: Array<string> = []
     const call: Google.Call = async (method, path) => {
       const place = path.replace(/^.*\/edits\/edit/, "").split("?")[0]!
@@ -122,7 +122,7 @@ describe("a release for Google Play", () => {
       return {}
     }
     await Google.put({
-      track: "alpha", version: "0.4.4", versionCode: 4004, listing: googleListing(), description: "It keeps things.", whatsNew: "Better.",
+      track: "alpha", version: "0.4.4", versionCode: 4004, onlyTry, listing: googleListing(), description: "It keeps things.", whatsNew: "Better.",
       bundle: () => new Uint8Array(1), pictures: (name) => pictures("android", name), call
     })
     return did
@@ -138,5 +138,11 @@ describe("a release for Google Play", () => {
   it("doesn't send a build again, or a version that's already out", async () => {
     expect(await put({ bundles: [4004] })).not.toContain("POST file /bundles")
     expect(await put({ releases: [{ status: "completed", versionCodes: ["4004"] }] })).toHaveLength(1)
+  })
+
+  it("changes nothing when it only asks", async () => {
+    const did = await put({}, true)
+    expect(did).not.toContain("POST :commit")
+    expect(did.slice(-2)).toEqual(["POST :validate", "DELETE "])
   })
 })

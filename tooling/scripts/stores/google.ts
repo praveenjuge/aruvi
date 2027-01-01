@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs"
+import { setTimeout as sleep } from "node:timers/promises"
 import { type GoogleListing, googleListing, type Picture, pictures, text, version } from "./listing.ts"
 
 /**
@@ -53,6 +54,21 @@ export const put = async ({ track, version, versionCode, onlyTry = false, listin
   return `Android ${version} (${versionCode}) is on its way to ${track}. Google may review it first.`
 }
 
+/** Google is down for a moment now and then. */
+export class Unavailable extends Error {}
+
+/** Starts over from the beginning: nothing counts before the commit, and if that one went through, the version is found there. */
+export const untilItTakes = async (wait: () => Promise<void>, send: () => Promise<string>): Promise<string> => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await send()
+    } catch (error) {
+      if (!(error instanceof Unavailable) || attempt === 5) throw error
+      await wait()
+    }
+  }
+}
+
 /** `build.gradle.kts` counts the same way. */
 export const versionCode = (version: string) => version.split(".").reduce((code, part) => code * 1000 + Number(part), 0)
 
@@ -63,7 +79,10 @@ const googlePlay = (token: string): Call => async (method, path, body) => {
     headers: { authorization: `Bearer ${token}`, ...("type" in sent ? { "content-type": sent.type } : {}) },
     ...("body" in sent ? { body: sent.body } : {})
   })
-  if (!response.ok) throw new Error(`Google answered ${response.status} to ${method} ${path.split("?")[0]}: ${await response.text()}`)
+  if (!response.ok) {
+    const Problem = response.status === 429 || response.status >= 500 ? Unavailable : Error
+    throw new Problem(`Google answered ${response.status} to ${method} ${path.split("?")[0]}: ${await response.text()}`)
+  }
   const answer = await response.text()
   return answer === "" ? {} : JSON.parse(answer)
 }
@@ -99,7 +118,8 @@ const signIn = async () => {
 if (import.meta.main) {
   const [track, file, how] = process.argv.slice(2)
   if (!track || !file) throw new Error("Say which track and which .aab file.")
-  console.log(await put({
+  const call = googlePlay(await signIn())
+  console.log(await untilItTakes(() => sleep(60_000), () => put({
     track,
     version,
     versionCode: versionCode(version),
@@ -109,6 +129,6 @@ if (import.meta.main) {
     whatsNew: text("android", "whats-new"),
     bundle: () => new Uint8Array(readFileSync(file)),
     pictures: (name) => pictures("android", name),
-    call: googlePlay(await signIn())
-  }))
+    call
+  })))
 }

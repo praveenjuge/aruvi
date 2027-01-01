@@ -145,4 +145,16 @@ describe("a release for Google Play", () => {
     expect(did).not.toContain("POST :commit")
     expect(did.slice(-2)).toEqual(["POST :validate", "DELETE "])
   })
+
+  it("starts over when Google is down for a moment, and only then", async () => {
+    let asked = 0
+    const send = (problem: Error) => Google.untilItTakes(async () => {}, async () => {
+      if (++asked === 1) throw problem
+      return "sent"
+    })
+    expect(await send(new Google.Unavailable("503"))).toBe("sent")
+    asked = 0
+    await expect(send(new Error("403"))).rejects.toThrow("403")
+    expect(asked).toBe(1)
+  })
 })

@@ -100,5 +100,6 @@ it("AI rests for the day once someone used their part of it, and for nobody else
   expect(await owner.json("/api/v1/admin/ai")).toMatchObject({ pausedUntil: null })
 
   await setLimits(owner, { aiLimit: null })
-  await vi.waitFor(async () => expect(await summarized()).toBeGreaterThanOrEqual(5), { timeout: 8000 })
-}, 30_000)
+  // A note that was waiting for its turn when the limit was reached is tried again after 15 seconds.
+  await vi.waitFor(async () => expect(await summarized()).toBeGreaterThanOrEqual(5), { timeout: 30_000 })
+}, 60_000)

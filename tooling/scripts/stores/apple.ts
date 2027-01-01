@@ -6,6 +6,7 @@ import { type AppleListing, appleListing, type Picture, pictures, type Platform,
  * Sends one platform's uploaded build to Apple's review, with the texts and pictures from `apps/ios/store`:
  * `node tooling/scripts/stores/apple.ts <IOS|MAC_OS>`. Once Apple approves it, it goes out by itself.
  * Running it again carries on where it stopped. With `uploaded` at the end it only says yes or no: a build can't be uploaded twice.
+ * With `state` it only says where each version stands.
  */
 interface Thing {
   readonly id: string
@@ -188,6 +189,12 @@ if (import.meta.main) {
   const call = appStoreConnect(issuer, keyId, key)
   const listing = appleListing()
   const build = buildNumber(version)
+  if (process.argv[3] === "state") {
+    const [app] = (await call("GET", `/v1/apps?filter[bundleId]=${listing.bundleId}`)).data
+    const versions = (await call("GET", `/v1/apps/${app.id}/appStoreVersions?filter[platform]=${platform}&limit=5`)).data as ReadonlyArray<Thing>
+    for (const { attributes } of versions) console.log(`${platform} ${attributes.versionString}: ${attributes.appVersionState}`)
+    process.exit()
+  }
   if (process.argv[3] === "uploaded") {
     const [app] = (await call("GET", `/v1/apps?filter[bundleId]=${listing.bundleId}`)).data
     console.log((await call("GET", buildsPath(app.id, platform, version, build))).data.length > 0 ? "yes" : "no")

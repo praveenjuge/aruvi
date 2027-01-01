@@ -7,7 +7,7 @@ on:
       store:
         description: Which store
         type: choice
-        options: [app-store, google-play]
+        options: [app-store, google-play, app-store-state]
 
 permissions:
   contents: read
@@ -71,3 +71,20 @@ jobs:
         env:
           GOOGLE_PROVIDER: ${{ secrets.GOOGLE_PROVIDER }}
           GOOGLE_ACCOUNT: ${{ secrets.GOOGLE_ACCOUNT }}
+
+  # Where Apple's review stands, without signing in to App Store Connect.
+  app-store-state:
+    if: github.repository == 'praveenjuge/aruvi' && inputs.store == 'app-store-state'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: app-store
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - run: for platform in IOS MAC_OS; do node tooling/scripts/stores/apple.ts "$platform" state; done
+        env:
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_KEY: ${{ secrets.APPLE_KEY }}

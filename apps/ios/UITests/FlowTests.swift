@@ -203,11 +203,11 @@ import XCTest
         safari.buttons["done"].tap()
     }
 
-    private let signInWords = "Sign in to Aruvi"
-    private var signInPage: URL { URL(string: "\(address)/sign-in?by=a+flow+test")! }
+    /// A page Aruvi makes without scripts: its app can take a slow machine over a minute to start in Safari.
+    private var lightPage: (url: URL, words: String) { (URL(string: "\(address)/s/by-a-flow-test")!, "This link doesn't work anymore") }
 
     private func share(says saved: String, picture: String) throws {
-        let safari = try openShareSheet(signInPage, shows: signInWords)
+        let safari = try openShareSheet(lightPage.url, shows: lightPage.words)
         XCTAssertTrue(safari.staticTexts[saved].waitForExistence(timeout: patience), "It's saved without pressing anything")
         try? shoot(picture)
         safari.buttons["undo"].tap()
@@ -219,8 +219,8 @@ import XCTest
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         safari.launch()
         // Safari's own start page is there first, and stays until a page answers. It can't be shared.
-        XCUIDevice.shared.system.open(words == nil ? signInPage : url)
-        let page = safari.webViews.staticTexts[words ?? signInWords].firstMatch
+        XCUIDevice.shared.system.open(words == nil ? lightPage.url : url)
+        let page = safari.webViews.staticTexts[words ?? lightPage.words].firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: patience))
         if words == nil {
             XCUIDevice.shared.system.open(url)

@@ -27,7 +27,7 @@ export const put = async ({ track, version, versionCode, onlyTry = false, listin
   const edit = `${app}/edits/${(await call("POST", `${app}/edits`, { json: {} })).id}`
 
   const there = ((await call("GET", `${edit}/tracks/${track}`)).releases ?? []) as ReadonlyArray<{ versionCodes?: ReadonlyArray<string>; status: string }>
-  if (there.some((release) => release.status === "completed" && release.versionCodes?.includes(String(versionCode)))) return `Android ${version} is already on ${track}.`
+  if (!onlyTry && there.some((release) => release.status === "completed" && release.versionCodes?.includes(String(versionCode)))) return `Android ${version} is already on ${track}.`
 
   // A build that got there before a later step failed can't be sent again.
   const bundles = ((await call("GET", `${edit}/bundles`)).bundles ?? []) as ReadonlyArray<{ versionCode: number }>

@@ -141,7 +141,7 @@ describe("a release for Google Play", () => {
   })
 
   it("changes nothing when it only asks", async () => {
-    const did = await put({}, true)
+    const did = await put({ bundles: [4004], releases: [{ status: "completed", versionCodes: ["4004"] }] }, true)
     expect(did).not.toContain("POST :commit")
     expect(did.slice(-2)).toEqual(["POST :validate", "DELETE "])
   })

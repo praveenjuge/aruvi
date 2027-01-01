@@ -6,8 +6,8 @@ import XCTest
     private let settings = ProcessInfo.processInfo.environment
     var address: String { settings["ARUVI_ADDRESS"] ?? "http://localhost:4100" }
 
-    /// As long as a slow machine may need. Only a test that fails takes it all.
-    let patience: TimeInterval = 60
+    /// As long as a slow machine may need: GitHub's stand still for over a minute. Only a test that fails takes it all.
+    let patience: TimeInterval = 180
 
     /// Where to keep pictures, when that's what a run is for.
     var pictures: String? { settings["ARUVI_PICTURES"] }
@@ -41,7 +41,7 @@ import XCTest
         type(address + "\n", in: app.textFields["address"])
         let problem = app.descendants(matching: .any)["problem"].firstMatch
         // On GitHub the server can stand still for longer than the app waits for it.
-        for _ in 0..<5 where !app.textFields["email"].waitForExistence(timeout: patience) && problem.exists { app.buttons["continue"].tap() }
+        for _ in 0..<3 where !app.textFields["email"].waitForExistence(timeout: patience) && problem.exists { app.buttons["continue"].tap() }
         type(email + "\n", in: app.textFields["email"])
         type(password + "\n", in: app.secureTextFields["password"])
         // iOS offers to keep the password, over whatever comes next. It can be late, so the library isn't the end of it.
@@ -82,14 +82,14 @@ import XCTest
 
     /// Taps until it has worked. A machine that stood still for a moment loses the tap.
     func tap(_ element: XCUIElement, until hasWorked: () -> Bool) {
-        let end = Date.now + patience
-        repeat {
+        // Counted, not timed: one tap can outlast any time there is.
+        for _ in 0..<10 {
             element.tap()
             for _ in 0..<10 {
                 if hasWorked() { return }
                 Thread.sleep(forTimeInterval: 0.5)
             }
-        } while Date.now < end
+        }
         XCTFail("Tapping \(element) does nothing")
     }
 

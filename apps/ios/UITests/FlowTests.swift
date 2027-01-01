@@ -203,21 +203,29 @@ import XCTest
         safari.buttons["done"].tap()
     }
 
+    private let signInWords = "Sign in to Aruvi"
+    private var signInPage: URL { URL(string: "\(address)/sign-in?by=a+flow+test")! }
+
     private func share(says saved: String, picture: String) throws {
-        let safari = try openShareSheet(try XCTUnwrap(URL(string: "\(address)/sign-in?by=a+flow+test")), shows: "Sign in to Aruvi")
+        let safari = try openShareSheet(signInPage, shows: signInWords)
         XCTAssertTrue(safari.staticTexts[saved].waitForExistence(timeout: patience), "It's saved without pressing anything")
         try? shoot(picture)
         safari.buttons["undo"].tap()
         XCTAssertTrue(safari.buttons["undo"].waitForNonExistence(timeout: patience))
     }
 
-    /// Opens a page in Safari and shares it with Aruvi.
+    /// Opens a page in Safari and shares it with Aruvi. Without words, it's one that never answers.
     private func openShareSheet(_ url: URL, shows words: String? = nil) throws -> XCUIApplication {
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         safari.launch()
-        XCUIDevice.shared.system.open(url)
-        // Safari's own start page is there first, and is shared just as readily.
-        if let words { XCTAssertTrue(safari.webViews.staticTexts[words].firstMatch.waitForExistence(timeout: patience)) }
+        // Safari's own start page is there first, and stays until a page answers. It can't be shared.
+        XCUIDevice.shared.system.open(words == nil ? signInPage : url)
+        let page = safari.webViews.staticTexts[words ?? signInWords].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: patience))
+        if words == nil {
+            XCUIDevice.shared.system.open(url)
+            XCTAssertTrue(page.waitForNonExistence(timeout: patience))
+        }
         XCTAssertTrue(safari.webViews.firstMatch.waitForExistence(timeout: patience))
         let share = safari.buttons["ShareButton"]
         if !share.waitForExistence(timeout: 5) {

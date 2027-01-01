@@ -73,8 +73,22 @@ import XCTest
 
     func type(_ text: String, in field: XCUIElement) {
         XCTAssertTrue(field.waitForExistence(timeout: patience))
-        field.tap()
+        let hasFocus = NSPredicate(format: "hasKeyboardFocus == true")
+        tap(field) { hasFocus.evaluate(with: field) || field.descendants(matching: .any).matching(hasFocus).firstMatch.exists }
         field.typeText(text)
+    }
+
+    /// Taps until it has worked. A machine that stood still for a moment loses the tap.
+    func tap(_ element: XCUIElement, until hasWorked: () -> Bool) {
+        let end = Date.now + patience
+        repeat {
+            element.tap()
+            for _ in 0..<10 {
+                if hasWorked() { return }
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+        } while Date.now < end
+        XCTFail("Tapping \(element) does nothing")
     }
 
     /// Goes to a tab, which has to grow back first when it shrank while scrolling.
@@ -82,7 +96,8 @@ import XCTest
         let button = app.buttons[tab].firstMatch
         if !button.exists { app.tabBars.buttons.firstMatch.tap() }
         XCTAssertTrue(button.waitForExistence(timeout: patience))
-        button.tap()
+        // An iPad has no tabs, and its Add opens a sheet, which doesn't select the button.
+        if app.tabBars.buttons[tab].exists { tap(button) { button.isSelected } } else { button.tap() }
     }
 
     func save(_ text: String, andStay stays: Bool = false) {

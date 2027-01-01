@@ -69,5 +69,5 @@ jobs:
       - name: Ask Google if it would take it
         run: node tooling/scripts/stores/google.ts alpha apps/android/build/release/*.aab try
         env:
-          GOOGLE_PROVIDER: ${{ vars.GOOGLE_PROVIDER }}
-          GOOGLE_ACCOUNT: ${{ vars.GOOGLE_ACCOUNT }}
+          GOOGLE_PROVIDER: ${{ secrets.GOOGLE_PROVIDER }}
+          GOOGLE_ACCOUNT: ${{ secrets.GOOGLE_ACCOUNT }}

@@ -214,8 +214,8 @@ jobs:
         run: node tooling/scripts/stores/google.ts "$PLAY_TRACK" "apps/android/build/release/aruvi-$VERSION.aab"
         env:
           PLAY_TRACK: ${{ vars.PLAY_TRACK }}
-          GOOGLE_PROVIDER: ${{ vars.GOOGLE_PROVIDER }}
-          GOOGLE_ACCOUNT: ${{ vars.GOOGLE_ACCOUNT }}
+          GOOGLE_PROVIDER: ${{ secrets.GOOGLE_PROVIDER }}
+          GOOGLE_ACCOUNT: ${{ secrets.GOOGLE_ACCOUNT }}
           VERSION: ${{ needs.release-please.outputs.version }}
       - name: Attach the app to the release
         run: gh release upload "$TAG" "apps/android/build/release/aruvi-$VERSION.apk" --clobber

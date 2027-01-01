@@ -39,9 +39,11 @@ import XCTest
         launch(fresh: true)
         let email = try XCTUnwrap(settings["ARUVI_EMAIL"], "Run these with test.sh"), password = try XCTUnwrap(settings["ARUVI_PASSWORD"])
         type(address + "\n", in: app.textFields["address"])
+        let problem = app.descendants(matching: .any)["problem"].firstMatch
+        // On GitHub the server can stand still for longer than the app waits for it.
+        for _ in 0..<5 where !app.textFields["email"].waitForExistence(timeout: patience) && problem.exists { app.buttons["continue"].tap() }
         type(email + "\n", in: app.textFields["email"])
         type(password + "\n", in: app.secureTextFields["password"])
-        let problem = app.descendants(matching: .any)["problem"].firstMatch
         // iOS offers to keep the password, over whatever comes next. It can be late, so the library isn't the end of it.
         let offers = [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")].map { $0.buttons["Not Now"].firstMatch }
         var end = Date.now + patience, isIn = false, wasOffered = false, tries = 0

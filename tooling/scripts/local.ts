@@ -47,7 +47,8 @@ export const localAruvi = (root: string, { port, dataDir, webDir, source, bundle
     ...(source === undefined ? [] : ["--var", `ARUVI_SOURCE:${source}`]),
     ...(webDir === undefined ? [] : ["--assets", webDir])
   ]
-  const env = { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true" }
+  // Wrangler would also record every step of every request, which a slow machine can't keep up with.
+  const env = { ...process.env, X_LOCAL_OBSERVABILITY: "false", WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true" }
   return ["node", args, { cwd: root, env }] as const
 }
 

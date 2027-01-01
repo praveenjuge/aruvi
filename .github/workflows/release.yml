@@ -3,7 +3,7 @@ name: Release
 # Release Please keeps a release PR open with the next version and changelog, built from
 # feat:/fix: commits. Merging it tags the release; this workflow then runs the full checks,
 # publishes the `aruvi` command to npm as `aruvi-cli`, and attaches the extension zips and the source that copies update to.
-# An app that changed since the last release then goes to its store, once a store is switched on.
+# An app that changed since its store last got it then goes there, once the store is switched on.
 on:
   push:
     branches: [main]
@@ -109,7 +109,8 @@ jobs:
         env:
           VERSION: ${{ needs.release-please.outputs.version }}
 
-  # An app that's the same as in the last release stays as it is in its store.
+  # An app that's the same as what its store last got stays as it is there. Each store's commit is kept in refs/stores,
+  # because a release can come out without reaching one.
   apps:
     needs: [release-please, checks]
     runs-on: ubuntu-latest
@@ -124,12 +125,12 @@ jobs:
           fetch-depth: 0
       - id: changed
         run: |
-          before=$(git describe --tags --abbrev=0 HEAD^)
-          for app in ios android; do
-            git diff --quiet "$before" HEAD -- "apps/$app" ':!*.md' && changed=false || changed=true
-            [ "$AGAIN" = true ] && changed=true
-            echo "$app=$changed" | tee -a "$GITHUB_OUTPUT"
-          done
+          git fetch origin 'refs/stores/*:refs/stores/*'
+          # A store that never got one has no commit to compare with, which counts as changed.
+          same() { [ "$AGAIN" != true ] && git diff --quiet "refs/stores/$1" HEAD -- "$2" ':!*.md'; }
+          if same ios apps/ios && same mac apps/ios; then ios=false; else ios=true; fi
+          if same android apps/android; then android=false; else android=true; fi
+          { echo "ios=$ios"; echo "android=$android"; } | tee -a "$GITHUB_OUTPUT"
         env:
           AGAIN: ${{ github.event_name == 'workflow_dispatch' }}
 
@@ -154,6 +155,8 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 120
     environment: app-store
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       # Both change the same app in App Store Connect.
@@ -191,6 +194,10 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
           APPLE_KEY: ${{ secrets.APPLE_KEY }}
+      - name: Remember what Apple has
+        run: git push --force origin "HEAD:refs/stores/$APP"
+        env:
+          APP: ${{ matrix.app }}
 
   google-play:
     needs: [release-please, apps, try-android]
@@ -230,3 +237,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release-please.outputs.tag }}
           VERSION: ${{ needs.release-please.outputs.version }}
+      - name: Remember what Google has
+        run: git push --force origin HEAD:refs/stores/android

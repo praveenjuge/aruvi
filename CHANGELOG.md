@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.4](https://github.com/praveenjuge/aruvi/compare/v0.4.3...v0.4.4) (2027-01-01)
+
+
+### Bug Fixes
+
+* a long tag fits on a phone ([f129c76](https://github.com/praveenjuge/aruvi/commit/f129c76352c329b06b7ecbd306cdc988315c2596))
+* a page with a broken link or redirect in it no longer stops a save ([b694946](https://github.com/praveenjuge/aruvi/commit/b69494667932c9dfe666c20384afa5405fbc96e6))
+* a wrong password or too many tries is explained in your own language ([ad437e2](https://github.com/praveenjuge/aruvi/commit/ad437e259aec54532429c8fe62238fa1413b6058))
+
+
+### Performance Improvements
+
+* a large library opens, counts and searches much faster ([5319cb8](https://github.com/praveenjuge/aruvi/commit/5319cb83e8f17b6a8a89bafedce1f7e928b6c3c2))
+
 ## [0.4.3](https://github.com/praveenjuge/aruvi/compare/v0.4.2...v0.4.3) (2026-12-31)
 
 

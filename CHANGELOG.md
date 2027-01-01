@@ -3,9 +3,9 @@
 ## [0.4.5](https://github.com/praveenjuge/aruvi/compare/v0.4.4...v0.4.5) (2027-01-01)
 
 
-### Continuous Integration
+### Bug Fixes
 
-* a release sends an app its store missed the last time ([0d42895](https://github.com/praveenjuge/aruvi/commit/0d42895de94b34a2c4d1d530ed2c3521c39bd579))
+* the Android app's testers get what came out in 0.4.4. Nothing else changed
 
 ## [0.4.4](https://github.com/praveenjuge/aruvi/compare/v0.4.3...v0.4.4) (2027-01-01)
 

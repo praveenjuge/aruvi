@@ -17,21 +17,22 @@ on:
   # The release workflow runs all of them before it sends an app to a store.
   workflow_call:
     inputs:
-      all:
-        type: boolean
-        default: false
+      app:
+        description: ios or android
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
   # One started by hand isn't stopped by the next push.
-  group: apps-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: apps-${{ github.workflow }}-${{ inputs.app }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   android:
-    if: github.repository == 'praveenjuge/aruvi'
+    if: github.repository == 'praveenjuge/aruvi' && inputs.app != 'ios'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -51,7 +52,7 @@ jobs:
       - run: ./gradlew :kit:test :app:lintDebug
 
   mac:
-    if: github.repository == 'praveenjuge/aruvi'
+    if: github.repository == 'praveenjuge/aruvi' && inputs.app != 'android'
     # The only one with Xcode 27, on macOS 27.
     runs-on: xcode-27
     timeout-minutes: 15
@@ -64,7 +65,7 @@ jobs:
       - run: ./test.sh mac
 
   android-phone:
-    if: github.repository == 'praveenjuge/aruvi' && (inputs.all || github.event_name == 'workflow_dispatch')
+    if: github.repository == 'praveenjuge/aruvi' && (inputs.app == 'android' || (inputs.app == '' && github.event_name == 'workflow_dispatch'))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -121,7 +122,7 @@ jobs:
           retention-days: 7
 
   iphone:
-    if: github.repository == 'praveenjuge/aruvi' && (inputs.all || github.event_name == 'workflow_dispatch')
+    if: github.repository == 'praveenjuge/aruvi' && (inputs.app == 'ios' || (inputs.app == '' && github.event_name == 'workflow_dispatch'))
     runs-on: xcode-27
     timeout-minutes: 90
     defaults:

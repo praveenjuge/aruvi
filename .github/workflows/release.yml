@@ -134,15 +134,22 @@ jobs:
           AGAIN: ${{ github.event_name == 'workflow_dispatch' }}
 
   # People get what these pass without anyone looking at it first.
-  try-apps:
+  try-ios:
     needs: apps
-    if: (needs.apps.outputs.ios == 'true' && vars.APP_STORE == 'on') || (needs.apps.outputs.android == 'true' && vars.PLAY_TRACK != '')
+    if: needs.apps.outputs.ios == 'true' && vars.APP_STORE == 'on'
     uses: ./.github/workflows/apps.yml
     with:
-      all: true
+      app: ios
+
+  try-android:
+    needs: apps
+    if: needs.apps.outputs.android == 'true' && vars.PLAY_TRACK != ''
+    uses: ./.github/workflows/apps.yml
+    with:
+      app: android
 
   app-store:
-    needs: [release-please, apps, try-apps]
+    needs: [release-please, apps, try-ios]
     if: needs.apps.outputs.ios == 'true' && vars.APP_STORE == 'on'
     runs-on: xcode-27
     timeout-minutes: 120
@@ -186,7 +193,7 @@ jobs:
           APPLE_KEY: ${{ secrets.APPLE_KEY }}
 
   google-play:
-    needs: [release-please, apps, try-apps]
+    needs: [release-please, apps, try-android]
     if: needs.apps.outputs.android == 'true' && vars.PLAY_TRACK != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -110,7 +110,11 @@ const links: ReadonlyArray<{ url: string; title: string; tags: Array<string>; fo
   { url: "https://vite.dev/guide/", title: "Vite guide", tags: ["reference", "software"] },
   { url: "https://effect.website/docs", title: "Effect docs", tags: ["reference", "software"] }
 ]
-for (const link of links) await ok(`Saving ${link.url}`, "/api/v1/items/links", { method: "POST", body: link })
+for (const link of links) {
+  const { item } = await ok<{ item: { id: string } }>(`Saving ${link.url}`, "/api/v1/items/links", { method: "POST", body: link })
+  // The phone apps' tests read it offline and look for it on the home screen.
+  if (link.title === "Effect docs") await ok("Adding to Read later", "/api/v1/items/bulk", { method: "POST", body: { ids: [item.id], readLater: true } })
+}
 
 const notes: ReadonlyArray<{ title: string; note: string; tags: Array<string>; folderId?: string }> = [
   {

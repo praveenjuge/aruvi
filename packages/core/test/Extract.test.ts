@@ -178,6 +178,14 @@ describe("tidying markdown", () => {
       const out = tidyMarkdown("Intro\n\n<table><tbody><tr><th colspan=\"2\">Climate</th></tr><tr><th>Month</th><th>Rain | mm</th></tr><tr><td>Jan</td><td>20</td></tr></tbody></table>\n\nEnd <span>x</span>")
       expect(out).toBe("Intro\n\n| Climate |  |\n| --- | --- |\n| Month | Rain \\| mm |\n| Jan | 20 |\n\nEnd x")
     }))
+
+  it.effect("tidies text full of tags that never close in one go", () =>
+    Effect.sync(() => {
+      const started = performance.now()
+      for (const part of ["<table", "<div ", "<"]) tidyMarkdown(part.repeat(100_000))
+      tidyMarkdown(`<table><tr>${"<td>a</td>".repeat(3000)}</tr>${"<tr><td>b</td></tr>".repeat(3000)}</table>`)
+      expect(performance.now() - started).toBeLessThan(5000)
+    }))
 })
 
 const videoId = "abc123XYZ_0"

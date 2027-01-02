@@ -1,4 +1,5 @@
 import { type ActivityEntry, type Folder, type Item, type ItemDetail, readingMinutes, type TagSummary } from "@aruvi/api/domain/Item"
+import { oneLine } from "@aruvi/api/text"
 import { hostOf } from "@aruvi/api/urls"
 import { DateTime } from "effect"
 
@@ -13,7 +14,7 @@ const where = (item: Item) => item.url === null ? item.type : hostOf(item.url) ?
 const hashtags = (item: Item) => item.tags.map((tag) => `#${tag.name}`).join(" ")
 
 export const itemLines = (items: ReadonlyArray<Item>) =>
-  items.map((item) => [shortId(item.id), fit(item.title || item.url || "Untitled", 50), fit(where(item), 24), hashtags(item)].join("  ").trimEnd())
+  items.map((item) => [shortId(item.id), fit(oneLine(item.title) || item.url || "Untitled", 50), fit(where(item), 24), hashtags(item)].join("  ").trimEnd())
     .join("\n")
 
 export const itemDetail = (item: ItemDetail) => {
@@ -29,7 +30,7 @@ export const itemDetail = (item: ItemDetail) => {
     item.readLaterAt === null ? undefined : "read later",
     readingMinutes(item.wordCount) === null ? undefined : `${readingMinutes(item.wordCount)} min read`
   ].filter((fact) => fact !== undefined)
-  const lines = [item.title || "Untitled"]
+  const lines = [oneLine(item.title) || "Untitled"]
   if (item.url !== null) lines.push(item.url)
   lines.push(facts.join(" · "))
   if (person.length > 0) lines.push(`Tags: ${person.join(", ")}`)
@@ -68,5 +69,5 @@ export const activityLines = (entries: ReadonlyArray<ActivityEntry>) =>
     const who = entry.actorKind === "agent" ? entry.clientName ?? "An agent" : entry.actorKind === "system" ? entry.clientName ?? "Aruvi" : "You"
     const state = entry.undoneAt !== null ? "  (undone)" : ""
     const reason = entry.reason === null ? "" : `  — ${entry.reason}`
-    return `${shortId(entry.id)}  ${day(entry.createdAt)}  ${who}: ${entry.summary}${reason}${state}`
+    return `${shortId(entry.id)}  ${day(entry.createdAt)}  ${oneLine(`${who}: ${entry.summary}${reason}`)}${state}`
   }).join("\n")

@@ -2,6 +2,7 @@ import { Defuddle } from "defuddle/node"
 import { Effect } from "effect"
 import { hostOf, siteKey } from "@aruvi/api/urls"
 import { parsePage, parsePiece } from "./Html.ts"
+import { replaceBetween } from "./Scan.ts"
 
 export interface ExtractedPage {
   readonly title: string
@@ -52,13 +53,17 @@ export const forwardsTo = (html: string, url: string) => {
 const cellText = (cell: Element) =>
   (cell.textContent ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|").trim()
 
+const MAX_CELLS = 100_000
+
 const tableToMarkdown = (html: string) => {
   const rows = [...parsePiece(html).querySelectorAll("tr")]
     .map((row) => [...row.querySelectorAll("th, td")].map(cellText))
     .filter((cells) => cells.some((cell) => cell !== ""))
   if (rows.length === 0) return ""
-  const width = Math.max(...rows.map((cells) => cells.length))
-  const pad = (cells: Array<string>) => [...cells, ...Array(width - cells.length).fill("")]
+  const width = rows.reduce((most, cells) => Math.max(most, cells.length), 0)
+  // One very wide row in a long table would otherwise make millions of empty cells.
+  const pads = width * rows.length <= MAX_CELLS
+  const pad = (cells: Array<string>) => pads ? [...cells, ...Array(width - cells.length).fill("")] : cells
   const line = (cells: Array<string>) => `| ${pad(cells).join(" | ")} |`
   return [line(rows[0]!), `| ${Array(width).fill("---").join(" | ")} |`, ...rows.slice(1).map(line)].join("\n")
 }
@@ -68,9 +73,12 @@ const tableToMarkdown = (html: string) => {
  * HTML, so convert those tables and drop any other stray tags.
  */
 export const tidyMarkdown = (markdown: string) =>
-  markdown
-    .replace(/<table[\s\S]*?<\/table>/gi, (table) => `\n\n${tableToMarkdown(table)}\n\n`)
-    .replace(/<\/?(?:div|span|section|figure|figcaption|sup|sub|small|u|font|center|br|hr|p)(?:\s[^>]*)?\/?>/gi, "")
+  replaceBetween(
+    replaceBetween(markdown, /<table/, /<\/table>/, ({ open, inner }) => `\n\n${tableToMarkdown(`${open}${inner}</table>`)}\n\n`),
+    /<\/?(?:div|span|section|figure|figcaption|sup|sub|small|u|font|center|br|hr|p)(?=\s|\/?>)/,
+    />/,
+    () => ""
+  )
     .replace(/\n{3,}/g, "\n\n")
     .trim()
 

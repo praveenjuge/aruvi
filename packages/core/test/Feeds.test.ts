@@ -44,6 +44,17 @@ describe("parseFeed", () => {
   })
 })
 
+test("a hostile feed is read in one go, and its titles can't command a terminal", () => {
+  const started = performance.now()
+  for (const part of ["<item>", "<item><title>", "<source ", "<![CDATA[", "<", "<guid "]) {
+    parseFeed(`<rss><item><title>${part.repeat(100_000)}</title></item>`, "https://example.com/")
+    parseFeed(`<rss>${part.repeat(100_000)}`, "https://example.com/")
+  }
+  expect(performance.now() - started).toBeLessThan(2000)
+  const [entry] = parseFeed("<rss><item><title>a&#27;[2J\u009bb&#8;</title><link>https://example.com/1</link></item></rss>", "https://example.com/")!.entries
+  expect(entry?.title).toBe("a[2Jb")
+})
+
 layer(TestLibrary, { buildPerTest: true })("Feeds", (it) => {
   it.effect("following a feed saves its latest entries, later checks save new ones once, and saves can be undone", () =>
     Effect.gen(function*() {

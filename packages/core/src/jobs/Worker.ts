@@ -1,3 +1,4 @@
+import { oneLine } from "@aruvi/api/text"
 import { Clock, Context, Effect, FiberMap, Layer, RcMap, Schema, Semaphore } from "effect"
 import { runAiJob, runBackfill } from "../ai/AiWork.ts"
 import { queueAi } from "../ai/Queue.ts"
@@ -147,10 +148,10 @@ const store = Effect.fnUntraced(function*(
   yield* Effect.gen(function*() {
     yield* sql`
       UPDATE items SET
-        title = CASE WHEN title = '' THEN ${extracted.title} ELSE title END,
+        title = CASE WHEN title = '' THEN ${oneLine(extracted.title)} ELSE title END,
         preview_image_url = COALESCE(${extracted.imageUrl}, preview_image_url),
         favicon_url = COALESCE(${extracted.faviconUrl}, favicon_url),
-        site_name = COALESCE(${extracted.siteName}, site_name),
+        site_name = COALESCE(${extracted.siteName === null ? null : oneLine(extracted.siteName)}, site_name),
         updated_at = ${now}
       WHERE id = ${job.itemId}
     `
@@ -190,7 +191,7 @@ export const extractFile = Effect.fn("Worker.extractFile")(function*(job: Extrac
   const { text, title } = result.value
   yield* Effect.gen(function*() {
     if (title !== null) {
-      yield* sql`UPDATE items SET title = ${title}, updated_at = ${now} WHERE id = ${job.itemId} AND title = ''`
+      yield* sql`UPDATE items SET title = ${oneLine(title)}, updated_at = ${now} WHERE id = ${job.itemId} AND title = ''`
     }
     yield* sql`
       UPDATE item_content SET markdown = ${text}, word_count = ${text.split(/\s+/).filter(Boolean).length},

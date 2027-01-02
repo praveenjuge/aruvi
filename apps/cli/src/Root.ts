@@ -1,3 +1,4 @@
+import { withoutControls } from "@aruvi/api/text"
 import { Console, Effect, Stdio } from "effect"
 import { Argument, CliError, Command, Flag, Prompt } from "effect/cli"
 
@@ -15,7 +16,11 @@ export const aruvi = Command.make("aruvi").pipe(
 )
 
 export const print = <A>(value: A, describe: (value: A) => string) =>
-  Effect.flatMap(aruvi, ({ json }) => Console.log(json ? JSON.stringify(value, null, 2) : describe(value)))
+  Effect.flatMap(aruvi, ({ json }) =>
+    Console.log(
+      // JSON escapes the control characters a terminal acts on, all but these.
+      json ? JSON.stringify(value, null, 2).replace(/[\u007f-\u009f]/g, (char) => `\\u00${char.charCodeAt(0).toString(16)}`) : withoutControls(describe(value))
+    ))
 
 export const fail = (message: string) => Effect.fail(new CliError.UserError({ cause: message, userMessage: message }))
 

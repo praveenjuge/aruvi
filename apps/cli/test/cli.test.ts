@@ -4,7 +4,9 @@ import { Effect, FileSystem, Layer } from "effect"
 import { Command } from "effect/cli"
 import { FetchHttpClient } from "effect/http"
 import { TestClock, TestConsole } from "effect/testing"
+import type { ActivityEntry, ItemDetail } from "@aruvi/api/domain/Item"
 import { cli } from "../src/Cli.ts"
+import { activityLines, itemLines } from "../src/Format.ts"
 import { ConfigFile } from "../src/Session.ts"
 
 const url = "https://aruvi.example.com"
@@ -48,3 +50,13 @@ it.effect("refreshes a token that ran out and saves the new one", () =>
     expect(yield* TestConsole.logLines).toEqual([`me@aruvi.test on ${url}`, `me@aruvi.test on ${url}`])
     expect(JSON.parse(yield* fs.readFileString(file))).toMatchObject({ accessToken: "second", refreshToken: "refresh-2" })
   }).pipe(Effect.provide(NodeServices.layer)))
+
+it("lets no title or activity line command the terminal, or pass for a line of its own", () => {
+  const title = "Falls\u001b]52;c;eA==\u0007\u009b2J\nfake  line"
+  const item = { id: "0193-12345678", title, url: null, type: "note", tags: [] } as unknown as ItemDetail
+  const entry = { id: "0193-12345678", createdAt: 0, actorKind: "person", summary: title, reason: null, undoneAt: null } as unknown as ActivityEntry
+  for (const text of [itemLines([item]), activityLines([entry])]) {
+    expect(text).toContain("Falls]52;c;eA==2J fake line")
+    expect(text).not.toMatch(/\p{Cc}/u)
+  }
+})

@@ -77,6 +77,40 @@ describe("page snapshots", () => {
       expect(text).toContain(`src="https://example.com/11.png"`)
     }))
 
+  const snapshotOf = (html: string, sheets: Record<string, string | Uint8Array> = {}) =>
+    archivePage(html, "https://example.com/", (url) => {
+      const body = sheets[new URL(url).pathname]!
+      return Effect.succeed({ url, status: 200, contentType: typeof body === "string" ? "text/css" : "image/png", body: typeof body === "string" ? new TextEncoder().encode(body) : body })
+    }).pipe(Effect.map((bytes) => new TextDecoder().decode(bytes)))
+
+  it.effect("keep no script that hides in a stylesheet, a comment or an animation", () =>
+    Effect.gen(function*() {
+      const escape = `p::after { content: "</style><script>one()</script>" }`
+      const text = yield* snapshotOf(`<html><head><link rel="stylesheet" href="/a.css"></head><body>
+        <svg><style>@import "/a.css";</style><a href="#x"><animate attributeName="href" values="javascript:two()"/><animate attributeName="opacity" values="0;1"/></a></svg>
+        <!-- x --!><script>three()</script> --><p>Kept</p></body></html>`, { "/a.css": escape })
+      expect(text).not.toMatch(/<script|two\(|three\(/)
+      expect(text.match(/<\/style>/g)).toHaveLength(2)
+      expect(text).toContain(String.raw`content: "\3c /style>\3c script>one()\3c /script>"`)
+      expect(text).toContain(`attributeName="opacity"`)
+      expect(text).toContain("<p>Kept</p>")
+    }))
+
+  it.effect("read a hostile stylesheet in one go, and no more of them than a page needs", () =>
+    Effect.gen(function*() {
+      const started = performance.now()
+      for (const part of ["url(a", "@import a", "url('a", "@import url("]) yield* snapshotOf(`<html><head><link rel="stylesheet" href="/a.css"></head></html>`, { "/a.css": part.repeat(20_000) })
+      expect(performance.now() - started).toBeLessThan(2000)
+      const text = yield* snapshotOf(`<html><head>${`<link rel="stylesheet" href="/a.css">`.repeat(200)}</head></html>`, { "/a.css": "b{top:0}" })
+      expect(text.match(/b\{top:0\}/g)).toHaveLength(60)
+    }))
+
+  it.effect("count a picture each time a page repeats it", () =>
+    Effect.gen(function*() {
+      const text = yield* snapshotOf(`<html><body>${`<img src="/a.png">`.repeat(100)}</body></html>`, { "/a.png": new Uint8Array(1024 * 1024) })
+      expect(text.length).toBeLessThan(MAX_SNAPSHOT_SIZE)
+    }))
+
   layer(TestLibrary, { buildPerTest: true })((it) => {
     it.effect("keeps a self-contained copy of a saved page without its scripts", () =>
       Effect.gen(function*() {
@@ -92,8 +126,8 @@ describe("page snapshots", () => {
         expect(saved.detail.snapshot!.size).toBe(new TextEncoder().encode(saved.html).byteLength)
         const html = saved.html
         expect(html).toContain("Round boats of woven bamboo")
-        expect(html).toMatch(/^<!DOCTYPE html><html><head><meta charset="utf-8"><meta content="no-referrer" name="referrer"><!-- Saved by Aruvi from http/)
-        for (const gone of ["<script", "onload", "onclick", "javascript:", "<iframe", "http-equiv", "<base", "app.js", "windows-1252"]) {
+        expect(html).toMatch(/^<!DOCTYPE html><html><head><meta charset="utf-8"><meta content="default-src 'none'; img-src data:;[^"]*" http-equiv="Content-Security-Policy"><meta content="no-referrer" name="referrer"><!-- Saved by Aruvi from http/)
+        for (const gone of ["<script", "onload", "onclick", "javascript:", "<iframe", "evil.example", "<base", "app.js", "windows-1252"]) {
           expect(html).not.toContain(gone)
         }
         expect(html).toContain(`<img src="data:image/png;base64,`)

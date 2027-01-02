@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { Command, Query } from "effect/ui"
 import { strings } from "../strings.ts"
-import { ApiClient } from "./ApiClient.ts"
+import { ApiClient, Keys } from "./ApiClient.ts"
 import { ChangeLog } from "./ChangeLog.ts"
 
 const t = strings.shareLinks
@@ -60,7 +60,7 @@ export class DeleteShare extends Command.Service<DeleteShare>()("aruvi/DeleteSha
 export class ListFeeds extends Query.Service<ListFeeds>()("aruvi/ListFeeds", {
   success: Schema.Array(Feed),
   staleTime: "30 seconds",
-  reactivityKeys: () => ["feeds", "items"]
+  reactivityKeys: () => [Keys.feeds, Keys.items]
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
@@ -79,7 +79,7 @@ export class FollowFeed extends Command.Service<FollowFeed>()("aruvi/FollowFeed"
     return ({ url, folder, readLater }) =>
       api.feeds.create({ payload: { url, folder, readLater } }).pipe(
         Effect.tap(({ feed, saved }) => changes.notify(f.followed(feed.title, saved))),
-        Effect.tap(() => reactivity.invalidate(["feeds", "items", "activity"])),
+        Effect.tap(() => reactivity.invalidate([Keys.feeds, Keys.items, Keys.activity])),
         Effect.as(null),
         Effect.catch((error: { readonly message?: string }) => Effect.succeed(error.message ?? strings.errors.generic))
       )
@@ -97,7 +97,7 @@ export class CheckFeed extends Command.Service<CheckFeed>()("aruvi/CheckFeed", {
           feed.lastError === null ? changes.notify(f.checked(saved)) : changes.notify(f.failed(feed.lastError), "error")
         ),
         Effect.catch(() => changes.notify(strings.errors.generic, "error")),
-        Effect.ensuring(reactivity.invalidate(["feeds", "items", "activity"]))
+        Effect.ensuring(reactivity.invalidate([Keys.feeds, Keys.items, Keys.activity]))
       )
   }))
 }
@@ -111,7 +111,7 @@ export class UnfollowFeed extends Command.Service<UnfollowFeed>()("aruvi/Unfollo
       api.feeds.delete({ params: { id } }).pipe(
         Effect.andThen(changes.notify(f.unfollowed)),
         Effect.catch(() => changes.notify(strings.errors.generic, "error")),
-        Effect.ensuring(reactivity.invalidate(["feeds"]))
+        Effect.ensuring(reactivity.invalidate([Keys.feeds, Keys.activity]))
       )
   }))
 }

@@ -114,7 +114,7 @@ layer(Layer.effectDiscard(Effect.flatMap(Workers, ({ start }) => start)).pipe(La
         return reply({ summary: "Riego de tomates.", tags: ["tomatoes", "brand-new"] })
       }
       const library = yield* Library
-      yield* (yield* UserSettings).update({ aiInstructions: "Write summaries in Spanish.", aiExistingTagsOnly: true })
+      yield* (yield* UserSettings).update(person, { aiInstructions: "Write summaries in Spanish.", aiExistingTagsOnly: true })
       yield* library.saveNote(alice, { note: "An older note", tags: ["Tomatoes"] })
       const { item } = yield* library.saveNote(alice, { note: "Water the tomatoes in the morning, before the sun is high." })
       yield* advanceUntil("the summary", library.getItem(item.id).pipe(Effect.map((detail) => detail.summary !== null)))

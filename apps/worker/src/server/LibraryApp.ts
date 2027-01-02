@@ -48,7 +48,7 @@ const LibraryLive = Library.layer.pipe(
 export const LibraryServices = Layer.mergeAll(Workers.layer, Chores.layer.pipe(Layer.provideMerge(Importer.layer)), Exporter.layer, Storage.layer).pipe(
   Layer.provideMerge(Layer.mergeAll(Webhooks.layer, Rules.layer, Feeds.layer)),
   Layer.provideMerge(Files.layer),
-  Layer.provideMerge(Layer.mergeAll(LibraryLive, SafeFetch.layer, UserSettings.layer, FileStorage.layer)),
+  Layer.provideMerge(Layer.mergeAll(UserSettings.layer.pipe(Layer.provideMerge(LibraryLive)), SafeFetch.layer, FileStorage.layer)),
   Layer.provideMerge(JobQueueLive),
   Layer.provideMerge(LibraryDatabase),
   Layer.provideMerge(PlatformLive)

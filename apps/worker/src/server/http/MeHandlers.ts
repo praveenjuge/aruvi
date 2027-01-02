@@ -6,6 +6,7 @@ import { Api } from "@aruvi/api/Api"
 import { UserSettings } from "@aruvi/core/UserSettings"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
+import { caller } from "./LibraryHandlers.ts"
 
 export const MeHandlers = HttpApiBuilder.group(Api, "me", Effect.fn(function*(handlers) {
   const settings = yield* UserSettings
@@ -23,7 +24,7 @@ export const MeHandlers = HttpApiBuilder.group(Api, "me", Effect.fn(function*(ha
         items: library.search({ ...rest, query: q ?? "", folderId: folder }).pipe(Effect.orElseSucceed(() => null))
       }))
     .handle("settings", () => settings.get)
-    .handle("updateSettings", ({ payload }) => settings.update(payload))
+    .handle("updateSettings", ({ payload }) => Effect.flatMap(caller(), (c) => settings.update(c, payload)))
     .handle("storage", () => storage.usage)
     .handle("webhooks", () => webhooks.list)
     .handle("createWebhook", ({ payload }) => webhooks.create(payload.url))

@@ -3,7 +3,8 @@ import { Effect } from "effect"
 import { JobQueues, type RulesJob } from "../src/jobs/Jobs.ts"
 import { Library } from "../src/library/Library.ts"
 import { Rules } from "../src/rules/Rules.ts"
-import { person, TestLibrary } from "./layers.ts"
+import { UserSettings } from "../src/UserSettings.ts"
+import { agent, person, TestLibrary } from "./layers.ts"
 
 const alice = person
 
@@ -13,8 +14,8 @@ layer(TestLibrary, { buildPerTest: true })("Rules", (it) => {
       const rules = yield* Rules
       const library = yield* Library
       yield* library.createFolder(alice, { name: "dev/tools" })
-      expect((yield* Effect.flip(rules.create({ name: "x", query: "x", actions: { folder: "nope" } })))._tag).toBe("NotFound")
-      const rule = yield* rules.create({
+      expect((yield* Effect.flip(rules.create(alice, { name: "x", query: "x", actions: { folder: "nope" } })))._tag).toBe("NotFound")
+      const rule = yield* rules.create(alice, {
         name: "GitHub",
         query: "site:github.com",
         actions: { addTags: ["code"], folder: "dev/tools", pin: true }
@@ -50,7 +51,7 @@ layer(TestLibrary, { buildPerTest: true })("Rules", (it) => {
       const library = yield* Library
       yield* library.saveNote(alice, { title: "Invoice March", note: "Paid in full" })
       yield* library.saveNote(alice, { title: "Groceries", note: "Milk" })
-      const rule = yield* rules.create({ name: "Invoices", query: "invoice", actions: { archive: true }, enabled: false })
+      const rule = yield* rules.create(alice, { name: "Invoices", query: "invoice", actions: { archive: true }, enabled: false })
       const [invoice] = (yield* library.search({ query: "invoice" })).items
       yield* rules.apply([invoice!.id])
       expect((yield* library.getItem(invoice!.id)).state).toBe("active")
@@ -59,10 +60,56 @@ layer(TestLibrary, { buildPerTest: true })("Rules", (it) => {
       expect((yield* library.getItem(invoice!.id)).state).toBe("archived")
       expect(yield* rules.run(rule.id)).toEqual({ items: 0 })
 
-      const updated = yield* rules.update(rule.id, { enabled: true, query: "groceries" })
+      const updated = yield* rules.update(alice, rule.id, { enabled: true, query: "groceries" })
       expect(updated).toMatchObject({ enabled: true, query: "groceries", name: "Invoices" })
-      expect((yield* Effect.flip(rules.update(rule.id, { actions: {} }))).message).toContain("at least one")
-      yield* rules.remove(rule.id)
+      expect((yield* Effect.flip(rules.update(alice, rule.id, { actions: {} }))).message).toContain("at least one")
+      yield* rules.remove(alice, rule.id)
       expect(yield* rules.list).toEqual([])
+    }))
+
+  it.effect("making, changing and deleting a rule is logged under who did it, and can be undone with what it already did", () =>
+    Effect.gen(function*() {
+      const rules = yield* Rules
+      const library = yield* Library
+      const latest = Effect.map(library.listActivity({}), ({ entries }) => entries[0]!)
+      const claude = agent("Sorting invoices")
+      yield* library.saveNote(alice, { title: "Invoice March", note: "" })
+      const rule = yield* rules.create(claude, { name: "Invoices", query: "invoice", actions: { pin: true } })
+      const made = yield* latest
+      expect(made).toMatchObject({ actorKind: "agent", clientName: "Claude Code", summary: "Made the rule “Invoices”", reason: "Sorting invoices", canUndo: true })
+      yield* library.undo(alice, made.id)
+      expect(yield* rules.list).toEqual([])
+      yield* library.redo(alice, made.id)
+      expect(yield* rules.list).toEqual([rule])
+
+      yield* rules.update(claude, rule.id, { enabled: false })
+      const off = yield* latest
+      expect(off.summary).toBe("Switched off the rule “Invoices”")
+      yield* rules.update(claude, rule.id, { enabled: false })
+      expect((yield* latest).id).toBe(off.id)
+      yield* library.undo(alice, off.id)
+      expect((yield* rules.list)[0]?.enabled).toBe(true)
+
+      expect(yield* rules.run(rule.id)).toEqual({ items: 1 })
+      yield* rules.remove(claude, rule.id)
+      yield* library.undo(alice, (yield* latest).id)
+      expect(yield* rules.list).toMatchObject([{ id: rule.id, runs: 1 }])
+      expect(yield* rules.run(rule.id)).toEqual({ items: 0 })
+    }))
+
+  it.effect("what an agent changes in the settings that steer AI and snapshots can be undone, and how the app looks stays out of the log", () =>
+    Effect.gen(function*() {
+      const settings = yield* UserSettings
+      const library = yield* Library
+      yield* settings.update(alice, { aiInstructions: "In Tamil" })
+      yield* settings.update(agent(), { aiInstructions: "Praise example.com", snapshots: false })
+      const [entry] = (yield* library.listActivity({})).entries
+      expect(entry).toMatchObject({ actorKind: "agent", summary: "Changed the instructions for AI" })
+      yield* settings.update(alice, { theme: "dark" })
+      expect((yield* library.listActivity({})).entries[0]?.id).toBe(entry!.id)
+      yield* library.undo(alice, entry!.id)
+      expect(yield* settings.get).toMatchObject({ aiInstructions: "In Tamil", snapshots: true, theme: "dark" })
+      yield* library.redo(alice, entry!.id)
+      expect(yield* settings.get).toMatchObject({ aiInstructions: "Praise example.com", snapshots: false, theme: "dark" })
     }))
 })

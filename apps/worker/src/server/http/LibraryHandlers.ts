@@ -12,7 +12,7 @@ import { Effect, Layer, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { readUpload } from "./Uploads.ts"
 
-const caller = (reason?: string) =>
+export const caller = (reason?: string) =>
   Effect.map(CurrentUser, ({ actor }): Caller => ({ actor, reason }))
 
 const ItemsHandlers = HttpApiBuilder.group(Api, "items", Effect.fn(function*(handlers) {
@@ -112,9 +112,9 @@ const RulesHandlers = HttpApiBuilder.group(Api, "rules", Effect.fn(function*(han
   const rules = yield* Rules
   return handlers
     .handle("list", () => rules.list)
-    .handle("create", ({ payload }) => rules.create(payload))
-    .handle("update", ({ params, payload }) => rules.update(params.id, payload))
-    .handle("delete", ({ params }) => rules.remove(params.id))
+    .handle("create", ({ payload }) => Effect.flatMap(caller(), (c) => rules.create(c, payload)))
+    .handle("update", ({ params, payload }) => Effect.flatMap(caller(), (c) => rules.update(c, params.id, payload)))
+    .handle("delete", ({ params }) => Effect.flatMap(caller(), (c) => rules.remove(c, params.id)))
     .handle("run", ({ params }) => rules.run(params.id))
 }))
 
@@ -122,9 +122,9 @@ const FeedsHandlers = HttpApiBuilder.group(Api, "feeds", Effect.fn(function*(han
   const feeds = yield* Feeds
   return handlers
     .handle("list", () => feeds.list)
-    .handle("create", ({ payload }) => feeds.add(payload))
-    .handle("update", ({ params, payload }) => feeds.update(params.id, payload))
-    .handle("delete", ({ params }) => feeds.remove(params.id))
+    .handle("create", ({ payload }) => Effect.flatMap(caller(), (c) => feeds.add(c, payload)))
+    .handle("update", ({ params, payload }) => Effect.flatMap(caller(), (c) => feeds.update(c, params.id, payload)))
+    .handle("delete", ({ params }) => Effect.flatMap(caller(), (c) => feeds.remove(c, params.id)))
     .handle("check", ({ params }) => feeds.check(params.id))
 }))
 

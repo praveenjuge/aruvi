@@ -32,7 +32,7 @@ type Cloudflare = DurableStorage | FilesBucket | WorkersAi | WriteQuota | Librar
 export const CloudflareLive = Layer.effectContext(Effect.context<Cloudflare>()) as unknown as Layer.Layer<Cloudflare>
 
 const library = (queues: typeof JobQueueLive) => Layer.mergeAll(Files.layer, Webhooks.layer, Rules.layer, Feeds.layer, Shares.layer.pipe(Layer.provide(Address.layerOf("http://localhost:4100")))).pipe(
-  Layer.provideMerge(Layer.mergeAll(Library.layer, SafeFetch.layer, FileStorage.layer, UserSettings.layer)),
+  Layer.provideMerge(Layer.mergeAll(UserSettings.layer.pipe(Layer.provideMerge(Library.layer)), SafeFetch.layer, FileStorage.layer)),
   Layer.provideMerge(Layer.mergeAll(LibraryEvents.layer, Jobs.layer, Ai.layer)),
   Layer.provideMerge(queues),
   Layer.provideMerge(LibraryDatabase),

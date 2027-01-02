@@ -348,7 +348,7 @@ export class UpdateSettings extends Command.Service<UpdateSettings>()("aruvi/Upd
     return ({ patch }) =>
       Effect.sync(() => patch.theme !== undefined && applyTheme(patch.theme)).pipe(
         Effect.andThen(api.me.updateSettings({ payload: patch })),
-        Effect.andThen(reactivity.invalidate([Keys.settings])),
+        Effect.andThen(reactivity.invalidate([Keys.settings, Keys.activity])),
         Effect.ignore
       )
   }))

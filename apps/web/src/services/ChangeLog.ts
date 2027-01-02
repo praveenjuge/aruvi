@@ -11,6 +11,8 @@ const errorMessage = (error: unknown) =>
     ? error.message
     : strings.errors.generic
 
+const everything = Object.values(Keys).filter((key) => key !== Keys.session)
+
 export const undoToastPrefix = "change:"
 
 export class ChangeLog extends Context.Service<ChangeLog, {
@@ -69,7 +71,7 @@ export class ChangeLog extends Context.Service<ChangeLog, {
 
       const undo = (activityId: string) =>
         run(api.activity.undo({ params: { id: activityId }, query: {} }), {
-          keys: [Keys.items, Keys.folders, Keys.tags],
+          keys: everything,
           change: (change) => change
         }).pipe(
           Effect.andThen(Ref.update(recent, (ids) => ids.filter((id) => id !== activityId))),
@@ -78,7 +80,7 @@ export class ChangeLog extends Context.Service<ChangeLog, {
 
       const redo = (activityId: string) =>
         run(api.activity.redo({ params: { id: activityId }, query: {} }), {
-          keys: [Keys.items, Keys.folders, Keys.tags],
+          keys: everything,
           change: (change) => change
         }).pipe(Effect.asVoid)
 

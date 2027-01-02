@@ -49,9 +49,9 @@ const asRule = (rule: { name: string }): Caller => ({
 
 export class Rules extends Context.Service<Rules, {
   readonly list: Effect.Effect<ReadonlyArray<Rule>>
-  readonly create: (input: RuleInput) => Effect.Effect<Rule, BadRequest | NotFound>
-  readonly update: (id: string, patch: RulePatch) => Effect.Effect<Rule, BadRequest | NotFound>
-  readonly remove: (id: string) => Effect.Effect<void, NotFound>
+  readonly create: (caller: Caller, input: RuleInput) => Effect.Effect<Rule, BadRequest | NotFound>
+  readonly update: (caller: Caller, id: string, patch: RulePatch) => Effect.Effect<Rule, BadRequest | NotFound>
+  readonly remove: (caller: Caller, id: string) => Effect.Effect<void, NotFound>
   readonly run: (id: string) => Effect.Effect<RuleRun, BadRequest | NotFound>
   readonly apply: (itemIds: ReadonlyArray<string>) => Effect.Effect<void>
 }>()("aruvi/Rules") {
@@ -96,47 +96,42 @@ export class Rules extends Context.Service<Rules, {
         }
       })
 
-      const create = Effect.fn("Rules.create")(function*(input: RuleInput) {
+      const create = Effect.fn("Rules.create")(function*(caller: Caller, input: RuleInput) {
         const [count] = yield* orDie(sql<{ n: number }>`SELECT COUNT(*) AS n FROM rules`)
         if ((count?.n ?? 0) >= MAX_RULES) return yield* new BadRequest({ message: `You can have up to ${MAX_RULES} rules.` })
         const { query, actions } = yield* prepare(input.query, input.actions)
         const id = newId()
-        const now = yield* Clock.currentTimeMillis
-        yield* orDie(sql`INSERT INTO rules ${
-          sql.insert({
-            id,
-            name: input.name.trim() || query,
+        const name = input.name.trim() || query
+        yield* library.runChange(caller, "create-rule", (recorder) =>
+          recorder.setAutomation("rules", id, {
+            name,
             query,
             actions: JSON.stringify(actions),
             enabled: input.enabled === false ? 0 : 1,
-            created_at: now,
-            updated_at: now
-          })
-        }`)
+            created_at: recorder.now,
+            updated_at: recorder.now
+          }).pipe(Effect.as({ result: undefined, summary: `Made the rule ${quote(name)}` })))
         return yield* one(id)
       })
 
-      const update = Effect.fn("Rules.update")(function*(id: string, patch: RulePatch) {
+      const update = Effect.fn("Rules.update")(function*(caller: Caller, id: string, patch: RulePatch) {
         const rule = yield* one(id)
         const { query, actions } = patch.query === undefined && patch.actions === undefined
           ? rule
           : yield* prepare(patch.query ?? rule.query, patch.actions ?? rule.actions)
-        const now = yield* Clock.currentTimeMillis
-        yield* orDie(sql`
-          UPDATE rules SET
-            name = ${patch.name?.trim() || rule.name},
-            query = ${query},
-            actions = ${JSON.stringify(actions)},
-            enabled = ${(patch.enabled ?? rule.enabled) ? 1 : 0},
-            updated_at = ${now}
-          WHERE id = ${id}
-        `)
+        const name = patch.name?.trim() || rule.name
+        const enabled = patch.enabled ?? rule.enabled
+        yield* library.runChange(caller, "update-rule", (recorder) =>
+          recorder.setAutomation("rules", id, { name, query, actions: JSON.stringify(actions), enabled: enabled ? 1 : 0, updated_at: recorder.now }).pipe(
+            Effect.as({ result: undefined, summary: `${enabled === rule.enabled ? "Changed" : enabled ? "Switched on" : "Switched off"} the rule ${quote(name)}` })
+          ))
         return yield* one(id)
       })
 
-      const remove = Effect.fn("Rules.remove")(function*(id: string) {
-        yield* one(id)
-        yield* orDie(sql`DELETE FROM rules WHERE id = ${id}`)
+      const remove = Effect.fn("Rules.remove")(function*(caller: Caller, id: string) {
+        const { name } = yield* one(id)
+        yield* library.runChange(caller, "delete-rule", (recorder) =>
+          Effect.as(recorder.setAutomation("rules", id, null), { result: undefined, summary: `Deleted the rule ${quote(name)}` }))
       })
 
       const act = Effect.fnUntraced(function*(rule: Rule, matched: ReadonlyArray<string>) {

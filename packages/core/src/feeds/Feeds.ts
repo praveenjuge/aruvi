@@ -50,9 +50,9 @@ const asFeed = (title: string): Caller => ({
 
 export class Feeds extends Context.Service<Feeds, {
   readonly list: Effect.Effect<ReadonlyArray<Feed>>
-  readonly add: (input: FeedInput) => Effect.Effect<FeedCheck, BadRequest | NotFound | Conflict>
-  readonly update: (id: string, patch: FeedPatch) => Effect.Effect<Feed, BadRequest | NotFound>
-  readonly remove: (id: string) => Effect.Effect<void, NotFound>
+  readonly add: (caller: Caller, input: FeedInput) => Effect.Effect<FeedCheck, BadRequest | NotFound | Conflict>
+  readonly update: (caller: Caller, id: string, patch: FeedPatch) => Effect.Effect<Feed, BadRequest | NotFound>
+  readonly remove: (caller: Caller, id: string) => Effect.Effect<void, NotFound>
   readonly check: (id: string) => Effect.Effect<FeedCheck, NotFound>
   readonly checkDue: Effect.Effect<number>
   readonly nextDue: Effect.Effect<number | null>
@@ -191,7 +191,7 @@ export class Feeds extends Context.Service<Feeds, {
 
       const list = select()
 
-      const add = Effect.fn("Feeds.add")(function*(input: FeedInput) {
+      const add = Effect.fn("Feeds.add")(function*(caller: Caller, input: FeedInput) {
         const [count] = yield* orDie(sql<{ n: number }>`SELECT COUNT(*) AS n FROM feeds`)
         if ((count?.n ?? 0) >= MAX_FEEDS) return yield* new BadRequest({ message: `You can follow up to ${MAX_FEEDS} feeds.` })
         const address = normalizeUrl(input.url.trim())
@@ -201,11 +201,16 @@ export class Feeds extends Context.Service<Feeds, {
         const [existing] = yield* orDie(sql<{ id: string }>`SELECT id FROM feeds WHERE url = ${url}`)
         if (existing !== undefined) return yield* new Conflict({ message: "You already follow that feed." })
         const id = newId()
-        const now = yield* Clock.currentTimeMillis
         const title = parsed.title || hostOf(url) || url
-        yield* orDie(sql`INSERT INTO feeds ${
-          sql.insert({ id, url, title, folder_id: folderId, read_later: input.readLater === true ? 1 : 0, created_at: now, checked_at: now })
-        }`)
+        yield* library.runChange(caller, "follow-feed", (recorder) =>
+          recorder.setAutomation("feeds", id, {
+            url,
+            title,
+            folder_id: folderId,
+            read_later: input.readLater === true ? 1 : 0,
+            created_at: recorder.now,
+            checked_at: recorder.now
+          }).pipe(Effect.as({ result: undefined, summary: `Followed ${quote(title)}` })))
         const feed = yield* one(id)
         busy.add(id)
         const first = pullInFor(url) === undefined ? FIRST_SAVE : PULL_IN_SAVE
@@ -213,21 +218,23 @@ export class Feeds extends Context.Service<Feeds, {
         return { feed: yield* one(id), saved }
       })
 
-      const update = Effect.fn("Feeds.update")(function*(id: string, patch: FeedPatch) {
-        yield* one(id)
+      const update = Effect.fn("Feeds.update")(function*(caller: Caller, id: string, patch: FeedPatch) {
+        const { title } = yield* one(id)
         const fields: Record<string, string | number | null> = {}
         if (patch.title !== undefined) fields.title = patch.title.trim()
         if (patch.folder !== undefined) fields.folder_id = (yield* library.resolveFolder(patch.folder)) ?? null
         if (patch.readLater !== undefined) fields.read_later = patch.readLater ? 1 : 0
         if (Object.keys(fields).length > 0) {
-          yield* orDie(sql`UPDATE feeds SET ${sql.update(fields)} WHERE id = ${id}`)
+          yield* library.runChange(caller, "update-feed", (recorder) =>
+            Effect.as(recorder.setAutomation("feeds", id, fields), { result: undefined, summary: `Changed the feed ${quote(title)}` }))
         }
         return yield* one(id)
       })
 
-      const remove = Effect.fn("Feeds.remove")(function*(id: string) {
-        yield* one(id)
-        yield* orDie(sql`DELETE FROM feeds WHERE id = ${id}`)
+      const remove = Effect.fn("Feeds.remove")(function*(caller: Caller, id: string) {
+        const { title } = yield* one(id)
+        yield* library.runChange(caller, "unfollow-feed", (recorder) =>
+          Effect.as(recorder.setAutomation("feeds", id, null), { result: undefined, summary: `Stopped following ${quote(title)}` }))
       })
 
       const check = Effect.fn("Feeds.check")(function*(id: string) {

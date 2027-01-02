@@ -10,7 +10,9 @@ export const Keys = {
   folders: "folders",
   tags: "tags",
   activity: "activity",
-  settings: "settings"
+  settings: "settings",
+  rules: "rules",
+  feeds: "feeds"
 } as const
 
 /**

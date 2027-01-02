@@ -136,7 +136,7 @@ describe("page snapshots", () => {
     it.effect("takes none when the person turned snapshots off", () =>
       Effect.gen(function*() {
         const server = yield* serve
-        yield* (yield* UserSettings).update({ snapshots: false })
+        yield* (yield* UserSettings).update(person, { snapshots: false })
         const library = yield* Library
         const { item } = yield* library.saveLink(person, { url: `${server}/coracles` })
         yield* fetchLink({ itemId: item.id }, 1, 3)

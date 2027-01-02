@@ -1,5 +1,6 @@
 import { Clock, Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import { Automation, makeAutomationRecorder } from "./Automations.ts"
 import { decodeRows, newId } from "../Database.ts"
 import { type ChangeResult, TagOrigin } from "@aruvi/api/domain/Item"
 import type { Actor } from "@aruvi/api/domain/User"
@@ -65,24 +66,30 @@ const HighlightRow = Schema.Struct({
 export type HighlightRow = typeof HighlightRow.Type
 const decodeHighlightRows = decodeRows(HighlightRow)
 
+const Settings = Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Boolean]))
+type Settings = typeof Settings.Type
+const decodeSettings = decodeRows(Schema.Struct({ data: Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)) }))
+
 /**
  * How to put things back the way they were. Each entry holds the value before
  * the change: fields, a tag link's origin (`null` when it didn't exist), a
- * folder row (`null` when the change created it), and items the change
- * created, which undo moves to the trash.
+ * folder row (`null` when the change created it), items the change created,
+ * which undo moves to the trash, and the settings it changed.
  */
 export const UndoPlan = Schema.Struct({
   items: Schema.Array(Schema.Struct({ id: Schema.String, fields: Schema.Record(Schema.String, FieldValue) })),
   tags: Schema.Array(Schema.Struct({ itemId: Schema.String, name: Schema.String, origin: Schema.NullOr(TagOrigin) })),
   folders: Schema.Array(Schema.Struct({ id: Schema.String, row: Schema.NullOr(FolderRow) })),
   created: Schema.Array(Schema.String),
-  highlights: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String, row: Schema.NullOr(HighlightRow) })))
+  highlights: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String, row: Schema.NullOr(HighlightRow) }))),
+  automations: Schema.optionalKey(Schema.Array(Automation)),
+  settings: Schema.optionalKey(Settings)
 })
 export type UndoPlan = typeof UndoPlan.Type
 
 export const isEmptyPlan = (plan: UndoPlan) =>
   plan.items.length === 0 && plan.tags.length === 0 && plan.folders.length === 0 && plan.created.length === 0 &&
-  (plan.highlights?.length ?? 0) === 0
+  (plan.highlights?.length ?? 0) === 0 && (plan.automations?.length ?? 0) === 0 && plan.settings === undefined
 
 export interface NewItem {
   readonly id: string
@@ -106,6 +113,8 @@ export const makeRecorder = Effect.gen(function*() {
   const created = new Set<string>()
   const highlights = new Map<string, HighlightRow | null>()
   const highlightItems = new Set<string>()
+  const automations = yield* makeAutomationRecorder
+  const settings = new Map<string, string | boolean>()
   const reworded = new Set<string>()
   const changedFolders = new Set<string>()
   let tagsChanged = false
@@ -267,12 +276,27 @@ export const makeRecorder = Effect.gen(function*() {
     yield* sql`UPDATE items SET updated_at = ${now} WHERE id = ${itemId}`
   })
 
+  /** The row has to be there, with every setting in it. */
+  const setSettings = Effect.fnUntraced(function*(fields: Settings) {
+    const [row] = yield* sql`SELECT data FROM settings`.pipe(Effect.flatMap(decodeSettings))
+    if (row === undefined) return
+    const changed = Object.entries(fields).filter(([name, value]) => row.data[name] !== value)
+    if (changed.length === 0) return
+    for (const [name] of changed) {
+      const value = row.data[name]
+      if (!settings.has(name) && (typeof value === "string" || typeof value === "boolean")) settings.set(name, value)
+    }
+    yield* sql`UPDATE settings SET data = json_patch(data, ${JSON.stringify(Object.fromEntries(changed))}), updated_at = ${now}`
+  })
+
   const plan = (): UndoPlan => ({
     items: [...items].filter(([, fields]) => Object.keys(fields).length > 0).map(([id, fields]) => ({ id, fields })),
     tags: [...tags.values()],
     folders: [...folders].map(([id, row]) => ({ id, row })),
     created: [...created],
-    ...(highlights.size === 0 ? {} : { highlights: [...highlights].map(([id, row]) => ({ id, row })) })
+    ...(highlights.size === 0 ? {} : { highlights: [...highlights].map(([id, row]) => ({ id, row })) }),
+    ...(automations.before().length === 0 ? {} : { automations: automations.before() }),
+    ...(settings.size === 0 ? {} : { settings: Object.fromEntries(settings) })
   })
 
   return {
@@ -286,6 +310,9 @@ export const makeRecorder = Effect.gen(function*() {
     restoreFolder,
     deleteFolder,
     setHighlight,
+    setAutomation: automations.set,
+    restoreAutomation: automations.restore,
+    setSettings,
     plan,
     changedItems: () => [...new Set([...items.keys(), ...created, ...highlightItems])],
     rewordedItems: () => [...reworded],
@@ -326,6 +353,8 @@ export const applyPlan = Effect.fnUntraced(function*(recorder: Recorder, plan: U
     if (item === undefined) continue
     yield* recorder.setHighlight(id, itemId, row)
   }
+  for (const automation of plan.automations ?? []) yield* recorder.restoreAutomation(automation)
+  if (plan.settings !== undefined) yield* recorder.setSettings(plan.settings)
   // Folders the change created go last, once nothing but trashed items points
   // at them. Children were made after their parents, so the newest go first.
   // Trashed items leave the folder through the recorder, so a redo puts them back in it.

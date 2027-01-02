@@ -11,7 +11,7 @@ import { folderChoices, folderPath } from "../../components/Folders.ts"
 import { icon, type IconName } from "../../components/Icons.ts"
 import { RowMenu } from "../../components/RowMenu.ts"
 import { SelectMenu } from "../../components/SelectMenu.ts"
-import { ApiClient } from "../../services/ApiClient.ts"
+import { ApiClient, Keys } from "../../services/ApiClient.ts"
 import { ChangeLog } from "../../services/ChangeLog.ts"
 import { ListFolders } from "../../services/Library.ts"
 import { strings } from "../../strings.ts"
@@ -22,7 +22,7 @@ const t = strings.rules
 class ListRules extends Query.Service<ListRules>()("aruvi/ListRules", {
   success: Schema.Array(Rule),
   staleTime: "30 seconds",
-  reactivityKeys: () => ["rules"]
+  reactivityKeys: () => [Keys.rules]
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* ApiClient
@@ -49,7 +49,7 @@ class SaveRule extends Command.Service<SaveRule>()("aruvi/SaveRule", {
       (id === null
         ? api.rules.create({ payload: { name: query, query, actions } })
         : api.rules.update({ params: { id }, payload: { name: query, query, actions } })).pipe(
-          Effect.tap(() => reactivity.invalidate(["rules"])),
+          Effect.tap(() => reactivity.invalidate([Keys.rules, Keys.activity])),
           Effect.as(null),
           Effect.catch((error: { readonly message?: string }) => Effect.succeed(error.message ?? strings.errors.generic))
         )
@@ -65,7 +65,7 @@ class ToggleRule extends Command.Service<ToggleRule>()("aruvi/ToggleRule", { arg
       api.rules.update({ params: { id }, payload: { enabled } }).pipe(
         Effect.asVoid,
         Effect.catch(() => changes.notify(strings.errors.generic, "error")),
-        Effect.ensuring(reactivity.invalidate(["rules"]))
+        Effect.ensuring(reactivity.invalidate([Keys.rules, Keys.activity]))
       )
   }))
 }
@@ -79,7 +79,7 @@ class RunRule extends Command.Service<RunRule>()("aruvi/RunRule", { args: { id: 
       api.rules.run({ params: { id } }).pipe(
         Effect.flatMap(({ items }) => changes.notify(t.ran(items))),
         Effect.catch(() => changes.notify(strings.errors.generic, "error")),
-        Effect.ensuring(reactivity.invalidate(["rules"]))
+        Effect.ensuring(reactivity.invalidate([Keys.rules, Keys.activity]))
       )
   }))
 }
@@ -93,7 +93,7 @@ class DeleteRule extends Command.Service<DeleteRule>()("aruvi/DeleteRule", { arg
       api.rules.delete({ params: { id } }).pipe(
         Effect.andThen(changes.notify(t.deleted)),
         Effect.catch(() => changes.notify(strings.errors.generic, "error")),
-        Effect.ensuring(reactivity.invalidate(["rules"]))
+        Effect.ensuring(reactivity.invalidate([Keys.rules, Keys.activity]))
       )
   }))
 }

@@ -58,10 +58,10 @@ layer(TestLibrary, { buildPerTest: true })("Feeds", (it) => {
       const library = yield* Library
       yield* library.createFolder(alice, { name: "news" })
 
-      const { feed, saved } = yield* feeds.add({ url: `${server}/`, folder: "news", readLater: true })
+      const { feed, saved } = yield* feeds.add(alice, { url: `${server}/`, folder: "news", readLater: true })
       expect(saved).toBe(3)
       expect(feed).toMatchObject({ url: `${server}/feed`, title: "Tom & Co", readLater: true, saved: 3, lastError: null })
-      expect((yield* Effect.flip(feeds.add({ url: `${server}/feed` })))._tag).toBe("Conflict")
+      expect((yield* Effect.flip(feeds.add(alice, { url: `${server}/feed` })))._tag).toBe("Conflict")
 
       const page = yield* library.search({ query: "" })
       expect(page.items.map((item) => item.url)).toEqual([5, 4, 3].map((n) => `https://example.com/post-${n}`))
@@ -81,15 +81,29 @@ layer(TestLibrary, { buildPerTest: true })("Feeds", (it) => {
       expect((yield* library.search({ query: "" })).total).toBe(3)
 
       yield* Ref.set(posts, [])
-      yield* feeds.remove(feed.id)
+      yield* feeds.remove(alice, feed.id)
       expect(yield* feeds.list).toEqual([])
       expect((yield* library.search({ query: "" })).total).toBe(3)
+
+      // Bringing it back doesn't save again what it had seen, and a folder that's gone is left out.
+      const [stopped] = (yield* library.listActivity({})).entries
+      expect(stopped).toMatchObject({ actorKind: "person", summary: "Stopped following “Tom & Co”" })
+      yield* library.deleteFolder(alice, feed.folderId!)
+      yield* library.undo(alice, stopped!.id)
+      yield* Ref.set(posts, [8, 7, 6, 5, 4, 3, 2, 1])
+      expect(yield* feeds.list).toMatchObject([{ id: feed.id, folderId: null, readLater: true, saved: 5 }])
+      expect((yield* feeds.check(feed.id)).saved).toBe(1)
+
+      yield* library.redo(alice, stopped!.id)
+      yield* feeds.add(alice, { url: `${server}/feed` })
+      yield* library.undo(alice, stopped!.id)
+      expect(yield* feeds.list).toHaveLength(1)
     }))
 
   it.effect("a site with no feed is refused", () =>
     Effect.gen(function*() {
       const server = yield* fakeServer(Effect.succeed(HttpServerResponse.text("<p>Hello</p>", { contentType: "text/html" })))
-      const error = yield* Effect.flip((yield* Feeds).add({ url: server }))
+      const error = yield* Effect.flip((yield* Feeds).add(alice, { url: server }))
       expect(error).toMatchObject({ _tag: "BadRequest", message: "Aruvi couldn't find a feed there." })
     }))
 })

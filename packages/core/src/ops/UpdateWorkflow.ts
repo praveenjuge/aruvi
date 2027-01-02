@@ -38,8 +38,8 @@ jobs:
     env:
       GH_TOKEN: \${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
       # GitHub stops daily runs after 60 quiet days, unless they're switched on again.

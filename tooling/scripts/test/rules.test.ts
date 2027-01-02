@@ -99,6 +99,12 @@ describe("what we install", () => {
     return Object.entries({ ...dependencies, ...devDependencies }).map(([name, version]) => ({ file, name, version }))
   })
 
+  it("names each GitHub Action by its commit, also in the workflow people's copies get: a tag can be moved to other code", () => {
+    const used = files(".github/*.yml", "packages/core/src/ops/UpdateWorkflow.ts").flatMap((file) => lines(file, /\buses: (?!\.\/)/))
+    expect(used.length).toBeGreaterThan(10)
+    expect(used.filter((line) => !/uses: [\w./-]+@[0-9a-f]{40}\b/.test(line))).toEqual([])
+  })
+
   it("is pinned to an exact version", () => {
     expect(wanted.length).toBeGreaterThan(20)
     expect(wanted.filter(({ version }) => version !== "workspace:*" && !/^\d+\.\d+\.\d+(?:-[\w.]+)?$/.test(version))).toEqual([])

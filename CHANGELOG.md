@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.6](https://github.com/praveenjuge/aruvi/compare/v0.4.5...v0.4.6) (2027-01-02)
+
+
+### Bug Fixes
+
+* **security:** a hostile page or feed can't freeze a library, leave scripts in a snapshot or command your terminal ([9ef5076](https://github.com/praveenjuge/aruvi/commit/9ef507655668211debd72a04c90c9ae264d60d91))
+* **security:** agents can't delete for good, and a disconnected one stays out ([802f2d3](https://github.com/praveenjuge/aruvi/commit/802f2d3ed979e1b302b676f162b689a466938722))
+* **security:** changes to rules, feeds and AI settings show in Activity and can be undone ([6caeb66](https://github.com/praveenjuge/aruvi/commit/6caeb66021520a3e9e68f0031b44303e542f7e41))
+* **security:** connecting a device warns about links from other people, and asks if you started it ([71dda20](https://github.com/praveenjuge/aruvi/commit/71dda204a359b9704e5470e5a9c5273764ab34b3))
+* **security:** page text is marked as untrusted in every tool that gives it to agents ([9e5060b](https://github.com/praveenjuge/aruvi/commit/9e5060b7e25e334c45c16eec52fc2a4ee8cf590f))
+* **security:** the update workflow names its GitHub Actions by commit ([d22ea8a](https://github.com/praveenjuge/aruvi/commit/d22ea8a8fa464b55f4ddb151dc3f9610cce40d79))
+
 ## [0.4.5](https://github.com/praveenjuge/aruvi/compare/v0.4.4...v0.4.5) (2027-01-01)
 
 

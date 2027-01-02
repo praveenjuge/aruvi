@@ -1,4 +1,5 @@
 import { ApiTokens, TOKEN_PREFIX } from "@aruvi/core/account/ApiTokens"
+import { TOKEN_CLIENT } from "@aruvi/api/domain/User"
 import { Context, Effect, Layer, Result } from "effect"
 import { Base64 } from "effect/encoding"
 import { HttpServerRequest } from "effect/http"
@@ -31,7 +32,7 @@ export class SignedIn extends Context.Service<SignedIn, Who["Service"] & {
       const { access, id, name } = owner.token
       return {
         user,
-        actor: { _tag: "Agent", clientId: `token:${id}`, clientName: name, source: "rest", readOnly: access === "read" },
+        actor: { _tag: "Agent", clientId: `${TOKEN_CLIENT}${id}`, clientName: name, source: "rest", readOnly: access === "read" },
         cookie: false
       } satisfies Visitor
     })
@@ -42,7 +43,7 @@ export class SignedIn extends Context.Service<SignedIn, Who["Service"] & {
       if (authorization !== undefined && /^bearer\s/i.test(authorization)) {
         const secret = authorization.trim().slice(7).trim()
         if (secret.startsWith(TOKEN_PREFIX)) return yield* withApiToken(secret)
-        const agent = yield* tokens.authenticate(authorization).pipe(Effect.option)
+        const agent = yield* tokens.authenticate(authorization, "api").pipe(Effect.option)
         if (agent._tag === "None") return undefined
         return { user: agent.value.user, actor: { ...agent.value.actor, source: "rest" }, cookie: false } satisfies Visitor
       }

@@ -27,7 +27,7 @@ export const VisitRoute = HttpRouter.add(
       Effect.map(usage.terms(library), (terms) => HttpServerResponse.empty({ headers: { [VISIT]: writeVisit({ library, visitor, terms, at }) } }))
 
     if (path === "/mcp") {
-      const agent = yield* tokens.authenticate(request.headers["authorization"]).pipe(Effect.result)
+      const agent = yield* tokens.authenticate(request.headers["authorization"], "mcp").pipe(Effect.result)
       if (agent._tag === "Success") return yield* visit(agent.success.user.id, { ...agent.success, cookie: false })
       const { error, message } = agent.failure
       return HttpServerResponse.jsonUnsafe(

@@ -1,4 +1,5 @@
-import { Authorization, CurrentUser, OnlyAdmin, OnlyThemselves, Themselves } from "@aruvi/api/Authorization"
+import { Authorization, CLI_CLIENT_ID, CurrentUser, MayDeleteForGood, OnlyAdmin, OnlyThemselves, Themselves } from "@aruvi/api/Authorization"
+import { TOKEN_CLIENT } from "@aruvi/api/domain/User"
 import { Forbidden, Unauthorized } from "@aruvi/api/Errors"
 import { Address } from "@aruvi/core/Address"
 import { Effect, Layer } from "effect"
@@ -42,6 +43,16 @@ const OnlyThemselvesLive = Layer.succeed(OnlyThemselves, OnlyThemselves.of((http
   })
 ))
 
+const MayDeleteForGoodLive = Layer.succeed(MayDeleteForGood, MayDeleteForGood.of((httpEffect) =>
+  Effect.gen(function*() {
+    const { actor } = yield* CurrentUser
+    if (actor._tag !== "Person" && !(actor._tag === "Agent" && (actor.clientId === CLI_CLIENT_ID || actor.clientId.startsWith(TOKEN_CLIENT)))) {
+      return yield* new Forbidden({ message: "Agents can't delete for good. Items stay in the trash for 30 days, and only the person can empty it sooner." })
+    }
+    return yield* httpEffect
+  })
+))
+
 const OnlyAdminLive = Layer.succeed(OnlyAdmin, OnlyAdmin.of((httpEffect) =>
   Effect.gen(function*() {
     const { user, actor } = yield* CurrentUser
@@ -51,4 +62,4 @@ const OnlyAdminLive = Layer.succeed(OnlyAdmin, OnlyAdmin.of((httpEffect) =>
   })
 ))
 
-export const AccessLive = Layer.mergeAll(AuthorizationLive, OnlyThemselvesLive, OnlyAdminLive)
+export const AccessLive = Layer.mergeAll(AuthorizationLive, OnlyThemselvesLive, MayDeleteForGoodLive, OnlyAdminLive)

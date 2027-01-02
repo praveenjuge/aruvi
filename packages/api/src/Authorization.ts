@@ -40,6 +40,14 @@ export class OnlyThemselves extends HttpApiMiddleware.Service<OnlyThemselves, {
   requires: CurrentUser
 }>()("aruvi/OnlyThemselves", { error: Forbidden }) {}
 
+/**
+ * Keeps agents from deleting anything for good, whatever they were told by a page they read.
+ * The person can, with a token they made or the CLI too, which asks them first.
+ */
+export class MayDeleteForGood extends HttpApiMiddleware.Service<MayDeleteForGood, {
+  requires: CurrentUser
+}>()("aruvi/MayDeleteForGood", { error: Forbidden }) {}
+
 /** Keeps out everyone but the admin themselves: their tokens and agents only reach their library. */
 export class OnlyAdmin extends HttpApiMiddleware.Service<OnlyAdmin, {
   provides: Themselves

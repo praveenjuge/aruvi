@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { Multipart } from "effect/http"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import { ActivityActor, ActivityEntry, ChangeResult, Folder, Highlight, HighlightPage, Item, ItemDetail, ItemPage, ItemSort, ItemState, MAX_IDS, NewItemId, TagCleanup, TagSummary } from "./domain/Item.ts"
-import { Authorization } from "./Authorization.ts"
+import { Authorization, MayDeleteForGood } from "./Authorization.ts"
 import { BadRequest, Conflict, NotFound } from "./Errors.ts"
 
 const reason = {
@@ -198,8 +198,11 @@ export class ItemsApi extends HttpApiGroup.make("items")
     HttpApiEndpoint.post("restore", "/restore", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })
       .annotate(OpenApi.Description, "Move items back out of the trash."),
     HttpApiEndpoint.post("deleteForever", "/delete-forever", { payload: IdsPayload, success: ChangeResult, error: [BadRequest, NotFound] })
-      .annotate(OpenApi.Description, "Delete items in the trash for good. This can't be undone."),
+      .middleware(MayDeleteForGood)
+      .annotate(OpenApi.Description, "Delete items in the trash for good. This can't be undone, so only you, your own tokens and the `aruvi` command can. Agents can't."),
     HttpApiEndpoint.post("emptyTrash", "/empty-trash", { success: ChangeResult })
+      .middleware(MayDeleteForGood)
+      .annotate(OpenApi.Description, "Delete everything in the trash for good. This can't be undone, so agents can't.")
   )
   .middleware(Authorization)
   .prefix("/api/v1/items")

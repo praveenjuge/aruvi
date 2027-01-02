@@ -89,6 +89,11 @@ export class ConnectedAgents extends Context.Service<ConnectedAgents, {
             yield* sql`DELETE FROM oauthRefreshToken WHERE clientId = ${clientId} AND userId = ${userId}`
             yield* sql`DELETE FROM oauthConsent WHERE clientId = ${clientId} AND userId = ${userId}`
             yield* sql`DELETE FROM deviceCode WHERE oauthClientId = ${clientId} AND userId = ${userId}`
+            // A code it was given and hasn't used yet would let it back in.
+            yield* sql`
+              DELETE FROM verification WHERE CASE WHEN json_valid(value) THEN json_extract(value, '$.type') = 'authorization_code'
+                AND json_extract(value, '$.query.client_id') = ${clientId} AND json_extract(value, '$.userId') = ${userId} END
+            `
           }).pipe(sql.withTransaction, Effect.orDie)
           yield* tokens.revoke(userId, clientId)
           yield* libraries.hangUp(userId)

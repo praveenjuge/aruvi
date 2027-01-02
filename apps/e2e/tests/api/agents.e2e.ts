@@ -54,12 +54,13 @@ describe("agents", () => {
     expect((await early.json()).error).toBe("authorization_pending")
   })
 
-  test("a device-flow agent uses the REST API and MCP, shows in the log, until it's disconnected", api, async ({ app, person }) => {
+  test("a device-flow agent uses MCP beside a script on the REST API, shows in the log, until it's disconnected", api, async ({ app, person }) => {
     const origin = app.baseUrl!
     const { access_token, refresh_token } = await connectAgent(person, `${origin}/mcp`)
     expect(refresh_token).toBeDefined()
     const agent = visitor(origin)
-    const bearer = { authorization: `Bearer ${access_token}` }
+    const { body: { secret } } = await person.json("/api/v1/account/tokens", { method: "POST", body: { name: "Script", access: "write" } })
+    const bearer = { authorization: `Bearer ${secret}` }
 
     const saved = await agent.json("/api/v1/items/notes", { method: "POST", headers: bearer, body: { note: "From the CLI", reason: "Testing the API" } })
     expect(saved.status, JSON.stringify(saved.body)).toBe(200)
@@ -127,7 +128,8 @@ describe("agents", () => {
 
     expect((await person.json("/api/v1/account/agents")).body).toEqual([expect.objectContaining({ clientId: "aruvi-cli", name: "Aruvi CLI" })])
     expect((await person.json("/api/v1/account/agents/aruvi-cli", { method: "DELETE" })).status).toBe(204)
-    expect((await agent.json("/api/v1/items", { headers: bearer })).status).toBe(401)
+    expect((await mcp.post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })).status).toBe(401)
+    expect((await agent.json("/api/v1/items", { headers: bearer })).status).toBe(200)
     expect((await person.json("/api/v1/account/agents")).body).toEqual([])
   })
 })

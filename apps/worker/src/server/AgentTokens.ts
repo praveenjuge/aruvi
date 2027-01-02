@@ -36,9 +36,12 @@ const decodeTokenUsers = decodeRows(Schema.Struct({
   client_name: Schema.NullOr(Schema.String)
 }))
 
+/** Where a token is used. An agent asks for one or the other, and what it got for one doesn't open the other. */
+export type Door = "mcp" | "api"
+
 export class AgentTokens extends Context.Service<AgentTokens, {
   readonly challenge: (error?: string) => string
-  readonly authenticate: (authorization: string | undefined) => Effect.Effect<AgentIdentity, TokenRejected>
+  readonly authenticate: (authorization: string | undefined, door: Door) => Effect.Effect<AgentIdentity, TokenRejected>
   readonly revoke: (userId: string, clientId: string) => Effect.Effect<void>
   readonly setAccess: (userId: string, clientId: string, access: "read" | "write") => Effect.Effect<void>
   readonly user: (userId: string) => Effect.Effect<User | undefined>
@@ -60,12 +63,13 @@ export class AgentTokens extends Context.Service<AgentTokens, {
       const keys = yield* Ref.make(yield* loadKeys)
       const crypto = Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))
 
-      const verify = (token: string) =>
+      const audiences = { mcp: [mcpResource, `${mcpResource}/`], api: [apiResource] }
+      const verify = (token: string, door: Door) =>
         Effect.gen(function*() {
           const jwks = yield* Ref.get(keys)
           return yield* Jwt.verifyWithKeySet(Claims, token, {
             issuer,
-            audience: [mcpResource, `${mcpResource}/`, apiResource],
+            audience: audiences[door],
             typ: "at+jwt",
             requiredClaims: ["sub", "exp", "iat"],
             algorithms,
@@ -75,15 +79,15 @@ export class AgentTokens extends Context.Service<AgentTokens, {
 
       const lastUse = new Map<string, number>()
 
-      const authenticate = (authorization: string | undefined) =>
+      const authenticate = (authorization: string | undefined, door: Door) =>
         Effect.gen(function*() {
           const match = /^Bearer\s+([A-Za-z0-9._~+/-]+=*)$/i.exec(authorization?.trim() ?? "")
           if (match === null) return yield* new TokenRejected({ message: "Sign in to continue." })
           const token = match[1]!
           if (token.length > 8192) return yield* new TokenRejected({ message: "That token is too long.", error: "invalid_token" })
-          const verified = yield* verify(token).pipe(
+          const verified = yield* verify(token, door).pipe(
             // A key Aruvi doesn't know yet means the signing keys rotated: reload once.
-            Effect.catch(() => Effect.flatMap(loadKeys, (fresh) => Ref.set(keys, fresh)).pipe(Effect.andThen(verify(token)))),
+            Effect.catch(() => Effect.flatMap(loadKeys, (fresh) => Ref.set(keys, fresh)).pipe(Effect.andThen(verify(token, door)))),
             Effect.mapError(() => new TokenRejected({ message: "That token isn't valid any more.", error: "invalid_token" }))
           )
           const userId = verified.registeredClaims.sub!

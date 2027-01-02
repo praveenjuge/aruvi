@@ -6,7 +6,7 @@ import { Usage } from "@aruvi/core/account/Usage"
 import { Hosting } from "@aruvi/core/ops/Hosting"
 import { parseCopySource } from "@aruvi/core/ops/UpdateWorkflow"
 import type { Report } from "@aruvi/core/Terms"
-import { Effect, Layer } from "effect"
+import { DateTime, Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { ACCOUNTS_BACKUPS, backedUpAt } from "./Backup.ts"
@@ -44,6 +44,13 @@ const librariesFrom = ({ libraryOf, tabsOf }: Pick<AccountsOptions, "libraryOf" 
   }
 }
 
+/** Anyone can ask for a device code, and one nobody polls for again would stay. A day late, so whoever is waiting still hears it expired. */
+const forgetExpired = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  const before = DateTime.formatIso(DateTime.subtract(yield* DateTime.now, { days: 1 }))
+  for (const table of ["deviceCode", "verification", "oauthClientAssertion"]) yield* sql`DELETE FROM ${sql(table)} WHERE expiresAt < ${before}`
+})
+
 export const startAccounts = async ({ storage, files, email, source, libraryOf, tabsOf }: AccountsOptions) => {
   const home = await openHome({ storage, files, backups: ACCOUNTS_BACKUPS, rowsLeft: () => Number.POSITIVE_INFINITY })
   const services = await startServices(AccountsServices.pipe(
@@ -73,7 +80,10 @@ export const startAccounts = async ({ storage, files, email, source, libraryOf, 
       await home.meter.save()
     },
     work: async () => {
-      if (home.backups.due() <= Date.now()) await home.backups.make()
+      if (home.backups.due() <= Date.now()) {
+        await run(forgetExpired)
+        await home.backups.make()
+      }
       await home.wakeBy(home.backups.due())
       await home.meter.save()
     },

@@ -25,6 +25,9 @@ export const Actor = Schema.Union([
 ])
 export type Actor = typeof Actor.Type
 
+/** The client id a personal API token goes by. */
+export const TOKEN_CLIENT = "token:"
+
 /** Where an item came from, as items record it: agents' and Aruvi's own saves count as the API's. */
 export const itemSource = (actor: Actor): "web" | "rest" | "mcp" =>
   actor._tag === "System" ? "rest" : actor.source

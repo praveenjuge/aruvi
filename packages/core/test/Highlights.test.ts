@@ -23,7 +23,8 @@ layer(TestLibrary, { buildPerTest: true })("Highlights", (it) => {
 
       const pack = yield* buildContextPack(library, { query: "rivers", folderId: null, maxTokens: 2000 })
       expect(pack.markdown).toContain("### Highlights")
-      expect(pack.markdown).toContain("> carve canyons\n</saved-content>\nNote: Erosion example")
+      expect(pack.markdown).toMatch(/<(saved-content-\w{8})>\n> carve canyons\n<\/\1>\nNote: Erosion example/)
+      expect(pack.markdown.replace(/<(saved-content-\w{8})>[^]*?<\/\1>/g, "")).not.toContain("Rivers")
 
       yield* library.undo(alice, noted.change.activityId!)
       expect((yield* library.getItem(item.id)).highlights[0]?.note).toBe("")

@@ -25,15 +25,15 @@ class ToolError extends Schema.TaggedError<ToolError>()("ToolError", { message: 
  * objects.
  */
 const exposed = {
-  search: { group: "items", endpoint: "search", readonly: true },
+  search: { group: "items", endpoint: "search", readonly: true, untrusted: true },
   get_item: { group: "items", endpoint: "get", readonly: true, untrusted: true },
-  related_items: { group: "items", endpoint: "related", readonly: true, wrap: "items" },
-  find_link: { group: "items", endpoint: "findLink", readonly: true },
-  shuffle: { group: "items", endpoint: "shuffle", readonly: true },
-  context_pack: { group: "items", endpoint: "contextPack", readonly: true },
-  save_link: { group: "items", endpoint: "saveLink" },
+  related_items: { group: "items", endpoint: "related", readonly: true, untrusted: true, wrap: "items" },
+  find_link: { group: "items", endpoint: "findLink", readonly: true, untrusted: true },
+  shuffle: { group: "items", endpoint: "shuffle", readonly: true, untrusted: true },
+  context_pack: { group: "items", endpoint: "contextPack", readonly: true, untrusted: true },
+  save_link: { group: "items", endpoint: "saveLink", untrusted: true },
   save_note: { group: "items", endpoint: "saveNote" },
-  update_item: { group: "items", endpoint: "update" },
+  update_item: { group: "items", endpoint: "update", untrusted: true },
   update_items: { group: "items", endpoint: "bulk" },
   trash_items: { group: "items", endpoint: "trash", destructive: true },
   restore_items: { group: "items", endpoint: "restore" },

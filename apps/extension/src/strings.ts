@@ -18,7 +18,7 @@ export const strings = {
     placeholder: "aruvi.example.com",
     button: "Connect",
     waitingTitle: "Approve in Aruvi",
-    waiting: "Check the tab that opened shows this code, then choose Connect.",
+    waiting: "Check the tab that opened shows this code, then connect there.",
     cancel: "Cancel"
   },
   saved: {

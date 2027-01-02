@@ -93,6 +93,7 @@ export const connect = async ({ context, openPopup, person }: Running) => {
   const approve = await approving
   // As the browser does once the person clicks into that tab.
   await popup.close()
+  await approve.getByRole("switch").click()
   await approve.getByRole("button", { name: "Connect", exact: true }).click()
   await approve.waitForEvent("close", { timeout: 30_000 })
 }

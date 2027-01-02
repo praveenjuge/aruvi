@@ -742,6 +742,8 @@ const fr: Translation = {
     notFound: "Ce code n’est pas valide. Vérifiez-le et réessayez.",
     notPending: "Ce code a déjà servi ou a expiré.",
     confirm: (name) => `Connecter ${name} ?`,
+    caution: "Ne connectez que si vous venez de lancer ceci sur votre propre appareil. Si quelqu’un vous a envoyé ce lien ou ce code, annulez : cette personne aurait accès à votre bibliothèque.",
+    mine: "C’est moi qui l’ai lancé, et mon appareil affiche ce code",
     approve: "Connecter",
     deny: "Annuler",
     approvedTitle: "Connecté",

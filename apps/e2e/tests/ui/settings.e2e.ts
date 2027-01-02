@@ -154,6 +154,8 @@ describe("settings", () => {
     await screen.getByRole("button", { name: "Continue" }).click()
     await expect(screen.getByRole("heading", { name: "Connect Aruvi CLI?" })).toBeVisible()
     await expect(screen.getByLabel("Code")).toHaveText(code.user_code)
+    await expect(screen.getByRole("button", { name: "Connect" })).toBeDisabled()
+    await screen.getByRole("switch", { name: "I started this, and my device shows this code" }).click()
     await screen.getByRole("button", { name: "Connect" }).click()
     await expect(screen.getByRole("heading", { name: "Connected" })).toBeVisible()
     await deviceTokens(me.origin, code.device_code)

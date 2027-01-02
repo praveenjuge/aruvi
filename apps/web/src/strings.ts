@@ -744,6 +744,8 @@ export const strings = {
     notFound: "That code isn't valid. Check it and try again.",
     notPending: "That code was already used or has expired.",
     confirm: (name: string) => `Connect ${name}?`,
+    caution: "Only connect if you just started this on your own device. If someone sent you this link or code, cancel: connecting would let them into your library.",
+    mine: "I started this, and my device shows this code",
     approve: "Connect",
     deny: "Cancel",
     approvedTitle: "Connected",

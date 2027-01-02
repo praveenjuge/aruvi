@@ -742,6 +742,8 @@ const de: Translation = {
     notFound: "Dieser Code ist ungültig. Prüfe ihn und versuche es noch einmal.",
     notPending: "Dieser Code wurde schon benutzt oder ist abgelaufen.",
     confirm: (name) => `${name} verbinden?`,
+    caution: "Verbinde nur, wenn du das gerade selbst auf deinem eigenen Gerät gestartet hast. Hat dir jemand diesen Link oder Code geschickt, brich ab: Sonst kommt diese Person in deine Bibliothek.",
+    mine: "Ich habe das gestartet, und mein Gerät zeigt diesen Code",
     approve: "Verbinden",
     deny: "Abbrechen",
     approvedTitle: "Verbunden",
